@@ -178,13 +178,21 @@ private class CineVaultExternalPresentation(
                                     CineVaultRenderDestination.EXTERNAL_DISPLAY
                                 )
 
+                            // The glasses' own 3D mode makes their screen twice as wide. Watch for
+                            // that so the app stays normal-looking without any switch to flip.
+                            val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+                            androidx.compose.runtime.LaunchedEffect(windowSize) {
+                                GlassesDisplay3d.wideDetected =
+                                    looksLikeDualEyeDisplay(windowSize.width, windowSize.height)
+                            }
+
                             // Everything (the app, the film, the calibration card) lives INSIDE
                             // the Halo surface so the glasses pointer can reach all of it.
                             HaloCanonicalCineVaultSurface(
                                 enabled = haloEnabled,
                                 acceptRemoteInput = haloEnabled,
                                 eyeSplit = shouldSplitForEyes(
-                                    display3dOn = GlassesDisplay3d.enabled,
+                                    display3dOn = GlassesDisplay3d.active,
                                     fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
                                 ),
                                 autoHideCursor = GlassesFilmOwner.externalShowsPlayer,
@@ -224,6 +232,15 @@ private class CineVaultExternalPresentation(
                                     if (GlassesFilmOwner.externalShowsPlayer) {
                                         ExternalStereoNoticeOverlay()
                                     }
+
+                                    GlassesReturnTo2dNote(
+                                        show = shouldShowReturnTo2dNote(
+                                            display3dActive = GlassesDisplay3d.active,
+                                            filmShown = GlassesFilmOwner.externalShowsPlayer,
+                                            fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
+                                        ),
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                    )
 
                                     ExternalCanonicalVideoLayer()
 

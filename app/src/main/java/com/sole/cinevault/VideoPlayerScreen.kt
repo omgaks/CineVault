@@ -320,6 +320,7 @@ fun VideoPlayerScreen(
     )
     val trackSelector = playerRuntime.trackSelector
     val exoPlayer = playerRuntime.player
+    PlayerSeekSupportEffect(context = context, player = exoPlayer, currentVideoPath = currentVideo.path)
 
     // Picture enhancement (GPU filters). Installs its Media3 effect pipeline lazily, only
     // after the user first turns it on, so normal playback is untouched until then.

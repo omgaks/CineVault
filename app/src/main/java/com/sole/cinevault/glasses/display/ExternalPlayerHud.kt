@@ -245,3 +245,41 @@ private fun SeekPreview(bitmap: Bitmap?, positionMs: Long, durationMs: Long) {
         )
     }
 }
+
+/**
+ * Shown for a few seconds when a 2D film plays while the glasses are in their own 3D mode:
+ * such a film reaches only one eye, and the way back is the glasses' own button combination.
+ */
+@Composable
+internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(show) {
+        if (show) {
+            visible = true
+            delay(9000)
+        }
+        visible = false
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.padding(bottom = 48.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("This film is 2D", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "The glasses are in 3D mode, so it shows in one eye. Press brightness and volume together to return to 2D.",
+                color = TextBright,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
