@@ -84,7 +84,7 @@ internal fun AppCinemaVoidPad() {
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else "3D display: off") {
+                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
                     GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
                 }
                 GlassSizeCapsule(
@@ -108,7 +108,7 @@ internal fun AppCinemaVoidPad() {
                     onReset = { GlassesScreenSize.set(traceContext, 1f) },
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else "3D display: off") {
+                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
                     GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
                 }
                 GlassPill("Glasses touchpad") { padOn = true }

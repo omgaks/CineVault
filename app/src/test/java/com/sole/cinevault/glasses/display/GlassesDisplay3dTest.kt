@@ -22,4 +22,20 @@ class GlassesDisplay3dTest {
         HaloSurfaceBounds.widthFraction = 1f
         assertEquals(1920, HaloSurfaceBounds.projectedWidthPx(1920))
     }
+
+    @Test
+    fun veryWideScreenLooksLikeTheGlassesOwn3dMode() {
+        assertTrue(looksLikeDualEyeDisplay(3840, 1080))
+        assertFalse(looksLikeDualEyeDisplay(1920, 1080))
+        assertFalse(looksLikeDualEyeDisplay(2560, 1080))
+        assertFalse(looksLikeDualEyeDisplay(0, 0))
+    }
+
+    @Test
+    fun returnToTwoDNoteOnlyForAFlatFilmInThe3dMode() {
+        assertTrue(shouldShowReturnTo2dNote(display3dActive = true, filmShown = true, fullFrame3dFilm = false))
+        assertFalse(shouldShowReturnTo2dNote(display3dActive = true, filmShown = true, fullFrame3dFilm = true))
+        assertFalse(shouldShowReturnTo2dNote(display3dActive = true, filmShown = false, fullFrame3dFilm = false))
+        assertFalse(shouldShowReturnTo2dNote(display3dActive = false, filmShown = true, fullFrame3dFilm = false))
+    }
 }

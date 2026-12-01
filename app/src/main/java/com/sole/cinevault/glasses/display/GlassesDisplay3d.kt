@@ -11,19 +11,31 @@ import androidx.compose.runtime.setValue
  * In that mode the glasses send the left half of the screen to the left eye and the right
  * half to the right eye. A 3D film already fits that, but the normal app would look split in
  * two. With this on, the app is drawn once per eye so it looks normal; a 3D film still gets
- * the whole frame. The app cannot see the glasses' own switch, so this is a setting.
+ * the whole frame. The app cannot press the glasses' own switch, but it can see the screen turn twice as wide, so it follows that by itself; the setting is the manual override.
  */
 internal object GlassesDisplay3d {
     private const val PREFS = "cinevault_glasses_pad"
     private const val KEY = "display_3d"
+    private const val KEY_AUTO = "display_3d_auto"
 
+    /** The manual switch: always draw the app once per eye. */
     var enabled by mutableStateOf(false)
         private set
 
+    /** Watch the glasses' screen shape and switch by itself (on unless turned off). */
+    var autoDetect by mutableStateOf(true)
+        private set
+
+    /** The glasses' screen currently looks like two eye views side by side. */
+    var wideDetected by mutableStateOf(false)
+
+    /** What the app actually uses: the manual switch, or the glasses' own 3D mode detected. */
+    val active: Boolean get() = enabled || (autoDetect && wideDetected)
+
     fun load(context: Context) {
-        enabled = context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY, false)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        enabled = prefs.getBoolean(KEY, false)
+        autoDetect = prefs.getBoolean(KEY_AUTO, true)
     }
 
     fun set(context: Context, value: Boolean) {
@@ -32,8 +44,27 @@ internal object GlassesDisplay3d {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY, value).apply()
     }
+
+    fun setAutoDetect(context: Context, value: Boolean) {
+        autoDetect = value
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO, value).apply()
+    }
 }
+
+/**
+ * In the glasses' own 3D mode the screen becomes two eye views side by side (for the RayNeo
+ * Air 4 Pro 3840x1080, twice as wide as the normal 16:9 picture). Anything much wider than
+ * ~3:1 can only be that.
+ */
+internal fun looksLikeDualEyeDisplay(widthPx: Int, heightPx: Int): Boolean =
+    widthPx > 0 && heightPx > 0 && widthPx.toFloat() / heightPx.toFloat() >= 3f
 
 /** The app is drawn once per eye except while a 3D film owns the full frame. */
 internal fun shouldSplitForEyes(display3dOn: Boolean, fullFrame3dFilm: Boolean): Boolean =
     display3dOn && !fullFrame3dFilm
+
+/** A 2D film in the glasses' 3D mode reaches one eye only; worth a note on how to go back. */
+internal fun shouldShowReturnTo2dNote(display3dActive: Boolean, filmShown: Boolean, fullFrame3dFilm: Boolean): Boolean =
+    display3dActive && filmShown && !fullFrame3dFilm

@@ -10,6 +10,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.sole.cinevault.playback.seekindex.IndexingExtractorsFactory
 import jcifs.smb.SmbFile
 import jcifs.smb.SmbFileInputStream
 import java.io.IOException
@@ -206,5 +207,9 @@ class CineVaultDataSourceFactory(private val appContext: Context) : DataSource.F
 // wraps CineVaultDataSourceFactory so VideoPlayerScreen.kt doesn't need to
 // know any of the routing details above, just this one call.
 @UnstableApi
-fun cineVaultMediaSourceFactory(context: Context): DefaultMediaSourceFactory =
-    DefaultMediaSourceFactory(context).setDataSourceFactory(CineVaultDataSourceFactory(context.applicationContext))
+fun cineVaultMediaSourceFactory(context: Context): DefaultMediaSourceFactory {
+    val dataSources = CineVaultDataSourceFactory(context.applicationContext)
+    // MKV files with no seek table get one built by scanning (see MatroskaSeekIndex.kt).
+    return DefaultMediaSourceFactory(context, IndexingExtractorsFactory(dataSources))
+        .setDataSourceFactory(dataSources)
+}
