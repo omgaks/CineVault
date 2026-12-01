@@ -1,3 +1,5 @@
+@file:OptIn(UnstableApi::class)
+
 package com.sole.cinevault.playback.seekindex
 
 import android.net.Uri
