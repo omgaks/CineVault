@@ -269,6 +269,9 @@ private fun SearchPosterCard(item: VideoWithMetadata, onClick: () -> Unit) {
                 type = item.type
             )
             RatingBadgeStack(item = item, modifier = Modifier.align(Alignment.TopStart).padding(6.dp))
+            if ("3D" in remember(item.video.name) { mediaBadgesFromName(item.video.name) }) {
+                CornerChip(text = "3D", modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(text = item.title, color = TextBright, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)

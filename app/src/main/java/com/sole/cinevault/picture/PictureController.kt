@@ -77,6 +77,31 @@ class PictureEnhanceController(
     val isActive: Boolean
         get() = settings.preset != PicturePreset.OFF && availability is PictureAvailability.Available
 
+    /** Height of the playing video, kept as state so the suggestion can react to it. */
+    private var sourceHeight by mutableStateOf(0)
+    private var suggestionSeen by mutableStateOf(false)
+
+    /**
+     * A one-line suggestion for this video while Picture is Off and usable. It only ever
+     * shows on the Picture button and in the panel: nothing is switched on automatically.
+     */
+    val suggestionText: String?
+        get() {
+            if (settings.preset != PicturePreset.OFF || availability !is PictureAvailability.Available) return null
+            if (sourceHeight <= 0) return null
+            return when {
+                PictureProfiles.resolveContent(settings.content, detected) == PictureContent.ANIME ||
+                    PictureProfiles.resolveContent(settings.content, detected) == PictureContent.ANIMATION ->
+                    "Suggested: anime-tuned enhancement for this video"
+                sourceHeight <= 576 -> "Suggested: sharpen this low-resolution video"
+                else -> "Suggested: cleaner colour and smoother gradients"
+            }
+        }
+
+    /** True until the panel has been opened for this video: puts a star on the button. */
+    val suggestionPending: Boolean
+        get() = !suggestionSeen && suggestionText != null
+
     private val live = PictureLiveParams()
     private val effect = PictureEnhanceEffect(live)
     private val performance = PicturePerformanceRuntime()
@@ -186,6 +211,7 @@ class PictureEnhanceController(
         comparing = false
         splitView = false
         badDropWindows = 0
+        suggestionSeen = false
         performance.reset()
         live.performanceScale = 1f
         updatePerformanceSource()
@@ -199,7 +225,7 @@ class PictureEnhanceController(
     // ── User actions ─────────────────────────────────────────────────────────────
 
     fun togglePanel() {
-        if (panelOpen) closePanel() else panelOpen = true
+        if (panelOpen) closePanel() else { panelOpen = true; suggestionSeen = true }
     }
 
     fun closePanel() {
@@ -454,6 +480,7 @@ class PictureEnhanceController(
 
     private fun updatePerformanceSource() {
         val format = player.videoFormat ?: return
+        sourceHeight = format.height.coerceAtLeast(0)
         performance.setSource(format.width, format.height, format.frameRate)
         updatePerformancePlan()
     }

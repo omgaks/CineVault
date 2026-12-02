@@ -48,11 +48,12 @@ import org.json.JSONObject
  * session rather than assuming the id is stable for the player's whole
  * lifetime.
  *
- * Settings are persisted per-app (not per-video) in SharedPreferences,
- * matching the pattern already used elsewhere in this codebase (subtitle
- * behavior prefs, secret-folder prefs) — a listener preference like "I like
- * +4dB at 1kHz" is something a person sets once and expects to carry
- * across every video, not something scoped to one file.
+ * Sound settings are remembered PER FILE (see bindVideo): each film or
+ * episode keeps its own on/off, equaliser, bass, virtualiser, reverb,
+ * loudness, compressor, limiter, Auto LUFS and Adaptive Audio choices, and a
+ * file never opened before starts with everything off. Named presets and the
+ * per-output-device assignments stay app-wide, because they are shortcuts
+ * that get applied to whichever file is playing.
  */
 /**
  * Coarse output-device categories a preset can be auto-assigned to.
@@ -155,22 +156,40 @@ internal class AudioFxController(private val context: Context) {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var attachedSessionId: Int = 0
 
+    // App-wide: named presets and per-output-device assignments only.
     private val prefs: SharedPreferences =
         context.getSharedPreferences("cinevault_audio_fx", Context.MODE_PRIVATE)
 
+    // Per file: every sound setting, keyed by the video's path.
+    private val titlePrefs: SharedPreferences =
+        context.getSharedPreferences("cinevault_audio_fx_titles", Context.MODE_PRIVATE)
+    private var boundPath: String? = null
+    private var titleKey: String? = null
+
+    private fun fieldKey(field: String) = "$titleKey|$field"
+    private fun readBool(field: String) = titleKey != null && titlePrefs.getBoolean(fieldKey(field), false)
+    private fun readInt(field: String, default: Int) =
+        if (titleKey == null) default else titlePrefs.getInt(fieldKey(field), default)
+    private fun putBool(field: String, value: Boolean) {
+        if (titleKey != null) titlePrefs.edit().putBoolean(fieldKey(field), value).apply()
+    }
+    private fun putInt(field: String, value: Int) {
+        if (titleKey != null) titlePrefs.edit().putInt(fieldKey(field), value).apply()
+    }
+
     // Exposed for the dashboard to react to without needing its own
     // polling — updated on attach() and whenever a setter below runs.
-    var enabled by mutableStateOf(loadEnabled())
+    var enabled by mutableStateOf(false)
         private set
-    var bandLevelsDb by mutableStateOf(loadBandLevels())
+    var bandLevelsDb by mutableStateOf<List<Int>>(emptyList())
         private set
-    var bassBoostStrength by mutableStateOf(loadIntPref(KEY_BASS_STRENGTH, 0))
+    var bassBoostStrength by mutableStateOf(0)
         private set
-    var virtualizerStrength by mutableStateOf(loadIntPref(KEY_VIRTUALIZER_STRENGTH, 0))
+    var virtualizerStrength by mutableStateOf(0)
         private set
-    var reverbPreset by mutableStateOf(loadIntPref(KEY_REVERB_PRESET, PresetReverb.PRESET_NONE.toInt()).toShort())
+    var reverbPreset by mutableStateOf(PresetReverb.PRESET_NONE)
         private set
-    var loudnessGainMillibels by mutableStateOf(loadIntPref(KEY_LOUDNESS_MB, 0))
+    var loudnessGainMillibels by mutableStateOf(0)
         private set
     // 0-100 — a single overall "how hard should the compressor squeeze"
     // dial, applied uniformly across all MBC bands. DynamicsProcessing
@@ -179,9 +198,9 @@ internal class AudioFxController(private val context: Context) {
     // is a different, bigger piece of work than this pass — this dial is
     // the genuinely useful 80% of it: 0 = compressor bypassed (bands left
     // at their device-default thresholds), 100 = aggressive.
-    var compressorAmount by mutableStateOf(loadIntPref(KEY_COMPRESSOR_AMOUNT, 0))
+    var compressorAmount by mutableStateOf(0)
         private set
-    var limiterEnabled by mutableStateOf(loadEnabled(KEY_LIMITER_ENABLED))
+    var limiterEnabled by mutableStateOf(false)
         private set
     val dynamicsProcessingAvailable: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -223,7 +242,7 @@ internal class AudioFxController(private val context: Context) {
     // change is inaudible-transition, not a jump. Turning adaptive mode
     // off calls restoreManualBaseline(), which re-applies the user's
     // actual persisted values and clears the overlay entirely.
-    var adaptiveAudioEnabled: Boolean by mutableStateOf(loadEnabled(KEY_ADAPTIVE_ENABLED))
+    var adaptiveAudioEnabled: Boolean by mutableStateOf(false)
         private set
     var detectedScene: AudioScene by mutableStateOf(AudioScene.NEUTRAL)
         private set
@@ -284,7 +303,9 @@ internal class AudioFxController(private val context: Context) {
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         audioManager = manager
         runCatching { manager.registerAudioDeviceCallback(audioDeviceCallback, null) }
-        applyOutputProfile(resolveActiveOutputProfile())
+        // Only note what is plugged in. A preset is applied when the output CHANGES while a
+        // file plays, never just because a file opened, so a new file still starts off.
+        currentOutputProfile = resolveActiveOutputProfile()
     }
 
     fun stopAutoSwitching() {
@@ -317,7 +338,7 @@ internal class AudioFxController(private val context: Context) {
     // in attachToPlayer, cleared in detachFromPlayer) is the natural place
     // for the other half of that same relationship, not a new one.
     private var currentPlayer: ExoPlayer? = null
-    var loudnessNormalizationEnabled by mutableStateOf(loadEnabled(KEY_LOUDNESS_NORM_ENABLED))
+    var loudnessNormalizationEnabled by mutableStateOf(false)
         private set
     var isAnalyzingLoudness by mutableStateOf(false)
         private set
@@ -354,9 +375,13 @@ internal class AudioFxController(private val context: Context) {
         }
     }
 
+    /** Auto LUFS only works while the master "Enabled" switch is on. */
+    val loudnessNormalizationActive: Boolean
+        get() = enabled && loudnessNormalizationEnabled
+
     fun updateLoudnessNormalizationEnabled(value: Boolean) {
         loudnessNormalizationEnabled = value
-        prefs.edit().putBoolean(KEY_LOUDNESS_NORM_ENABLED, value).apply()
+        putBool(KEY_LOUDNESS_NORM_ENABLED, value)
         if (!value) {
             // Same reasoning as detachFromPlayer above — turning this off
             // must actually undo its own effect, not just stop applying
@@ -383,7 +408,19 @@ internal class AudioFxController(private val context: Context) {
      * a reasonable next enhancement, not built here.
      */
     suspend fun analyzeAndNormalizeLoudnessOnce(videoPath: String, videoDurationMs: Long) {
-        if (lastAnalyzedVideoPath == videoPath) return
+        if (!enabled || lastAnalyzedVideoPath == videoPath) return
+        // A file already measured keeps its result, so re-opening it does not measure again.
+        if (boundPath == videoPath && titleKey != null) {
+            val measured = titlePrefs.getString(fieldKey(KEY_LUFS_MEASURED), null)?.toDoubleOrNull()
+            val gain = titlePrefs.getString(fieldKey(KEY_LUFS_GAIN), null)?.toDoubleOrNull()
+            if (measured != null && gain != null) {
+                lastMeasuredLufs = measured
+                lastAppliedGainDb = gain
+                applyLoudnessGain(gain)
+                lastAnalyzedVideoPath = videoPath
+                return
+            }
+        }
         analyzeAndNormalizeLoudness(videoPath, videoDurationMs)
         if (lastMeasuredLufs != null) lastAnalyzedVideoPath = videoPath
     }
@@ -416,6 +453,12 @@ internal class AudioFxController(private val context: Context) {
             if (result != null && result.integratedLufs.isFinite()) {
                 lastMeasuredLufs = result.integratedLufs
                 lastAppliedGainDb = result.gainDb
+                if (boundPath == videoPath && titleKey != null) {
+                    titlePrefs.edit()
+                        .putString(fieldKey(KEY_LUFS_MEASURED), result.integratedLufs.toString())
+                        .putString(fieldKey(KEY_LUFS_GAIN), result.gainDb.toString())
+                        .apply()
+                }
                 applyLoudnessGain(result.gainDb)
             }
         } finally {
@@ -424,6 +467,7 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private fun applyLoudnessGain(gainDb: Double) {
+        if (!enabled) return
         if (gainDb >= 0.0) {
             // Boost: LoudnessEnhancer, same effect this controller already
             // exposes as a manual slider — this just sets it
@@ -561,7 +605,7 @@ internal class AudioFxController(private val context: Context) {
 
     fun updateAdaptiveAudioEnabled(value: Boolean) {
         adaptiveAudioEnabled = value
-        prefs.edit().putBoolean(KEY_ADAPTIVE_ENABLED, value).apply()
+        putBool(KEY_ADAPTIVE_ENABLED, value)
         if (!value) {
             restoreManualBaseline()
         }
@@ -675,7 +719,14 @@ internal class AudioFxController(private val context: Context) {
         loudnessEnhancer?.let { runCatching { it.enabled = value } }
         dynamicsProcessing?.let { dp -> runCatching { dp.enabled = value } }
         setTapListening(value)
-        prefs.edit().putBoolean(KEY_ENABLED, value).apply()
+        putBool(KEY_ENABLED, value)
+        if (!value) {
+            // Master off means master off: undo the automatic loudness change too.
+            currentPlayer?.volume = 1f
+            lastMeasuredLufs = null
+            lastAppliedGainDb = null
+            lastAnalyzedVideoPath = null
+        }
     }
 
     fun setBandLevel(bandIndex: Int, db: Int) {
@@ -692,20 +743,20 @@ internal class AudioFxController(private val context: Context) {
         val clamped = strength.coerceIn(0, 1000)
         bassBoostStrength = clamped
         runCatching { bassBoost?.setStrength(clamped.toShort()) }
-        prefs.edit().putInt(KEY_BASS_STRENGTH, clamped).apply()
+        putInt(KEY_BASS_STRENGTH, clamped)
     }
 
     fun updateVirtualizerStrength(strength: Int) {
         val clamped = strength.coerceIn(0, 1000)
         virtualizerStrength = clamped
         runCatching { virtualizer?.setStrength(clamped.toShort()) }
-        prefs.edit().putInt(KEY_VIRTUALIZER_STRENGTH, clamped).apply()
+        putInt(KEY_VIRTUALIZER_STRENGTH, clamped)
     }
 
     fun updateReverbPreset(preset: Short) {
         reverbPreset = preset
         runCatching { presetReverb?.preset = preset }
-        prefs.edit().putInt(KEY_REVERB_PRESET, preset.toInt()).apply()
+        putInt(KEY_REVERB_PRESET, preset.toInt())
     }
 
     fun setLoudnessGain(millibels: Int) {
@@ -717,20 +768,20 @@ internal class AudioFxController(private val context: Context) {
         val clamped = millibels.coerceIn(0, 2000)
         loudnessGainMillibels = clamped
         runCatching { loudnessEnhancer?.setTargetGain(clamped) }
-        prefs.edit().putInt(KEY_LOUDNESS_MB, clamped).apply()
+        putInt(KEY_LOUDNESS_MB, clamped)
     }
 
     fun updateCompressorAmount(amount: Int) {
         val clamped = amount.coerceIn(0, 100)
         compressorAmount = clamped
         dynamicsProcessing?.let { applyCompressorAmount(it, clamped) }
-        prefs.edit().putInt(KEY_COMPRESSOR_AMOUNT, clamped).apply()
+        putInt(KEY_COMPRESSOR_AMOUNT, clamped)
     }
 
     fun updateLimiterEnabled(isOn: Boolean) {
         limiterEnabled = isOn
         dynamicsProcessing?.let { applyLimiterEnabled(it, isOn) }
-        prefs.edit().putBoolean(KEY_LIMITER_ENABLED, isOn).apply()
+        putBool(KEY_LIMITER_ENABLED, isOn)
     }
 
     fun resetAll() {
@@ -815,12 +866,9 @@ internal class AudioFxController(private val context: Context) {
         saveProfileAssignments(updated)
     }
 
-    private fun loadEnabled(key: String = KEY_ENABLED): Boolean = prefs.getBoolean(key, false)
-
-    private fun loadIntPref(key: String, default: Int): Int = prefs.getInt(key, default)
-
     private fun loadBandLevels(): List<Int> {
-        val raw = prefs.getString(KEY_BAND_LEVELS, null) ?: return emptyList()
+        val raw = if (titleKey == null) null else titlePrefs.getString(fieldKey(KEY_BAND_LEVELS), null)
+        if (raw == null) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).map { array.getInt(it) }
@@ -828,9 +876,52 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private fun saveBandLevels(levels: List<Int>) {
+        if (titleKey == null) return
         val array = JSONArray()
         levels.forEach { array.put(it) }
-        prefs.edit().putString(KEY_BAND_LEVELS, array.toString()).apply()
+        titlePrefs.edit().putString(fieldKey(KEY_BAND_LEVELS), array.toString()).apply()
+    }
+
+    /**
+     * Switches the controller to this file's own sound settings. A file never opened before
+     * has none saved, so everything comes up off. Called whenever the playing file changes.
+     */
+    fun bindVideo(path: String) {
+        if (path == boundPath) return
+        boundPath = path
+        titleKey = "t" + path.hashCode().toString(16)
+        lastMeasuredLufs = null
+        lastAppliedGainDb = null
+        lastAnalyzedVideoPath = null
+        currentPlayer?.volume = 1f
+
+        enabled = readBool(KEY_ENABLED)
+        val saved = loadBandLevels()
+        bandLevelsDb = if (bandCount > 0) (0 until bandCount.toInt()).map { saved.getOrElse(it) { 0 } } else saved
+        bassBoostStrength = readInt(KEY_BASS_STRENGTH, 0)
+        virtualizerStrength = readInt(KEY_VIRTUALIZER_STRENGTH, 0)
+        reverbPreset = readInt(KEY_REVERB_PRESET, PresetReverb.PRESET_NONE.toInt()).toShort()
+        loudnessGainMillibels = readInt(KEY_LOUDNESS_MB, 0)
+        compressorAmount = readInt(KEY_COMPRESSOR_AMOUNT, 0)
+        limiterEnabled = readBool(KEY_LIMITER_ENABLED)
+        loudnessNormalizationEnabled = readBool(KEY_LOUDNESS_NORM_ENABLED)
+        adaptiveAudioEnabled = readBool(KEY_ADAPTIVE_ENABLED)
+        pushStateToEffects()
+    }
+
+    /** Writes the current values into the live effects (used when the file changes). */
+    private fun pushStateToEffects() {
+        updateEnabled(enabled)
+        equalizer?.let { eq ->
+            bandLevelsDb.forEachIndexed { index, db ->
+                runCatching { eq.setBandLevel(index.toShort(), (db * 100).toShort()) }
+            }
+        }
+        runCatching { bassBoost?.setStrength(bassBoostStrength.toShort()) }
+        runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
+        runCatching { presetReverb?.preset = reverbPreset }
+        runCatching { loudnessEnhancer?.setTargetGain(loudnessGainMillibels) }
+        restoreManualBaseline()
     }
 
     private fun loadPresets(): List<AudioFxPreset> {
@@ -874,6 +965,8 @@ internal class AudioFxController(private val context: Context) {
         private const val KEY_COMPRESSOR_AMOUNT = "compressor_amount"
         private const val KEY_LIMITER_ENABLED = "limiter_enabled"
         private const val KEY_LOUDNESS_NORM_ENABLED = "loudness_normalization_enabled"
+        private const val KEY_LUFS_MEASURED = "lufs_measured"
+        private const val KEY_LUFS_GAIN = "lufs_gain_db"
         private const val KEY_PRESETS = "presets"
         private const val KEY_PROFILE_ASSIGNMENTS = "profile_assignments"
         private const val KEY_ADAPTIVE_ENABLED = "adaptive_audio_enabled"

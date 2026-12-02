@@ -18,11 +18,14 @@ object PictureHdrRouting {
             colorInfo?.colorSpace == C.COLOR_SPACE_BT709 &&
             colorInfo.hdrStaticInfo == null &&
             (format.codecs == null || !format.codecs!!.contains("hvc", ignoreCase = true))
+        // Most ordinary downloads (x265/HEVC, VP9, AV1 encodes) carry no colour tag at all. A
+        // file that is plainly 8-bit cannot be HDR10/HLG (those need 10 bits), so it is SDR.
+        val knownSdr = knownSdrAvc || isPlainEightBit(format)
         val transfer = when (colorInfo?.colorTransfer) {
             C.COLOR_TRANSFER_ST2084 -> PictureHdrPolicy.Transfer.PQ
             C.COLOR_TRANSFER_HLG -> PictureHdrPolicy.Transfer.HLG
             C.COLOR_TRANSFER_SDR -> PictureHdrPolicy.Transfer.SDR
-            else -> if (knownSdrAvc) PictureHdrPolicy.Transfer.SDR else PictureHdrPolicy.Transfer.UNKNOWN
+            else -> if (knownSdr) PictureHdrPolicy.Transfer.SDR else PictureHdrPolicy.Transfer.UNKNOWN
         }
         val kind = if (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION)
             PictureHdrPolicy.Format.DOLBY_VISION else PictureHdrPolicy.Format.STANDARD
@@ -42,6 +45,31 @@ object PictureHdrRouting {
                     policy.hdrDetected,
                     "HDR GPU integration pending device verification",
                 )
+        }
+    }
+
+    /**
+     * True when the file clearly says it is 8-bit (container bit depth, or the codec string:
+     * HEVC Main, AVC 8-bit profiles, VP9 profile 0, AV1 8-bit) and carries no HDR metadata.
+     */
+    @OptIn(UnstableApi::class)
+    internal fun isPlainEightBit(format: Format): Boolean {
+        val colorInfo = format.colorInfo
+        if (colorInfo?.hdrStaticInfo != null) return false
+        if (colorInfo?.colorSpace == C.COLOR_SPACE_BT2020) return false
+        if (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) return false
+        if (colorInfo != null && colorInfo.lumaBitdepth == 8) return true
+        val codecs = format.codecs?.lowercase() ?: return false
+        val parts = codecs.split('.')
+        return when {
+            codecs.startsWith("hvc1.") || codecs.startsWith("hev1.") -> parts.getOrNull(1) == "1"
+            codecs.startsWith("avc1.") || codecs.startsWith("avc3.") -> {
+                val profile = parts.getOrNull(1)?.take(2)
+                profile != null && profile != "6e" && profile != "7a" && profile != "f4" && profile != "2c"
+            }
+            codecs.startsWith("vp09.") -> parts.getOrNull(1) == "00" && parts.getOrNull(3).let { it == null || it == "08" }
+            codecs.startsWith("av01.") -> parts.getOrNull(3) == "08"
+            else -> false
         }
     }
 }

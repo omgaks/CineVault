@@ -305,7 +305,7 @@ private fun MainPage(
         maxLines = 2,
     )
 
-    val message = unavailable?.reason ?: controller.note
+    val message = unavailable?.reason ?: controller.note ?: controller.suggestionText
     if (message != null) {
         Text(message, color = AmberCore, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
     }
