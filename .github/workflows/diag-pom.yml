@@ -1,0 +1,13 @@
+name: diag-pom
+on:
+  push:
+    branches: [diag-pom]
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          u=org/jetbrains/kotlin/plugin/compose/org.jetbrains.kotlin.plugin.compose.gradle.plugin/2.2.10/org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.2.10.pom
+          for h in https://plugins.gradle.org/m2 https://repo.maven.apache.org/maven2; do
+            echo "== $h"; curl -sS -o p.pom -w "%{http_code}\n" $h/$u; sha256sum p.pom; cat p.pom
+          done
