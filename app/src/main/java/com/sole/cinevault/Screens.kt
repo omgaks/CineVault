@@ -345,6 +345,7 @@ fun LibraryGridCard(
     val qualityChip = remember(item.video.name) {
         val badges = mediaBadgesFromName(item.video.name)
         listOfNotNull(
+            badges.firstOrNull { it == "3D" },
             badges.firstOrNull { it == "4K" || it == "1080p" || it == "720p" },
             badges.firstOrNull { it == "HDR" }
         ).joinToString(" ")

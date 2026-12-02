@@ -28,7 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -95,6 +98,30 @@ internal fun AudioFxDashboard(
             )
         }
 
+        if (!controller.enabled) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Turn Enabled on to adjust the sound for this file.",
+                color = TextMuted,
+                fontSize = 10.sp,
+            )
+        }
+
+        // Everything below is locked until the master switch is on: dimmed, and every touch is
+        // swallowed before it can reach a switch or slider.
+        Column(
+            modifier = Modifier
+                .alpha(if (controller.enabled) 1f else 0.38f)
+                .pointerInput(controller.enabled) {
+                    if (!controller.enabled) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                }
+        ) {
         Spacer(modifier = Modifier.height(14.dp))
         NightCitySkyline(
             fft = controller.fft,
@@ -244,6 +271,7 @@ internal fun AudioFxDashboard(
                 .clickable { controller.resetAll() }
                 .padding(vertical = 8.dp)
         )
+        }
     }
 }
 

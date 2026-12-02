@@ -997,6 +997,16 @@ fun VideoPlayerScreen(
         val showPrevNextButtons = episodeRuntime.showPrevNextButtons
         val hasNextVideo = episodeRuntime.hasNextVideo
 
+        // When a film or episode finishes and nothing is queued to play next, leave the player
+        // for the page it was opened from (the episode list, or the library for a film) so the
+        // next thing can be picked there, instead of parking on a replay button.
+        LaunchedEffect(isVideoEnded, autoPlayEnabled, hasNextVideo) {
+            if (isVideoEnded && !(autoPlayEnabled && hasNextVideo)) {
+                kotlinx.coroutines.delay(900)
+                if (isVideoEnded) latestOnBack()
+            }
+        }
+
         // A film flagged as having a scene after the credits but with no exact time: work out
         // a likely start from audio + subtitles and show it with a confidence percentage.
         PlayerFilmLoudnessEffect(

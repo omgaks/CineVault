@@ -59,8 +59,13 @@ internal fun PlayerSessionLifecycle(
         activity?.enterImmersiveModeForPlayer()
     }
 
-    LaunchedEffect(player, videoPath, audioFxController.loudnessNormalizationEnabled) {
-        if (!audioFxController.loudnessNormalizationEnabled || isStreamMedia) return@LaunchedEffect
+    // Each file has its own sound settings; a file never opened before starts with them off.
+    LaunchedEffect(videoPath) {
+        audioFxController.bindVideo(videoPath)
+    }
+
+    LaunchedEffect(player, videoPath, audioFxController.loudnessNormalizationActive) {
+        if (!audioFxController.loudnessNormalizationActive || isStreamMedia) return@LaunchedEffect
         while (player.playbackState != androidx.media3.common.Player.STATE_READY) {
             delay(250L)
         }

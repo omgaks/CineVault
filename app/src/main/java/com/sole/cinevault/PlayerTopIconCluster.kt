@@ -199,12 +199,12 @@ internal fun TopIconCluster(
             val drift by rememberLoop(motion && pictureActive, -2.5f, 2.5f, 1100)
             NeonPill(
                 icon = Icons.Rounded.Tune,
-                label = "PICTURE",
+                label = if (picture.suggestionPending) "PICTURE \u2726" else "PICTURE",
                 accent = NeonRose,
                 contentDescription = "Picture settings",
                 compact = isLandscape,
                 modifier = wide,
-                highlighted = pictureActive,
+                highlighted = pictureActive || picture.suggestionPending,
                 iconModifier = Modifier.graphicsLayer { translationX = drift.dp.toPx() },
                 bobPhaseMs = 1350,
                 onClick = { picture.togglePanel() },

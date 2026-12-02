@@ -41,7 +41,7 @@ private suspend fun localFileSize(path: String): Long = withContext(Dispatchers.
 }
 
 private fun qualityBadges(fileName: String): List<String> =
-    mediaBadgesFromName(fileName).filter { it == "4K" || it == "1080p" || it == "720p" || it == "HDR" || it == "HEVC" || it == "ATMOS" }
+    mediaBadgesFromName(fileName).filter { it == "3D" || it == "4K" || it == "1080p" || it == "720p" || it == "HDR" || it == "HEVC" || it == "ATMOS" }
 
 /**
  * Details view: a bigger poster with year, genres, rating logos, a short
