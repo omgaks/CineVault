@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Mp4FragmentScannerTest {
@@ -59,5 +60,33 @@ class Mp4FragmentScannerTest {
         val data = box("ftyp", ByteArray(8)) + moov(1, 90_000)
         assertNull(Mp4FragmentScanner.scan(MemorySource(data)))
         assertNull(Mp4FragmentScanner.scan(MemorySource(ByteArray(0))))
+    }
+
+    @Test
+    fun probeFindsAFragmentStartedNearAnyBytePosition() {
+        val data = file(listOf(0, 180_000, 360_000, 540_000))
+        val source = MemorySource(data)
+        val indexer = Mp4Indexer()
+        assertTrue(indexer.prepare(source))
+        val all = Mp4FragmentScanner.scan(source)!!
+        val found = indexer.probeNear(source, all.offsets[1] + 5, 1_000_000L)
+        assertNotNull(found)
+        assertEquals(all.offsets[2], found!!.offset)
+        assertEquals(4_000_000L, found.timeUs)
+    }
+
+    @Test
+    fun aPausedScanCarriesOnWhereItStopped() {
+        val data = file(listOf(0, 180_000, 360_000, 540_000))
+        val source = MemorySource(data)
+        val indexer = Mp4Indexer()
+        assertTrue(indexer.prepare(source))
+        val live = LiveIndex()
+        var calls = 0
+        indexer.scanFrom(source, live, indexer.firstOffset, 0L, { calls++ >= 4 }, Long.MAX_VALUE)
+        assertEquals(2, live.size)
+        indexer.scanFrom(source, live, live.resumeAt, 0L, { false }, Long.MAX_VALUE)
+        assertEquals(4, live.size)
+        assertTrue(live.complete)
     }
 }

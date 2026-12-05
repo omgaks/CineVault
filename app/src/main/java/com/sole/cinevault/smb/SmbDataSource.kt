@@ -11,6 +11,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.sole.cinevault.playback.seekindex.IndexingExtractorsFactory
+import com.sole.cinevault.playback.seekindex.SeekIndexStore
 import jcifs.smb.SmbFile
 import jcifs.smb.SmbFileInputStream
 import java.io.IOException
@@ -209,7 +210,8 @@ class CineVaultDataSourceFactory(private val appContext: Context) : DataSource.F
 @UnstableApi
 fun cineVaultMediaSourceFactory(context: Context): DefaultMediaSourceFactory {
     val dataSources = CineVaultDataSourceFactory(context.applicationContext)
-    // MKV files with no seek table get one built by scanning (see MatroskaSeekIndex.kt).
+    // Files with no seek table get one built in the background and saved (see SeekIndexExtractors.kt).
+    SeekIndexStore.init(context)
     return DefaultMediaSourceFactory(context, IndexingExtractorsFactory(dataSources))
         .setDataSourceFactory(dataSources)
 }
