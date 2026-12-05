@@ -21,35 +21,20 @@ import java.io.IOException
 // ── Why this file exists ────────────────────────────────────────────────
 // Some downloaded MKV files (and fragmented MP4 files) have no seek table. The stock player then cannot jump
 // anywhere and a skip restarts the film from 0, while VLC copes because it scans the file
-// and builds its own index. This does the same: when an MKV reports "no seek table", the
-// clusters are scanned once (MkvClusterScanner) and a real seek map is handed to the player.
-
-/** Remembers scanned indexes so re-opening a film does not scan it again. */
-internal object SeekIndexCache {
-    private const val MAX_ENTRIES = 24
-    private val entries = object : LinkedHashMap<String, ClusterIndex>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ClusterIndex>?) = size > MAX_ENTRIES
-    }
-
-    @Synchronized
-    fun get(key: String): ClusterIndex? = entries[key]
-
-    @Synchronized
-    fun put(key: String, index: ClusterIndex) {
-        // A partial index is not kept: next time the scan gets a fresh try.
-        if (index.complete) entries[key] = index
-    }
-}
+// and builds its own index. This does the same, but without making you wait: the film starts
+// at once, a background scan builds the index while it plays (saved on the device), and a jump
+// to a part not scanned yet finds its place by estimating where that moment sits in the file.
 
 /** Reads a file through the app's own data sources (local files and smb://). */
 @UnstableApi
 internal class DataSourceByteSource(
     private val uri: Uri,
     factory: DataSource.Factory,
+    knownLength: Long? = null,
 ) : ByteSource {
     private val dataSource: DataSource = factory.createDataSource()
 
-    override val length: Long = run {
+    override val length: Long = knownLength ?: run {
         try {
             val declared = dataSource.open(DataSpec.Builder().setUri(uri).build())
             if (declared == C.LENGTH_UNSET.toLong()) -1L else declared
@@ -91,10 +76,10 @@ internal class DataSourceByteSource(
     }
 }
 
-/** A seek map backed by the scanned cluster list. */
+/** A seek map backed by the live index: scanned pieces first, then the jump-ahead for the rest. */
 @UnstableApi
-internal class ClusterSeekMap(
-    private val index: ClusterIndex,
+internal class LiveSeekMap(
+    private val session: IndexSession,
     private val durationUs: Long,
 ) : SeekMap {
     override fun isSeekable(): Boolean = true
@@ -102,22 +87,23 @@ internal class ClusterSeekMap(
     override fun getDurationUs(): Long = durationUs
 
     override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
-        val i = index.floorIndex(timeUs.coerceAtLeast(0L))
-        if (i < 0) return SeekMap.SeekPoints(SeekPoint.START)
-        val here = SeekPoint(index.timesUs[i], index.offsets[i])
-        if (index.timesUs[i] >= timeUs || i + 1 >= index.size) return SeekMap.SeekPoints(here)
-        return SeekMap.SeekPoints(here, SeekPoint(index.timesUs[i + 1], index.offsets[i + 1]))
+        val point = session.seekPoint(timeUs) ?: return SeekMap.SeekPoints(SeekPoint.START)
+        val here = SeekPoint(point.timeUs, point.offset)
+        val next = session.live.nextAfter(timeUs)
+        if (next == null || point.timeUs >= timeUs || next.timeUs <= point.timeUs) return SeekMap.SeekPoints(here)
+        return SeekMap.SeekPoints(here, SeekPoint(next.timeUs, next.offset))
     }
 }
 
-/** Wraps a stock reader (Matroska or fragmented MP4) and swaps an "unseekable" map for a scanned one. */
+/** Wraps a stock reader (Matroska or fragmented MP4) and swaps an "unseekable" map for a live one. */
 @UnstableApi
 internal class IndexingExtractor(
     private val delegate: Extractor,
     private val uri: Uri,
     private val dataSources: DataSource.Factory,
-    private val scan: (ByteSource, () -> Boolean) -> ClusterIndex?,
+    private val newIndexer: () -> FormatIndexer,
 ) : Extractor {
+    private var session: IndexSession? = null
 
     override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
 
@@ -139,19 +125,22 @@ internal class IndexingExtractor(
 
     override fun seek(position: Long, timeUs: Long) = delegate.seek(position, timeUs)
 
-    override fun release() = delegate.release()
+    override fun release() {
+        session?.let { SeekIndexSessions.release(it) }
+        session = null
+        delegate.release()
+    }
 
     private fun upgraded(original: SeekMap): SeekMap {
-        val source = DataSourceByteSource(uri, dataSources)
-        try {
-            val key = "$uri|${source.length}"
-            val index = SeekIndexCache.get(key) ?: scan(source) { Thread.currentThread().isInterrupted }?.also { SeekIndexCache.put(key, it) }
-            if (index == null || index.size < 2) return original
-            val declared = original.durationUs
-            return ClusterSeekMap(index, if (declared != C.TIME_UNSET) declared else index.durationUs)
-        } finally {
-            source.release()
+        val s = SeekIndexSessions.acquire(uri, dataSources, newIndexer) ?: return original
+        val declared = if (original.durationUs != C.TIME_UNSET) original.durationUs else -1L
+        val duration = s.resolveDuration(declared)
+        if (duration <= 0L) {
+            SeekIndexSessions.release(s)
+            return original
         }
+        session = s
+        return LiveSeekMap(s, duration)
     }
 }
 
@@ -176,13 +165,9 @@ internal class IndexingExtractorsFactory(
                 when {
                     !scannable -> it
                     it is MatroskaExtractor ->
-                        IndexingExtractor(it, uri, dataSources) { src, cancelled ->
-                            MkvClusterScanner.scan(src, isCancelled = cancelled)
-                        }
+                        IndexingExtractor(it, uri, dataSources) { MkvIndexer() }
                     it is FragmentedMp4Extractor ->
-                        IndexingExtractor(it, uri, dataSources) { src, cancelled ->
-                            Mp4FragmentScanner.scan(src, isCancelled = cancelled)
-                        }
+                        IndexingExtractor(it, uri, dataSources) { Mp4Indexer() }
                     else -> it
                 }
             }

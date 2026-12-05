@@ -3,68 +3,29 @@ package com.sole.cinevault.playback.seekindex
 /**
  * Builds a seek index for a fragmented MP4 that has none (no sidx box): walks the top-level
  * boxes and notes where each moof (movie fragment) starts and the time its video track
- * begins at. Only the small fragment headers are read, never the media data.
+ * begins at. Only the small fragment headers are read, never the media data. [Mp4Indexer] does
+ * the real work so it can run in the background while the film plays; [scan] runs it once to
+ * the end and is kept for tests.
  */
 internal object Mp4FragmentScanner {
-    private const val MAX_MOOV_BYTES = 8L * 1024 * 1024
-    private const val MAX_MOOF_BYTES = 1L * 1024 * 1024
+    internal const val MAX_MOOV_BYTES = 8L * 1024 * 1024
+    internal const val MAX_MOOF_BYTES = 1L * 1024 * 1024
 
-    private class Box(val type: String, val start: Long, val bodyStart: Long, val size: Long)
+    internal class Box(val type: String, val start: Long, val bodyStart: Long, val size: Long)
 
-    private class TrackInfo(var id: Int = -1, var timescale: Long = 0, var video: Boolean = false)
+    internal class TrackInfo(var id: Int = -1, var timescale: Long = 0, var video: Boolean = false)
 
     fun scan(source: ByteSource, timeBudgetMs: Long = 20_000L, isCancelled: () -> Boolean = { false }): ClusterIndex? {
+        val indexer = Mp4Indexer()
+        if (!indexer.prepare(source)) return null
+        val live = LiveIndex()
         val deadline = System.nanoTime() + timeBudgetMs * 1_000_000L
-        val fileLength = source.length
-        var track: TrackInfo? = null
-        var movieDurationUs = -1L
-        val times = ArrayList<Long>()
-        val offsets = ArrayList<Long>()
-        var complete = true
-        var position = 0L
-
-        while (fileLength < 0 || position < fileLength) {
-            if (isCancelled() || System.nanoTime() > deadline) { complete = false; break }
-            val box = readBox(source, position, fileLength)
-            if (box == null) {
-                complete = fileLength < 0 || position >= fileLength - 16
-                break
-            }
-            when (box.type) {
-                "moov" -> if (box.size - (box.bodyStart - box.start) in 1..MAX_MOOV_BYTES) {
-                    val body = source.read(box.bodyStart, (box.size - (box.bodyStart - box.start)).toInt())
-                    val parsed = parseMoov(body)
-                    track = parsed.first
-                    movieDurationUs = parsed.second
-                }
-                "moof" -> {
-                    val t = track
-                    val bodyLength = box.size - (box.bodyStart - box.start)
-                    if (t != null && t.timescale > 0 && bodyLength in 1..MAX_MOOF_BYTES) {
-                        val body = source.read(box.bodyStart, bodyLength.toInt())
-                        val ticks = fragmentStartTicks(body, t.id)
-                        if (ticks >= 0) {
-                            times.add(ticks * 1_000_000L / t.timescale)
-                            offsets.add(box.start)
-                        }
-                    }
-                }
-            }
-            if (box.size <= 0) { complete = false; break }
-            position = box.start + box.size
-        }
-
-        if (times.isEmpty()) return null
-        val last = times[times.size - 1]
-        val duration = when {
-            movieDurationUs > last -> movieDurationUs
-            times.size >= 2 -> last + (last - times[0]) / (times.size - 1)
-            else -> last
-        }
-        return ClusterIndex(times.toLongArray(), offsets.toLongArray(), duration, complete)
+        indexer.scanFrom(source, live, indexer.firstOffset, 0L, isCancelled, deadline)
+        if (live.size == 0) return null
+        return live.toClusterIndex(indexer.declaredDurationUs)
     }
 
-    private fun u32(b: ByteArray, at: Int): Long {
+    internal fun u32(b: ByteArray, at: Int): Long {
         if (at < 0 || at + 4 > b.size) return -1
         return ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or
             ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
@@ -76,10 +37,10 @@ internal object Mp4FragmentScanner {
         return if (hi < 0 || lo < 0) -1 else (hi shl 32) or lo
     }
 
-    private fun type(b: ByteArray, at: Int): String =
+    internal fun type(b: ByteArray, at: Int): String =
         if (at + 4 > b.size) "" else String(b, at, 4, Charsets.ISO_8859_1)
 
-    private fun readBox(source: ByteSource, position: Long, fileLength: Long): Box? {
+    internal fun readBox(source: ByteSource, position: Long, fileLength: Long): Box? {
         val head = source.read(position, 16)
         if (head.size < 8) return null
         var size = u32(head, 0)
@@ -111,7 +72,7 @@ internal object Mp4FragmentScanner {
     }
 
     /** Picks the video track (else the first) and reads the movie duration. */
-    private fun parseMoov(body: ByteArray): Pair<TrackInfo?, Long> {
+    internal fun parseMoov(body: ByteArray): Pair<TrackInfo?, Long> {
         var chosen: TrackInfo? = null
         var durationUs = -1L
         for ((t, s, e) in children(body, 0, body.size)) {
@@ -144,7 +105,7 @@ internal object Mp4FragmentScanner {
     }
 
     /** Start time (in the track's ticks) of the video track's part of this fragment, or -1. */
-    private fun fragmentStartTicks(moofBody: ByteArray, trackId: Int): Long {
+    internal fun fragmentStartTicks(moofBody: ByteArray, trackId: Int): Long {
         for ((t, s, e) in children(moofBody, 0, moofBody.size)) {
             if (t != "traf") continue
             var id = -1
@@ -159,5 +120,143 @@ internal object Mp4FragmentScanner {
             if (id == trackId && ticks >= 0) return ticks
         }
         return -1
+    }
+}
+
+/** Finds the fragments of a fragmented MP4, in the background while the film plays. */
+internal class Mp4Indexer : FormatIndexer {
+    @Volatile private var track: Mp4FragmentScanner.TrackInfo? = null
+    @Volatile override var declaredDurationUs: Long = -1L
+        private set
+    @Volatile override var firstOffset: Long = -1L
+        private set
+
+    override fun prepare(source: ByteSource): Boolean {
+        val fileLength = source.length
+        var position = 0L
+        var hops = 0
+        while (hops < MAX_HEADER_HOPS && (fileLength < 0 || position < fileLength)) {
+            hops++
+            val box = Mp4FragmentScanner.readBox(source, position, fileLength) ?: return false
+            when (box.type) {
+                "moov" -> {
+                    val bodyLength = box.size - (box.bodyStart - box.start)
+                    if (bodyLength in 1..Mp4FragmentScanner.MAX_MOOV_BYTES) {
+                        val body = source.read(box.bodyStart, bodyLength.toInt())
+                        val parsed = Mp4FragmentScanner.parseMoov(body)
+                        track = parsed.first
+                        declaredDurationUs = parsed.second
+                    }
+                }
+                "moof" -> {
+                    firstOffset = position
+                    val t = track
+                    return t != null && t.timescale > 0
+                }
+            }
+            if (box.size <= 0) return false
+            position = box.start + box.size
+        }
+        return false
+    }
+
+    override fun scanFrom(
+        source: ByteSource,
+        live: LiveIndex,
+        start: Long,
+        pauseMs: Long,
+        isCancelled: () -> Boolean,
+        deadlineNs: Long,
+    ) {
+        val t = track
+        if (t == null || t.timescale <= 0) {
+            live.resumeAt = start
+            live.stalled = true
+            return
+        }
+        val fileLength = source.length
+        var position = start
+        while (fileLength < 0 || position < fileLength) {
+            if (isCancelled() || System.nanoTime() > deadlineNs) {
+                live.resumeAt = position
+                return
+            }
+            val box = Mp4FragmentScanner.readBox(source, position, fileLength)
+            if (box == null) {
+                live.resumeAt = position
+                if (fileLength < 0 || position >= fileLength - 16) live.complete = true else live.stalled = true
+                return
+            }
+            if (box.type == "moof") {
+                val point = readFragment(source, box, t)
+                if (point != null) live.add(point.timeUs, point.offset)
+            }
+            if (box.size <= 0) {
+                live.resumeAt = position
+                live.stalled = true
+                return
+            }
+            position = box.start + box.size
+            if (pauseMs > 0) {
+                try {
+                    Thread.sleep(pauseMs)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    live.resumeAt = position
+                    return
+                }
+            }
+        }
+        live.resumeAt = position
+        live.complete = true
+    }
+
+    private fun readFragment(source: ByteSource, box: Mp4FragmentScanner.Box, t: Mp4FragmentScanner.TrackInfo): IndexPoint? {
+        val bodyLength = box.size - (box.bodyStart - box.start)
+        if (bodyLength !in 1..Mp4FragmentScanner.MAX_MOOF_BYTES) return null
+        val body = source.read(box.bodyStart, bodyLength.toInt())
+        val ticks = Mp4FragmentScanner.fragmentStartTicks(body, t.id)
+        if (ticks < 0) return null
+        return IndexPoint(ticks * 1_000_000L / t.timescale, box.start)
+    }
+
+    override fun probeNear(source: ByteSource, approx: Long, maxBytes: Long): IndexPoint? {
+        val t = track ?: return null
+        val fileLength = source.length
+        var from = maxOf(approx, firstOffset)
+        var window = 256 * 1024
+        var searched = 0L
+        while (searched < maxBytes && (fileLength < 0 || from < fileLength)) {
+            val buf = source.read(from, window)
+            if (buf.size < 8) return null
+            var i = 4
+            while (i <= buf.size - 4) {
+                if (buf[i] == 'm'.code.toByte() && buf[i + 1] == 'o'.code.toByte() &&
+                    buf[i + 2] == 'o'.code.toByte() && buf[i + 3] == 'f'.code.toByte()
+                ) {
+                    val point = verifyFragment(source, from + i - 4, t, fileLength)
+                    if (point != null) return point
+                }
+                i++
+            }
+            val step = (buf.size - 8).toLong().coerceAtLeast(1L)
+            from += step
+            searched += step
+            window = minOf(window * 2, 2 * 1024 * 1024)
+        }
+        return null
+    }
+
+    /** Checks that a moof really starts at [start]: sensible size, and a media data box right after it. */
+    private fun verifyFragment(source: ByteSource, start: Long, t: Mp4FragmentScanner.TrackInfo, fileLength: Long): IndexPoint? {
+        val box = Mp4FragmentScanner.readBox(source, start, fileLength) ?: return null
+        if (box.type != "moof" || box.size < 16 || box.size > Mp4FragmentScanner.MAX_MOOF_BYTES) return null
+        val after = source.read(box.start + box.size, 8)
+        if (after.size < 8 || Mp4FragmentScanner.type(after, 4) != "mdat") return null
+        return readFragment(source, box, t)
+    }
+
+    private companion object {
+        const val MAX_HEADER_HOPS = 64
     }
 }
