@@ -93,3 +93,19 @@ class LiveIndexTest {
         assertNull(SeekIndexStore.load("smb://nas/films/c.mkv", 100, 0))
     }
 }
+
+class SeekIndexProgressTest {
+    @Test
+    fun showsHowMuchOfTheFilmIsScannedAndNothingOnceFinished() {
+        val live = LiveIndex()
+        live.add(0, 10)
+        live.add(30_000_000, 900)
+        live.durationUs = 120_000_000
+        SeekIndexProgress.register("smb://nas/films/p.mkv", live)
+        assertEquals(0.25f, SeekIndexProgress.scannedFraction("smb://nas/films/p.mkv"), 0.001f)
+        live.complete = true
+        assertEquals(1f, SeekIndexProgress.scannedFraction("smb://nas/films/p.mkv"), 0.001f)
+        SeekIndexProgress.unregister(live)
+        assertEquals(1f, SeekIndexProgress.scannedFraction("smb://nas/films/p.mkv"), 0.001f)
+    }
+}
