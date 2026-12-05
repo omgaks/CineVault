@@ -58,13 +58,15 @@ internal fun BoxScope.PlayerSeekDock(
     onSeekFinished: (Long) -> Unit,
     markers: List<SeekMarker> = emptyList(),
     bufferedProvider: () -> Long = { 0L },
+    indexedFractionProvider: () -> Float = { 1f },
 ) {
     var originMs by remember { mutableLongStateOf(0L) }
     var fine by remember { mutableFloatStateOf(1f) }
     var buffered by remember { mutableLongStateOf(0L) }
+    var indexedFraction by remember { mutableFloatStateOf(1f) }
     var showRemaining by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        while (true) { buffered = bufferedProvider(); delay(1000) }
+        while (true) { buffered = bufferedProvider(); indexedFraction = indexedFractionProvider(); delay(1000) }
     }
     val frac = if (duration > 0L) previewPosition.toFloat() / duration else 0f
     val bandLabel = markers.firstOrNull { it.endFraction > it.startFraction && frac in it.startFraction..it.endFraction }?.let {
@@ -113,6 +115,7 @@ internal fun BoxScope.PlayerSeekDock(
                 onSeekFinished = onSeekFinished,
                 markers = markers,
                 bufferedMs = buffered,
+                indexedFraction = indexedFraction,
                 onScrub = { o, f -> originMs = o; fine = f },
             )
         }

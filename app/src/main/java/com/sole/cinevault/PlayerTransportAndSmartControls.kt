@@ -251,6 +251,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         isDraggingSeekbar = isDraggingSeekbar,
         seed = currentVideoPath.hashCode(),
         bufferedProvider = { player.bufferedPosition },
+        indexedFractionProvider = { com.sole.cinevault.playback.seekindex.SeekIndexProgress.scannedFraction(currentVideoPath) },
         markers = remember(smartSegmentResult, duration) { seekMarkersFor(smartSegmentResult, duration) },
         onPreviewPositionChanged = { pos ->
             onDraggingSeekbarChanged(true)

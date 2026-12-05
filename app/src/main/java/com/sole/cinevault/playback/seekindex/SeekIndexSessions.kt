@@ -173,6 +173,7 @@ internal object SeekIndexSessions {
         val session = IndexSession(key, uri, factory, indexer, live, length, modified, probe)
         session.refs = 1
         sessions[key] = session
+        SeekIndexProgress.register(key, live)
         session.startScanner()
         return session
     }
@@ -194,6 +195,7 @@ internal object SeekIndexSessions {
 
     private fun drop(session: IndexSession) {
         session.releaseSources()
+        SeekIndexProgress.unregister(session.live)
         val iterator = sessions.entries.iterator()
         while (iterator.hasNext()) {
             if (iterator.next().value === session) iterator.remove()

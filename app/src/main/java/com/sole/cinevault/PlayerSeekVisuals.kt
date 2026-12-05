@@ -50,7 +50,7 @@ import com.sole.cinevault.ui.theme.*
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolean, seed: Int, onPreviewPositionChanged: (Long) -> Unit, onSeekFinished: (Long) -> Unit, markers: List<SeekMarker> = emptyList(), bufferedMs: Long = 0L, onScrub: (Long, Float) -> Unit = { _, _ -> }) {
+internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolean, seed: Int, onPreviewPositionChanged: (Long) -> Unit, onSeekFinished: (Long) -> Unit, markers: List<SeekMarker> = emptyList(), bufferedMs: Long = 0L, indexedFraction: Float = 1f, onScrub: (Long, Float) -> Unit = { _, _ -> }) {
     var localPosition by remember { mutableLongStateOf(position) }
     LaunchedEffect(position, isDragging) { if (!isDragging) localPosition = position }
     val haptic = LocalHapticFeedback.current
@@ -129,6 +129,12 @@ internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolea
                         val bx1 = size.width * (bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
                         var dx = tx + 9.dp.toPx()
                         while (dx < bx1) { drawCircle(Color.White.copy(alpha = 0.55f * threadAlpha), 1.4.dp.toPx(), Offset(dx, cy)); dx += 9.dp.toPx() }
+                    }
+                    // How far the background scan has mapped the file (only while one is running):
+                    // a faint line just under the track, so you can see where jumping is exact.
+                    if (indexedFraction in 0.001f..0.999f) {
+                        val iy = cy + 6.dp.toPx()
+                        drawLine(Color(0xFF6FC3FF).copy(alpha = 0.55f * threadAlpha), Offset(0f, iy), Offset(size.width * indexedFraction, iy), 1.5.dp.toPx())
                     }
                     // Scene-break ticks.
                     cutFractions.forEach { fr ->
