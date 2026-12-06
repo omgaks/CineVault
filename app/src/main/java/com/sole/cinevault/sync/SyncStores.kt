@@ -263,7 +263,7 @@ object SyncStores {
         com.sole.cinevault.profiles.ParentalPolicy.load(context)
     }
 
-    private fun deviceId(context: Context): String {
+    internal fun deviceId(context: Context): String {
         val p = context.applicationContext.getSharedPreferences("cinevault_sync", Context.MODE_PRIVATE)
         return p.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("device_id", it).apply() }
     }
