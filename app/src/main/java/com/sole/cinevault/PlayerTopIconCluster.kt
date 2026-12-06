@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.casting.CastSessionRuntime
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.picture.PictureEnhanceRegistry
 import com.sole.cinevault.ui.theme.GlassSurface
@@ -97,6 +99,12 @@ internal fun TopIconCluster(
     val motion = rememberMotionEnabled()
     val nearby = remember(context) { CineVaultNearbyRuntime.get(context) }
     val connectState by nearby.connectState.collectAsState()
+    val castRuntime = remember { CastSessionRuntime() }
+    val castState by castRuntime.state.collectAsState()
+    DisposableEffect(castRuntime, context) {
+        castRuntime.start(context)
+        onDispose { castRuntime.stop() }
+    }
 
     val gap = PlayerPillMetrics.gap(isLandscape)
     val pillHeight = PlayerPillMetrics.height(isLandscape)
@@ -154,29 +162,42 @@ internal fun TopIconCluster(
         )
 
         // CONNECT: idle waves, a light running round the pill while connecting, a pop when connected.
-        val connected = connectState.isConnected
-        val busy = connectState.isBusy
+        val castConnected = castState.phase == CastSessionRuntime.Phase.CONNECTED
+        val reconnecting = castState.phase == CastSessionRuntime.Phase.SUSPENDED
+        val castBusy = castState.phase == CastSessionRuntime.Phase.CONNECTING ||
+            castState.phase == CastSessionRuntime.Phase.DISCONNECTING || reconnecting
+        val castFailed = castState.phase == CastSessionRuntime.Phase.FAILED
+        val connected = connectState.isConnected || castConnected
+        val busy = connectState.isBusy || castBusy
         val sharing = connectState.isProviding
         val connectAccent = when {
+            castBusy -> NeonGold
+            castConnected -> Color(0xFF5BE39D)
             connected -> Color(0xFF5BE39D)
             busy -> Color(0xFF39D9FF)
             sharing -> Color(0xFF9C7CFF)
+            castFailed -> NeonRose
             else -> NeonSky
         }
         val pop by rememberKick(trigger = connected, enabled = motion, durationMs = 520)
         NeonPill(
             icon = Icons.Rounded.CastConnected,
             label = when {
+                reconnecting -> "RECONNECT"
+                castState.phase == CastSessionRuntime.Phase.DISCONNECTING -> "ENDING"
+                castBusy -> "CONNECTING"
                 connected -> "CONNECTED"
                 busy -> "CONNECTING"
                 sharing -> "SHARING"
                 else -> "CONNECT"
             },
             accent = connectAccent,
-            contentDescription = "Connect",
+            contentDescription = if (castConnected) "Connected to ${castState.deviceName ?: "television"}" else "Connect",
             compact = isLandscape,
             modifier = wide,
             highlighted = connected || busy || sharing,
+            haloBreath = castConnected,
+            blink = castFailed && !connected && !busy && !sharing,
             iconModifier = Modifier.graphicsLayer {
                 val s = 1f + 0.4f * pop
                 scaleX = s
