@@ -523,6 +523,13 @@ fun CineVaultApp() {
     val libraryVideos = remember(allLibraryVideos, ratingsVersion, com.sole.cinevault.profiles.ParentalPolicy.isKids) {
         com.sole.cinevault.profiles.ParentalPolicy.filter(context, allLibraryVideos)
     }
+    // Folder or NAS sync runs quietly once the library is known, when it is set up.
+    LaunchedEffect(allLibraryVideos.isNotEmpty()) {
+        if (allLibraryVideos.isNotEmpty()) {
+            kotlinx.coroutines.delay(5_000)
+            com.sole.cinevault.sync.FolderSync.autoRun(context)
+        }
+    }
     LaunchedEffect(allLibraryVideos.size) {
         if (allLibraryVideos.isNotEmpty() && com.sole.cinevault.profiles.ProfileStore.hasKidsProfile(context)) {
             withContext(Dispatchers.IO) { com.sole.cinevault.profiles.RatingCache.fetchMissing(context, allLibraryVideos) }
