@@ -47,11 +47,14 @@ fun cleanMovieFilename(name: String): String {
     cleaned =
         cleaned.replace(
             Regex(
-                "(?i)\\b(3d|hsbs|sbs|half sbs|ou|half ou|480p|720p|1080p|2160p|4320p|4k|8k|10bit|8bit|x264|x265|h264|h265|h 264|h 265|hevc|av1|aac|ac3|eac3|ddp|ddp5|dd5|dd|dts|truehd|atmos|5 1|7 1|2 0|2ch|5ch|6ch|7ch|8ch|bluray|blu ray|brrip|hdrip|webdl|web dl|web|dl|webrip|dvdrip|hulu|amzn|amazon|nf|netflix|ma|psa|yts|rarbg|tigole|galaxyrg|galaxy|rg|rg265|pahe|playweb|neonoir|dubbed|dual|audio|proper|repack|remux|hdr|hdr10|dv|dolby|vision|subs|esub|multi|imax|ita|eng|hindi|yify)\\b"
+                "(?i)\\b(3d|hsbs|sbs|half sbs|ou|half ou|480p|720p|1080p|2160p|4320p|4k|8k|10bit|8bit|x264|x265|h264|h265|h 264|h 265|hevc|av1|aac|ac3|eac3|ddp|ddp5|dd5|dd|dts|truehd|atmos|5 1|7 1|2 0|2ch|5ch|6ch|7ch|8ch|bluray|blu ray|brrip|hdrip|webdl|web dl|web|dl|webrip|dvdrip|hulu|amzn|amazon|nf|netflix|ma|psa|yts|rarbg|tigole|galaxyrg|galaxy|rg|rg265|pahe|playweb|neonoir|dubbed|dub|subbed|sub|jpn|jap|kor|bd|bdrip|fhd|uhd|dual|audio|proper|repack|remux|hdr|hdr10|dv|dolby|vision|subs|esub|multi|imax|ita|eng|hindi|yify)\\b"
             ),
             ""
         )
             .replace(Regex("(?i)\\bS\\d{1,2}E\\d{1,2}\\b"), "")
+            // A lone episode marker on a film ("Redline - E01 (Dub)") is not part of its title.
+            .replace(Regex("(?i)\\bE\\d{2,3}\\b"), "")
+            .replace(Regex("(?i)\\b(?:episode|ep)\\s*\\d{1,3}\\b"), "")
             .replace(Regex("(?i)\\b\\d{1,2}x\\d{1,2}\\b"), "")
             .replace(Regex("\\s+"), " ")
             .trim()

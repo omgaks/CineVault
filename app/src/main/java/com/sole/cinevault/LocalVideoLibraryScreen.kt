@@ -348,6 +348,7 @@ fun LocalVideoLibraryScreen(
 
     fun finishDeleteSuccess(item: VideoWithMetadata) {
         clearPlaybackPosition(context, item.video.path)
+        com.sole.cinevault.library.forgetDeletedVideoAsync(context, item.video.path)
         val updated = videos.filter { it.video.path != item.video.path }
         onVideosLoaded(updated)
         // FIX: saveLibraryCache is now suspend (see PlaybackMemory.kt) —
