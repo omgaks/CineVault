@@ -48,6 +48,7 @@ fun ProfileGate(content: @Composable () -> Unit) {
 @Composable
 private fun WhoIsWatchingScreen() {
     val context = LocalContext.current
+    val appState = com.sole.cinevault.glasses.display.LocalCineVaultComposeAppState.current
     var profiles by remember { mutableStateOf(ProfileStore.profiles(context)) }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
     var newPinFor by remember { mutableStateOf<Profile?>(null) }
@@ -58,7 +59,7 @@ private fun WhoIsWatchingScreen() {
             p.kind == ProfileKind.ADULT && p.hasPin -> pinFor = p
             // Once a Kids profile exists an adult profile may not stay open to everyone.
             p.kind == ProfileKind.ADULT && ProfileStore.hasKidsProfile(context) -> newPinFor = p
-            else -> ProfileSession.open(context, p.id)
+            else -> { appState.onTabSelected(0); ProfileSession.open(context, p.id) }
         }
     }
 
@@ -97,14 +98,14 @@ private fun WhoIsWatchingScreen() {
         SetPinDialog(
             profile = p,
             onDismiss = { newPinFor = null },
-            onDone = { newPinFor = null; ProfileSession.open(context, p.id); profiles = ProfileStore.profiles(context) }
+            onDone = { newPinFor = null; appState.onTabSelected(0); ProfileSession.open(context, p.id); profiles = ProfileStore.profiles(context) }
         )
     }
     pinFor?.let { p ->
         PinUnlockDialog(
             profile = p,
             onDismiss = { pinFor = null },
-            onUnlocked = { pinFor = null; ProfileSession.open(context, p.id); profiles = ProfileStore.profiles(context) }
+            onUnlocked = { pinFor = null; appState.onTabSelected(0); ProfileSession.open(context, p.id); profiles = ProfileStore.profiles(context) }
         )
     }
 }

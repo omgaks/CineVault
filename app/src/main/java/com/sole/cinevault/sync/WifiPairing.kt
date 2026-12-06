@@ -119,7 +119,11 @@ object WifiSync {
     private const val MAX_FRAME = 64 * 1024 * 1024
     private const val PAIRING_WINDOW_MS = 3 * 60 * 1000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val deviceName: String get() = (Build.MODEL ?: "Android device").take(40)
+    /** The name the person gave the phone, else maker and model. */
+    private fun deviceName(app: Context): String {
+        val given = runCatching { android.provider.Settings.Global.getString(app.contentResolver, "device_name") }.getOrNull()
+        return (given?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}".trim()).take(40)
+    }
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var registration: NsdManager.RegistrationListener? = null
@@ -189,7 +193,7 @@ object WifiSync {
             val msg = PairCrypto.open(frame, pk)
             if (msg != null && msg.t == "pair" && msg.id.isNotBlank()) {
                 PairedDevices.add(app, PairedDevice(msg.id, msg.name.ifBlank { "Device" }, PairCrypto.encodeKey(pk)))
-                writeFrame(client, PairCrypto.seal(PairMessage("paired", SyncStores.deviceId(app), deviceName), pk))
+                writeFrame(client, PairCrypto.seal(PairMessage("paired", SyncStores.deviceId(app), deviceName(app)), pk))
                 pairingKey = null
                 pairedVersion++
                 return
@@ -202,7 +206,7 @@ object WifiSync {
             if (msg.t != "sync" || msg.id != d.id || msg.pkg == null) return
             if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
             val merged = SyncEngine.mergeIn(app, msg.pkg)
-            writeFrame(client, PairCrypto.seal(PairMessage("merged", SyncStores.deviceId(app), deviceName, merged), key))
+            writeFrame(client, PairCrypto.seal(PairMessage("merged", SyncStores.deviceId(app), deviceName(app), merged), key))
             return
         }
     }
@@ -217,7 +221,7 @@ object WifiSync {
         val key = PairCrypto.newKey()
         pairingKey = key
         pairingExpires = System.currentTimeMillis() + PAIRING_WINDOW_MS
-        return PairInvite(host, port, PairCrypto.encodeKey(key), SyncStores.deviceId(app), deviceName)
+        return PairInvite(host, port, PairCrypto.encodeKey(key), SyncStores.deviceId(app), deviceName(app))
     }
 
     val pairingExpiresAt: Long get() = pairingExpires
@@ -232,7 +236,7 @@ object WifiSync {
             Socket().use { s ->
                 s.connect(InetSocketAddress(invite.host, invite.port), 6_000)
                 s.soTimeout = 15_000
-                writeFrame(s, PairCrypto.seal(PairMessage("pair", SyncStores.deviceId(app), deviceName), key))
+                writeFrame(s, PairCrypto.seal(PairMessage("pair", SyncStores.deviceId(app), deviceName(app)), key))
                 val reply = readFrame(s)?.let { PairCrypto.open(it, key) }
                 if (reply == null || reply.t != "paired") error("The other device did not accept the code")
                 PairedDevices.add(app, PairedDevice(invite.deviceId, reply.name.ifBlank { invite.deviceName.ifBlank { "Device" } }, invite.keyB64))
@@ -250,7 +254,7 @@ object WifiSync {
         Socket().use { s ->
             s.connect(address, 6_000)
             s.soTimeout = 60_000
-            writeFrame(s, PairCrypto.seal(PairMessage("sync", SyncStores.deviceId(app), deviceName, mine), key))
+            writeFrame(s, PairCrypto.seal(PairMessage("sync", SyncStores.deviceId(app), deviceName(app), mine), key))
             val reply = readFrame(s)?.let { PairCrypto.open(it, key) }
             val pkg = reply?.pkg ?: error("No answer from ${device.name}")
             SyncEngine.mergeIn(app, pkg)
