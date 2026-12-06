@@ -37,8 +37,12 @@ abstract class FavoritePathDatabase : RoomDatabase() {
         private val instances = HashMap<String, FavoritePathDatabase>()
 
         /** One database file per profile; the first profile keeps the original file name. */
-        fun getInstance(context: Context): FavoritePathDatabase {
-            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_favorite_paths.db")
+        fun getInstance(context: Context): FavoritePathDatabase =
+            forProfile(context, com.sole.cinevault.profiles.ProfileStore.activeProfileId())
+
+        /** The database of a specific profile (used by sync, which works on profiles that are not open). */
+        fun forProfile(context: Context, profileId: String): FavoritePathDatabase {
+            val name = com.sole.cinevault.profiles.ProfileLogic.scopedName("cinevault_favorite_paths.db", profileId)
             return synchronized(instances) {
                 instances.getOrPut(name) {
                     Room.databaseBuilder(context.applicationContext, FavoritePathDatabase::class.java, name)
