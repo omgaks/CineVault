@@ -273,6 +273,7 @@ fun SettingsScreen(
     }
 
     var showProfiles by remember { mutableStateOf(false) }
+    var showSync by remember { mutableStateOf(false) }
     val profilesSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Profiles",
@@ -301,9 +302,6 @@ fun SettingsScreen(
         }
     }
 
-    val backupSync = com.sole.cinevault.sync.rememberBackupSync()
-    val openFolderSync = com.sole.cinevault.sync.rememberFolderSync()
-    val openWifiSync = com.sole.cinevault.sync.rememberWifiSync()
     val backupSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Backup and sync",
@@ -311,37 +309,13 @@ fun SettingsScreen(
             icon = Icons.Rounded.Edit,
             accent = AccentAbout
         ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { openFolderSync() }) {
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showSync = true }) {
                 GlassActionRow(
                     icon = Icons.Rounded.Edit, iconTint = AccentAbout,
-                    title = "Folder or NAS sync",
-                    subtitle = "Keep devices in step through a folder you choose",
+                    title = "Backup and sync",
+                    subtitle = "Backup file, folder or NAS, Wi-Fi pairing",
                     action = "OPEN"
-                ) { openFolderSync() }
-            }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { openWifiSync() }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
-                    title = "Wi-Fi pairing",
-                    subtitle = "Sync directly with your own devices on the same Wi-Fi",
-                    action = "OPEN"
-                ) { openWifiSync() }
-            }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.export() }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
-                    title = "Export backup file",
-                    subtitle = "Profiles, history, favourites, matches, settings per film",
-                    action = "EXPORT"
-                ) { backupSync.export() }
-            }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.import() }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
-                    title = "Import backup file",
-                    subtitle = "Merge into this device, or replace",
-                    action = "IMPORT"
-                ) { backupSync.import() }
+                ) { showSync = true }
             }
         }
     }
@@ -1181,6 +1155,12 @@ fun SettingsScreen(
                 },
                 onDismiss = { showNameDialog = false }
             )
+        }
+
+        if (showSync) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                com.sole.cinevault.sync.SyncPage(onClose = { showSync = false })
+            }
         }
 
         if (showProfiles) {
