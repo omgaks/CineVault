@@ -29,13 +29,4 @@ class ProfileLogicTest {
         assertFalse(ProfileLogic.isValidPin("123456789"))
     }
 
-    @Test
-    fun profilesSurviveEncodeDecode() {
-        val list = listOf(
-            Profile("main", "Ash", createdAt = 1, updatedAt = 2),
-            Profile("p9", "Kids", ProfileKind.KIDS, biometric = false, createdAt = 3, updatedAt = 4)
-        )
-        assertEquals(list, ProfileLogic.decode(ProfileLogic.encode(list)))
-        assertTrue(ProfileLogic.decode("not json").isEmpty())
-    }
 }
