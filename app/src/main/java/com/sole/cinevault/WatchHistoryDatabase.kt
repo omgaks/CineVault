@@ -55,8 +55,12 @@ abstract class WatchHistoryDatabase : RoomDatabase() {
         private val instances = HashMap<String, WatchHistoryDatabase>()
 
         /** One database file per profile; the first profile keeps the original file name. */
-        fun getInstance(context: Context): WatchHistoryDatabase {
-            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_watch_history.db")
+        fun getInstance(context: Context): WatchHistoryDatabase =
+            forProfile(context, com.sole.cinevault.profiles.ProfileStore.activeProfileId())
+
+        /** The database of a specific profile (used by sync, which works on profiles that are not open). */
+        fun forProfile(context: Context, profileId: String): WatchHistoryDatabase {
+            val name = com.sole.cinevault.profiles.ProfileLogic.scopedName("cinevault_watch_history.db", profileId)
             return synchronized(instances) {
                 instances.getOrPut(name) {
                     Room.databaseBuilder(context.applicationContext, WatchHistoryDatabase::class.java, name)

@@ -44,6 +44,9 @@ interface ManualMatchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(match: ManualMatch)
 
+    @Query("SELECT * FROM manual_matches")
+    suspend fun getAll(): List<ManualMatch>
+
     @Query("DELETE FROM manual_matches WHERE videoPath = :videoPath")
     suspend fun deleteByPath(videoPath: String)
 }

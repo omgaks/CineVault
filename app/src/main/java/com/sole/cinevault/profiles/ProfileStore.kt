@@ -209,6 +209,12 @@ object ProfileStore {
         return ProfileLogic.verifyPin(pin, p.pinSalt, p.pinHash)
     }
 
+    /** Used by sync: writes a profile exactly as received, keeping its own timestamp. */
+    fun upsertRaw(context: Context, profile: Profile) {
+        val list = profiles(context)
+        save(context, if (list.any { it.id == profile.id }) list.map { if (it.id == profile.id) profile else it } else list + profile)
+    }
+
     /** The first profile can never be deleted. Returns false when nothing was removed. */
     fun delete(context: Context, id: String): Boolean {
         if (id == MAIN_PROFILE_ID) return false

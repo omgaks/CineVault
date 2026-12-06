@@ -55,6 +55,9 @@ interface ArtworkPreferenceDao {
     suspend fun upsert(preference: ArtworkPreference)
     @Query("SELECT * FROM artwork_preferences WHERE fileName = :fileName AND (manualPosterUrl IS NOT NULL OR manualBackdropUrl IS NOT NULL) LIMIT 2")
     suspend fun getByFileName(fileName: String): List<ArtworkPreference>
+    @Query("SELECT * FROM artwork_preferences WHERE manualPosterUrl IS NOT NULL OR manualBackdropUrl IS NOT NULL")
+    suspend fun getAllManual(): List<ArtworkPreference>
+
     @Query("DELETE FROM artwork_preferences WHERE videoPath = :videoPath")
     suspend fun deleteByPath(videoPath: String)
     @Query("DELETE FROM artwork_preferences")

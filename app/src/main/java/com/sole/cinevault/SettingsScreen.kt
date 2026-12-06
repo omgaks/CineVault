@@ -301,6 +301,33 @@ fun SettingsScreen(
         }
     }
 
+    val backupSync = com.sole.cinevault.sync.rememberBackupSync()
+    val backupSection: @Composable () -> Unit = {
+        GlassSectionCard(
+            title = "Backup and sync",
+            subtitle = "No account. Everything is encrypted with a passphrase only you know.",
+            icon = Icons.Rounded.Edit,
+            accent = AccentAbout
+        ) {
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.export() }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
+                    title = "Export backup file",
+                    subtitle = "Profiles, history, favourites, matches, settings per film",
+                    action = "EXPORT"
+                ) { backupSync.export() }
+            }
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.import() }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
+                    title = "Import backup file",
+                    subtitle = "Merge into this device, or replace",
+                    action = "IMPORT"
+                ) { backupSync.import() }
+            }
+        }
+    }
+
     val tutorialSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Tutorial",
@@ -849,10 +876,10 @@ fun SettingsScreen(
         SettingsGroup.Network to listOf(networkSection, streamSection),
         SettingsGroup.Playback to listOf(glassesSection, playerPointerSection, voiceSection),
         SettingsGroup.Tutorial to listOf(tutorialSection),
-        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, resetSection, supportSection, aboutSection)
+        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, backupSection, resetSection, supportSection, aboutSection)
     )
     val phoneOrder: List<@Composable () -> Unit> = listOf(
-        quickSwitchesSection, nameSection, profilesSection, tutorialSection, networkSection, streamSection,
+        quickSwitchesSection, nameSection, profilesSection, backupSection, tutorialSection, networkSection, streamSection,
         foldersSection, libraryToolsSection, secretHelpSection, glassesSection, playerPointerSection, voiceSection,
         resetSection, supportSection, aboutSection
     )

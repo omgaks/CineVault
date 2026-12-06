@@ -889,7 +889,7 @@ internal class AudioFxController(private val context: Context) {
     fun bindVideo(path: String) {
         if (path == boundPath) return
         boundPath = path
-        titleKey = "t" + path.hashCode().toString(16)
+        titleKey = soundTitleKey(path)
         lastMeasuredLufs = null
         lastAppliedGainDb = null
         lastAnalyzedVideoPath = null
@@ -993,3 +993,6 @@ internal class AudioFxController(private val context: Context) {
         )
     }
 }
+
+/** The per-film key the sound settings are stored under. */
+internal fun soundTitleKey(path: String): String = "t" + path.hashCode().toString(16)
