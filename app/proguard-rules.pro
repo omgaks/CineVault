@@ -201,3 +201,21 @@
 -keepclassmembernames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepclassmembernames class kotlinx.coroutines.CoroutineExceptionHandler {}
 -dontwarn kotlinx.coroutines.debug.**
+
+# ── Profiles, parental control and sync (Gson reads and writes these by field name) ──
+# Without these the release build renamed the fields, so a backup import failed with
+# "cannot be cast", and a paired device's sync message arrived empty (EOFException).
+-keep class com.sole.cinevault.sync.SyncEntry { *; }
+-keep class com.sole.cinevault.sync.SyncPackage { *; }
+-keep class com.sole.cinevault.sync.PairMessage { *; }
+-keep class com.sole.cinevault.sync.PairedDevice { *; }
+-keep class com.sole.cinevault.profiles.Profile { *; }
+-keep class com.sole.cinevault.profiles.ProfileKind { *; }
+-keep class com.sole.cinevault.metadata.ManualMatch { *; }
+-keep class com.sole.cinevault.metadata.ArtworkPreference { *; }
+# Age ratings from TMDB (Retrofit + Gson).
+-keep class com.sole.cinevault.metadata.TmdbReleaseDatesResponse { *; }
+-keep class com.sole.cinevault.metadata.TmdbCountryReleases { *; }
+-keep class com.sole.cinevault.metadata.TmdbReleaseCertification { *; }
+-keep class com.sole.cinevault.metadata.TmdbContentRatingsResponse { *; }
+-keep class com.sole.cinevault.metadata.TmdbCountryRating { *; }
