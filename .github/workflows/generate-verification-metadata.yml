@@ -27,12 +27,14 @@ jobs:
 
       - name: Generate SHA-256 verification metadata
         run: |
-          bash gradlew --write-verification-metadata sha256 help test lintRelease assembleDebug --no-daemon
+          bash gradlew --write-verification-metadata sha256 help test lintRelease assembleDebug --no-daemon --stacktrace
 
       - name: Confirm verification metadata exists
+        if: always()
         run: test -s gradle/verification-metadata.xml
 
       - name: Upload verification metadata
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: gradle-verification-metadata-${{ github.run_number }}
