@@ -302,6 +302,7 @@ fun SettingsScreen(
     }
 
     val backupSync = com.sole.cinevault.sync.rememberBackupSync()
+    val openFolderSync = com.sole.cinevault.sync.rememberFolderSync()
     val backupSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Backup and sync",
@@ -309,6 +310,14 @@ fun SettingsScreen(
             icon = Icons.Rounded.Edit,
             accent = AccentAbout
         ) {
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { openFolderSync() }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
+                    title = "Folder or NAS sync",
+                    subtitle = "Keep devices in step through a folder you choose",
+                    action = "OPEN"
+                ) { openFolderSync() }
+            }
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.export() }) {
                 GlassActionRow(
                     icon = Icons.Rounded.Edit, iconTint = AccentAbout,
