@@ -156,6 +156,7 @@ dependencies {
     // Picture enhancement: GPU video effects (GlEffect / setVideoEffects).
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
+    implementation("androidx.media3:media3-cast:$media3Version")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.mlkit:translate:17.0.3")
