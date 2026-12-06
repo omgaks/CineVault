@@ -22,6 +22,12 @@ object PlaybackProgressCache {
     private var started = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Forgets the previous profile's positions so the next screen reloads the new profile's. */
+    fun reset() {
+        positions.clear()
+        started = false
+    }
+
     fun ensureLoaded(context: Context) {
         if (started) return
         started = true

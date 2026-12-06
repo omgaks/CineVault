@@ -34,18 +34,17 @@ abstract class FavoritePathDatabase : RoomDatabase() {
     abstract fun favoritePathDao(): FavoritePathDao
 
     companion object {
-        @Volatile private var INSTANCE: FavoritePathDatabase? = null
+        private val instances = HashMap<String, FavoritePathDatabase>()
 
+        /** One database file per profile; the first profile keeps the original file name. */
         fun getInstance(context: Context): FavoritePathDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    FavoritePathDatabase::class.java,
-                    "cinevault_favorite_paths.db"
-                )
-                    .allowMainThreadQueries()
-                    .build()
-                    .also { INSTANCE = it }
+            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_favorite_paths.db")
+            return synchronized(instances) {
+                instances.getOrPut(name) {
+                    Room.databaseBuilder(context.applicationContext, FavoritePathDatabase::class.java, name)
+                        .allowMainThreadQueries()
+                        .build()
+                }
             }
         }
     }

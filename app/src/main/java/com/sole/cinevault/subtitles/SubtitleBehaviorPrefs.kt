@@ -54,7 +54,7 @@ data class SubtitleBehaviorPrefs(
 private const val BEHAVIOR_PREFS_NAME = "cinevault_subtitle_behavior"
 
 fun loadSubtitleBehaviorPrefs(context: Context): SubtitleBehaviorPrefs {
-    val prefs = context.getSharedPreferences(BEHAVIOR_PREFS_NAME, Context.MODE_PRIVATE)
+    val prefs = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, BEHAVIOR_PREFS_NAME)
     val languagesRaw = prefs.getString("preferredLanguages", null)
     val languages = languagesRaw?.split(",")?.filter { it.isNotBlank() }?.ifEmpty { null } ?: listOf("en")
     return SubtitleBehaviorPrefs(
@@ -73,7 +73,7 @@ fun loadSubtitleBehaviorPrefs(context: Context): SubtitleBehaviorPrefs {
 }
 
 fun saveSubtitleBehaviorPrefs(context: Context, prefs: SubtitleBehaviorPrefs) {
-    context.getSharedPreferences(BEHAVIOR_PREFS_NAME, Context.MODE_PRIVATE).edit()
+    com.sole.cinevault.profiles.ProfileStore.prefsFor(context, BEHAVIOR_PREFS_NAME).edit()
         .putString("preferredLanguages", prefs.preferredLanguages.joinToString(","))
         .putBoolean("preferForced", prefs.preferForced)
         .putBoolean("preferSdh", prefs.preferSdh)

@@ -73,18 +73,17 @@ abstract class PlaybackPositionDatabase : RoomDatabase() {
     abstract fun playbackPositionDao(): PlaybackPositionDao
 
     companion object {
-        @Volatile private var INSTANCE: PlaybackPositionDatabase? = null
+        private val instances = HashMap<String, PlaybackPositionDatabase>()
 
+        /** One database file per profile; the first profile keeps the original file name. */
         fun getInstance(context: Context): PlaybackPositionDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    PlaybackPositionDatabase::class.java,
-                    "cinevault_playback_positions.db"
-                )
-                    .allowMainThreadQueries()
-                    .build()
-                    .also { INSTANCE = it }
+            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_playback_positions.db")
+            return synchronized(instances) {
+                instances.getOrPut(name) {
+                    Room.databaseBuilder(context.applicationContext, PlaybackPositionDatabase::class.java, name)
+                        .allowMainThreadQueries()
+                        .build()
+                }
             }
         }
     }

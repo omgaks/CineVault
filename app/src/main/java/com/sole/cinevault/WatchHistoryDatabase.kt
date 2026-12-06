@@ -52,18 +52,17 @@ abstract class WatchHistoryDatabase : RoomDatabase() {
     abstract fun watchHistoryDao(): WatchHistoryDao
 
     companion object {
-        @Volatile private var INSTANCE: WatchHistoryDatabase? = null
+        private val instances = HashMap<String, WatchHistoryDatabase>()
 
+        /** One database file per profile; the first profile keeps the original file name. */
         fun getInstance(context: Context): WatchHistoryDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    WatchHistoryDatabase::class.java,
-                    "cinevault_watch_history.db"
-                )
-                    .allowMainThreadQueries()
-                    .build()
-                    .also { INSTANCE = it }
+            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_watch_history.db")
+            return synchronized(instances) {
+                instances.getOrPut(name) {
+                    Room.databaseBuilder(context.applicationContext, WatchHistoryDatabase::class.java, name)
+                        .allowMainThreadQueries()
+                        .build()
+                }
             }
         }
     }
