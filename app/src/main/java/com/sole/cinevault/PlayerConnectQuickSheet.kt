@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.casting.CastSessionRuntime
 import com.sole.cinevault.network.CineVaultConnectState
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.network.DiscoveredNetworkDevice
@@ -46,6 +47,12 @@ internal fun BoxScope.PlayerConnectWindow(
     val context = androidx.compose.ui.platform.LocalContext.current
     val runtime = remember(context) { CineVaultNearbyRuntime.get(context) }
     val state by runtime.connectState.collectAsState()
+    val castRuntime = remember { CastSessionRuntime() }
+    val castState by castRuntime.state.collectAsState()
+    DisposableEffect(castRuntime, context) {
+        castRuntime.start(context)
+        onDispose { castRuntime.stop() }
+    }
     val visible = PlayerConnectUi.visible
     LaunchedEffect(visible) {
         while (visible) {
@@ -63,12 +70,12 @@ internal fun BoxScope.PlayerConnectWindow(
         bottomInset = railBottomInset,
     ) {
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
-        ConnectContent(runtime, state)
+        ConnectContent(runtime, state, castState)
     }
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -82,8 +89,16 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             subtitle = "Chromecast / Google TV",
             icon = Icons.Rounded.Cast,
             accent = ConnectCyan,
-            active = false,
-            note = "Cast integration follows Connect 3",
+            active = castState.phase == CastSessionRuntime.Phase.CONNECTED,
+            note = when (castState.phase) {
+                CastSessionRuntime.Phase.UNAVAILABLE -> "Unavailable"
+                CastSessionRuntime.Phase.DISCONNECTED -> "Not connected"
+                CastSessionRuntime.Phase.CONNECTING -> "Connecting…"
+                CastSessionRuntime.Phase.CONNECTED -> castState.deviceName
+                CastSessionRuntime.Phase.SUSPENDED -> "Connection suspended"
+                CastSessionRuntime.Phase.DISCONNECTING -> "Disconnecting…"
+                CastSessionRuntime.Phase.FAILED -> "Connection failed"
+            },
         )
         ProviderStrip(
             title = "Media Servers",
