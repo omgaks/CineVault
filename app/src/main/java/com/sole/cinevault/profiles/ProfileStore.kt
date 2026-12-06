@@ -19,6 +19,7 @@ data class Profile(
     val pinSalt: String = "",
     val pinHash: String = "",
     val biometric: Boolean = false,
+    val avatar: String = "",
     val recSalt: String = "",
     val recHash: String = "",
     val createdAt: Long = 0L,
@@ -62,7 +63,7 @@ object ProfileLogic {
                 JSONObject()
                     .put("id", it.id).put("name", it.name).put("kind", it.kind.name)
                     .put("salt", it.pinSalt).put("hash", it.pinHash)
-                    .put("bio", it.biometric).put("rsalt", it.recSalt).put("rhash", it.recHash).put("created", it.createdAt).put("updated", it.updatedAt)
+                    .put("bio", it.biometric).put("avatar", it.avatar).put("rsalt", it.recSalt).put("rhash", it.recHash).put("created", it.createdAt).put("updated", it.updatedAt)
             )
         }
         return arr.toString()
@@ -83,6 +84,7 @@ object ProfileLogic {
                     pinSalt = o.optString("salt"),
                     pinHash = o.optString("hash"),
                     biometric = o.optBoolean("bio", false),
+                    avatar = o.optString("avatar"),
                     recSalt = o.optString("rsalt"),
                     recHash = o.optString("rhash"),
                     createdAt = o.optLong("created", 0L),
@@ -151,11 +153,11 @@ object ProfileStore {
         prefs(context).edit().putString(KEY_LIST, ProfileLogic.encode(list)).apply()
     }
 
-    fun add(context: Context, name: String, kind: ProfileKind): Profile {
+    fun add(context: Context, name: String, kind: ProfileKind, avatar: String = ""): Profile {
         val list = profiles(context)
         val now = System.currentTimeMillis()
         val clean = ProfileLogic.sanitizeName(name).ifBlank { if (kind == ProfileKind.KIDS) "Kids" else "Profile" }
-        val p = Profile(id = "p" + java.lang.Long.toString(now, 36), name = clean, kind = kind, createdAt = now, updatedAt = now)
+        val p = Profile(id = "p" + java.lang.Long.toString(now, 36), name = clean, kind = kind, avatar = avatar, createdAt = now, updatedAt = now)
         save(context, list + p)
         return p
     }

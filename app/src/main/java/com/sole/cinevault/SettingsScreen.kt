@@ -1184,7 +1184,9 @@ fun SettingsScreen(
         }
 
         if (showProfiles) {
-            com.sole.cinevault.profiles.ProfileManagerDialog(onClose = { showProfiles = false })
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                com.sole.cinevault.profiles.ui.ProfilesPage(onClose = { showProfiles = false })
+            }
         }
 
         if (showTutorial) {
