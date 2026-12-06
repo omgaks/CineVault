@@ -824,7 +824,7 @@ fun CineVaultApp() {
                             // Patch the in-memory library so Library/Home/Search
                             // rows also show the corrected title/poster immediately,
                             // not just after the next full rescan.
-                            libraryVideos = libraryVideos.mapNotNull { v ->
+                            allLibraryVideos = allLibraryVideos.mapNotNull { v ->
                                 val path = runCatching { v.video.path }.getOrNull()
                                     ?: return@mapNotNull null
                                 if (path == updated.video.path) updated else v
