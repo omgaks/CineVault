@@ -286,6 +286,7 @@ private fun MediaIntelligenceGridScreen(
     }
 
     fun deleteGridVideo(item: VideoWithMetadata) {
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
         AlertDialog.Builder(gridContext)
             .setTitle("Delete File")

@@ -50,10 +50,16 @@ private fun WhoIsWatchingScreen() {
     val context = LocalContext.current
     var profiles by remember { mutableStateOf(ProfileStore.profiles(context)) }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
+    var newPinFor by remember { mutableStateOf<Profile?>(null) }
 
     fun proceed(p: Profile) {
-        // Kids profiles open freely. Adults with a PIN must unlock first.
-        if (p.kind == ProfileKind.ADULT && p.hasPin) pinFor = p else ProfileSession.open(context, p.id)
+        when {
+            // Kids profiles open freely. Adults with a PIN must unlock first.
+            p.kind == ProfileKind.ADULT && p.hasPin -> pinFor = p
+            // Once a Kids profile exists an adult profile may not stay open to everyone.
+            p.kind == ProfileKind.ADULT && ProfileStore.hasKidsProfile(context) -> newPinFor = p
+            else -> ProfileSession.open(context, p.id)
+        }
     }
 
     Box(Modifier.fillMaxSize().background(SpaceBlack), contentAlignment = Alignment.Center) {
@@ -87,6 +93,13 @@ private fun WhoIsWatchingScreen() {
         }
     }
 
+    newPinFor?.let { p ->
+        SetPinDialog(
+            profile = p,
+            onDismiss = { newPinFor = null },
+            onDone = { newPinFor = null; ProfileSession.open(context, p.id); profiles = ProfileStore.profiles(context) }
+        )
+    }
     pinFor?.let { p ->
         PinUnlockDialog(
             profile = p,
@@ -102,6 +115,7 @@ fun PinUnlockDialog(profile: Profile, onDismiss: () -> Unit, onUnlocked: () -> U
     val context = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.id) {
         if (profile.biometric) promptBiometric(context, "Unlock ${profile.name}", onUnlocked)
@@ -125,6 +139,7 @@ fun PinUnlockDialog(profile: Profile, onDismiss: () -> Unit, onUnlocked: () -> U
                 if (profile.biometric) {
                     TextButton(onClick = { promptBiometric(context, "Unlock ${profile.name}", onUnlocked) }) { Text("Use fingerprint") }
                 }
+                TextButton(onClick = { forgot = true }) { Text("Forgot PIN?") }
             }
         },
         confirmButton = {
@@ -133,6 +148,87 @@ fun PinUnlockDialog(profile: Profile, onDismiss: () -> Unit, onUnlocked: () -> U
             }) { Text("Unlock") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+
+    if (forgot) {
+        var code by remember { mutableStateOf("") }
+        var bad by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { forgot = false },
+            title = { Text("Recovery code") },
+            text = {
+                Column {
+                    Text("Enter the code you wrote down when you set the PIN. The PIN is then removed so you can set a new one.", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it.uppercase().take(11); bad = false },
+                        singleLine = true,
+                        isError = bad,
+                        label = { Text("Code") },
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    if (bad) Text("That code is not right", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (ProfileStore.recoverWithCode(context, profile.id, code)) { forgot = false; onUnlocked() } else bad = true
+                }) { Text("Recover") }
+            },
+            dismissButton = { TextButton(onClick = { forgot = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+/** Forces a new PIN on an adult profile that has none, then shows the one-time recovery code. */
+@Composable
+fun SetPinDialog(profile: Profile, onDismiss: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    var pin by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf<String?>(null) }
+    if (code != null) {
+        RecoveryCodeDialog(code!!, onDone)
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set a PIN for ${profile.name}") },
+        text = {
+            Column {
+                Text("A Kids profile exists, so adult profiles need a PIN.", fontSize = 13.sp)
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter(Char::isDigit).take(8) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    label = { Text("PIN (4 to 8 digits)") },
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ProfileLogic.isValidPin(pin), onClick = {
+                code = ProfileStore.setPin(context, profile.id, pin, false)
+            }) { Text("Save PIN") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** Shown once. Without the PIN or this code, only clearing the app's data gets back in. */
+@Composable
+fun RecoveryCodeDialog(code: String, onDone: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Write this recovery code down") },
+        text = {
+            Column {
+                Text(code, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("It is shown only once. If you forget the PIN, this code is the only way back in without erasing the app's data.", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("I wrote it down") } }
     )
 }
 

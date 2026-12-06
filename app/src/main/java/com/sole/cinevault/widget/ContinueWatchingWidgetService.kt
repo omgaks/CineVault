@@ -79,7 +79,8 @@ private suspend fun loadFilms(context: Context): List<WidgetFilm> {
         path.isNotBlank() &&
             (positions[path] ?: 0L) > 15_000L &&
             !isSecretItem(item, secretPaths, secretFolders) &&
-            !isRestrictedFolderItem(item)
+            !isRestrictedFolderItem(item) &&
+            com.sole.cinevault.profiles.ParentalPolicy.widgetAllows(context, item)
     }.take(MAX_FILMS)
 
     return started.map { item ->

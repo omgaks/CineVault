@@ -22,6 +22,10 @@ object FileManagementHelper {
         onDeleted: () -> Unit,
         onFailed: (Exception) -> Unit
     ) {
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            onFailed(Exception("Not allowed in a Kids profile"))
+            return
+        }
         try {
             // Fast path — works for files the app created/owns, or below API 29
             if (file.delete()) {
