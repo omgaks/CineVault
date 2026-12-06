@@ -13,6 +13,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.mediarouter.app.MediaRouteButton
+import com.google.android.gms.cast.framework.CastButtonFactory
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -100,6 +103,30 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastSessionRuntime.Phase.FAILED -> "Connection failed"
             },
         )
+        if (castState.phase != CastSessionRuntime.Phase.UNAVAILABLE) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        castState.deviceName ?: "Select a television",
+                        color = TextBright,
+                        fontSize = 12.sp,
+                    )
+                    Text("Chromecast • Google TV", color = TextMuted, fontSize = 11.sp)
+                }
+                AndroidView(
+                    factory = { context ->
+                        MediaRouteButton(context).apply {
+                            contentDescription = "Choose or disconnect Cast device"
+                            CastButtonFactory.setUpMediaRouteButton(context, this)
+                        }
+                    },
+                    modifier = Modifier.size(48.dp),
+                )
+            }
+        }
         ProviderStrip(
             title = "Media Servers",
             subtitle = "Jellyfin • Emby • DLNA",
