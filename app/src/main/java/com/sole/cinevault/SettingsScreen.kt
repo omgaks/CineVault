@@ -272,6 +272,35 @@ fun SettingsScreen(
         }
     }
 
+    var showProfiles by remember { mutableStateOf(false) }
+    val profilesSection: @Composable () -> Unit = {
+        GlassSectionCard(
+            title = "Profiles",
+            subtitle = "Separate history, favourites and settings for each person. Stays on this device.",
+            icon = Icons.Rounded.Edit,
+            accent = AccentAbout
+        ) {
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { com.sole.cinevault.profiles.ProfileSession.showPicker() }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit,
+                    iconTint = AccentAbout,
+                    title = "Switch profile",
+                    subtitle = com.sole.cinevault.profiles.ProfileStore.active(context).name,
+                    action = "SWITCH"
+                ) { com.sole.cinevault.profiles.ProfileSession.showPicker() }
+            }
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showProfiles = true }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit,
+                    iconTint = AccentAbout,
+                    title = "Manage profiles",
+                    subtitle = "Add, rename, PIN and fingerprint",
+                    action = "OPEN"
+                ) { showProfiles = true }
+            }
+        }
+    }
+
     val tutorialSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Tutorial",
@@ -820,10 +849,10 @@ fun SettingsScreen(
         SettingsGroup.Network to listOf(networkSection, streamSection),
         SettingsGroup.Playback to listOf(glassesSection, playerPointerSection, voiceSection),
         SettingsGroup.Tutorial to listOf(tutorialSection),
-        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, resetSection, supportSection, aboutSection)
+        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, resetSection, supportSection, aboutSection)
     )
     val phoneOrder: List<@Composable () -> Unit> = listOf(
-        quickSwitchesSection, nameSection, tutorialSection, networkSection, streamSection,
+        quickSwitchesSection, nameSection, profilesSection, tutorialSection, networkSection, streamSection,
         foldersSection, libraryToolsSection, secretHelpSection, glassesSection, playerPointerSection, voiceSection,
         resetSection, supportSection, aboutSection
     )
@@ -1107,6 +1136,10 @@ fun SettingsScreen(
                 },
                 onDismiss = { showNameDialog = false }
             )
+        }
+
+        if (showProfiles) {
+            com.sole.cinevault.profiles.ProfileManagerDialog(onClose = { showProfiles = false })
         }
 
         if (showTutorial) {

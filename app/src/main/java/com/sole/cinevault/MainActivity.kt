@@ -270,7 +270,7 @@ fun CineVaultRoot() {
             if (splashVisible) {
                 CineVaultSplashScreen()
             } else {
-                CineVaultApp()
+                com.sole.cinevault.profiles.ProfileGate { CineVaultApp() }
             }
         }
     }

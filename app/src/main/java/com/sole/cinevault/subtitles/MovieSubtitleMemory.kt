@@ -31,7 +31,7 @@ private fun movieSubtitleKey(videoPath: String): String {
 }
 
 fun loadMovieSubtitleMemory(context: Context, videoPath: String): MovieSubtitleMemory? {
-    val prefs = context.getSharedPreferences(MOVIE_SUBTITLE_PREFS, Context.MODE_PRIVATE)
+    val prefs = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, MOVIE_SUBTITLE_PREFS)
     val key = movieSubtitleKey(videoPath)
     if (!prefs.getBoolean("$key.saved", false)) return null
 
@@ -52,7 +52,7 @@ fun loadMovieSubtitleMemory(context: Context, videoPath: String): MovieSubtitleM
 }
 
 fun saveMovieSubtitleMemory(context: Context, videoPath: String, memory: MovieSubtitleMemory) {
-    val prefs = context.getSharedPreferences(MOVIE_SUBTITLE_PREFS, Context.MODE_PRIVATE)
+    val prefs = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, MOVIE_SUBTITLE_PREFS)
     val key = movieSubtitleKey(videoPath)
     prefs.edit {
         putBoolean("$key.saved", true)
@@ -72,7 +72,7 @@ fun saveMovieSubtitleMemory(context: Context, videoPath: String, memory: MovieSu
 }
 
 fun clearRememberedSubtitleReference(context: Context, videoPath: String) {
-    val prefs = context.getSharedPreferences(MOVIE_SUBTITLE_PREFS, Context.MODE_PRIVATE)
+    val prefs = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, MOVIE_SUBTITLE_PREFS)
     val key = movieSubtitleKey(videoPath)
     if (!prefs.getBoolean("$key.saved", false)) return
     prefs.edit {

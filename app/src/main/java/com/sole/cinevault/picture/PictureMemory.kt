@@ -10,11 +10,11 @@ object PictureMemory {
 
     fun load(context: Context, path: String): PictureSettings? =
         PictureSettingsCodec.decode(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(path), null)
+            com.sole.cinevault.profiles.ProfileStore.prefsFor(context, PREFS).getString(key(path), null)
         )
 
     fun save(context: Context, path: String, settings: PictureSettings) {
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val editor = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, PREFS).edit()
         if (settings.preset == PicturePreset.OFF) {
             editor.remove(key(path))
         } else {

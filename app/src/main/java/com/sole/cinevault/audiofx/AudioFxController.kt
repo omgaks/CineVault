@@ -162,7 +162,7 @@ internal class AudioFxController(private val context: Context) {
 
     // Per file: every sound setting, keyed by the video's path.
     private val titlePrefs: SharedPreferences =
-        context.getSharedPreferences("cinevault_audio_fx_titles", Context.MODE_PRIVATE)
+        com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "cinevault_audio_fx_titles")
     private var boundPath: String? = null
     private var titleKey: String? = null
 
