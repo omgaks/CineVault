@@ -116,11 +116,6 @@ object ParentalPolicy {
     fun filter(context: Context, items: List<VideoWithMetadata>): List<VideoWithMetadata> =
         if (!isKids) items else items.filter { allows(context, it) }
 
-    /** True when this file path (opened directly, for example from another app) is approved for the open Kids profile. */
-    fun allowsPath(context: Context, items: List<VideoWithMetadata>, path: String): Boolean {
-        if (!isKids) return true
-        return items.firstOrNull { it.video.path == path }?.let { allows(context, it) } ?: false
-    }
 
     /**
      * The home-screen widget can be used without opening the app. Once a Kids profile exists it only
