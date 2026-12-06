@@ -528,6 +528,7 @@ fun CineVaultApp() {
         if (allLibraryVideos.isNotEmpty()) {
             kotlinx.coroutines.delay(5_000)
             com.sole.cinevault.sync.FolderSync.autoRun(context)
+            com.sole.cinevault.sync.WifiSync.autoRun(context)
         }
     }
     LaunchedEffect(allLibraryVideos.size) {

@@ -303,6 +303,7 @@ fun SettingsScreen(
 
     val backupSync = com.sole.cinevault.sync.rememberBackupSync()
     val openFolderSync = com.sole.cinevault.sync.rememberFolderSync()
+    val openWifiSync = com.sole.cinevault.sync.rememberWifiSync()
     val backupSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Backup and sync",
@@ -317,6 +318,14 @@ fun SettingsScreen(
                     subtitle = "Keep devices in step through a folder you choose",
                     action = "OPEN"
                 ) { openFolderSync() }
+            }
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { openWifiSync() }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
+                    title = "Wi-Fi pairing",
+                    subtitle = "Sync directly with your own devices on the same Wi-Fi",
+                    action = "OPEN"
+                ) { openWifiSync() }
             }
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { backupSync.export() }) {
                 GlassActionRow(
