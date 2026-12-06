@@ -517,7 +517,17 @@ fun CineVaultApp() {
             listOf(Destination.Tab(sessionSnapshot.selectedTab))
         )
     }
-    var libraryVideos by remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    var allLibraryVideos by remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    // A Kids profile only ever sees what passes its rules. The full list stays untouched for saving.
+    val ratingsVersion = com.sole.cinevault.profiles.RatingCache.version
+    val libraryVideos = remember(allLibraryVideos, ratingsVersion, com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+        com.sole.cinevault.profiles.ParentalPolicy.filter(context, allLibraryVideos)
+    }
+    LaunchedEffect(allLibraryVideos.size) {
+        if (allLibraryVideos.isNotEmpty() && com.sole.cinevault.profiles.ProfileStore.hasKidsProfile(context)) {
+            withContext(Dispatchers.IO) { com.sole.cinevault.profiles.RatingCache.fetchMissing(context, allLibraryVideos) }
+        }
+    }
 
     val current = backStack.last()
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
@@ -527,6 +537,11 @@ fun CineVaultApp() {
     // has no session of its own, so it keeps pushing the player onto its own stack.
     val filmOnGlassesSession = LocalAppGlassesSession.current
     fun push(dest: Destination) {
+        // Areas a Kids profile can never open.
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids &&
+            (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
+                dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
+        ) return
         if (dest is Destination.Player &&
             shouldOpenFilmOnGlasses(isHostCopy, filmOnGlassesSession?.active == true)
         ) {
@@ -640,6 +655,8 @@ fun CineVaultApp() {
     LaunchedEffect(IncomingIntentHolder.pendingUri) {
         val uri = IncomingIntentHolder.pendingUri ?: return@LaunchedEffect
         IncomingIntentHolder.pendingUri = null
+        // A file opened from another app bypasses the library, so Kids profiles cannot use it.
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return@LaunchedEffect
         val isNetworkStream = uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)
         val displayName = resolveOpenedVideoDisplayName(context, uri)
         val video = VideoFile(path = uri.toString(), name = displayName)
@@ -648,7 +665,7 @@ fun CineVaultApp() {
 
     suspend fun reloadAfterSecretChange() {
         val cached = loadLibraryCache(context)
-        if (cached != null) libraryVideos = sanitizeLibraryVideos(cached.videos)
+        if (cached != null) allLibraryVideos = sanitizeLibraryVideos(cached.videos)
     }
 
     // FIX: loadLibraryCache() was previously called directly inside this
@@ -663,7 +680,7 @@ fun CineVaultApp() {
     LaunchedEffect(Unit) {
         val cached = withContext(Dispatchers.IO) { loadLibraryCache(context) }
         if (cached != null && cached.videos.isNotEmpty()) {
-            libraryVideos = sanitizeLibraryVideos(cached.videos)
+            allLibraryVideos = sanitizeLibraryVideos(cached.videos)
         }
     }
 
@@ -807,7 +824,7 @@ fun CineVaultApp() {
                             // Patch the in-memory library so Library/Home/Search
                             // rows also show the corrected title/poster immediately,
                             // not just after the next full rescan.
-                            libraryVideos = libraryVideos.mapNotNull { v ->
+                            allLibraryVideos = allLibraryVideos.mapNotNull { v ->
                                 val path = runCatching { v.video.path }.getOrNull()
                                     ?: return@mapNotNull null
                                 if (path == updated.video.path) updated else v
@@ -970,7 +987,7 @@ fun CineVaultApp() {
                 Destination.LibraryTools -> {
                     LibraryToolsScreen(
                         videos = libraryVideos,
-                        onVideosUpdated = { libraryVideos = sanitizeLibraryVideos(it) },
+                        onVideosUpdated = { allLibraryVideos = sanitizeLibraryVideos(it) },
                         onBack = { pop() },
                         onOpenWantlist = { push(Destination.Wantlist) },
                         onOpenMyCollections = { push(Destination.MyCollections) },
@@ -1045,7 +1062,9 @@ fun CineVaultApp() {
 
                 is Destination.Tab -> {
                     when (dest.index) {
-                        3 -> SettingsScreen(
+                        3 -> if (com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+                            com.sole.cinevault.profiles.KidsLockedScreen()
+                        } else SettingsScreen(
                             onOpenScanSources = { switchTab(1) },
                             onOpenNetworkHub = { push(Destination.NetworkHub) },
                             onOpenGlassesGestureTutorial = { push(Destination.GlassesGestureTutorial) },
@@ -1070,7 +1089,7 @@ fun CineVaultApp() {
                         1 -> LocalVideoLibraryScreen(
                             videos = libraryVideos,
                             onVideosLoaded = { loadedVideos ->
-                                libraryVideos = sanitizeLibraryVideos(loadedVideos)
+                                allLibraryVideos = sanitizeLibraryVideos(loadedVideos)
                                 // FIX: saveLibraryCache is now suspend
                                 // (see PlaybackMemory.kt) — onVideosLoaded
                                 // itself is a plain non-suspend callback
@@ -1161,7 +1180,7 @@ fun CineVaultApp() {
                                     push(Destination.Player(item.video, item.type, buildPlaybackPlaylist(item, libraryVideos, isHiddenFromPlaylist)))
                                 },
                                 onVideosLoaded = { loadedVideos ->
-                                    libraryVideos = sanitizeLibraryVideos(loadedVideos)
+                                    allLibraryVideos = sanitizeLibraryVideos(loadedVideos)
                                     scope.launch {
                                         saveLibraryCache(
                                             context = context,
@@ -1233,7 +1252,7 @@ fun CineVaultApp() {
             videos = libraryVideos,
             replay = replayWelcome,
             onVideosLoaded = { loadedVideos ->
-                libraryVideos = sanitizeLibraryVideos(loadedVideos)
+                allLibraryVideos = sanitizeLibraryVideos(loadedVideos)
                 scope.launch { saveLibraryCache(context = context, videos = sanitizeLibraryVideos(loadedVideos)) }
             },
             onFinished = { showOnboarding = false; replayWelcome = false }

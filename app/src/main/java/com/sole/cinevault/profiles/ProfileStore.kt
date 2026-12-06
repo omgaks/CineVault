@@ -19,6 +19,8 @@ data class Profile(
     val pinSalt: String = "",
     val pinHash: String = "",
     val biometric: Boolean = false,
+    val recSalt: String = "",
+    val recHash: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 ) {
@@ -60,7 +62,7 @@ object ProfileLogic {
                 JSONObject()
                     .put("id", it.id).put("name", it.name).put("kind", it.kind.name)
                     .put("salt", it.pinSalt).put("hash", it.pinHash)
-                    .put("bio", it.biometric).put("created", it.createdAt).put("updated", it.updatedAt)
+                    .put("bio", it.biometric).put("rsalt", it.recSalt).put("rhash", it.recHash).put("created", it.createdAt).put("updated", it.updatedAt)
             )
         }
         return arr.toString()
@@ -81,6 +83,8 @@ object ProfileLogic {
                     pinSalt = o.optString("salt"),
                     pinHash = o.optString("hash"),
                     biometric = o.optBoolean("bio", false),
+                    recSalt = o.optString("rsalt"),
+                    recHash = o.optString("rhash"),
                     createdAt = o.optLong("created", 0L),
                     updatedAt = o.optLong("updated", 0L)
                 )
@@ -167,15 +171,38 @@ object ProfileStore {
         profiles(context).firstOrNull { it.id == id }?.let { update(context, it.copy(name = clean)) }
     }
 
-    fun setPin(context: Context, id: String, pin: String?, biometric: Boolean) {
-        val p = profiles(context).firstOrNull { it.id == id } ?: return
+    /** Sets or removes a PIN. A new PIN returns a one-time recovery code to show the person. */
+    fun setPin(context: Context, id: String, pin: String?, biometric: Boolean): String? {
+        val p = profiles(context).firstOrNull { it.id == id } ?: return null
         if (pin == null) {
-            update(context, p.copy(pinSalt = "", pinHash = "", biometric = false))
-        } else {
-            val salt = ProfileLogic.newSalt()
-            update(context, p.copy(pinSalt = salt, pinHash = ProfileLogic.hashPin(pin, salt), biometric = biometric))
+            update(context, p.copy(pinSalt = "", pinHash = "", biometric = false, recSalt = "", recHash = ""))
+            return null
         }
+        val salt = ProfileLogic.newSalt()
+        val code = ParentalLogic.newRecoveryCode()
+        val recSalt = ProfileLogic.newSalt()
+        update(
+            context,
+            p.copy(
+                pinSalt = salt, pinHash = ProfileLogic.hashPin(pin, salt), biometric = biometric,
+                recSalt = recSalt, recHash = ProfileLogic.hashPin(ParentalLogic.normaliseRecovery(code), recSalt)
+            )
+        )
+        return code
     }
+
+    /** A correct recovery code removes the PIN so the owner can set a new one. */
+    fun recoverWithCode(context: Context, id: String, code: String): Boolean {
+        val p = profiles(context).firstOrNull { it.id == id } ?: return false
+        if (p.recHash.isEmpty()) return false
+        if (!ProfileLogic.verifyPin(ParentalLogic.normaliseRecovery(code), p.recSalt, p.recHash)) return false
+        update(context, p.copy(pinSalt = "", pinHash = "", biometric = false, recSalt = "", recHash = ""))
+        return true
+    }
+
+    /** Adult profiles that still have no PIN (needed before a Kids profile can exist). */
+    fun adultsWithoutPin(context: Context): List<Profile> =
+        profiles(context).filter { it.kind == ProfileKind.ADULT && !it.hasPin }
 
     fun checkPin(context: Context, id: String, pin: String): Boolean {
         val p = profiles(context).firstOrNull { it.id == id } ?: return false

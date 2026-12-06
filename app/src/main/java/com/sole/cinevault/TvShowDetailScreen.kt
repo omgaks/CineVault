@@ -206,6 +206,7 @@ fun TvShowDetailScreen(
     }
 
     fun deleteVideoFile(item: VideoWithMetadata) {
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
         AlertDialog.Builder(context)
             .setTitle("Delete File")

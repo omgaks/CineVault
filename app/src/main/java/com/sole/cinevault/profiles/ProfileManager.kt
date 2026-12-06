@@ -21,6 +21,7 @@ fun ProfileManagerDialog(onClose: () -> Unit) {
     var profiles by remember { mutableStateOf(ProfileStore.profiles(context)) }
     var editing by remember { mutableStateOf<Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var needPinFirst by remember { mutableStateOf<List<Profile>>(emptyList()) }
     fun refresh() { profiles = ProfileStore.profiles(context) }
 
     AlertDialog(
@@ -49,7 +50,24 @@ fun ProfileManagerDialog(onClose: () -> Unit) {
     if (adding) {
         AddProfileDialog(
             onDismiss = { adding = false },
-            onAdd = { name, kind -> ProfileStore.add(context, name, kind); adding = false; refresh() }
+            onAdd = { name, kind ->
+                val missing = if (kind == ProfileKind.KIDS) ProfileStore.adultsWithoutPin(context) else emptyList()
+                if (missing.isNotEmpty()) {
+                    needPinFirst = missing
+                } else {
+                    ProfileStore.add(context, name, kind)
+                    refresh()
+                }
+                adding = false
+            }
+        )
+    }
+    if (needPinFirst.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { needPinFirst = emptyList() },
+            title = { Text("Set a PIN first") },
+            text = { Text("A Kids profile needs adult profiles to be protected. Set a PIN on ${needPinFirst.joinToString { it.name }} (Edit), then add the Kids profile.") },
+            confirmButton = { TextButton(onClick = { needPinFirst = emptyList() }) { Text("OK") } }
         )
     }
     editing?.let { p ->
@@ -88,8 +106,14 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var biometric by remember { mutableStateOf(profile.biometric) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var recoveryCode by remember { mutableStateOf<String?>(null) }
+    var showApproved by remember { mutableStateOf(false) }
+    var ceiling by remember { mutableStateOf(ParentalRulesStore.ceilingOf(context, profile.id)) }
+    val kidsExist = remember { ProfileStore.hasKidsProfile(context) }
     val canUseBiometric = remember { biometricAvailable(context) }
     val isAdult = profile.kind == ProfileKind.ADULT
+
+    recoveryCode?.let { RecoveryCodeDialog(it) { recoveryCode = null; onDismiss() } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -113,10 +137,22 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit) {
                             Switch(checked = biometric, onCheckedChange = { biometric = it })
                         }
                     }
-                    if (profile.hasPin) {
+                    if (profile.hasPin && !kidsExist) {
                         TextButton(onClick = {
                             ProfileStore.setPin(context, profile.id, null, false); onDismiss()
                         }) { Text("Remove PIN") }
+                    }
+                }
+                if (profile.kind == ProfileKind.KIDS) {
+                    Text("Highest rating allowed", modifier = Modifier.padding(top = 12.dp), fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ParentalLogic.ceilings.forEach { (label, rank) ->
+                            FilterChip(selected = ceiling == rank, onClick = { ceiling = rank }, label = { Text(label) })
+                        }
+                    }
+                    Text("US ratings from TMDB. Titles without a rating stay hidden unless approved.", fontSize = 11.sp)
+                    TextButton(onClick = { showApproved = true }) {
+                        Text("Approved list (${ParentalRulesStore.approvedOf(context, profile.id).size})")
                     }
                 }
                 if (profile.id != MAIN_PROFILE_ID) {
@@ -127,18 +163,28 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 ProfileStore.rename(context, profile.id, name)
+                if (profile.kind == ProfileKind.KIDS) {
+                    ParentalRulesStore.save(context, profile.id, ceiling, ParentalRulesStore.approvedOf(context, profile.id))
+                }
+                var shownCode = false
                 when {
-                    pin.isNotEmpty() && ProfileLogic.isValidPin(pin) ->
-                        ProfileStore.setPin(context, profile.id, pin, biometric && canUseBiometric)
+                    pin.isNotEmpty() && ProfileLogic.isValidPin(pin) -> {
+                        recoveryCode = ProfileStore.setPin(context, profile.id, pin, biometric && canUseBiometric)
+                        shownCode = recoveryCode != null
+                    }
                     pin.isEmpty() && profile.hasPin && biometric != profile.biometric ->
                         ProfileStore.profiles(context).firstOrNull { it.id == profile.id }
                             ?.let { ProfileStore.update(context, it.copy(biometric = biometric)) }
                 }
-                onDismiss()
+                if (!shownCode) onDismiss()
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+
+    if (showApproved) {
+        ApprovedListDialog(profile.id) { showApproved = false }
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -151,4 +197,66 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
         )
     }
+}
+
+/** An adult ticks the folders, series and films a child may see, whatever their rating. */
+@Composable
+private fun ApprovedListDialog(profileId: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var approved by remember { mutableStateOf(ParentalRulesStore.approvedOf(context, profileId)) }
+    var library by remember { mutableStateOf<List<com.sole.cinevault.VideoWithMetadata>?>(null) }
+    LaunchedEffect(Unit) {
+        library = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.sole.cinevault.library.loadLibraryCache(context)?.videos.orEmpty()
+        }
+    }
+    val items = library
+    val folders = remember(items) {
+        items.orEmpty().map { it.video.folderPath }.filter { it.isNotBlank() }.distinct()
+            .map { ParentalLogic.folderKey(it) to (it.trimEnd('/').substringAfterLast('/').ifBlank { it }) }
+            .sortedBy { it.second.lowercase() }
+    }
+    val shows = remember(items) {
+        items.orEmpty().filter { it.type == "tv" }.map { it.title }.distinct()
+            .map { ParentalLogic.showKey(it) to it }.sortedBy { it.second.lowercase() }
+    }
+    val films = remember(items) {
+        items.orEmpty().filter { it.type != "tv" }.map { ParentalLogic.filmKey(it.video.path) to it.title.ifBlank { it.video.name } }
+            .sortedBy { it.second.lowercase() }
+    }
+    fun toggle(key: String) { approved = if (key in approved) approved - key else approved + key }
+    @Composable
+    fun section(title: String, rows: List<Pair<String, String>>) {
+        if (rows.isEmpty()) return
+        Text(title, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+        rows.forEach { (key, label) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = key in approved, onCheckedChange = { toggle(key) })
+                Text(label, fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Approved list") },
+        text = {
+            if (items == null) {
+                Text("Loading your library...")
+            } else {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    section("Folders (everything inside)", folders)
+                    section("Series", shows)
+                    section("Films", films)
+                    if (folders.isEmpty() && shows.isEmpty() && films.isEmpty()) Text("Your library is empty. Scan it first.")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                ParentalRulesStore.save(context, profileId, ParentalRulesStore.ceilingOf(context, profileId), approved)
+                onClose()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
+    )
 }
