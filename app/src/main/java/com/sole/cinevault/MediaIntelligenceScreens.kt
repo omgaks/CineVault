@@ -305,7 +305,7 @@ private fun MediaIntelligenceGridScreen(
                     try {
                         val deleted = androidx.documentfile.provider.DocumentFile.fromSingleUri(gridContext, Uri.parse(path))?.delete() == true
                         if (deleted) {
-                            locallyDeletedPaths = locallyDeletedPaths + path
+                            locallyDeletedPaths = locallyDeletedPaths + path; com.sole.cinevault.library.forgetDeletedVideoAsync(gridContext, path)
                             Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(gridContext, "Could not delete file", Toast.LENGTH_SHORT).show()
@@ -320,7 +320,7 @@ private fun MediaIntelligenceGridScreen(
                         try {
                             pendingGridDeleteResult = { granted ->
                                 if (granted) {
-                                    locallyDeletedPaths = locallyDeletedPaths + path
+                                    locallyDeletedPaths = locallyDeletedPaths + path; com.sole.cinevault.library.forgetDeletedVideoAsync(gridContext, path)
                                     Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show()
                                 } else {
                                     Toast.makeText(gridContext, "Delete cancelled", Toast.LENGTH_SHORT).show()
@@ -336,8 +336,8 @@ private fun MediaIntelligenceGridScreen(
                         try {
                             val deletedRows = if (mediaUri != null) gridContext.contentResolver.delete(mediaUri, null, null) else 0
                             when {
-                                deletedRows > 0 -> { locallyDeletedPaths = locallyDeletedPaths + path; Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show() }
-                                f.exists() && f.delete() -> { locallyDeletedPaths = locallyDeletedPaths + path; Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show() }
+                                deletedRows > 0 -> { locallyDeletedPaths = locallyDeletedPaths + path; com.sole.cinevault.library.forgetDeletedVideoAsync(gridContext, path); Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show() }
+                                f.exists() && f.delete() -> { locallyDeletedPaths = locallyDeletedPaths + path; com.sole.cinevault.library.forgetDeletedVideoAsync(gridContext, path); Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show() }
                                 else -> Toast.makeText(gridContext, "Could not delete file", Toast.LENGTH_SHORT).show()
                             }
                         } catch (e: SecurityException) {
@@ -345,7 +345,7 @@ private fun MediaIntelligenceGridScreen(
                             if (recoverable != null) {
                                 pendingGridDeleteResult = { granted ->
                                     if (granted) {
-                                        locallyDeletedPaths = locallyDeletedPaths + path
+                                        locallyDeletedPaths = locallyDeletedPaths + path; com.sole.cinevault.library.forgetDeletedVideoAsync(gridContext, path)
                                         Toast.makeText(gridContext, "File deleted", Toast.LENGTH_SHORT).show()
                                     } else {
                                         Toast.makeText(gridContext, "Delete cancelled", Toast.LENGTH_SHORT).show()

@@ -31,4 +31,23 @@ class ShowMatchesTest {
         assertFalse(bareNameIsFilm("Chainsaw Man", listOf("Chainsaw Man"), listOf("Chainsaw Man")))
         assertFalse(bareNameIsFilm("Dawang Raoming", emptyList(), emptyList()))
     }
+
+    @Test
+    fun filmTitlesNeedOnlyBeAboutTheSame() {
+        assertTrue(
+            bareNameIsFilm(
+                "Chainsaw Man the Movie Reze Arc",
+                listOf("Chainsaw Man"),
+                listOf("Chainsaw Man - The Movie: Reze Arc"),
+            ),
+        )
+        assertTrue(
+            bareNameIsFilm(
+                "Overlord The Sacred Kingdom",
+                listOf("Overlord"),
+                listOf("Overlord: The Sacred Kingdom"),
+            ),
+        )
+        assertFalse(bareNameIsFilm("Overlord", listOf("Overlord"), listOf("Overlord: The Sacred Kingdom")))
+    }
 }

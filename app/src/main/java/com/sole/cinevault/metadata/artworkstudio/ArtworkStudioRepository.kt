@@ -222,6 +222,7 @@ object ArtworkStudioRepository {
                         cast = extra?.cast ?: emptyList()
                     ).also {
                         saveCachedVideoMetadata(context, item.video.path, it)
+                        saveManualMatch(context, it)
                         com.sole.cinevault.library.EpisodeOverrides.markEpisode(context, item.video.path)
                         // Remember the choice for the whole series so its other episodes follow.
                         com.sole.cinevault.library.extractEpisodeInfo(item.video.name)?.let { info ->

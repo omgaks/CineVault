@@ -489,6 +489,11 @@ suspend fun enrichVideoWithOnlineMetadata(
         return applyCachedMetadataIfAvailable(context, item)
     }
 
+    // A match the person chose by hand is never searched for again or replaced.
+    if (findManualMatch(context, item.video.path, item.video.name) != null) {
+        return applyCachedMetadataIfAvailable(context, item)
+    }
+
     val cachedMetadata = loadCachedVideoMetadata(context, item.video.path)
     if (cachedMetadata != null) {
         val cached = cachedMetadata
@@ -617,11 +622,14 @@ suspend fun enrichVideoWithOnlineMetadata(
                     var found: TmdbTvShow? = null
                     for (query in showSearchQueries(episodeInfo.showName)) {
                         found = try {
-                            TmdbClient.api.searchTv(
-                                bearerToken = BuildConfig.TMDB_TOKEN,
-                                query = query,
-                                language = metadataLanguage
-                            ).results.firstOrNull()
+                            selectBestTvMatch(
+                                TmdbClient.api.searchTv(
+                                    bearerToken = BuildConfig.TMDB_TOKEN,
+                                    query = query,
+                                    language = metadataLanguage
+                                ).results,
+                                query
+                            )
                         } catch (e: Exception) {
                             null
                         }
@@ -708,31 +716,7 @@ suspend fun enrichVideoWithOnlineMetadata(
                 )
             } else {
                 val yearHint = extractYearHint(item.video.name)
-                val yearFilteredResults = try {
-                    TmdbClient.api.searchMovie(
-                        bearerToken = BuildConfig.TMDB_TOKEN,
-                        query = movieSearchName,
-                        primaryReleaseYear = yearHint,
-                        language = metadataLanguage
-                    ).results
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val movieResults = if (yearFilteredResults.isNotEmpty() || yearHint == null) {
-                    yearFilteredResults
-                } else {
-                    try {
-                        TmdbClient.api.searchMovie(
-                            bearerToken = BuildConfig.TMDB_TOKEN,
-                            query = movieSearchName,
-                            language = metadataLanguage
-                        ).results
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                }
-
-                val movie = selectBestMovieMatch(movieResults, movieSearchName, yearHint)
+                val movie = searchMovieBest(movieSearchName, yearHint, metadataLanguage)
 
                 // OMDB ratings for the movie (title + year gives the best match)
                 val (imdb, rt) =
@@ -798,6 +782,67 @@ private fun selectBestMovieMatch(
         if (!candidate.backdrop_path.isNullOrBlank()) score += 3
         score
     }
+}
+
+/** Other spellings of a film name to try when the first finds nothing close ("The Movie" is often missing from TMDB's title). */
+internal fun movieQueryVariants(cleaned: String): List<String> {
+    val withoutMovie = cleaned
+        .replace(Regex("(?i)\\bthe movie\\b"), " ")
+        .replace(Regex("(?i)\\bmovie\\b"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    val beforeColon = cleaned.substringBefore(":").trim()
+    return listOf(cleaned, withoutMovie, beforeColon).filter { it.length >= 3 }.distinct()
+}
+
+/** Searches TMDB for a film, trying each spelling until a result's title really resembles it. */
+private suspend fun searchMovieBest(
+    cleanedName: String,
+    yearHint: String?,
+    language: String,
+): TmdbMovie? {
+    var fallback: TmdbMovie? = null
+    for (query in movieQueryVariants(cleanedName)) {
+        val withYear = try {
+            TmdbClient.api.searchMovie(
+                bearerToken = BuildConfig.TMDB_TOKEN,
+                query = query,
+                primaryReleaseYear = yearHint,
+                language = language
+            ).results
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val results = if (withYear.isNotEmpty() || yearHint == null) {
+            withYear
+        } else {
+            try {
+                TmdbClient.api.searchMovie(bearerToken = BuildConfig.TMDB_TOKEN, query = query, language = language).results
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val best = selectBestMovieMatch(results, query, yearHint) ?: continue
+        if (fallback == null) fallback = best
+        val title = best.title.orEmpty()
+        if (title.isNotBlank() && titleSimilarity(query, title) >= 0.5f) return best
+    }
+    return fallback
+}
+
+/**
+ * Picks the show whose title best resembles [query] instead of blindly taking TMDB's first result.
+ * It only reorders: when nothing resembles the query at all, TMDB's own first result is kept
+ * (the titles may legitimately differ, e.g. another language).
+ */
+internal fun selectBestTvMatch(results: List<TmdbTvShow>, query: String): TmdbTvShow? {
+    if (results.isEmpty()) return null
+    fun similarity(show: TmdbTvShow): Float =
+        show.name?.takeIf { it.isNotBlank() }?.let { titleSimilarity(query, it) } ?: 0f
+    val best = results.withIndex()
+        .maxWith(compareBy<IndexedValue<TmdbTvShow>>({ similarity(it.value) }, { -it.index }))
+        .value
+    return if (similarity(best) < 0.34f) results.first() else best
 }
 
 private fun looksLikePersonalOrCameraVideoForCache(

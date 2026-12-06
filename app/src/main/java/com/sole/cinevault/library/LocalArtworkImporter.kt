@@ -129,7 +129,7 @@ object LocalArtworkImporter {
             }
 
             // 2) Artwork next to the video (never replaces a choice already made).
-            val preference = loadArtworkPreference(context, current.video.path)
+            val preference = loadArtworkPreference(context, current.video.path, current.video.name)
             for (kind in ArtworkKind.entries) {
                 val alreadyChosen = if (kind == ArtworkKind.POSTER) preference?.manualPosterUrl else preference?.manualBackdropUrl
                 if (alreadyChosen != null) continue
@@ -142,7 +142,7 @@ object LocalArtworkImporter {
                     val source = DocumentsContract.buildDocumentUriUsingTree(tree, child.docId)
                     val imported = ArtworkLocalStore.importImage(context, current.video.path, kind, source)
                     if (imported is ArtworkStudioResult.Success) {
-                        saveManualArtworkChoice(context, current.video.path, kind, imported.value)
+                        saveManualArtworkChoice(context, current.video.path, kind, imported.value, current.video.name)
                         if (kind == ArtworkKind.POSTER) posters++ else backdrops++
                         break
                     }

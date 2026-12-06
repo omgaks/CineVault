@@ -249,6 +249,8 @@ suspend fun applyRematch(
     // the newly matched title display artwork from the previous movie.
     clearManualArtworkChoices(context, currentItem.video.path)
     saveCachedVideoMetadata(context, currentItem.video.path, updated)
+    // The person's own choice: protected from every automatic lookup from now on.
+    saveManualMatch(context, updated)
     return updated
 }
 
@@ -328,7 +330,7 @@ suspend fun applyArtworkChoice(
     kind: ArtworkKind,
     selectedUrl: String?
 ): VideoWithMetadata = withContext(Dispatchers.IO) {
-    saveManualArtworkChoice(context, currentItem.video.path, kind, selectedUrl)
+    saveManualArtworkChoice(context, currentItem.video.path, kind, selectedUrl, currentItem.video.name)
 
     val cached = loadCachedVideoMetadata(context, currentItem.video.path)
     val automatic = if (cached != null) {

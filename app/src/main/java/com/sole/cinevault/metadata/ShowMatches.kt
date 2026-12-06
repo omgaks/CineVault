@@ -45,14 +45,18 @@ object ShowMatchMemory {
 }
 
 /**
- * Decides whether a bare-"E01" name is really a film: TMDB knows a movie with exactly this
- * title and no series with it. A series with the same name always wins, so real shows named
- * like a film are never pulled out of TV Shows.
+ * Decides whether a bare-"E01" name is really a film: TMDB knows a movie with this title and no
+ * series with it. Titles only need to be about the same ("Chainsaw Man the Movie Reze Arc" and
+ * "Chainsaw Man - The Movie: Reze Arc"), not identical letter for letter. A series with the same
+ * name always wins, so real shows named like a film are never pulled out of TV Shows.
  */
 internal fun bareNameIsFilm(showName: String, tvTitles: List<String>, movieTitles: List<String>): Boolean {
     val key = showKey(showName)
     if (key.length < 4) return false
-    val tvExact = tvTitles.any { showKey(it) == key }
-    val movieExact = movieTitles.any { showKey(it) == key }
-    return movieExact && !tvExact
+    fun same(title: String) = showKey(title) == key || titleSimilarity(showName, title) >= SAME_TITLE
+    val tvSame = tvTitles.any { same(it) }
+    val movieSame = movieTitles.any { same(it) }
+    return movieSame && !tvSame
 }
+
+private const val SAME_TITLE = 0.85f

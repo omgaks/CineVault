@@ -183,6 +183,7 @@ fun TvShowDetailScreen(
 
     fun finishDeleteSuccess(item: VideoWithMetadata) {
         clearPlaybackPosition(context, item.video.path)
+        com.sole.cinevault.library.forgetDeletedVideoAsync(context, item.video.path)
         val updated = episodes.filter { it.video.path != item.video.path }
         episodes = updated
         onEpisodesChanged(updated)

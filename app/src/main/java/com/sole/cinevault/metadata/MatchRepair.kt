@@ -54,7 +54,10 @@ suspend fun rematchAutomatically(
     if (!loadMetadataFetchEnabled(context)) return@withContext videos
     val shows = targets.filter { it.type == "tv" }.map { it.title }.toSet()
     val paths = targets.filter { it.type != "tv" }.map { it.video.path }.toSet()
-    val affected = videos.filter { (it.type == "tv" && it.title in shows) || it.video.path in paths }
+    // Matches the person chose by hand are left alone.
+    val affected = videos
+        .filter { (it.type == "tv" && it.title in shows) || it.video.path in paths }
+        .filter { findManualMatch(context, it.video.path, it.video.name) == null }
     if (affected.isEmpty()) return@withContext videos
 
     val dao = CachedVideoMetadataDatabase.getInstance(context).cachedVideoMetadataDao()

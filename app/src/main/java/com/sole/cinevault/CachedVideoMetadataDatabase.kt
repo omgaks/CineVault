@@ -27,7 +27,8 @@ data class ArtworkPreference(
     @PrimaryKey val videoPath: String,
     val manualPosterUrl: String? = null,
     val manualBackdropUrl: String? = null,
-    val lastAutomaticAttemptAt: Long = 0L
+    val lastAutomaticAttemptAt: Long = 0L,
+    val fileName: String? = null
 )
 
 @Dao
@@ -52,6 +53,8 @@ interface ArtworkPreferenceDao {
     suspend fun getByPath(videoPath: String): ArtworkPreference?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(preference: ArtworkPreference)
+    @Query("SELECT * FROM artwork_preferences WHERE fileName = :fileName AND (manualPosterUrl IS NOT NULL OR manualBackdropUrl IS NOT NULL) LIMIT 2")
+    suspend fun getByFileName(fileName: String): List<ArtworkPreference>
     @Query("DELETE FROM artwork_preferences WHERE videoPath = :videoPath")
     suspend fun deleteByPath(videoPath: String)
     @Query("DELETE FROM artwork_preferences")
@@ -73,9 +76,21 @@ suspend fun recordAutomaticArtworkAttempt(context: Context, videoPath: String) =
         dao.upsert((existing ?: ArtworkPreference(videoPath = videoPath)).copy(lastAutomaticAttemptAt = System.currentTimeMillis()))
     }
 
-suspend fun loadArtworkPreference(context: Context, videoPath: String): ArtworkPreference? =
+suspend fun loadArtworkPreference(context: Context, videoPath: String, fileName: String? = null): ArtworkPreference? =
     withContext(Dispatchers.IO) {
-        CachedVideoMetadataDatabase.getInstance(context).artworkPreferenceDao().getByPath(videoPath)
+        val dao = CachedVideoMetadataDatabase.getInstance(context).artworkPreferenceDao()
+        val byPath = dao.getByPath(videoPath)
+        if (byPath != null && (byPath.manualPosterUrl != null || byPath.manualBackdropUrl != null)) return@withContext byPath
+        // The same file reached by a new address: reuse the choice saved under its (unique) name.
+        if (fileName != null && fileName.length >= 12) {
+            val byName = dao.getByFileName(fileName)
+            if (byName.size == 1) {
+                val healed = byName[0].copy(videoPath = videoPath)
+                dao.upsert(healed)
+                return@withContext healed
+            }
+        }
+        byPath
     }
 
 suspend fun clearManualArtworkChoices(context: Context, videoPath: String) =
@@ -83,7 +98,7 @@ suspend fun clearManualArtworkChoices(context: Context, videoPath: String) =
         CachedVideoMetadataDatabase.getInstance(context).artworkPreferenceDao().deleteByPath(videoPath)
     }
 
-suspend fun saveManualArtworkChoice(context: Context, videoPath: String, kind: ArtworkKind, url: String?) =
+suspend fun saveManualArtworkChoice(context: Context, videoPath: String, kind: ArtworkKind, url: String?, fileName: String? = null) =
     withContext(Dispatchers.IO) {
         val dao = CachedVideoMetadataDatabase.getInstance(context).artworkPreferenceDao()
         val existing = dao.getByPath(videoPath) ?: ArtworkPreference(videoPath = videoPath)
@@ -92,8 +107,8 @@ suspend fun saveManualArtworkChoice(context: Context, videoPath: String, kind: A
             ArtworkKind.BACKDROP -> existing.manualBackdropUrl
         }
         val updated = when (kind) {
-            ArtworkKind.POSTER -> existing.copy(manualPosterUrl = url)
-            ArtworkKind.BACKDROP -> existing.copy(manualBackdropUrl = url)
+            ArtworkKind.POSTER -> existing.copy(manualPosterUrl = url, fileName = fileName ?: existing.fileName)
+            ArtworkKind.BACKDROP -> existing.copy(manualBackdropUrl = url, fileName = fileName ?: existing.fileName)
         }
         dao.upsert(updated)
         // Never a one-way door: the choice just replaced stays restorable.
@@ -104,10 +119,13 @@ suspend fun applyManualArtworkPreference(
     context: Context,
     item: com.sole.cinevault.VideoWithMetadata
 ): com.sole.cinevault.VideoWithMetadata = withContext(Dispatchers.IO) {
-    val preference = loadArtworkPreference(context, item.video.path) ?: return@withContext item
-    item.copy(
-        posterUrl = preference.manualPosterUrl ?: item.posterUrl,
-        backdropUrl = preference.manualBackdropUrl ?: item.backdropUrl
+    // The person's own match first, then their own poster and backdrop on top of it.
+    val matched = findManualMatch(context, item.video.path, item.video.name)
+        ?.let { applyManualMatchTo(item, it) } ?: item
+    val preference = loadArtworkPreference(context, item.video.path, item.video.name) ?: return@withContext matched
+    matched.copy(
+        posterUrl = preference.manualPosterUrl ?: matched.posterUrl,
+        backdropUrl = preference.manualBackdropUrl ?: matched.backdropUrl
     )
 }
 
@@ -136,8 +154,8 @@ class MetadataTypeConverters {
 }
 
 @Database(
-    entities = [CachedVideoMetadata::class, ArtworkPreference::class, AnimationMetadata::class],
-    version = 3,
+    entities = [CachedVideoMetadata::class, ArtworkPreference::class, AnimationMetadata::class, ManualMatch::class],
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(MetadataTypeConverters::class)
@@ -145,6 +163,7 @@ abstract class CachedVideoMetadataDatabase : RoomDatabase() {
     abstract fun cachedVideoMetadataDao(): CachedVideoMetadataDao
     abstract fun artworkPreferenceDao(): ArtworkPreferenceDao
     abstract fun animationMetadataDao(): AnimationMetadataDao
+    abstract fun manualMatchDao(): ManualMatchDao
 
     companion object {
         @Volatile private var INSTANCE: CachedVideoMetadataDatabase? = null
@@ -183,13 +202,36 @@ abstract class CachedVideoMetadataDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `artwork_preferences` ADD COLUMN `fileName` TEXT")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `manual_matches` (
+                        `videoPath` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `tmdbId` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subtitle` TEXT,
+                        `posterUrl` TEXT,
+                        `backdropUrl` TEXT,
+                        `overview` TEXT,
+                        `rating` REAL,
+                        `imdbRating` TEXT,
+                        `rottenTomatoesRating` TEXT,
+                        PRIMARY KEY(`videoPath`)
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun getInstance(context: Context): CachedVideoMetadataDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     CachedVideoMetadataDatabase::class.java,
                     "cinevault_metadata.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
