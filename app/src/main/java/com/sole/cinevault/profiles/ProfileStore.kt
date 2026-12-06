@@ -89,7 +89,7 @@ object ProfileLogic {
     }
 
     private fun bytesToHex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-    private fun hexToBytes(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16) }
+    private fun hexToBytes(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
 
 /**
