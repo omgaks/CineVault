@@ -129,7 +129,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             }
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
-            CastScopePreview(castState.deviceName)
+            CastScopePreview(castState.deviceName, runtime)
         }
         ProviderStrip(
             title = "Media Servers",
@@ -312,8 +312,17 @@ private fun statusAccent(state: CineVaultConnectState): Color = when {
 
 /** Scope draft only; no grant is issued until the playback controller is wired. */
 @Composable
-private fun CastScopePreview(deviceName: String?) {
+private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntime) {
     var scope by remember(deviceName) { mutableStateOf(CastLibraryScope.CURRENT_MOVIE) }
+    var movies by remember(deviceName) { mutableStateOf(emptySet<String>()) }
+    var folders by remember(deviceName) { mutableStateOf(emptySet<String>()) }
+    var query by remember(deviceName, scope) { mutableStateOf("") }
+    var failed by remember(deviceName) { mutableStateOf(false) }
+    val catalogue by produceState<List<com.sole.cinevault.network.CineVaultDirectMedia>?>(null, runtime, deviceName) {
+        try { value = runtime.availableCastMedia() }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true; value = emptyList() }
+    }
     Column(
         Modifier.fillMaxWidth()
             .padding(vertical = 6.dp)
@@ -345,6 +354,44 @@ private fun CastScopePreview(deviceName: String?) {
                 Column(Modifier.weight(1f)) {
                     Text(label, color = TextBright, fontSize = 13.sp)
                     Text(detail, color = TextMuted, fontSize = 11.sp)
+                }
+            }
+        }
+        if (scope == CastLibraryScope.SELECTED_MOVIES || scope == CastLibraryScope.SELECTED_FOLDERS) {
+            val byMovie = scope == CastLibraryScope.SELECTED_MOVIES
+            val options = if (byMovie) catalogue.orEmpty().map { it.id to it.title }
+                else catalogue.orEmpty().mapNotNull { item ->
+                    item.folderId?.takeIf { it.isNotBlank() }?.let { it to java.io.File(it).name.ifBlank { it } }
+                }
+            val unique = options.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+            val selected = if (byMovie) movies else folders
+            val valid = selected.intersect(unique.map { it.first }.toSet())
+            val change: (Set<String>) -> Unit = { if (byMovie) movies = it else folders = it }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                label = { Text(if (byMovie) "Search movies" else "Search folders") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${valid.size} of ${unique.size} selected", color = TextBright, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                TextButton(onClick = { change(unique.map { it.first }.toSet()) }, enabled = unique.isNotEmpty()) { Text("Select All") }
+                TextButton(onClick = { change(emptySet()) }, enabled = valid.isNotEmpty()) { Text("Clear") }
+            }
+            if (catalogue == null) Text("Loading library…", color = TextMuted, fontSize = 11.sp)
+            else if (failed) Text("Unable to load library", color = TextMuted, fontSize = 11.sp)
+            else {
+                val filtered = unique.filter { it.second.contains(query, ignoreCase = true) }
+                if (filtered.isEmpty()) Text("No matching items", color = TextMuted, fontSize = 11.sp)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                    items(filtered.size, key = { filtered[it].first }) { index ->
+                        val (id, title) = filtered[index]
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                            change(if (id in valid) valid - id else valid + id)
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = id in valid, onCheckedChange = null)
+                            Text(title, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
