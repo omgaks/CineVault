@@ -347,6 +347,26 @@ class CineVaultNearbyRuntime(context: Context) {
         }
     }
 
+    /** Capture eligible metadata once; re-read live Secret preferences for each authorization.
+     * Invoke the returned predicate on IO/server threads. Fail closed on preference errors. */
+    suspend fun castPrivacyPredicate(): (CineVaultDirectMedia) -> Boolean = withContext(Dispatchers.IO) {
+        val indexed = loadLibraryCache(app)?.videos.orEmpty().groupBy {
+            File(it.video.path).absolutePath
+        }
+        val predicate: (CineVaultDirectMedia) -> Boolean = { media ->
+            runCatching {
+                val matches = indexed[media.file.absolutePath].orEmpty()
+                val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(app)
+                val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(app)
+                !media.isVaultOrSecret && matches.isNotEmpty() && matches.none {
+                    isRestrictedFolderItem(it) ||
+                        com.sole.cinevault.library.isSecretItem(it, hiddenPaths, hiddenFolders)
+                }
+            }.getOrDefault(false)
+        }
+        predicate
+    }
+
     private suspend fun loadShareableMedia(): List<CineVaultDirectMedia> =
         loadLibraryCache(app)?.videos.orEmpty().mapNotNull { item ->
             val file = File(item.video.path)
