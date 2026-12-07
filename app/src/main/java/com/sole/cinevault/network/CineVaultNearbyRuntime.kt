@@ -328,6 +328,11 @@ class CineVaultNearbyRuntime(context: Context) {
         }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
     }
 
+    /** Read-only catalogue for Cast; does not start or modify Nearby sharing. */
+    suspend fun availableCastMedia(): List<CineVaultDirectMedia> = withContext(Dispatchers.IO) {
+        loadShareableMedia().filterNot { it.isVaultOrSecret }
+    }
+
     private suspend fun loadShareableMedia(): List<CineVaultDirectMedia> =
         loadLibraryCache(app)?.videos.orEmpty().mapNotNull { item ->
             val file = File(item.video.path)
