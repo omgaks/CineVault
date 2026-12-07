@@ -330,7 +330,21 @@ class CineVaultNearbyRuntime(context: Context) {
 
     /** Read-only catalogue for Cast; does not start or modify Nearby sharing. */
     suspend fun availableCastMedia(): List<CineVaultDirectMedia> = withContext(Dispatchers.IO) {
-        loadShareableMedia().filterNot { it.isVaultOrSecret }
+        val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(app)
+        val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(app)
+        loadLibraryCache(app)?.videos.orEmpty().mapNotNull { item ->
+            if (isRestrictedFolderItem(item) ||
+                com.sole.cinevault.library.isSecretItem(item, hiddenPaths, hiddenFolders)) return@mapNotNull null
+            val file = File(item.video.path)
+            if (!file.isFile) null else CineVaultDirectMedia(
+                id = stableNetworkSourceId(NetworkType.CINEVAULT_GATEWAY, file.absolutePath),
+                title = item.title.ifBlank { item.video.name },
+                file = file,
+                folderId = item.video.folderPath,
+                posterRemoteUrl = item.posterUrl,
+                isVaultOrSecret = false,
+            )
+        }
     }
 
     private suspend fun loadShareableMedia(): List<CineVaultDirectMedia> =
