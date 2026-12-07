@@ -145,6 +145,11 @@
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <service
+            android:name=".casting.CastStreamingService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
+
+        <service
             android:name=".network.CineVaultNearbySharingService"
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
