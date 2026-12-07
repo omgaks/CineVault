@@ -1,0 +1,59 @@
+package com.sole.cinevault.casting
+
+import com.sole.cinevault.network.CineVaultDirectMedia
+import com.sole.cinevault.network.ShareableLibraryItem
+import java.net.InetAddress
+
+/** Prepared on an IO dispatcher by the session owner. Closing revokes the endpoint. */
+class CastLocalSession private constructor(
+    private val runtime: CastStreamingRuntime,
+    private val address: java.net.Inet4Address,
+    private val endpoint: CastStreamingRuntime.Endpoint,
+    private val allowed: Map<String, CineVaultDirectMedia>,
+) : AutoCloseable {
+    @Volatile private var closed = false
+
+    fun media(id: String): CastReceiverMedia? {
+        if (closed || !runtime.isActive()) return null
+        val item = allowed[id] ?: return null
+        if (!item.file.isFile) return null
+        return prepareCastReceiverMedia(address, endpoint.port, endpoint.token, id, item.file.name)
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        runtime.close()
+    }
+
+    companion object {
+        /** The caller must provide a fresh catalogue and an authoritative, thread-safe privacy check.
+         * The runtime must be exclusively owned by this session until close. */
+        fun open(
+            runtime: CastStreamingRuntime,
+            receiver: InetAddress,
+            catalogue: List<CineVaultDirectMedia>,
+            selection: CastLibrarySelection,
+            stillShareable: (CineVaultDirectMedia) -> Boolean,
+        ): CastLocalSession? {
+            val address = castLocalAddress(receiver) ?: return null
+            val plan = planCastSelection(catalogue, selection) ?: return null
+            val allowed = plan.media.filter {
+                castMediaMimeType(it.file.name) != null && stillShareable(it)
+            }.associateBy { it.id }
+            if (allowed.isEmpty()) return null
+            val endpoint = runtime.start(address, receiver, plan.selection) { id ->
+                val item = allowed[id]
+                if (item == null || !item.file.isFile || !stillShareable(item)) null
+                else castMediaMimeType(item.file.name)?.let { mime ->
+                    CastMediaServer.Media(
+                        ShareableLibraryItem(item.id, item.file.absolutePath, item.folderId, item.isVaultOrSecret),
+                        item.file, mime,
+                    )
+                }
+            }
+            return CastLocalSession(runtime, address, endpoint, allowed)
+        }
+    }
+}
