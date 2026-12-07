@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sole.cinevault.casting.CastSessionRuntime
+import com.sole.cinevault.casting.CastLibraryScope
 import com.sole.cinevault.network.CineVaultConnectState
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.network.DiscoveredNetworkDevice
@@ -126,6 +127,9 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                     modifier = Modifier.size(48.dp),
                 )
             }
+        }
+        if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
+            CastScopePreview(castState.deviceName)
         }
         ProviderStrip(
             title = "Media Servers",
@@ -304,4 +308,47 @@ private fun statusAccent(state: CineVaultConnectState): Color = when {
     state.isBusy -> ConnectCyan
     state.isProviding -> ConnectViolet
     else -> AmberCore
+}
+
+/** Scope draft only; no grant is issued until the playback controller is wired. */
+@Composable
+private fun CastScopePreview(deviceName: String?) {
+    var scope by remember(deviceName) { mutableStateOf(CastLibraryScope.CURRENT_MOVIE) }
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .background(ConnectCyan.copy(alpha = 0.055f), LumenCardShape)
+            .border(1.dp, ConnectCyan.copy(alpha = 0.20f), LumenCardShape)
+            .padding(12.dp),
+    ) {
+        Text("CAST SHARING SCOPE", color = ConnectCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        CastLibraryScope.entries.forEach { option ->
+            val (label, detail) = when (option) {
+                CastLibraryScope.CURRENT_MOVIE -> "Current movie" to "Only the current video"
+                CastLibraryScope.SELECTED_MOVIES -> "Selected movies" to "Choose individual videos"
+                CastLibraryScope.SELECTED_FOLDERS -> "Selected folders" to "Choose complete folders"
+                CastLibraryScope.ENTIRE_LIBRARY -> "Entire library" to "All eligible local videos"
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable { scope = option }
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = scope == option,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(selectedColor = ConnectCyan, unselectedColor = TextMuted),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = TextBright, fontSize = 13.sp)
+                    Text(detail, color = TextMuted, fontSize = 11.sp)
+                }
+            }
+        }
+        Text("Vault and Secret videos are excluded.", color = ConnectGreen, fontSize = 11.sp)
+        Text("Scope preview only — local Cast playback is not enabled yet.", color = TextMuted, fontSize = 11.sp)
+    }
 }
