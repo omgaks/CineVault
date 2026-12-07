@@ -106,6 +106,11 @@ class CastMediaServer(
                 var remaining = range.length
                 val buffer = ByteArray(64 * 1024)
                 while (remaining > 0 && authorization.permits(token, media.item)) {
+                    // Re-resolve on every chunk: a revoked privacy decision must
+                    // terminate an already-open response, not only future requests.
+                    val current = id?.let(resolve) ?: break
+                    if (current.item != media.item || current.file != media.file ||
+                        !authorization.permits(token, current.item)) break
                     val count = file.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
                     if (count <= 0) break
                     out.write(buffer, 0, count)
