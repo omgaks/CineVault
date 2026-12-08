@@ -56,6 +56,7 @@ internal fun BoxScope.PlayerConnectWindow(
     keepControlsVisible: () -> Unit,
     currentPlayback: (() -> CastPlayerSnapshot)? = null,
     onCastConfirmed: (String) -> Unit = {},
+    sessionOwner: CastSessionOwner,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val runtime = remember(context) { CineVaultNearbyRuntime.get(context) }
@@ -66,7 +67,7 @@ internal fun BoxScope.PlayerConnectWindow(
         castRuntime.start(context)
         onDispose { castRuntime.stop() }
     }
-    val owner = remember(context) { CastSessionOwner(context) }
+    val owner = sessionOwner
     val ownerPhase by owner.state.collectAsState()
     val activationScope = rememberCoroutineScope()
     val latestPlayback by rememberUpdatedState(currentPlayback)
@@ -86,7 +87,6 @@ internal fun BoxScope.PlayerConnectWindow(
     }
     var preparing by remember { mutableStateOf(false) }
     var activationError by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(owner) { onDispose { owner.close() } }
     val visible = PlayerConnectUi.visible
     LaunchedEffect(visible) {
         while (visible) {
