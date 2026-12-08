@@ -161,6 +161,14 @@ fun VideoPlayerScreen(
     onPlayNext: (VideoWithMetadata) -> Unit
 ) {
     val context = LocalContext.current
+    val castOwner = remember(context) { com.sole.cinevault.casting.CastSessionOwner(context) }
+    val castPhase by castOwner.state.collectAsState()
+    val castReceiver by castOwner.receiverState.collectAsState()
+    val castOwnsPlayback = castPhase in setOf(
+        com.sole.cinevault.casting.CastSessionOwner.Phase.PLAYING,
+        com.sole.cinevault.casting.CastSessionOwner.Phase.PAUSED,
+    )
+    DisposableEffect(castOwner) { onDispose { castOwner.close() } }
     val activity = context.findCineActivity()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -890,15 +898,25 @@ fun VideoPlayerScreen(
                 val code = event.nativeKeyEvent.keyCode
                 when (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen)) {
                     RemoteKeyAction.TOGGLE_PLAY -> {
-                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        if (castOwnsPlayback) {
+                            when (castReceiver?.status) {
+                                com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING -> castOwner.remotePause()
+                                com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED -> castOwner.remotePlay()
+                                else -> Unit
+                            }
+                        } else if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         true
                     }
-                    RemoteKeyAction.PLAY -> { exoPlayer.play(); true }
-                    RemoteKeyAction.PAUSE -> { exoPlayer.pause(); true }
+                    RemoteKeyAction.PLAY -> { if (castOwnsPlayback) castOwner.remotePlay() else exoPlayer.play(); true }
+                    RemoteKeyAction.PAUSE -> { if (castOwnsPlayback) castOwner.remotePause() else exoPlayer.pause(); true }
                     RemoteKeyAction.SEEK_BACK, RemoteKeyAction.SEEK_FORWARD -> {
                         val sign = if (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen) ==
                             RemoteKeyAction.SEEK_BACK) -1L else 1L
-                        exoPlayer.seekTo(
+                        if (castOwnsPlayback) {
+                            castReceiver?.let { remote ->
+                                castOwner.remoteSeek(seekTargetMs(remote.positionMs, remote.durationMs ?: 0L, sign * remoteSeekStepMs(code)))
+                            }
+                        } else exoPlayer.seekTo(
                             seekTargetMs(
                                 exoPlayer.currentPosition,
                                 exoPlayer.duration.coerceAtLeast(0L),
@@ -1525,6 +1543,7 @@ fun VideoPlayerScreen(
         }
 
         PlayerConnectWindow(
+            sessionOwner = castOwner,
             isLandscape = playerLayout.isLandscape,
             railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
             keepControlsVisible = { chromeUi.showControls = true },
