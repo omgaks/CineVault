@@ -1558,6 +1558,15 @@ fun VideoPlayerScreen(
             onCastConfirmed = { path ->
                 if (currentVideo.path == path) exoPlayer.pause()
             },
+            onReturnToLocal = { path, snapshot ->
+                if (currentVideo.path == path) {
+                    exoPlayer.seekTo(snapshot.positionMs)
+                    if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING ||
+                        snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.BUFFERING) {
+                        exoPlayer.play()
+                    } else exoPlayer.pause()
+                }
+            },
         )
 
         // Picture enhancement panel (draws nothing while closed).
