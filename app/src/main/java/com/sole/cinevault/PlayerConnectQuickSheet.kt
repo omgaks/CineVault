@@ -42,11 +42,14 @@ internal object PlayerConnectUi {
     var visible by mutableStateOf(false)
 }
 
+internal data class CastPlayerSnapshot(val path: String, val positionMs: Long, val playWhenReady: Boolean)
+
 @Composable
 internal fun BoxScope.PlayerConnectWindow(
     isLandscape: Boolean,
     railBottomInset: Dp,
     keepControlsVisible: () -> Unit,
+    currentPlayback: (() -> CastPlayerSnapshot)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val runtime = remember(context) { CineVaultNearbyRuntime.get(context) }
@@ -74,12 +77,12 @@ internal fun BoxScope.PlayerConnectWindow(
         bottomInset = railBottomInset,
     ) {
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
-        ConnectContent(runtime, state, castState)
+        ConnectContent(runtime, state, castState, currentPlayback)
     }
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -129,7 +132,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             }
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
-            CastScopePreview(castState.deviceName, runtime)
+            CastScopePreview(castState.deviceName, runtime, currentPlayback)
         }
         ProviderStrip(
             title = "Media Servers",
@@ -312,7 +315,7 @@ private fun statusAccent(state: CineVaultConnectState): Color = when {
 
 /** Scope draft only; no grant is issued until the playback controller is wired. */
 @Composable
-private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntime) {
+private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntime, currentPlayback: (() -> CastPlayerSnapshot)?) {
     var scope by remember(deviceName) { mutableStateOf(CastLibraryScope.CURRENT_MOVIE) }
     var movies by remember(deviceName) { mutableStateOf(emptySet<String>()) }
     var folders by remember(deviceName) { mutableStateOf(emptySet<String>()) }
@@ -330,6 +333,11 @@ private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntim
             .border(1.dp, ConnectCyan.copy(alpha = 0.20f), LumenCardShape)
             .padding(12.dp),
     ) {
+        val current = currentPlayback?.invoke()
+        if (current != null) {
+            val eligible = catalogue.orEmpty().any { it.file.absolutePath == java.io.File(current.path).absolutePath }
+            Text(if (catalogue == null) "Checking current movie…" else if (eligible) "Current movie available for Cast" else "Current movie unavailable for local Cast", color = TextMuted, fontSize = 11.sp)
+        }
         Text("CAST SHARING SCOPE", color = ConnectCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         CastLibraryScope.entries.forEach { option ->
