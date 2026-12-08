@@ -57,6 +57,7 @@ internal fun BoxScope.PlayerConnectWindow(
     currentPlayback: (() -> CastPlayerSnapshot)? = null,
     onCastConfirmed: (String) -> Unit = {},
     sessionOwner: CastSessionOwner,
+    onReturnToLocal: (String, CastSessionOwner.ReceiverState) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val runtime = remember(context) { CineVaultNearbyRuntime.get(context) }
@@ -72,13 +73,15 @@ internal fun BoxScope.PlayerConnectWindow(
     val activationScope = rememberCoroutineScope()
     val latestPlayback by rememberUpdatedState(currentPlayback)
     val latestConfirmation by rememberUpdatedState(onCastConfirmed)
+    val latestReturn by rememberUpdatedState(onReturnToLocal)
+    var handedOverPath by remember(owner) { mutableStateOf<String?>(null) }
     var pendingHandoverPath by remember(owner) { mutableStateOf<String?>(null) }
     LaunchedEffect(ownerPhase, pendingHandoverPath) {
         val path = pendingHandoverPath ?: return@LaunchedEffect
         when (ownerPhase) {
             CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED -> {
                 pendingHandoverPath = null
-                if (latestPlayback?.invoke()?.path == path) latestConfirmation(path)
+                if (latestPlayback?.invoke()?.path == path) { handedOverPath = path; latestConfirmation(path) }
                 else owner.stop()
             }
             CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED -> pendingHandoverPath = null
@@ -138,7 +141,18 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStopCast = { pendingHandoverPath = null; owner.stop() })
+            }, onStopCast = {
+                pendingHandoverPath = null
+                val path = handedOverPath
+                if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
+                    owner.returnToLocal { snapshot ->
+                        if (snapshot != null) {
+                            handedOverPath = null
+                            if (latestPlayback?.invoke()?.path == path) latestReturn(path, snapshot)
+                        } else activationError = "TV stop not confirmed. Try again or disconnect the receiver."
+                    }
+                } else owner.stop()
+            })
     }
 }
 
@@ -481,7 +495,7 @@ private fun CastScopePreview(
             Button(onClick = { onStartCast(scope, movies, folders) },
                 enabled = !preparing && catalogue != null && current != null) { Text("Cast current movie") }
         } else {
-            OutlinedButton(onClick = onStopCast) { Text("Stop sharing") }
+            OutlinedButton(onClick = onStopCast) { Text("Return to device") }
         }
     }
 }
