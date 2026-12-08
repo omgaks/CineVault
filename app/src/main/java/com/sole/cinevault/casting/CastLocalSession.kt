@@ -10,13 +10,19 @@ class CastLocalSession private constructor(
     private val address: java.net.Inet4Address,
     private val endpoint: CastStreamingRuntime.Endpoint,
     private val allowed: Map<String, CineVaultDirectMedia>,
+    private val stillShareable: (CineVaultDirectMedia) -> Boolean,
 ) : AutoCloseable {
     @Volatile private var closed = false
+
+    fun availableMedia(): List<CineVaultDirectMedia> {
+        if (closed || !runtime.isActive()) return emptyList()
+        return allowed.values.filter { it.file.isFile && stillShareable(it) }.sortedBy { it.title.lowercase() }
+    }
 
     fun media(id: String): CastReceiverMedia? {
         if (closed || !runtime.isActive()) return null
         val item = allowed[id] ?: return null
-        if (!item.file.isFile) return null
+        if (!item.file.isFile || !stillShareable(item)) return null
         return prepareCastReceiverMedia(address, endpoint.port, endpoint.token, id, item.file.name)
     }
 
@@ -53,7 +59,7 @@ class CastLocalSession private constructor(
                     )
                 }
             }
-            return CastLocalSession(runtime, address, endpoint, allowed)
+            return CastLocalSession(runtime, address, endpoint, allowed, stillShareable)
         }
     }
 }
