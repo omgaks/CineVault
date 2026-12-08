@@ -216,6 +216,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     when (phase) {
                         CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
                             mutableMediaId.value = mediaId
+                            mutableMovie.value = target.second
                             mutableState.value = Phase.valueOf(phase.name)
                             switching = false
                             refreshReceiverState()
