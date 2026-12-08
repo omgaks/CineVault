@@ -1159,6 +1159,9 @@ fun VideoPlayerScreen(
         }
 
         PlayerPlaybackGestureLayer(
+            castOwner = castOwner,
+            castActive = castOwnsPlayback,
+            castReceiver = castReceiver,
             context = context,
             activity = activity,
             player = exoPlayer,
@@ -1253,7 +1256,7 @@ fun VideoPlayerScreen(
             showBrightnessCircle = chromeUi.showBrightnessCircle,
             brightnessPercent = chromeUi.brightnessPercent,
             showVolumeCircle = chromeUi.showVolumeCircle,
-            volumePercent = chromeUi.volumePercent,
+            volumePercent = if (castOwnsPlayback) castReceiver?.volume?.let { (it * 100).toInt() } ?: 0 else chromeUi.volumePercent,
             edgeSwipeHint = gestureUi.edgeSwipeHint,
             showGlassesConnectedHint = showGlassesConnectedHint,
             showBufferingSpinner = playbackHealth.showBufferingSpinner,
