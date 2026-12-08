@@ -1528,6 +1528,9 @@ fun VideoPlayerScreen(
             isLandscape = playerLayout.isLandscape,
             railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
             keepControlsVisible = { chromeUi.showControls = true },
+            currentPlayback = {
+                CastPlayerSnapshot(currentVideo.path, exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.playWhenReady)
+            },
         )
 
         // Picture enhancement panel (draws nothing while closed).
