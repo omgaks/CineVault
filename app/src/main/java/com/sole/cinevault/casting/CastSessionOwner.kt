@@ -40,6 +40,9 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var returning = false
     private val mutableMediaId = MutableStateFlow<String?>(null)
     val activeMediaId = mutableMediaId.asStateFlow()
+    data class MovieIdentity(val id: String, val title: String, val path: String)
+    private val mutableMovie = MutableStateFlow<MovieIdentity?>(null)
+    val activeMovie = mutableMovie.asStateFlow()
 
     fun start(
         session: CastSession,
@@ -94,7 +97,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                                     CastPlaybackCoordinator.Phase.FAILED -> stop(Phase.FAILED)
                                     CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
                                     else -> {
-                                        if (phase == CastPlaybackCoordinator.Phase.PLAYING || phase == CastPlaybackCoordinator.Phase.PAUSED) mutableMediaId.value = mediaId
+                                        if (phase == CastPlaybackCoordinator.Phase.PLAYING || phase == CastPlaybackCoordinator.Phase.PAUSED) {
+                                            mutableMediaId.value = mediaId
+                                            mutableMovie.value = catalogue.firstOrNull { it.id == mediaId }?.let { MovieIdentity(it.id, it.title, it.file.absolutePath) }
+                                        }
                                         mutableState.value = Phase.valueOf(phase.name)
                                     }
                                 }
@@ -192,7 +198,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             val target = withContext(Dispatchers.IO) {
                 runCatching {
                     val item = active.availableMedia().firstOrNull { it.id == mediaId }
-                    item?.let { active.media(it.id)?.let { media -> media to item.title } }
+                    item?.let { active.media(it.id)?.let { media -> media to MovieIdentity(item.id, item.title, item.file.absolutePath) } }
                 }.getOrNull()
             }
             if (attempt != generation) { onResult(false); return@launch }
@@ -205,7 +211,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             val previousPhase = mutableState.value
             receiverMediaUrl = target.first.url
             mutableReceiverState.value = null
-            playback.load(session, target.first, target.second, positionMs.coerceAtLeast(0L), autoplay) { phase ->
+            playback.load(session, target.first, target.second.title, positionMs.coerceAtLeast(0L), autoplay) { phase ->
                 if (attempt == generation) {
                     when (phase) {
                         CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
@@ -262,6 +268,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         switching = false
         returning = false
         mutableMediaId.value = null
+        mutableMovie.value = null
         receiverSession = null
         receiverMediaUrl = null
         mutableReceiverState.value = null
