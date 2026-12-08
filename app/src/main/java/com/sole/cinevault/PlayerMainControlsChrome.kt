@@ -9,6 +9,7 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
@@ -124,6 +125,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
     castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
     castActive: Boolean = false,
 ) {
+    val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
+    val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -160,6 +163,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
         visible = mainControlsVisible,
     ) {
         PlayerTopControlCluster(
+            ownerPhase = ownerPhase,
+            receiverStatus = receiverStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
