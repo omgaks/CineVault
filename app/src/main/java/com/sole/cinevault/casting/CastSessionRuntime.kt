@@ -55,6 +55,12 @@ class CastSessionRuntime {
         }
     }
 
+    /** Snapshot the actual connected receiver, never infer it from the device label. */
+    fun connectedSession(): CastSession? {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        return manager?.currentCastSession?.takeIf { it.isConnected }
+    }
+
     fun stop() {
         check(Looper.myLooper() == Looper.getMainLooper())
         val previous = manager
