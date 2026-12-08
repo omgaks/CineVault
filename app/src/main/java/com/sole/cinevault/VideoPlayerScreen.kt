@@ -164,6 +164,7 @@ fun VideoPlayerScreen(
     val castOwner = remember(context) { com.sole.cinevault.casting.CastSessionOwner(context) }
     val castPhase by castOwner.state.collectAsState()
     val castReceiver by castOwner.receiverState.collectAsState()
+    val castMovie by castOwner.activeMovie.collectAsState()
     val castOwnsPlayback = castPhase in setOf(
         com.sole.cinevault.casting.CastSessionOwner.Phase.PLAYING,
         com.sole.cinevault.casting.CastSessionOwner.Phase.PAUSED,
@@ -1380,8 +1381,8 @@ fun VideoPlayerScreen(
             scope = scope,
             player = exoPlayer,
             haptics = haptics,
-            currentMeta = currentMeta,
-            currentTitle = if (isStreamMedia) currentVideo.name else cleanVideoTitle(currentVideo.path),
+            currentMeta = if (castOwnsPlayback && castMovie?.path != currentVideo.path) null else currentMeta,
+            currentTitle = if (castOwnsPlayback) castMovie?.title ?: currentVideo.name else if (isStreamMedia) currentVideo.name else cleanVideoTitle(currentVideo.path),
             currentVideoPath = currentVideo.path,
             isStreamMedia = isStreamMedia,
             isCurrentTvShow = isCurrentTvShow,
