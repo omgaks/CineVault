@@ -1531,6 +1531,9 @@ fun VideoPlayerScreen(
             currentPlayback = {
                 CastPlayerSnapshot(currentVideo.path, exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.playWhenReady)
             },
+            onCastConfirmed = { path ->
+                if (currentVideo.path == path) exoPlayer.pause()
+            },
         )
 
         // Picture enhancement panel (draws nothing while closed).
