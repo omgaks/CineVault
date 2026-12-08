@@ -26,6 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sole.cinevault.casting.CastSessionRuntime
 import com.sole.cinevault.casting.CastLibraryScope
+import com.sole.cinevault.casting.CastSessionOwner
+import com.sole.cinevault.casting.prepareCastStartRequest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.sole.cinevault.network.CineVaultConnectState
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.network.DiscoveredNetworkDevice
@@ -60,6 +65,12 @@ internal fun BoxScope.PlayerConnectWindow(
         castRuntime.start(context)
         onDispose { castRuntime.stop() }
     }
+    val owner = remember(context) { CastSessionOwner(context) }
+    val ownerPhase by owner.state.collectAsState()
+    val activationScope = rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
+    var activationError by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(owner) { onDispose { owner.close() } }
     val visible = PlayerConnectUi.visible
     LaunchedEffect(visible) {
         while (visible) {
@@ -77,12 +88,44 @@ internal fun BoxScope.PlayerConnectWindow(
         bottomInset = railBottomInset,
     ) {
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
-        ConnectContent(runtime, state, castState, currentPlayback)
+        ConnectContent(runtime, state, castState, currentPlayback, ownerPhase, preparing, activationError,
+            onStartCast = { selectedScope, movies, folders ->
+                val session = castRuntime.connectedSession()
+                val snapshot = currentPlayback?.invoke()
+                if (!preparing && session != null && snapshot != null) {
+                    preparing = true
+                    activationError = null
+                    activationScope.launch {
+                        try {
+                            val receiver = session.castDevice?.inetAddress ?: error("Receiver address unavailable")
+                            val catalogue = runtime.availableCastMedia()
+                            val privacy = runtime.castPrivacyPredicate()
+                            val request = withContext(Dispatchers.IO) {
+                                prepareCastStartRequest(catalogue, snapshot.path, snapshot.positionMs,
+                                    snapshot.playWhenReady, selectedScope, movies, folders)
+                            }
+                            if (request == null) {
+                                activationError = "Current movie is unavailable or outside the selected scope."
+                            } else if (castRuntime.connectedSession() !== session || currentPlayback?.invoke()?.path != snapshot.path) {
+                                activationError = "Movie or receiver changed. Try again."
+                            } else {
+                                val latest = currentPlayback?.invoke() ?: error("Playback unavailable")
+                                owner.start(session, receiver, request.plan.media, request.plan.selection,
+                                    request.mediaId, latest.positionMs, latest.playWhenReady, privacy)
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            activationError = "Unable to prepare Cast playback."
+                        } finally { preparing = false }
+                    }
+                }
+            }, onStopCast = { owner.stop() })
     }
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -132,7 +175,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             }
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
-            CastScopePreview(castState.deviceName, runtime, currentPlayback)
+            CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
         }
         ProviderStrip(
             title = "Media Servers",
@@ -404,6 +447,14 @@ private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntim
             }
         }
         Text("Vault and Secret videos are excluded.", color = ConnectGreen, fontSize = 11.sp)
-        Text("Scope preview only — local Cast playback is not enabled yet.", color = TextMuted, fontSize = 11.sp)
+        val idle = ownerPhase in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED)
+        Text(if (preparing) "Preparing library…" else ownerPhase.name, color = TextMuted, fontSize = 11.sp)
+        activationError?.let { Text(it, color = AmberCore, fontSize = 11.sp) }
+        if (idle) {
+            Button(onClick = { onStartCast(scope, movies, folders) },
+                enabled = !preparing && catalogue != null && current != null) { Text("Cast current movie") }
+        } else {
+            OutlinedButton(onClick = onStopCast) { Text("Stop sharing") }
+        }
     }
 }
