@@ -18,6 +18,17 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow(Phase.IDLE)
     val state = mutableState.asStateFlow()
+    enum class ReceiverStatus { PLAYING, PAUSED, BUFFERING, IDLE, UNKNOWN }
+    data class ReceiverState(
+        val status: ReceiverStatus,
+        val positionMs: Long,
+        val durationMs: Long?,
+        val volume: Double?,
+        val muted: Boolean?,
+    )
+    private val mutableReceiverState = MutableStateFlow<ReceiverState?>(null)
+    val receiverState = mutableReceiverState.asStateFlow()
+
     private var local: CastLocalSession? = null
     private var preparation: Job? = null
     private var generation = 0L
@@ -53,6 +64,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     stop(Phase.DISCONNECTED)
                     break
                 }
+                refreshReceiverState()
             }
         }
         service.connect(onReady = { runtime ->
@@ -102,6 +114,30 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         return client.takeIf { receiverMediaUrl != null && it.mediaStatus?.mediaInfo?.contentId == receiverMediaUrl }
     }
 
+    /** Sample only the confirmed media owned by this session; never publish its tokenized URL. */
+    private fun refreshReceiverState() {
+        mutableReceiverState.value = runCatching {
+            val client = controlledClient() ?: return@runCatching null
+            val session = receiverSession ?: return@runCatching null
+            val status = client.mediaStatus ?: return@runCatching null
+            val duration = client.streamDuration.takeIf { it > 0L }
+            val position = client.approximateStreamPosition.coerceAtLeast(0L)
+            ReceiverState(
+                status = when (status.playerState) {
+                    com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING -> ReceiverStatus.PLAYING
+                    com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PAUSED -> ReceiverStatus.PAUSED
+                    com.google.android.gms.cast.MediaStatus.PLAYER_STATE_BUFFERING -> ReceiverStatus.BUFFERING
+                    com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE -> ReceiverStatus.IDLE
+                    else -> ReceiverStatus.UNKNOWN
+                },
+                positionMs = if (duration != null) position.coerceAtMost(duration) else position,
+                durationMs = duration,
+                volume = runCatching { session.volume.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) }.getOrNull(),
+                muted = runCatching { session.isMute }.getOrNull(),
+            )
+        }.getOrNull()
+    }
+
     fun remotePlay(): Boolean = runCatching {
         val client = controlledClient() ?: return false
         client.play()
@@ -134,6 +170,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         generation++
         receiverSession = null
         receiverMediaUrl = null
+        mutableReceiverState.value = null
         connectionWatch?.cancel()
         connectionWatch = null
         playback.close()
