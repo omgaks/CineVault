@@ -165,6 +165,27 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         true
     }.getOrDefault(false)
 
+    /** Explicit return: resume locally only after the owned receiver acknowledges stop. */
+    fun returnToLocal(onResult: (ReceiverState?) -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        val client = controlledClient()
+        if (client == null) { onResult(null); return }
+        refreshReceiverState()
+        val snapshot = mutableReceiverState.value
+        if (snapshot == null) { onResult(null); return }
+        val attempt = generation
+        runCatching {
+            client.stop().setResultCallback { result ->
+                if (attempt != generation || !result.status.isSuccess) {
+                    onResult(null)
+                } else {
+                    stop()
+                    onResult(snapshot)
+                }
+            }
+        }.onFailure { onResult(null) }
+    }
+
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
         generation++
