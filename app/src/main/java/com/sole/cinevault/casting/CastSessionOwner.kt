@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetAddress
 
-/** Retain outside transient Connect UI. Caller supplies the privacy policy. */
+/** Retain outside transient Connect UI. Enforces live privacy independently of caller policy. */
 class CastSessionOwner(context: Context) : AutoCloseable {
     enum class Phase { IDLE, PREPARING, LOADING, CONFIRMING, PLAYING, PAUSED, FAILED, DISCONNECTED }
+    private val privacy = CastLivePrivacy(context)
     private val service = CastServiceController(context)
     private val playback = CastPlaybackCoordinator()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -31,7 +32,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mediaId: String,
         positionMs: Long,
         autoplay: Boolean,
-        stillShareable: (CineVaultDirectMedia) -> Boolean,
+        stillShareable: (CineVaultDirectMedia) -> Boolean = { true },
     ) {
         check(Looper.myLooper() == Looper.getMainLooper())
         check(!disposed && preparation == null && local == null && mutableState.value in
@@ -57,7 +58,9 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     var opened: CastLocalSession? = null
                     try {
                         withContext(Dispatchers.IO) {
-                            opened = CastLocalSession.open(runtime, receiver, catalogue, selection, stillShareable)
+                            opened = CastLocalSession.open(runtime, receiver, catalogue, selection) { item ->
+                                privacy.permits(item) && stillShareable(item)
+                            }
                         }
                         if (attempt != generation) return@launch
                         val active = opened ?: error("No eligible Cast endpoint")
