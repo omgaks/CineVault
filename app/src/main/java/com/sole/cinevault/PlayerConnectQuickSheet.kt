@@ -164,7 +164,7 @@ internal fun BoxScope.PlayerConnectWindow(
                     owner.returnToLocal { snapshot ->
                         if (snapshot != null) {
                             handedOverPath = null
-                            if (latestPlayback?.invoke()?.path == path) latestReturn(path, snapshot)
+                            latestReturn(path, snapshot)
                         } else activationError = "TV stop not confirmed. Try again or disconnect the receiver."
                     }
                 } else owner.stop()
@@ -227,7 +227,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastSharedMovieBrowser(owner, activeMediaId, switchingMovie, onSwitchMovie)
                 activationError?.let { Text(it, color = AmberCore, fontSize = 11.sp) }
                 OutlinedButton(onClick = onStopCast, enabled = !switchingMovie) { Text("Return to device") }
-                Text("Returning resumes locally only if the same movie is open on this device.", color = TextMuted, fontSize = 11.sp)
+                Text("Return to device restores the confirmed television movie.", color = TextMuted, fontSize = 11.sp)
             } else {
                 CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
             }
