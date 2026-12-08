@@ -55,6 +55,7 @@ internal fun BoxScope.PlayerConnectWindow(
     railBottomInset: Dp,
     keepControlsVisible: () -> Unit,
     currentPlayback: (() -> CastPlayerSnapshot)? = null,
+    onCastConfirmed: (String) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val runtime = remember(context) { CineVaultNearbyRuntime.get(context) }
@@ -68,6 +69,21 @@ internal fun BoxScope.PlayerConnectWindow(
     val owner = remember(context) { CastSessionOwner(context) }
     val ownerPhase by owner.state.collectAsState()
     val activationScope = rememberCoroutineScope()
+    val latestPlayback by rememberUpdatedState(currentPlayback)
+    val latestConfirmation by rememberUpdatedState(onCastConfirmed)
+    var pendingHandoverPath by remember(owner) { mutableStateOf<String?>(null) }
+    LaunchedEffect(ownerPhase, pendingHandoverPath) {
+        val path = pendingHandoverPath ?: return@LaunchedEffect
+        when (ownerPhase) {
+            CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED -> {
+                pendingHandoverPath = null
+                if (latestPlayback?.invoke()?.path == path) latestConfirmation(path)
+                else owner.stop()
+            }
+            CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED -> pendingHandoverPath = null
+            else -> Unit
+        }
+    }
     var preparing by remember { mutableStateOf(false) }
     var activationError by remember { mutableStateOf<String?>(null) }
     DisposableEffect(owner) { onDispose { owner.close() } }
@@ -106,21 +122,23 @@ internal fun BoxScope.PlayerConnectWindow(
                             }
                             if (request == null) {
                                 activationError = "Current movie is unavailable or outside the selected scope."
-                            } else if (castRuntime.connectedSession() !== session || currentPlayback?.invoke()?.path != snapshot.path) {
+                            } else if (castRuntime.connectedSession() !== session || latestPlayback?.invoke()?.path != snapshot.path) {
                                 activationError = "Movie or receiver changed. Try again."
                             } else {
-                                val latest = currentPlayback?.invoke() ?: error("Playback unavailable")
+                                val latest = latestPlayback?.invoke() ?: error("Playback unavailable")
+                                pendingHandoverPath = latest.path
                                 owner.start(session, receiver, request.plan.media, request.plan.selection,
                                     request.mediaId, latest.positionMs, latest.playWhenReady, privacy)
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
+                            pendingHandoverPath = null
                             activationError = "Unable to prepare Cast playback."
                         } finally { preparing = false }
                     }
                 }
-            }, onStopCast = { owner.stop() })
+            }, onStopCast = { pendingHandoverPath = null; owner.stop() })
     }
 }
 
