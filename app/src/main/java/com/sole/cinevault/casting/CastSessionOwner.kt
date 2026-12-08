@@ -36,6 +36,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var connectionWatch: Job? = null
     private var receiverSession: CastSession? = null
     private var receiverMediaUrl: String? = null
+    private var switching = false
+    private var returning = false
+    private val mutableMediaId = MutableStateFlow<String?>(null)
+    val activeMediaId = mutableMediaId.asStateFlow()
 
     fun start(
         session: CastSession,
@@ -89,7 +93,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                                 when (phase) {
                                     CastPlaybackCoordinator.Phase.FAILED -> stop(Phase.FAILED)
                                     CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
-                                    else -> mutableState.value = Phase.valueOf(phase.name)
+                                    else -> {
+                                        if (phase == CastPlaybackCoordinator.Phase.PLAYING || phase == CastPlaybackCoordinator.Phase.PAUSED) mutableMediaId.value = mediaId
+                                        mutableState.value = Phase.valueOf(phase.name)
+                                    }
                                 }
                             }
                         }
@@ -165,17 +172,80 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         true
     }.getOrDefault(false)
 
+    suspend fun availableMovies(): List<CineVaultDirectMedia> {
+        val active = local ?: return emptyList()
+        return withContext(Dispatchers.IO) { active.availableMedia() }
+    }
+
+    /** Switch only inside the existing grant; publish identity after receiver confirmation. */
+    fun switchMovie(mediaId: String, positionMs: Long = 0L, autoplay: Boolean = true, onResult: (Boolean) -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        val session = receiverSession
+        val active = local
+        if (switching || returning || session == null || active == null || controlledClient() == null) {
+            onResult(false)
+            return
+        }
+        switching = true
+        val attempt = generation
+        scope.launch {
+            val target = withContext(Dispatchers.IO) {
+                runCatching {
+                    val item = active.availableMedia().firstOrNull { it.id == mediaId }
+                    item?.let { active.media(it.id)?.let { media -> media to item.title } }
+                }.getOrNull()
+            }
+            if (attempt != generation) { onResult(false); return@launch }
+            if (target == null || controlledClient() == null) {
+                switching = false
+                onResult(false)
+                return@launch
+            }
+            val previousUrl = receiverMediaUrl
+            val previousPhase = mutableState.value
+            receiverMediaUrl = target.first.url
+            mutableReceiverState.value = null
+            playback.load(session, target.first, target.second, positionMs.coerceAtLeast(0L), autoplay) { phase ->
+                if (attempt == generation) {
+                    when (phase) {
+                        CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
+                            mutableMediaId.value = mediaId
+                            mutableState.value = Phase.valueOf(phase.name)
+                            switching = false
+                            refreshReceiverState()
+                            onResult(true)
+                        }
+                        CastPlaybackCoordinator.Phase.FAILED -> {
+                            switching = false
+                            if (session.remoteMediaClient?.mediaStatus?.mediaInfo?.contentId == previousUrl) {
+                                receiverMediaUrl = previousUrl
+                                mutableState.value = previousPhase
+                                refreshReceiverState()
+                            } else stop(Phase.FAILED)
+                            onResult(false)
+                        }
+                        CastPlaybackCoordinator.Phase.DISCONNECTED -> { stop(Phase.DISCONNECTED); onResult(false) }
+                        else -> mutableState.value = Phase.valueOf(phase.name)
+                    }
+                }
+            }
+        }
+    }
+
     /** Explicit return: resume locally only after the owned receiver acknowledges stop. */
     fun returnToLocal(onResult: (ReceiverState?) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
+        if (switching || returning) { onResult(null); return }
         val client = controlledClient()
         if (client == null) { onResult(null); return }
         refreshReceiverState()
         val snapshot = mutableReceiverState.value
         if (snapshot == null) { onResult(null); return }
         val attempt = generation
+        returning = true
         runCatching {
             client.stop().setResultCallback { result ->
+                if (attempt == generation) returning = false
                 if (attempt != generation || !result.status.isSuccess) {
                     onResult(null)
                 } else {
@@ -183,12 +253,15 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     onResult(snapshot)
                 }
             }
-        }.onFailure { onResult(null) }
+        }.onFailure { returning = false; onResult(null) }
     }
 
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
         generation++
+        switching = false
+        returning = false
+        mutableMediaId.value = null
         receiverSession = null
         receiverMediaUrl = null
         mutableReceiverState.value = null
