@@ -23,6 +23,8 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var generation = 0L
     private var disposed = false
     private var connectionWatch: Job? = null
+    private var receiverSession: CastSession? = null
+    private var receiverMediaUrl: String? = null
 
     fun start(
         session: CastSession,
@@ -41,6 +43,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             mutableState.value = Phase.DISCONNECTED
             return
         }
+        receiverSession = session
         val attempt = ++generation
         mutableState.value = Phase.PREPARING
         connectionWatch = scope.launch {
@@ -65,6 +68,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         if (attempt != generation) return@launch
                         val active = opened ?: error("No eligible Cast endpoint")
                         val media = active.media(mediaId) ?: error("Movie outside Cast scope")
+                        receiverMediaUrl = media.url
                         local = active
                         opened = null
                         val title = catalogue.firstOrNull { it.id == mediaId }?.title.orEmpty()
@@ -90,9 +94,46 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         }, onFailure = { if (attempt == generation) stop(Phase.FAILED) })
     }
 
+    private fun controlledClient(): com.google.android.gms.cast.framework.media.RemoteMediaClient? {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (mutableState.value !in setOf(Phase.PLAYING, Phase.PAUSED)) return null
+        val session = receiverSession?.takeIf { it.isConnected } ?: return null
+        val client = session.remoteMediaClient ?: return null
+        return client.takeIf { receiverMediaUrl != null && it.mediaStatus?.mediaInfo?.contentId == receiverMediaUrl }
+    }
+
+    fun remotePlay(): Boolean = runCatching {
+        val client = controlledClient() ?: return false
+        client.play()
+        true
+    }.getOrDefault(false)
+
+    fun remotePause(): Boolean = runCatching {
+        val client = controlledClient() ?: return false
+        client.pause()
+        true
+    }.getOrDefault(false)
+
+    fun remoteSeek(positionMs: Long): Boolean = runCatching {
+        val client = controlledClient() ?: return false
+        val duration = client.streamDuration
+        val target = positionMs.coerceAtLeast(0L).let { if (duration > 0) it.coerceAtMost(duration) else it }
+        client.seek(com.google.android.gms.cast.MediaSeekOptions.Builder().setPosition(target).build())
+        true
+    }.getOrDefault(false)
+
+    fun remoteVolume(volume: Double): Boolean = runCatching {
+        if (!volume.isFinite() || controlledClient() == null) return false
+        val session = receiverSession ?: return false
+        session.setVolume(volume.coerceIn(0.0, 1.0))
+        true
+    }.getOrDefault(false)
+
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
         generation++
+        receiverSession = null
+        receiverMediaUrl = null
         connectionWatch?.cancel()
         connectionWatch = null
         playback.close()
