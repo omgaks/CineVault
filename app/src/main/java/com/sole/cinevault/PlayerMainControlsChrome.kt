@@ -121,6 +121,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onShowSeekPreviewChanged: (Boolean) -> Unit,
     onPreviewPositionChanged: (Long) -> Unit,
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
 ) {
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
@@ -323,6 +325,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
             onShowSeekPreviewChanged = onShowSeekPreviewChanged,
             onPreviewPositionChanged = onPreviewPositionChanged,
             onPreviewBitmapChanged = onPreviewBitmapChanged,
+            castOwner = castOwner,
+            castActive = castActive,
         )
     }
 }
