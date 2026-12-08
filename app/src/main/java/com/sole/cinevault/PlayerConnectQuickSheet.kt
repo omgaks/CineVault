@@ -358,7 +358,16 @@ private fun statusAccent(state: CineVaultConnectState): Color = when {
 
 /** Scope draft only; no grant is issued until the playback controller is wired. */
 @Composable
-private fun CastScopePreview(deviceName: String?, runtime: CineVaultNearbyRuntime, currentPlayback: (() -> CastPlayerSnapshot)?) {
+private fun CastScopePreview(
+    deviceName: String?,
+    runtime: CineVaultNearbyRuntime,
+    currentPlayback: (() -> CastPlayerSnapshot)?,
+    ownerPhase: CastSessionOwner.Phase,
+    preparing: Boolean,
+    activationError: String?,
+    onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit,
+    onStopCast: () -> Unit,
+) {
     var scope by remember(deviceName) { mutableStateOf(CastLibraryScope.CURRENT_MOVIE) }
     var movies by remember(deviceName) { mutableStateOf(emptySet<String>()) }
     var folders by remember(deviceName) { mutableStateOf(emptySet<String>()) }
