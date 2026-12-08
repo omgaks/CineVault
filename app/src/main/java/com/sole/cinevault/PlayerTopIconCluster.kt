@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.casting.CastSessionOwner
 import com.sole.cinevault.casting.CastSessionRuntime
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.picture.PictureEnhanceRegistry
@@ -92,7 +93,9 @@ internal fun TopIconCluster(
     onSleepClick: () -> Unit,
     onPipClick: () -> Unit,
     onConnectClick: () -> Unit = { PlayerConnectUi.visible = !PlayerConnectUi.visible },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ownerPhase: CastSessionOwner.Phase = CastSessionOwner.Phase.IDLE,
+    receiverStatus: CastSessionOwner.ReceiverStatus? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -170,7 +173,16 @@ internal fun TopIconCluster(
         val connected = connectState.isConnected || castConnected
         val busy = connectState.isBusy || castBusy
         val sharing = connectState.isProviding
+        val playing = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PLAYING
+        val paused = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PAUSED
+        val buffering = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.BUFFERING
+        val loading = castConnected && ownerPhase in setOf(CastSessionOwner.Phase.PREPARING, CastSessionOwner.Phase.LOADING, CastSessionOwner.Phase.CONFIRMING)
+        val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED
+        val working = busy || buffering || loading
         val connectAccent = when {
+            buffering || loading -> NeonGold
+            paused -> NeonViolet
+            playbackFailed -> NeonRose
             castBusy -> NeonGold
             castConnected -> Color(0xFF5BE39D)
             connected -> Color(0xFF5BE39D)
@@ -180,32 +192,38 @@ internal fun TopIconCluster(
             else -> NeonSky
         }
         val pop by rememberKick(trigger = connected, enabled = motion, durationMs = 520)
-        NeonPill(
-            icon = Icons.Rounded.CastConnected,
-            label = when {
+        val connectLabel = when {
                 reconnecting -> "RECONNECT"
                 castState.phase == CastSessionRuntime.Phase.DISCONNECTING -> "ENDING"
                 castBusy -> "CONNECTING"
+                playbackFailed -> "CAST ERROR"
+                buffering -> "BUFFERING"
+                loading -> "LOADING"
+                playing -> "CASTING"
+                paused -> "PAUSED"
                 connected -> "CONNECTED"
                 busy -> "CONNECTING"
                 sharing -> "SHARING"
-                else -> "CONNECT"
-            },
+                else -> if (castFailed) "CAST ERROR" else "CONNECT"
+        }
+        NeonPill(
+            icon = Icons.Rounded.CastConnected,
+            label = connectLabel,
             accent = connectAccent,
-            contentDescription = if (castConnected) "Connected to ${castState.deviceName ?: "television"}" else "Connect",
+            contentDescription = if (castConnected) "$connectLabel: ${castState.deviceName ?: "television"}" else connectLabel,
             compact = isLandscape,
             modifier = wide,
             highlighted = connected || busy || sharing,
-            haloBreath = castConnected,
-            blink = castFailed && !connected && !busy && !sharing,
+            haloBreath = playing,
+            blink = playbackFailed || (castFailed && !connected && !busy && !sharing),
             iconModifier = Modifier.graphicsLayer {
                 val s = 1f + 0.4f * pop
                 scaleX = s
                 scaleY = s
             },
-            runner = if (busy) PillRunner(950) else null,
+            runner = if (working) PillRunner(950) else null,
             ringPulse = when {
-                busy -> PillPulse(1100)
+                working -> PillPulse(1100)
                 sharing -> PillPulse(1500)
                 connected -> null
                 else -> PillPulse(3200)
