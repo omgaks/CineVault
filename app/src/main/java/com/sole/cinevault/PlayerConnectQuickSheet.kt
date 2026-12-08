@@ -70,6 +70,8 @@ internal fun BoxScope.PlayerConnectWindow(
     }
     val owner = sessionOwner
     val ownerPhase by owner.state.collectAsState()
+    val activeMediaId by owner.activeMediaId.collectAsState()
+    var switchingMovie by remember(owner) { mutableStateOf(false) }
     val activationScope = rememberCoroutineScope()
     val latestPlayback by rememberUpdatedState(currentPlayback)
     val latestConfirmation by rememberUpdatedState(onCastConfirmed)
@@ -97,6 +99,9 @@ internal fun BoxScope.PlayerConnectWindow(
             kotlinx.coroutines.delay(1500)
         }
     }
+    LaunchedEffect(ownerPhase) {
+        if (ownerPhase in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED)) switchingMovie = false
+    }
     LumenWindow(
         visible = visible,
         accent = LumenSky,
@@ -107,7 +112,18 @@ internal fun BoxScope.PlayerConnectWindow(
         bottomInset = railBottomInset,
     ) {
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
-        ConnectContent(runtime, state, castState, currentPlayback, ownerPhase, preparing, activationError,
+        ConnectContent(runtime, state, castState, currentPlayback, ownerPhase, preparing, activationError, owner, activeMediaId, switchingMovie,
+            onSwitchMovie = { movie ->
+                if (!switchingMovie) {
+                    switchingMovie = true
+                    activationError = null
+                    owner.switchMovie(movie.id) { success ->
+                        switchingMovie = false
+                        if (success) handedOverPath = movie.file.absolutePath
+                        else activationError = "Unable to switch movie on television."
+                    }
+                }
+            },
             onStartCast = { selectedScope, movies, folders ->
                 val session = castRuntime.connectedSession()
                 val snapshot = currentPlayback?.invoke()
@@ -157,7 +173,7 @@ internal fun BoxScope.PlayerConnectWindow(
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -207,7 +223,14 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             }
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
-            CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
+            if (ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED) || switchingMovie) {
+                CastSharedMovieBrowser(owner, activeMediaId, switchingMovie, onSwitchMovie)
+                activationError?.let { Text(it, color = AmberCore, fontSize = 11.sp) }
+                OutlinedButton(onClick = onStopCast, enabled = !switchingMovie) { Text("Return to device") }
+                Text("Returning resumes locally only if the same movie is open on this device.", color = TextMuted, fontSize = 11.sp)
+            } else {
+                CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
+            }
         }
         ProviderStrip(
             title = "Media Servers",
@@ -378,6 +401,55 @@ private fun QuickAction(
         Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(7.dp))
         Text(label, color = TextBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun CastSharedMovieBrowser(
+    owner: CastSessionOwner,
+    activeMediaId: String?,
+    switching: Boolean,
+    onSwitch: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit,
+) {
+    var query by remember(owner) { mutableStateOf("") }
+    var refresh by remember(owner) { mutableIntStateOf(0) }
+    val movies by produceState<List<com.sole.cinevault.network.CineVaultDirectMedia>?>(null, owner, activeMediaId, refresh) {
+        while (true) {
+            value = try { owner.availableMovies() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { emptyList() }
+            kotlinx.coroutines.delay(3000L)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+        .background(ConnectCyan.copy(alpha = 0.055f), LumenCardShape)
+        .border(1.dp, ConnectCyan.copy(alpha = 0.20f), LumenCardShape).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SHARED MOVIES", color = ConnectCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { refresh++ }) { Text("Refresh") }
+        }
+        OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            label = { Text("Search shared movies") }, modifier = Modifier.fillMaxWidth())
+        val filtered = movies.orEmpty().filter { it.title.contains(query, ignoreCase = true) }
+        Text(if (switching) "Switching movie…" else if (movies == null) "Loading shared movies…" else "${filtered.size} of ${movies.orEmpty().size} movies", color = TextMuted, fontSize = 11.sp)
+        if (movies != null && filtered.isEmpty()) Text("No matching shared movies", color = TextMuted, fontSize = 11.sp)
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+            items(filtered.size, key = { filtered[it].id }) { index ->
+                val movie = filtered[index]
+                val active = movie.id == activeMediaId
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(enabled = !switching && !active) { onSwitch(movie) }
+                    .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Cast, null, tint = if (active) ConnectGreen else ConnectCyan)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(movie.title, color = TextBright, fontSize = 13.sp)
+                        Text(if (active) "Current on TV" else "Tap to play on TV", color = if (active) ConnectGreen else TextMuted, fontSize = 11.sp)
+                    }
+                    if (!active) Icon(Icons.Rounded.PlayArrow, "Play on TV", tint = ConnectCyan)
+                }
+            }
+        }
     }
 }
 
