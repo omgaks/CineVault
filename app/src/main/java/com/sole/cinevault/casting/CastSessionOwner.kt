@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetAddress
 
-/** Retain outside transient Connect UI. Caller owns Cast disconnect observation and privacy policy. */
+/** Retain outside transient Connect UI. Caller supplies the privacy policy. */
 class CastSessionOwner(context: Context) : AutoCloseable {
     enum class Phase { IDLE, PREPARING, LOADING, CONFIRMING, PLAYING, PAUSED, FAILED, DISCONNECTED }
     private val service = CastServiceController(context)
@@ -21,6 +21,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var preparation: Job? = null
     private var generation = 0L
     private var disposed = false
+    private var connectionWatch: Job? = null
 
     fun start(
         session: CastSession,
@@ -41,6 +42,15 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         }
         val attempt = ++generation
         mutableState.value = Phase.PREPARING
+        connectionWatch = scope.launch {
+            while (attempt == generation) {
+                delay(500L)
+                if (!session.isConnected) {
+                    stop(Phase.DISCONNECTED)
+                    break
+                }
+            }
+        }
         service.connect(onReady = { runtime ->
             if (attempt == generation) {
                 preparation = scope.launch {
@@ -80,6 +90,8 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
         generation++
+        connectionWatch?.cancel()
+        connectionWatch = null
         playback.close()
         preparation?.cancel()
         local?.close()
