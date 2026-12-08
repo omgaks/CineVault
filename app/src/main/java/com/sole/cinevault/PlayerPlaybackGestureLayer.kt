@@ -84,6 +84,9 @@ internal fun PlayerPlaybackGestureLayer(
     externalApplyViewportTransform: (zoom: Float, panX: Float, panY: Float) -> Unit,
     externalEnterTabletStandby: () -> Unit,
     disableGlassesSession: () -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
+    castReceiver: com.sole.cinevault.casting.CastSessionOwner.ReceiverState? = null,
 ) {
     val view = LocalView.current
     PlayerGestureExclusionCleanupEffect(view)
@@ -96,6 +99,10 @@ internal fun PlayerPlaybackGestureLayer(
     var liveVideoOffsetX = videoOffsetX
     var liveVideoOffsetY = videoOffsetY
 
+    val remoteActive by rememberUpdatedState(castActive)
+    val remoteOwner by rememberUpdatedState(castOwner)
+    val remoteState by rememberUpdatedState(castReceiver)
+    var remoteVolumeTarget by remember(castActive) { mutableStateOf<Int?>(null) }
     val currentShowControls by rememberUpdatedState(showControls)
     val currentTransientUi by rememberUpdatedState(transientUi)
 
@@ -272,7 +279,7 @@ internal fun PlayerPlaybackGestureLayer(
                 view = view,
                 videoPathKey = currentVideoPath,
                 episodeListKey = episodeList,
-                edgeSwipeNextEnabled = { canChangeEpisode },
+                edgeSwipeNextEnabled = { canChangeEpisode && !remoteActive },
                 onTap = {
                     if (currentTransientUi.anyVisible) {
                         onDismissTransientUi()
@@ -285,17 +292,22 @@ internal fun PlayerPlaybackGestureLayer(
                     }
                 },
                 onSeekBack = {
-                    player.seekTo(playerSeekBackPosition(player.currentPosition))
-                    onPositionChanged(player.currentPosition)
+                    if (remoteActive) {
+                        remoteState?.let { remoteOwner?.remoteSeek(playerSeekBackPosition(it.positionMs)) }
+                    } else {
+                        player.seekTo(playerSeekBackPosition(player.currentPosition))
+                        onPositionChanged(player.currentPosition)
+                    }
                 },
                 onSeekForward = {
-                    player.seekTo(
-                        playerSeekForwardPosition(
-                            player.currentPosition,
-                            player.duration,
-                        )
-                    )
-                    onPositionChanged(player.currentPosition)
+                    if (remoteActive) {
+                        remoteState?.let { remote ->
+                            remote.durationMs?.let { remoteOwner?.remoteSeek(playerSeekForwardPosition(remote.positionMs, it)) }
+                        }
+                    } else {
+                        player.seekTo(playerSeekForwardPosition(player.currentPosition, player.duration))
+                        onPositionChanged(player.currentPosition)
+                    }
                 },
                 onToggleZoomMode = {
                     onZoomModeToggle()
@@ -303,12 +315,21 @@ internal fun PlayerPlaybackGestureLayer(
                     onShowTopBarChanged(true)
                 },
                 onTogglePlayPause = {
-                    if (player.isPlaying) player.pause() else player.play()
+                    if (remoteActive) {
+                        when (remoteState?.status) {
+                            com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING -> remoteOwner?.remotePause()
+                            com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED -> remoteOwner?.remotePlay()
+                            else -> Unit
+                        }
+                    } else if (player.isPlaying) player.pause() else player.play()
                     onShowControlsChanged(true)
                     onShowTopBarChanged(true)
                 },
-                onDragSettled = onGestureEnd,
-                onEdgeSwipeNext = { playbackNavigationCoordinator.playNext() },
+                onDragSettled = {
+                    remoteVolumeTarget = null
+                    onGestureEnd()
+                },
+                onEdgeSwipeNext = { if (!remoteActive) playbackNavigationCoordinator.playNext() },
                 onBrightnessDrag = { deltaY ->
                     liveBrightnessPercent =
                         adjustPlayerBrightnessPercent(liveBrightnessPercent, deltaY)
@@ -320,6 +341,16 @@ internal fun PlayerPlaybackGestureLayer(
                     onShowBrightnessCircleChanged(true)
                 },
                 onVolumeDrag = { deltaY ->
+                    if (remoteActive) {
+                        val initial = remoteVolumeTarget ?: remoteState?.volume?.let { (it * 100).toInt() }
+                        if (initial != null) {
+                            val target = adjustPlayerVolumePercent(initial, deltaY, maxPercent = 100)
+                            if (remoteOwner?.remoteVolume(target / 100.0) == true) {
+                                remoteVolumeTarget = target
+                                onShowVolumeCircleChanged(true)
+                            }
+                        }
+                    } else {
                     liveVolumePercent =
                         adjustPlayerVolumePercent(
                             liveVolumePercent,
@@ -335,6 +366,7 @@ internal fun PlayerPlaybackGestureLayer(
                         0,
                     )
                     onShowVolumeCircleChanged(true)
+                    }
                 },
                 onPinchZoomPan = { zoom, pan ->
                     val transform =
