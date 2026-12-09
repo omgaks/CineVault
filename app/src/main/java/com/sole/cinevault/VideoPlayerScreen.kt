@@ -165,7 +165,7 @@ fun VideoPlayerScreen(
     val castPhase by castOwner.state.collectAsState()
     val castReceiver by castOwner.receiverState.collectAsState()
     val castMovie by castOwner.activeMovie.collectAsState()
-    val castOwnsPlayback = castPhase in setOf(
+    val castOwnsPlayback = castMovie != null || castPhase in setOf(
         com.sole.cinevault.casting.CastSessionOwner.Phase.PLAYING,
         com.sole.cinevault.casting.CastSessionOwner.Phase.PAUSED,
     )
@@ -1424,8 +1424,8 @@ fun VideoPlayerScreen(
             exactSceneSegment = exactSceneSegment,
             creditsSegment = creditsSegment,
             smartSegmentResult = smartSegmentResult,
-            position = if (castOwnsPlayback) castReceiver?.positionMs ?: position else position,
-            duration = if (castOwnsPlayback) castReceiver?.durationMs ?: duration else duration,
+            position = if (castOwnsPlayback) castReceiver?.positionMs ?: 0L else position,
+            duration = if (castOwnsPlayback) castReceiver?.durationMs ?: 0L else duration,
             previewBitmap = gestureUi.previewBitmap,
             previewPosition = gestureUi.previewPosition,
             getPreviewPosition = { gestureUi.previewPosition },
