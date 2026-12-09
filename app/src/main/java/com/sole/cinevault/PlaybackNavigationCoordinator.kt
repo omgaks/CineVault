@@ -125,7 +125,7 @@ class PlaybackNavigationCoordinator(
                 }
                 else -> {
                     overlay?.clear()
-                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt)
+                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt, autoplay)
                 }
             }
             exoPlayer.playbackParameters = PlaybackParameters(getPlaybackSpeed())
