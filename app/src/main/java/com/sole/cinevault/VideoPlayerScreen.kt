@@ -1560,7 +1560,33 @@ fun VideoPlayerScreen(
                 if (currentVideo.path == path) exoPlayer.pause()
             },
             onReturnToLocal = { path, snapshot ->
-                if (currentVideo.path == path) {
+                if (currentVideo.path != path) {
+                    scope.launch {
+                        val target = withContext(Dispatchers.IO) {
+                            val hiddenPaths = loadSecretVideoPaths(context)
+                            val hiddenFolders = loadSecretFolderPaths(context)
+                            loadLibraryCache(context)?.videos.orEmpty().firstOrNull {
+                                java.io.File(it.video.path).absolutePath == path &&
+                                    java.io.File(it.video.path).isFile &&
+                                    !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
+                            }
+                        }
+                        if (target != null) {
+                            withContext(Dispatchers.IO) {
+                                PlaybackPositionDatabase.getInstance(context).playbackPositionDao()
+                                    .upsert(PlaybackPositionEntity(target.video.path, snapshot.positionMs.coerceAtLeast(0L)))
+                            }
+                            exoPlayer.pause()
+                            playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
+                            playbackRecovery.resetForNewVideo()
+                            currentMediaType = target.type
+                            currentVideo = target.video
+                            onPlayNext(target)
+                        } else {
+                            Toast.makeText(context, "The television movie is no longer available locally.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
                     exoPlayer.seekTo(snapshot.positionMs)
                     if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING ||
                         snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.BUFFERING) {
