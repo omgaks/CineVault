@@ -183,6 +183,29 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         return withContext(Dispatchers.IO) { active.availableMedia() }
     }
 
+    /** Follow the caller's episode order, never the alphabetical shared catalogue. */
+    fun navigateEpisode(orderedPaths: List<String>, direction: Int, onResult: (Boolean) -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        val current = mutableMovie.value
+        if (current == null || direction !in setOf(-1, 1) || switching || returning || controlledClient() == null) {
+            onResult(false)
+            return
+        }
+        val paths = orderedPaths.map { java.io.File(it).absolutePath }
+        val index = paths.indexOf(current.path)
+        val targetPath = if (index >= 0) paths.getOrNull(index + direction) else null
+        if (targetPath == null || targetPath == current.path) { onResult(false); return }
+        val attempt = generation
+        scope.launch {
+            val target = availableMovies().firstOrNull { it.file.absolutePath == targetPath }
+            if (attempt != generation || mutableMovie.value != current || target == null) {
+                onResult(false)
+                return@launch
+            }
+            switchMovie(target.id, onResult = onResult)
+        }
+    }
+
     /** Switch only inside the existing grant; publish identity after receiver confirmation. */
     fun switchMovie(mediaId: String, positionMs: Long = 0L, autoplay: Boolean = true, onResult: (Boolean) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
