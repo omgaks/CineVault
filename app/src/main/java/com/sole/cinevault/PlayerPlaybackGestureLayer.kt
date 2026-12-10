@@ -102,6 +102,8 @@ internal fun PlayerPlaybackGestureLayer(
     val remoteActive by rememberUpdatedState(castActive)
     val remoteOwner by rememberUpdatedState(castOwner)
     val remoteState by rememberUpdatedState(castReceiver)
+    val latestEpisodePaths by rememberUpdatedState(episodeList.map { it.video.path })
+    val localEpisodeNavigation by rememberUpdatedState(canChangeEpisode)
     var remoteVolumeTarget by remember(castActive) { mutableStateOf<Int?>(null) }
     val currentShowControls by rememberUpdatedState(showControls)
     val currentTransientUi by rememberUpdatedState(transientUi)
@@ -279,7 +281,7 @@ internal fun PlayerPlaybackGestureLayer(
                 view = view,
                 videoPathKey = currentVideoPath,
                 episodeListKey = episodeList,
-                edgeSwipeNextEnabled = { canChangeEpisode && !remoteActive },
+                edgeSwipeNextEnabled = { if (remoteActive) latestEpisodePaths.size > 1 else localEpisodeNavigation },
                 onTap = {
                     if (currentTransientUi.anyVisible) {
                         onDismissTransientUi()
@@ -329,7 +331,13 @@ internal fun PlayerPlaybackGestureLayer(
                     remoteVolumeTarget = null
                     onGestureEnd()
                 },
-                onEdgeSwipeNext = { if (!remoteActive) playbackNavigationCoordinator.playNext() },
+                onEdgeSwipeNext = {
+                    if (remoteActive) {
+                        remoteOwner?.navigateEpisode(latestEpisodePaths, 1) { success ->
+                            if (!success) Toast.makeText(context, "Next episode is unavailable in the current Cast sharing scope.", Toast.LENGTH_SHORT).show()
+                        }
+                    } else playbackNavigationCoordinator.playNext()
+                },
                 onBrightnessDrag = { deltaY ->
                     liveBrightnessPercent =
                         adjustPlayerBrightnessPercent(liveBrightnessPercent, deltaY)
