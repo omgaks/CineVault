@@ -125,6 +125,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
     castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
     castActive: Boolean = false,
     onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
 ) {
     val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
     val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
@@ -334,6 +336,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
             castOwner = castOwner,
             castActive = castActive,
             onCastNext = onCastNext,
+            hasCastPrevious = hasCastPrevious,
+            onCastPrevious = onCastPrevious,
         )
     }
 }
