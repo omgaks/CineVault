@@ -284,6 +284,19 @@ fun VideoPlayerScreen(
     var showNextEpisodeOverlay by remember { mutableStateOf(false) }
     var nextEpisodeDismissed by remember { mutableStateOf(false) }
     var autoPlayEnabled by remember { mutableStateOf(false) }
+    val castFinishedMovie by castOwner.finishedMovie.collectAsState()
+    var castAutoplayHandled by remember(castOwner) {
+        mutableStateOf<com.sole.cinevault.casting.CastSessionOwner.MovieIdentity?>(null)
+    }
+    LaunchedEffect(castFinishedMovie, autoPlayEnabled, castMovie, episodeList) {
+        val finished = castFinishedMovie
+        if (finished == null) {
+            castAutoplayHandled = null
+        } else if (autoPlayEnabled && finished == castMovie && castAutoplayHandled != finished) {
+            castAutoplayHandled = finished
+            castOwner.navigateEpisode(episodeList.map { it.video.path }, 1) { _ -> }
+        }
+    }
     var hwInfoOpen by remember { mutableStateOf(false) }
     val smartSegmentRepository = remember { SmartSegmentRepository(context.applicationContext) }
     var smartSegmentResult by remember { mutableStateOf(SmartSegmentResult()) }
