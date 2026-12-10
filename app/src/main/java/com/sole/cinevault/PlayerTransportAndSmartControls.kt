@@ -98,6 +98,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
     castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
     castActive: Boolean = false,
+    onCastNext: () -> Unit = {},
 ) {
     fun seek(positionMs: Long) {
         if (castActive) castOwner?.remoteSeek(positionMs) else player.seekTo(positionMs)
@@ -200,8 +201,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         isPlaying = isPlaying,
         episodeProgress = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
         isVideoEnded = isVideoEnded,
-        showPrevNextButtons = showPrevNextButtons && !castActive,
-        hasNextVideo = hasNextVideo && !castActive,
+        showPrevNextButtons = showPrevNextButtons,
+        hasNextVideo = hasNextVideo,
         onBack = onBack,
         onReplay10 = {
             seek(playerSeekBackPosition(if (castActive) position else player.currentPosition))
@@ -229,7 +230,9 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             onShowControlsChanged(true)
         },
         onNext = {
-            if (!castActive && hasNextVideo) {
+            if (castActive && hasNextVideo) {
+                onCastNext()
+            } else if (!castActive && hasNextVideo) {
                 haptics.performHapticFeedback(
                     HapticFeedbackType.TextHandleMove
                 )
