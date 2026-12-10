@@ -185,6 +185,7 @@ fun VideoPlayerScreen(
     // Key the initial selection to the incoming path, while retaining in-player
     // previous/next navigation until the parent supplies a different title.
     var currentVideo by remember(video.path) { mutableStateOf(video) }
+    var castReturnPausedPath by remember { mutableStateOf<String?>(null) }
     var currentMediaType by remember { mutableStateOf(mediaType) }
 
     // FIX: preserve the device's real starting music volume instead of
@@ -502,12 +503,14 @@ fun VideoPlayerScreen(
         isOriginalSubtitle: Boolean = true,
         resetSubtitleTiming: Boolean = isOriginalSubtitle,
         forceRebuild: Boolean = false,
+        autoplay: Boolean = true,
     ) = playbackNavigationCoordinator.playCurrentVideoWithSubtitle(
         subtitleUri,
         resumePosition,
         isOriginalSubtitle,
         resetSubtitleTiming,
         forceRebuild,
+        autoplay,
     )
 
     fun replaySubtitlePreservingTiming(resumePosition: Long) {
@@ -604,12 +607,15 @@ fun VideoPlayerScreen(
                 .build()
         },
         playVideoWithSubtitle = { subtitleUri, resumePosition, isOriginalSubtitle, resetSubtitleTiming ->
+            val pauseOnReturn = castReturnPausedPath == currentVideo.path
             playCurrentVideoWithSubtitle(
                 subtitleUri = subtitleUri,
                 resumePosition = resumePosition,
                 isOriginalSubtitle = isOriginalSubtitle,
                 resetSubtitleTiming = resetSubtitleTiming,
+                autoplay = if (pauseOnReturn) false else true,
             )
+            if (pauseOnReturn) castReturnPausedPath = null
         },
         getCurrentSafeResumePosition = {
             playerSafeResumePosition(exoPlayer.currentPosition)
@@ -1579,6 +1585,7 @@ fun VideoPlayerScreen(
                             exoPlayer.pause()
                             playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
                             playbackRecovery.resetForNewVideo()
+                            castReturnPausedPath = if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED) target.video.path else null
                             currentMediaType = target.type
                             currentVideo = target.video
                             onPlayNext(target)
