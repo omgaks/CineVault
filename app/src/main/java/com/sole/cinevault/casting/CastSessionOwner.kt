@@ -30,6 +30,8 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     val receiverState = mutableReceiverState.asStateFlow()
     private val mutableFinishedMovie = MutableStateFlow<MovieIdentity?>(null)
     val finishedMovie = mutableFinishedMovie.asStateFlow()
+    private val mutableRouteHealth = MutableStateFlow<CastLocalSession.RouteHealth?>(null)
+    val routeHealth = mutableRouteHealth.asStateFlow()
 
     private var local: CastLocalSession? = null
     private var preparation: Job? = null
@@ -70,8 +72,17 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mutableState.value = Phase.PREPARING
         connectionWatch = scope.launch {
             var suspendedAt: Long? = null
+            var lastRouteCheck = 0L
             while (attempt == generation) {
                 delay(500L)
+                val nowForRoute = android.os.SystemClock.elapsedRealtime()
+                val activeRoute = local
+                if (activeRoute != null && nowForRoute - lastRouteCheck >= 2_000L) {
+                    lastRouteCheck = nowForRoute
+                    val health = withContext(Dispatchers.IO) { activeRoute.routeHealth(receiver) }
+                    if (attempt != generation) break
+                    if (local === activeRoute) mutableRouteHealth.value = health
+                }
                 if (!session.isConnected) {
                     // Only preserve an established, suspended session, not an explicit disconnect.
                     val recoverable = session.isSuspended && mutableMovie.value != null &&
@@ -370,6 +381,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mutableMediaId.value = null
         mutableMovie.value = null
         mutableFinishedMovie.value = null
+        mutableRouteHealth.value = null
         consumedCompletion = null
         receiverSession = null
         receiverMediaUrl = null
