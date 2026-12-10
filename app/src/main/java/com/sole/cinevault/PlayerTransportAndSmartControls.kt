@@ -99,6 +99,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
     castActive: Boolean = false,
     onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
 ) {
     fun seek(positionMs: Long) {
         if (castActive) castOwner?.remoteSeek(positionMs) else player.seekTo(positionMs)
@@ -229,6 +231,9 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
         },
+        showPrevious = castActive && showPrevNextButtons,
+        hasPrevious = hasCastPrevious,
+        onPrevious = onCastPrevious,
         onNext = {
             if (castActive && hasNextVideo) {
                 onCastNext()
