@@ -294,7 +294,7 @@ fun VideoPlayerScreen(
             castAutoplayHandled = null
         } else if (autoPlayEnabled && finished == castMovie && castAutoplayHandled != finished) {
             castAutoplayHandled = finished
-            castOwner.navigateEpisode(episodeList.map { it.video.path }, 1) { _ -> }
+            castOwner.advanceFinishedEpisode(episodeList.map { it.video.path }, finished) { _ -> }
         }
     }
     var hwInfoOpen by remember { mutableStateOf(false) }
