@@ -1444,8 +1444,13 @@ fun VideoPlayerScreen(
             playButton = playerLayout.playButton,
             isPlaying = if (castOwnsPlayback) castReceiver?.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING else isPlaying,
             isVideoEnded = !castOwnsPlayback && isVideoEnded,
-            showPrevNextButtons = showPrevNextButtons,
-            hasNextVideo = hasNextVideo,
+            showPrevNextButtons = if (castOwnsPlayback) episodeList.any { java.io.File(it.video.path).absolutePath == castMovie?.path } && episodeList.size > 1 else showPrevNextButtons,
+            hasNextVideo = if (castOwnsPlayback) episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path }.let { it >= 0 && it < episodeList.lastIndex } else hasNextVideo,
+            onCastNext = {
+                castOwner.navigateEpisode(episodeList.map { it.video.path }, 1) { success ->
+                    if (!success) android.widget.Toast.makeText(context, "Next episode is unavailable in the current Cast sharing scope.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
             autoPlayEnabled = autoPlayEnabled,
             diagnostics = playbackRecovery.playbackDiagnosticsSnapshot,
             hwLabel = when (playbackRecovery.activeVideoDecoderStatus.kind) {
