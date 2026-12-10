@@ -7,8 +7,10 @@ import java.net.InetAddress
 /** Prepared on an IO dispatcher by the session owner. Closing revokes the endpoint. */
 class CastLocalSession private constructor(
     private val runtime: CastStreamingRuntime,
-    private val address: java.net.Inet4Address,
-    private val endpoint: CastStreamingRuntime.Endpoint,
+    private var address: java.net.Inet4Address,
+    private var endpoint: CastStreamingRuntime.Endpoint,
+    private val selection: CastLibrarySelection,
+    private val receiverAddress: InetAddress,
     private val allowed: Map<String, CineVaultDirectMedia>,
     private val stillShareable: (CineVaultDirectMedia) -> Boolean,
 ) : AutoCloseable {
@@ -17,6 +19,7 @@ class CastLocalSession private constructor(
     enum class RouteHealth { MATCHED, CHANGED, UNAVAILABLE }
 
     /** IO only: compare the current OS route with the address bound by this session. */
+    @Synchronized
     fun routeHealth(receiver: InetAddress): RouteHealth {
         if (closed || !runtime.isActive()) return RouteHealth.UNAVAILABLE
         val current = castLocalAddress(receiver) ?: return RouteHealth.UNAVAILABLE
@@ -28,11 +31,36 @@ class CastLocalSession private constructor(
         return allowed.values.filter { it.file.isFile && stillShareable(it) }.sortedBy { it.title.lowercase() }
     }
 
+    @Synchronized
     fun media(id: String): CastReceiverMedia? {
         if (closed || !runtime.isActive()) return null
         val item = allowed[id] ?: return null
         if (!item.file.isFile || !stillShareable(item)) return null
         return prepareCastReceiverMedia(address, endpoint.port, endpoint.token, id, item.file.name)
+    }
+
+    /** IO only. Rotate the capability and bind a new endpoint for the same receiver.
+     * Never enlarge the original catalogue or bypass live privacy checks. */
+    @Synchronized
+    fun restoreEndpoint(receiver: InetAddress, mediaId: String): CastReceiverMedia? {
+        if (closed || receiver != receiverAddress) return null
+        val item = allowed[mediaId] ?: return null
+        if (!item.file.isFile || !stillShareable(item)) return null
+        val nextAddress = castLocalAddress(receiver) ?: return null
+        if (nextAddress == address && runtime.isActive()) return media(mediaId)
+        val nextEndpoint = runtime.start(nextAddress, receiver, selection) { id ->
+            val candidate = allowed[id]
+            if (candidate == null || !candidate.file.isFile || !stillShareable(candidate)) null
+            else castMediaMimeType(candidate.file.name)?.let { mime ->
+                CastMediaServer.Media(
+                    ShareableLibraryItem(candidate.id, candidate.file.absolutePath, candidate.folderId, candidate.isVaultOrSecret),
+                    candidate.file, mime,
+                )
+            }
+        }
+        address = nextAddress
+        endpoint = nextEndpoint
+        return media(mediaId)
     }
 
     @Synchronized
@@ -68,7 +96,7 @@ class CastLocalSession private constructor(
                     )
                 }
             }
-            return CastLocalSession(runtime, address, endpoint, allowed, stillShareable)
+            return CastLocalSession(runtime, address, endpoint, plan.selection, receiver, allowed, stillShareable)
         }
     }
 }
