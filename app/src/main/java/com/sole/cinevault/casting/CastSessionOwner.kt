@@ -28,6 +28,8 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     )
     private val mutableReceiverState = MutableStateFlow<ReceiverState?>(null)
     val receiverState = mutableReceiverState.asStateFlow()
+    private val mutableFinishedMovie = MutableStateFlow<MovieIdentity?>(null)
+    val finishedMovie = mutableFinishedMovie.asStateFlow()
 
     private var local: CastLocalSession? = null
     private var preparation: Job? = null
@@ -133,6 +135,14 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             val client = controlledClient() ?: return@runCatching null
             val session = receiverSession ?: return@runCatching null
             val status = client.mediaStatus ?: return@runCatching null
+            if (!switching && !returning) {
+                if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE &&
+                    status.idleReason == com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED) {
+                    mutableFinishedMovie.value = mutableMovie.value
+                } else if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING) {
+                    mutableFinishedMovie.value = null
+                }
+            }
             val duration = client.streamDuration.takeIf { it > 0L }
             val position = client.approximateStreamPosition.coerceAtLeast(0L)
             ReceiverState(
@@ -232,6 +242,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             }
             val previousUrl = receiverMediaUrl
             val previousPhase = mutableState.value
+            mutableFinishedMovie.value = null
             receiverMediaUrl = target.first.url
             mutableReceiverState.value = null
             playback.load(session, target.first, target.second.title, positionMs.coerceAtLeast(0L), autoplay) { phase ->
@@ -306,6 +317,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         returning = false
         mutableMediaId.value = null
         mutableMovie.value = null
+        mutableFinishedMovie.value = null
         receiverSession = null
         receiverMediaUrl = null
         mutableReceiverState.value = null
