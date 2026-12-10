@@ -14,6 +14,15 @@ class CastLocalSession private constructor(
 ) : AutoCloseable {
     @Volatile private var closed = false
 
+    enum class RouteHealth { MATCHED, CHANGED, UNAVAILABLE }
+
+    /** IO only: compare the current OS route with the address bound by this session. */
+    fun routeHealth(receiver: InetAddress): RouteHealth {
+        if (closed || !runtime.isActive()) return RouteHealth.UNAVAILABLE
+        val current = castLocalAddress(receiver) ?: return RouteHealth.UNAVAILABLE
+        return if (current == address) RouteHealth.MATCHED else RouteHealth.CHANGED
+    }
+
     fun availableMedia(): List<CineVaultDirectMedia> {
         if (closed || !runtime.isActive()) return emptyList()
         return allowed.values.filter { it.file.isFile && stillShareable(it) }.sortedBy { it.title.lowercase() }
