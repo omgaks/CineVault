@@ -39,6 +39,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var receiverSession: CastSession? = null
     private var receiverMediaUrl: String? = null
     private var switching = false
+    private var navigationPending = false
     private var returning = false
     private val mutableMediaId = MutableStateFlow<String?>(null)
     val activeMediaId = mutableMediaId.asStateFlow()
@@ -197,7 +198,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     fun navigateEpisode(orderedPaths: List<String>, direction: Int, onResult: (Boolean) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
         val current = mutableMovie.value
-        if (current == null || direction !in setOf(-1, 1) || switching || returning || controlledClient() == null) {
+        if (current == null || direction !in setOf(-1, 1) || navigationPending || switching || returning || controlledClient() == null) {
             onResult(false)
             return
         }
@@ -206,8 +207,17 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         val targetPath = if (index >= 0) paths.getOrNull(index + direction) else null
         if (targetPath == null || targetPath == current.path) { onResult(false); return }
         val attempt = generation
+        navigationPending = true
         scope.launch {
-            val target = availableMovies().firstOrNull { it.file.absolutePath == targetPath }
+            val target = try {
+                availableMovies().firstOrNull { it.file.absolutePath == targetPath }
+            } catch (cancelled: CancellationException) {
+                if (attempt == generation) navigationPending = false
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (attempt == generation) navigationPending = false
             if (attempt != generation || mutableMovie.value != current || target == null) {
                 onResult(false)
                 return@launch
@@ -221,7 +231,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         check(Looper.myLooper() == Looper.getMainLooper())
         val session = receiverSession
         val active = local
-        if (switching || returning || session == null || active == null || controlledClient() == null) {
+        if (navigationPending || switching || returning || session == null || active == null || controlledClient() == null) {
             onResult(false)
             return
         }
@@ -242,13 +252,13 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             }
             val previousUrl = receiverMediaUrl
             val previousPhase = mutableState.value
-            mutableFinishedMovie.value = null
             receiverMediaUrl = target.first.url
             mutableReceiverState.value = null
             playback.load(session, target.first, target.second.title, positionMs.coerceAtLeast(0L), autoplay) { phase ->
                 if (attempt == generation) {
                     when (phase) {
                         CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
+                            mutableFinishedMovie.value = null
                             mutableMediaId.value = mediaId
                             mutableMovie.value = target.second
                             mutableState.value = Phase.valueOf(phase.name)
@@ -276,7 +286,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     /** Explicit return: resume locally only after the owned receiver acknowledges stop. */
     fun returnToLocal(onResult: (ReceiverState?) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (switching || returning) { onResult(null); return }
+        if (navigationPending || switching || returning) { onResult(null); return }
         val client = controlledClient()
         if (client == null) { onResult(null); return }
         refreshReceiverState()
@@ -313,6 +323,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
         generation++
+        navigationPending = false
         switching = false
         returning = false
         mutableMediaId.value = null
