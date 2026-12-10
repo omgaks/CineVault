@@ -40,6 +40,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var receiverMediaUrl: String? = null
     private var switching = false
     private var navigationPending = false
+    private var consumedCompletion: MovieIdentity? = null
     private var returning = false
     private val mutableMediaId = MutableStateFlow<String?>(null)
     val activeMediaId = mutableMediaId.asStateFlow()
@@ -142,6 +143,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     mutableFinishedMovie.value = mutableMovie.value
                 } else if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING) {
                     mutableFinishedMovie.value = null
+                    consumedCompletion = null
                 }
             }
             val duration = client.streamDuration.takeIf { it > 0L }
@@ -192,6 +194,21 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     suspend fun availableMovies(): List<CineVaultDirectMedia> {
         val active = local ?: return emptyList()
         return withContext(Dispatchers.IO) { active.availableMedia() }
+    }
+
+    /** Consume a natural completion once, independently of UI recomposition. */
+    fun advanceFinishedEpisode(orderedPaths: List<String>, expected: MovieIdentity, onResult: (Boolean) -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        val status = controlledClient()?.mediaStatus
+        if (mutableMovie.value != expected || mutableFinishedMovie.value != expected ||
+            consumedCompletion == expected || navigationPending || switching || returning ||
+            status?.playerState != com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE ||
+            status.idleReason != com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED) {
+            onResult(false)
+            return
+        }
+        consumedCompletion = expected
+        navigateEpisode(orderedPaths, 1, onResult)
     }
 
     /** Follow the caller's episode order, never the alphabetical shared catalogue. */
@@ -259,6 +276,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     when (phase) {
                         CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
                             mutableFinishedMovie.value = null
+                            consumedCompletion = null
                             mutableMediaId.value = mediaId
                             mutableMovie.value = target.second
                             mutableState.value = Phase.valueOf(phase.name)
@@ -329,6 +347,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mutableMediaId.value = null
         mutableMovie.value = null
         mutableFinishedMovie.value = null
+        consumedCompletion = null
         receiverSession = null
         receiverMediaUrl = null
         mutableReceiverState.value = null
