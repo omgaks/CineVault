@@ -1459,6 +1459,12 @@ fun VideoPlayerScreen(
             isVideoEnded = !castOwnsPlayback && isVideoEnded,
             showPrevNextButtons = if (castOwnsPlayback) episodeList.any { java.io.File(it.video.path).absolutePath == castMovie?.path } && episodeList.size > 1 else showPrevNextButtons,
             hasNextVideo = if (castOwnsPlayback) episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path }.let { it >= 0 && it < episodeList.lastIndex } else hasNextVideo,
+            hasCastPrevious = castOwnsPlayback && episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path } > 0,
+            onCastPrevious = {
+                castOwner.navigateEpisode(episodeList.map { it.video.path }, -1) { success ->
+                    if (!success) android.widget.Toast.makeText(context, "Previous episode is unavailable in the current Cast sharing scope.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
             onCastNext = {
                 castOwner.navigateEpisode(episodeList.map { it.video.path }, 1) { success ->
                     if (!success) android.widget.Toast.makeText(context, "Next episode is unavailable in the current Cast sharing scope.", android.widget.Toast.LENGTH_SHORT).show()
