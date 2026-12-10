@@ -69,11 +69,34 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         val attempt = ++generation
         mutableState.value = Phase.PREPARING
         connectionWatch = scope.launch {
+            var suspendedAt: Long? = null
             while (attempt == generation) {
                 delay(500L)
                 if (!session.isConnected) {
-                    stop(Phase.DISCONNECTED)
-                    break
+                    // Only preserve an established, suspended session, not an explicit disconnect.
+                    val recoverable = session.isSuspended && mutableMovie.value != null &&
+                        !switching && !returning && !navigationPending
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (recoverable && suspendedAt == null) suspendedAt = now
+                    val since = suspendedAt
+                    if (!recoverable || since == null || now - since >= 30_000L) {
+                        stop(Phase.DISCONNECTED)
+                        break
+                    }
+                    // Keep the last confirmed position and existing scoped streaming grant.
+                    continue
+                }
+                if (suspendedAt != null) {
+                    // Never adopt unrelated receiver content after reconnecting.
+                    if (controlledClient() == null) {
+                        val since = suspendedAt ?: break
+                        if (android.os.SystemClock.elapsedRealtime() - since >= 30_000L) {
+                            stop(Phase.DISCONNECTED)
+                            break
+                        }
+                        continue
+                    }
+                    suspendedAt = null
                 }
                 refreshReceiverState()
             }
