@@ -273,17 +273,30 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         if (snapshot == null) { onResult(null); return }
         val attempt = generation
         returning = true
-        runCatching {
-            client.stop().setResultCallback { result ->
+        var completed = false
+        val timeout = scope.launch {
+            delay(10_000L)
+            if (!completed) {
+                completed = true
                 if (attempt == generation) returning = false
-                if (attempt != generation || !result.status.isSuccess) {
-                    onResult(null)
-                } else {
-                    stop()
-                    onResult(snapshot)
-                }
+                onResult(null)
             }
-        }.onFailure { returning = false; onResult(null) }
+        }
+        fun finish(success: Boolean) {
+            if (completed) return
+            completed = true
+            timeout.cancel()
+            if (attempt == generation) returning = false
+            if (attempt != generation || !success) {
+                onResult(null)
+            } else {
+                stop()
+                onResult(snapshot)
+            }
+        }
+        runCatching {
+            client.stop().setResultCallback { result -> finish(result.status.isSuccess) }
+        }.onFailure { finish(false) }
     }
 
     fun stop(finalPhase: Phase = Phase.IDLE) {
