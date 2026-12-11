@@ -58,6 +58,7 @@ internal fun BoxScope.PlayerTopControlCluster(
     onClusterHeightMeasured: (Float) -> Unit,
     ownerPhase: com.sole.cinevault.casting.CastSessionOwner.Phase = com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE,
     receiverStatus: com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus? = null,
+    recoveryStatus: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus = com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE,
     leftPills: @Composable () -> Unit,
 ) {
     var rightWidthPx by remember { mutableStateOf(0) }
@@ -66,6 +67,7 @@ internal fun BoxScope.PlayerTopControlCluster(
     TopIconCluster(
         ownerPhase = ownerPhase,
         receiverStatus = receiverStatus,
+        recoveryStatus = recoveryStatus,
         isLandscape = isLandscape,
         playbackSpeed = playbackSpeed,
         sleepTimerActive = sleepTimerActive,
