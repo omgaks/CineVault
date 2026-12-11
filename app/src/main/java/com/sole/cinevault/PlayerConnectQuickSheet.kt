@@ -4,6 +4,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -321,6 +322,17 @@ private fun ProviderStrip(
     }
 }
 
+/** Keep native clickable semantics and add a visible keyboard/D-pad focus outline. */
+@Composable
+private fun Modifier.connectFocusableClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    return this
+        .then(if (focused) Modifier.border(2.dp, Color.White, LumenCardShape) else Modifier)
+        .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current,
+            enabled = enabled, onClick = onClick)
+}
+
 @Composable
 private fun NearbyPeer(
     peer: DiscoveredNetworkDevice,
@@ -341,7 +353,7 @@ private fun NearbyPeer(
                 ConnectViolet.copy(alpha = if (connecting) pulse else 0.20f),
                 LumenCardShape,
             )
-            .clickable(enabled = !connecting, onClick = onClick)
+            .connectFocusableClick(enabled = !connecting, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -394,7 +406,7 @@ private fun QuickAction(
     Row(
         Modifier.background(accent.copy(alpha = 0.10f), LumenCardShape)
             .border(1.dp, accent.copy(alpha = 0.40f), LumenCardShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .connectFocusableClick(enabled = enabled, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -438,7 +450,7 @@ private fun CastSharedMovieBrowser(
                 val movie = filtered[index]
                 val active = movie.id == activeMediaId
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(enabled = !switching && !active) { onSwitch(movie) }
+                    .connectFocusableClick(enabled = !switching && !active) { onSwitch(movie) }
                     .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Cast, null, tint = if (active) ConnectGreen else ConnectCyan)
                     Spacer(Modifier.width(10.dp))
@@ -505,7 +517,7 @@ private fun CastScopePreview(
             }
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable { scope = option }
+                    .connectFocusableClick { scope = option }
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -549,7 +561,7 @@ private fun CastScopePreview(
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
                     items(filtered.size, key = { filtered[it].first }) { index ->
                         val (id, title) = filtered[index]
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).connectFocusableClick {
                             change(if (id in valid) valid - id else valid + id)
                         }, verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = id in valid, onCheckedChange = null)
