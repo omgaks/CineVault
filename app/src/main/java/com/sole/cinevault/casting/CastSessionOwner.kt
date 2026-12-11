@@ -32,6 +32,9 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     val finishedMovie = mutableFinishedMovie.asStateFlow()
     private val mutableRouteHealth = MutableStateFlow<CastLocalSession.RouteHealth?>(null)
     val routeHealth = mutableRouteHealth.asStateFlow()
+    enum class RecoveryStatus { NONE, RECONNECTING, RESTORING }
+    private val mutableRecovery = MutableStateFlow(RecoveryStatus.NONE)
+    val recoveryStatus = mutableRecovery.asStateFlow()
 
     private var local: CastLocalSession? = null
     private var preparation: Job? = null
@@ -94,6 +97,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         stop(Phase.DISCONNECTED)
                         break
                     }
+                    mutableRecovery.value = RecoveryStatus.RECONNECTING
                     // Keep the last confirmed position and existing scoped streaming grant.
                     continue
                 }
@@ -105,6 +109,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     if (active != null && movie != null && snapshot != null &&
                         snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
                         switching = true
+                        mutableRecovery.value = RecoveryStatus.RESTORING
                         mutableState.value = Phase.PREPARING
                         val restored = withContext(Dispatchers.IO) {
                             runCatching { active.restoreEndpoint(receiver, movie.id) }.getOrNull()
@@ -126,6 +131,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                                     CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
                                     CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
                                         switching = false
+                                        mutableRecovery.value = RecoveryStatus.NONE
                                         mutableState.value = Phase.valueOf(phase.name)
                                         refreshReceiverState()
                                     }
@@ -147,6 +153,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         continue
                     }
                     suspendedAt = null
+                    mutableRecovery.value = RecoveryStatus.NONE
                 }
                 if (!switching) refreshReceiverState()
             }
@@ -421,6 +428,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mutableMovie.value = null
         mutableFinishedMovie.value = null
         mutableRouteHealth.value = null
+        mutableRecovery.value = RecoveryStatus.NONE
         consumedCompletion = null
         receiverSession = null
         receiverMediaUrl = null
