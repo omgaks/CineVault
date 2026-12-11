@@ -2,6 +2,13 @@ package com.sole.cinevault.network
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -39,6 +46,20 @@ fun RemoteLibraryScreen(
     LaunchedEffect(source.id) { controller.open(source) }
     DisposableEffect(controller) { onDispose { controller.close() } }
     BackHandler(onBack = onBack)
+    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(source.id, television) {
+        if (television) {
+            withFrameNanos { }
+            runCatching { backFocus.requestFocus() }
+        }
+    }
+    var query by remember(source.id) { mutableStateOf("") }
+    val visibleVideos = remember(state.videos, query) {
+        val term = query.trim()
+        if (term.isEmpty()) state.videos else state.videos.filter { it.name.contains(term, ignoreCase = true) }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SpaceBlack)) {
         val minCardWidth = when {
@@ -49,7 +70,7 @@ fun RemoteLibraryScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = if (maxWidth >= 720.dp) 32.dp else 16.dp)) {
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, modifier = if (television) Modifier.focusRequester(backFocus) else Modifier) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = AmberCore)
                 }
                 Column(Modifier.weight(1f)) {
@@ -69,7 +90,15 @@ fun RemoteLibraryScreen(
                 state.errorMessage != null -> RemoteError(state.errorMessage!!, controller::retry)
                 state.videos.isEmpty() -> RemoteEmpty(controller::retry)
                 else -> {
-                    Text("${state.videos.size} videos", color = TextMuted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Search library") },
+                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("${visibleVideos.size} of ${state.videos.size} videos", color = TextMuted, fontSize = 12.sp)
+                    if (visibleVideos.isEmpty()) Text("No matching videos.", color = TextMuted)
                     Spacer(Modifier.height(10.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = minCardWidth),
@@ -77,7 +106,7 @@ fun RemoteLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
                     ) {
-                        items(state.videos, key = { it.path }) { video ->
+                        items(visibleVideos, key = { it.path }) { video ->
                             RemoteVideoCard(video) { onPlay(video) }
                         }
                     }
@@ -89,9 +118,12 @@ fun RemoteLibraryScreen(
 
 @Composable
 private fun RemoteVideoCard(video: NetworkVideo, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     Column(
         Modifier.fillMaxWidth().background(Color(0xFF15161A), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(8.dp)
+            .then(if (focused) Modifier.border(2.dp, AmberCore, RoundedCornerShape(18.dp)) else Modifier)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick).padding(8.dp)
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f)
