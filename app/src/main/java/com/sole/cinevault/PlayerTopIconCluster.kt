@@ -454,6 +454,7 @@ private fun VoiceRoundButton(compact: Boolean, motion: Boolean) {
     val size = PlayerPillMetrics.voiceSize(compact)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val squish by animateFloatAsState(
         targetValue = if (pressed && motion) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
