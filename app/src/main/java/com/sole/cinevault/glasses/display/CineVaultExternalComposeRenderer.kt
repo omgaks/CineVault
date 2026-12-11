@@ -181,10 +181,14 @@ private class CineVaultExternalPresentation(
                             // The glasses' own 3D mode makes their screen twice as wide. Watch for
                             // that so the app stays normal-looking without any switch to flip.
                             val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-                            androidx.compose.runtime.LaunchedEffect(windowSize) {
-                                GlassesDisplay3d.wideDetected =
-                                    looksLikeDualEyeDisplay(windowSize.width, windowSize.height)
+                            val dualEyeWindow = looksLikeDualEyeDisplay(windowSize.width, windowSize.height)
+                            val display3dActive = GlassesDisplay3d.enabled ||
+                                (GlassesDisplay3d.autoDetect && dualEyeWindow)
+                            androidx.compose.runtime.SideEffect {
+                                GlassesDisplay3d.wideDetected = dualEyeWindow
                             }
+                            val fullFrameFilm = GlassesFilmOwner.externalShowsPlayer &&
+                                ExternalPlayerHudState.fullFrame3d
 
                             // Everything (the app, the film, the calibration card) lives INSIDE
                             // the Halo surface so the glasses pointer can reach all of it.
@@ -192,8 +196,8 @@ private class CineVaultExternalPresentation(
                                 enabled = haloEnabled,
                                 acceptRemoteInput = haloEnabled,
                                 eyeSplit = shouldSplitForEyes(
-                                    display3dOn = GlassesDisplay3d.active,
-                                    fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
+                                    display3dOn = display3dActive,
+                                    fullFrame3dFilm = fullFrameFilm,
                                 ),
                                 autoHideCursor = GlassesFilmOwner.externalShowsPlayer,
                             ) {
@@ -206,7 +210,7 @@ private class CineVaultExternalPresentation(
                                         if (GlassesFilmOwner.externalShowsPlayer) {
                                             GlassesScreenSizePolicy.effective(
                                                 chosen = GlassesScreenSize.scale,
-                                                fullFrame3d = ExternalPlayerHudState.fullFrame3d,
+                                                fullFrame3d = fullFrameFilm,
                                             )
                                         } else {
                                             GlassesScreenSize.scale
@@ -235,9 +239,9 @@ private class CineVaultExternalPresentation(
 
                                     GlassesReturnTo2dNote(
                                         show = shouldShowReturnTo2dNote(
-                                            display3dActive = GlassesDisplay3d.active,
+                                            display3dActive = display3dActive,
                                             filmShown = GlassesFilmOwner.externalShowsPlayer,
-                                            fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
+                                            fullFrame3dFilm = fullFrameFilm,
                                         ),
                                         modifier = Modifier.align(Alignment.BottomCenter),
                                     )
