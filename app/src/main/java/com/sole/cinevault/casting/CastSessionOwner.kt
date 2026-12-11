@@ -97,6 +97,45 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     // Keep the last confirmed position and existing scoped streaming grant.
                     continue
                 }
+                if (mutableRouteHealth.value == CastLocalSession.RouteHealth.CHANGED &&
+                    !switching && !returning && !navigationPending && controlledClient() != null) {
+                    val active = local
+                    val movie = mutableMovie.value
+                    val snapshot = mutableReceiverState.value
+                    if (active != null && movie != null && snapshot != null &&
+                        snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
+                        switching = true
+                        mutableState.value = Phase.PREPARING
+                        val restored = withContext(Dispatchers.IO) {
+                            runCatching { active.restoreEndpoint(receiver, movie.id) }.getOrNull()
+                        }
+                        if (attempt != generation) break
+                        if (restored == null || !session.isConnected ||
+                            session.remoteMediaClient?.mediaStatus?.mediaInfo?.contentId != receiverMediaUrl) {
+                            stop(Phase.FAILED)
+                            break
+                        }
+                        receiverMediaUrl = restored.url
+                        mutableRouteHealth.value = CastLocalSession.RouteHealth.MATCHED
+                        suspendedAt = null
+                        playback.load(session, restored, movie.title, snapshot.positionMs,
+                            snapshot.status != ReceiverStatus.PAUSED) { phase ->
+                            if (attempt == generation) {
+                                when (phase) {
+                                    CastPlaybackCoordinator.Phase.FAILED -> stop(Phase.FAILED)
+                                    CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
+                                    CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
+                                        switching = false
+                                        mutableState.value = Phase.valueOf(phase.name)
+                                        refreshReceiverState()
+                                    }
+                                    else -> mutableState.value = Phase.valueOf(phase.name)
+                                }
+                            }
+                        }
+                        continue
+                    }
+                }
                 if (suspendedAt != null) {
                     // Never adopt unrelated receiver content after reconnecting.
                     if (controlledClient() == null) {
@@ -109,7 +148,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     }
                     suspendedAt = null
                 }
-                refreshReceiverState()
+                if (!switching) refreshReceiverState()
             }
         }
         service.connect(onReady = { runtime ->
