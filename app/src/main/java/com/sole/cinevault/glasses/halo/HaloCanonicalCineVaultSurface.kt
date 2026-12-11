@@ -45,6 +45,8 @@ fun HaloCanonicalCineVaultSurface(
     /** Hide the pointer a moment after it stops moving (used while a film plays). */
     autoHideCursor: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Duplicate only the cursor over a full-width stereo film. */
+    stereoCursor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     androidx.compose.runtime.DisposableEffect(eyeSplit) {
@@ -237,7 +239,7 @@ fun HaloCanonicalCineVaultSurface(
                 },
             ) {
                 content()
-                if (enabled && !cursorIdle) {
+                if (enabled && !cursorIdle && !stereoCursor) {
                     haloPosition?.let {
                         HaloCursor(
                             position = it,
@@ -245,6 +247,19 @@ fun HaloCanonicalCineVaultSurface(
                             awareness = awareness,
                             pulseProgress = pulseProgress,
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+            if (enabled && !cursorIdle && stereoCursor && !eyeSplit) {
+                haloPosition?.let {
+                    Box(Modifier.fillMaxSize().drawForBothEyes()) {
+                        HaloCursor(
+                            position = it,
+                            stable = haloStable,
+                            awareness = awareness,
+                            pulseProgress = pulseProgress,
+                            modifier = Modifier.fillMaxHeight().fillMaxWidth(0.5f),
                         )
                     }
                 }
