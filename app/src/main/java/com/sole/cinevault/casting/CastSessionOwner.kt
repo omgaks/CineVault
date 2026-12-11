@@ -35,6 +35,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     enum class RecoveryStatus { NONE, RECONNECTING, RESTORING }
     private val mutableRecovery = MutableStateFlow(RecoveryStatus.NONE)
     val recoveryStatus = mutableRecovery.asStateFlow()
+    data class RecoveryCheckpoint(val movie: MovieIdentity, val positionMs: Long, val wasPlaying: Boolean)
+    private val mutableRecoveryCheckpoint = MutableStateFlow<RecoveryCheckpoint?>(null)
+    val recoveryCheckpoint = mutableRecoveryCheckpoint.asStateFlow()
+    private var lastConfirmedCheckpoint: RecoveryCheckpoint? = null
 
     private var local: CastLocalSession? = null
     private var preparation: Job? = null
@@ -70,12 +74,16 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             mutableState.value = Phase.DISCONNECTED
             return
         }
+        mutableRecoveryCheckpoint.value = null
+        lastConfirmedCheckpoint = null
         receiverSession = session
         val attempt = ++generation
         mutableState.value = Phase.PREPARING
         connectionWatch = scope.launch {
             var suspendedAt: Long? = null
             var lastRouteCheck = 0L
+            var recoveryAttempts = 0
+            var stableSince: Long? = null
             while (attempt == generation) {
                 delay(500L)
                 val nowForRoute = android.os.SystemClock.elapsedRealtime()
@@ -97,6 +105,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         stop(Phase.DISCONNECTED)
                         break
                     }
+                    stableSince = null
                     mutableRecovery.value = RecoveryStatus.RECONNECTING
                     // Keep the last confirmed position and existing scoped streaming grant.
                     continue
@@ -108,6 +117,12 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     val snapshot = mutableReceiverState.value
                     if (active != null && movie != null && snapshot != null &&
                         snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
+                        if (recoveryAttempts >= 2) {
+                            stop(Phase.FAILED)
+                            break
+                        }
+                        recoveryAttempts++
+                        stableSince = null
                         switching = true
                         mutableRecovery.value = RecoveryStatus.RESTORING
                         mutableState.value = Phase.PREPARING
@@ -155,7 +170,16 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     suspendedAt = null
                     mutableRecovery.value = RecoveryStatus.NONE
                 }
-                if (!switching) refreshReceiverState()
+                if (!switching) {
+                    refreshReceiverState()
+                    val stable = mutableRouteHealth.value == CastLocalSession.RouteHealth.MATCHED &&
+                        mutableReceiverState.value?.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED)
+                    if (stable) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val since = stableSince ?: now.also { stableSince = it }
+                        if (now - since >= 30_000L) recoveryAttempts = 0
+                    } else stableSince = null
+                }
             }
         }
         service.connect(onReady = { runtime ->
@@ -242,6 +266,11 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                 muted = runCatching { session.isMute }.getOrNull(),
             )
         }.getOrNull()
+        val snapshot = mutableReceiverState.value
+        val movie = mutableMovie.value
+        if (movie != null && snapshot != null && snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
+            lastConfirmedCheckpoint = RecoveryCheckpoint(movie, snapshot.positionMs, snapshot.status != ReceiverStatus.PAUSED)
+        }
     }
 
     fun remotePlay(): Boolean = runCatching {
@@ -358,6 +387,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                             mutableFinishedMovie.value = null
                             consumedCompletion = null
                             mutableMediaId.value = mediaId
+                            lastConfirmedCheckpoint = null
                             mutableMovie.value = target.second
                             mutableState.value = Phase.valueOf(phase.name)
                             switching = false
@@ -420,6 +450,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     fun stop(finalPhase: Phase = Phase.IDLE) {
         check(Looper.myLooper() == Looper.getMainLooper())
+        mutableRecoveryCheckpoint.value = if (finalPhase in setOf(Phase.FAILED, Phase.DISCONNECTED)) {
+            lastConfirmedCheckpoint?.takeIf { it.movie == mutableMovie.value }
+        } else null
+        lastConfirmedCheckpoint = null
         generation++
         navigationPending = false
         switching = false
