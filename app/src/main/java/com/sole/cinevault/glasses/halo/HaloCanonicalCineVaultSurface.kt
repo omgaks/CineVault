@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -217,7 +218,7 @@ fun HaloCanonicalCineVaultSurface(
     LaunchedEffect(measuredSize, eyeSplit, stereoCursor, acceptRemoteInput) {
         if (acceptRemoteInput && measuredSize.width > 0 && measuredSize.height > 0) {
             HaloRemoteInputSession.updateTargetViewport(
-                widthPx = (measuredSize.width * if (eyeSplit) 0.5f else 1f).toInt().coerceAtLeast(1),
+                widthPx = (measuredSize.width * if (eyeSplit || stereoCursor) 0.5f else 1f).toInt().coerceAtLeast(1),
                 heightPx = measuredSize.height,
             )
         }
@@ -402,8 +403,9 @@ internal class HaloEventClock {
 
 /** Draws the content once, then again shifted by half the width: one picture per eye. */
 private fun Modifier.drawForBothEyes(): Modifier = drawWithContent {
-    drawContent()
-    translate(left = size.width / 2f) {
-        this@drawWithContent.drawContent()
+    val eyeWidth = size.width / 2f
+    clipRect(right = eyeWidth) { this@drawWithContent.drawContent() }
+    clipRect(left = eyeWidth) {
+        translate(left = eyeWidth) { this@drawWithContent.drawContent() }
     }
 }
