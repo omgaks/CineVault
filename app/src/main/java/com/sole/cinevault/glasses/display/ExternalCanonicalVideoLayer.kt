@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.media3.common.util.UnstableApi
@@ -75,8 +76,13 @@ internal fun ExternalFlatControlsLayer(
 ) {
     Box(
         modifier = if (duplicateEyes) Modifier.fillMaxSize().drawWithContent {
-            drawContent()
-            translate(left = size.width / 2f) { this@drawWithContent.drawContent() }
+            val eyeWidth = size.width / 2f
+            clipRect(right = eyeWidth) {
+                this@drawWithContent.drawContent()
+            }
+            clipRect(left = eyeWidth) {
+                translate(left = eyeWidth) { this@drawWithContent.drawContent() }
+            }
         } else Modifier.fillMaxSize(),
     ) {
         Box(
