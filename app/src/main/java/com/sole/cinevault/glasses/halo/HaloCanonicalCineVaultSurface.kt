@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -177,11 +178,17 @@ fun HaloCanonicalCineVaultSurface(
         }
     }
 
+    val latestSample by rememberUpdatedState(processSample)
+    val latestScroll by rememberUpdatedState(processScroll)
     DisposableEffect(enabled, acceptRemoteInput, dragDispatcher) {
         if (enabled && acceptRemoteInput) {
-            HaloRemoteInputSession.setReceiver(processSample)
-            HaloRemoteInputSession.setScrollReceiver(processScroll)
-            HaloRemoteInputSession.setCancelReceiver { coordinator.reset(haloPosition) }
+            HaloRemoteInputSession.setReceiver { latestSample(it) }
+            HaloRemoteInputSession.setScrollReceiver { phase, dx, dy -> latestScroll(phase, dx, dy) }
+            HaloRemoteInputSession.setCancelReceiver {
+                dragDispatcher.cancel()
+                coordinator.reset(haloPosition)
+                clock.reset()
+            }
         }
 
         onDispose {
