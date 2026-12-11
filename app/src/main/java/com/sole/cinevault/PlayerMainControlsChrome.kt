@@ -130,6 +130,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
 ) {
     val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
     val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
+    val recoveryStatus = castOwner?.recoveryStatus?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -168,6 +169,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
         PlayerTopControlCluster(
             ownerPhase = ownerPhase,
             receiverStatus = receiverStatus,
+            recoveryStatus = recoveryStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
