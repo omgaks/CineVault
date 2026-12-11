@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -318,6 +319,7 @@ internal fun NeonPill(
     val box = PlayerPillMetrics.iconBox(compact)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val squish by animateFloatAsState(
         targetValue = if (pressed && motion) 0.94f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -364,6 +366,7 @@ internal fun NeonPill(
                 progress = progress,
                 strokeWidthPx = strokePx,
             )
+            .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -489,6 +492,7 @@ private fun VoiceRoundButton(compact: Boolean, motion: Boolean) {
             .background(accent)
             .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.28f), 0.55f to Color.Transparent))
             .border(1.2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+            .then(if (focused) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null, onClick = { tap() }),
         contentAlignment = Alignment.Center,
     ) {
