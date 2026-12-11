@@ -173,7 +173,7 @@ fun HaloCanonicalCineVaultSurface(
                 wheelDispatcher.scroll(
                     position = origin,
                     vScroll = scrollSign(PadScrollPrefs.reversed) * wheelUnits(dy, rootView.height / density),
-                    hScroll = -scrollSign(PadScrollPrefs.reversed) * wheelUnits(dx, rootView.width / density),
+                    hScroll = -scrollSign(PadScrollPrefs.reversed) * wheelUnits(dx, HaloSurfaceBounds.projectedWidthPx(rootView.width) / density),
                 )
             }
             HaloRemoteInputSession.ScrollPhase.END -> Unit
@@ -213,19 +213,21 @@ fun HaloCanonicalCineVaultSurface(
         }
     }
 
+    var measuredSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    LaunchedEffect(measuredSize, eyeSplit, acceptRemoteInput) {
+        if (acceptRemoteInput && measuredSize.width > 0 && measuredSize.height > 0) {
+            HaloRemoteInputSession.updateTargetViewport(
+                widthPx = (measuredSize.width * if (eyeSplit) 0.5f else 1f).toInt().coerceAtLeast(1),
+                heightPx = measuredSize.height,
+            )
+        }
+    }
     HaloInputSurface(
         enabled = enabled,
         modifier =
             modifier
                 .fillMaxSize()
-                .onSizeChanged { size ->
-                    if (acceptRemoteInput) {
-                        HaloRemoteInputSession.updateTargetViewport(
-                            widthPx = size.width,
-                            heightPx = size.height,
-                        )
-                    }
-                },
+                .onSizeChanged { measuredSize = it },
         onSample = processSample,
     ) {
         Box(
