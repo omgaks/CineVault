@@ -49,8 +49,8 @@ fun HaloCanonicalCineVaultSurface(
     stereoCursor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    androidx.compose.runtime.DisposableEffect(eyeSplit) {
-        HaloSurfaceBounds.widthFraction = if (eyeSplit) 0.5f else 1f
+    androidx.compose.runtime.DisposableEffect(eyeSplit, stereoCursor) {
+        HaloSurfaceBounds.widthFraction = if (eyeSplit || stereoCursor) 0.5f else 1f
         onDispose { HaloSurfaceBounds.widthFraction = 1f }
     }
     var lastMoveStamp by remember { mutableStateOf(0L) }
@@ -214,7 +214,7 @@ fun HaloCanonicalCineVaultSurface(
     }
 
     var measuredSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    LaunchedEffect(measuredSize, eyeSplit, acceptRemoteInput) {
+    LaunchedEffect(measuredSize, eyeSplit, stereoCursor, acceptRemoteInput) {
         if (acceptRemoteInput && measuredSize.width > 0 && measuredSize.height > 0) {
             HaloRemoteInputSession.updateTargetViewport(
                 widthPx = (measuredSize.width * if (eyeSplit) 0.5f else 1f).toInt().coerceAtLeast(1),
