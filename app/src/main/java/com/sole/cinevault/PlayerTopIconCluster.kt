@@ -96,6 +96,7 @@ internal fun TopIconCluster(
     modifier: Modifier = Modifier,
     ownerPhase: CastSessionOwner.Phase = CastSessionOwner.Phase.IDLE,
     receiverStatus: CastSessionOwner.ReceiverStatus? = null,
+    recoveryStatus: CastSessionOwner.RecoveryStatus = CastSessionOwner.RecoveryStatus.NONE,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -166,7 +167,8 @@ internal fun TopIconCluster(
 
         // CONNECT: idle waves, a light running round the pill while connecting, a pop when connected.
         val castConnected = castState.phase == CastSessionRuntime.Phase.CONNECTED
-        val reconnecting = castState.phase == CastSessionRuntime.Phase.SUSPENDED
+        val restoring = recoveryStatus == CastSessionOwner.RecoveryStatus.RESTORING
+        val reconnecting = recoveryStatus == CastSessionOwner.RecoveryStatus.RECONNECTING || castState.phase == CastSessionRuntime.Phase.SUSPENDED
         val castBusy = castState.phase == CastSessionRuntime.Phase.CONNECTING ||
             castState.phase == CastSessionRuntime.Phase.DISCONNECTING || reconnecting
         val castFailed = castState.phase == CastSessionRuntime.Phase.FAILED
@@ -178,9 +180,9 @@ internal fun TopIconCluster(
         val buffering = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.BUFFERING
         val loading = castConnected && ownerPhase in setOf(CastSessionOwner.Phase.PREPARING, CastSessionOwner.Phase.LOADING, CastSessionOwner.Phase.CONFIRMING)
         val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED
-        val working = busy || buffering || loading
+        val working = busy || buffering || loading || restoring
         val connectAccent = when {
-            buffering || loading -> NeonGold
+            restoring || reconnecting || buffering || loading -> NeonGold
             paused -> NeonViolet
             playbackFailed -> NeonRose
             castBusy -> NeonGold
@@ -193,6 +195,7 @@ internal fun TopIconCluster(
         }
         val pop by rememberKick(trigger = connected, enabled = motion, durationMs = 520)
         val connectLabel = when {
+                restoring -> "RESTORING"
                 reconnecting -> "RECONNECT"
                 castState.phase == CastSessionRuntime.Phase.DISCONNECTING -> "ENDING"
                 castBusy -> "CONNECTING"
@@ -213,8 +216,8 @@ internal fun TopIconCluster(
             contentDescription = if (castConnected) "$connectLabel: ${castState.deviceName ?: "television"}" else connectLabel,
             compact = isLandscape,
             modifier = wide,
-            highlighted = connected || busy || sharing,
-            haloBreath = playing,
+            highlighted = connected || busy || sharing || restoring,
+            haloBreath = playing && !working,
             blink = playbackFailed || (castFailed && !connected && !busy && !sharing),
             iconModifier = Modifier.graphicsLayer {
                 val s = 1f + 0.4f * pop
