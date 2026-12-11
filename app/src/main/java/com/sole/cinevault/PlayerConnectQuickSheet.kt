@@ -1,6 +1,7 @@
 package com.sole.cinevault
 
 import androidx.compose.animation.core.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,6 +100,7 @@ internal fun BoxScope.PlayerConnectWindow(
     val visible = PlayerConnectUi.visible
     val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    BackHandler(enabled = television && visible) { PlayerConnectUi.visible = false }
     LaunchedEffect(visible) {
         while (visible) {
             keepControlsVisible()
