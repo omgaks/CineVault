@@ -18,6 +18,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.mediarouter.app.MediaRouteButton
 import com.google.android.gms.cast.framework.CastButtonFactory
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,6 +97,8 @@ internal fun BoxScope.PlayerConnectWindow(
     var preparing by remember { mutableStateOf(false) }
     var activationError by remember { mutableStateOf<String?>(null) }
     val visible = PlayerConnectUi.visible
+    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     LaunchedEffect(visible) {
         while (visible) {
             keepControlsVisible()
@@ -112,6 +117,17 @@ internal fun BoxScope.PlayerConnectWindow(
         isLandscape = isLandscape,
         bottomInset = railBottomInset,
     ) {
+        if (television) {
+            val closeFocus = remember { FocusRequester() }
+            QuickAction("Close Connect", Icons.Rounded.Close, ConnectCyan,
+                modifier = Modifier.focusRequester(closeFocus), onClick = { PlayerConnectUi.visible = false })
+            LaunchedEffect(visible) {
+                if (visible) {
+                    withFrameNanos { }
+                    runCatching { closeFocus.requestFocus() }
+                }
+            }
+        }
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
         ConnectContent(runtime, state, castState, currentPlayback, ownerPhase, preparing, activationError, owner, activeMediaId, switchingMovie,
             onSwitchMovie = { movie ->
@@ -401,10 +417,11 @@ private fun QuickAction(
     icon: ImageVector,
     accent: Color,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.background(accent.copy(alpha = 0.10f), LumenCardShape)
+        modifier.background(accent.copy(alpha = 0.10f), LumenCardShape)
             .border(1.dp, accent.copy(alpha = 0.40f), LumenCardShape)
             .connectFocusableClick(enabled = enabled, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp),
