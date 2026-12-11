@@ -9,6 +9,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.media3.common.util.UnstableApi
 import com.sole.cinevault.CineVaultPlayerHolder
 import com.sole.cinevault.PlayerVideoSurface
@@ -57,14 +61,32 @@ internal fun ExternalCanonicalVideoLayer() {
                 onResizeModeChanged = {},
             )
         }
-        // Controls and messages always follow the chosen size so no edge button is cropped.
+        ExternalFlatControlsLayer {
+            ExternalPlayerHudOverlay(player = player)
+        }
+    }
+}
+
+/** Independent flat HUD layer. Enable eye duplication only with matching input geometry. */
+@Composable
+internal fun ExternalFlatControlsLayer(
+    duplicateEyes: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = if (duplicateEyes) Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            translate(left = size.width / 2f) { this@drawWithContent.drawContent() }
+        } else Modifier.fillMaxSize(),
+    ) {
         Box(
-            modifier = Modifier.fillMaxSize().graphicsLayer {
+            modifier = (if (duplicateEyes) Modifier.fillMaxHeight().fillMaxWidth(0.5f)
+                else Modifier.fillMaxSize()).graphicsLayer {
                 scaleX = GlassesScreenSize.scale
                 scaleY = GlassesScreenSize.scale
             },
         ) {
-            ExternalPlayerHudOverlay(player = player)
+            content()
         }
     }
 }
