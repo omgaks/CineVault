@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,7 +57,8 @@ fun RemoteLibraryScreen(
             runCatching { backFocus.requestFocus() }
         }
     }
-    var query by remember(source.id) { mutableStateOf("") }
+    var query by rememberSaveable(source.id) { mutableStateOf("") }
+    val gridState = rememberLazyGridState()
     val visibleVideos = remember(state.videos, query) {
         val term = query.trim()
         if (term.isEmpty()) state.videos else state.videos.filter { it.name.contains(term, ignoreCase = true) }
@@ -102,6 +105,7 @@ fun RemoteLibraryScreen(
                     Spacer(Modifier.height(10.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = minCardWidth),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
