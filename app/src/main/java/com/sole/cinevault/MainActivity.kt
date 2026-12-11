@@ -1151,6 +1151,7 @@ fun CineVaultApp() {
                                         ?: homeVisibleVideos.firstOrNull()
                                     )?.backdropUrl,
                                 onScanRequest = { switchTab(1) },
+                                onOpenNetwork = { push(Destination.NetworkHub) },
                             )
                         } else {
                             HomeScreen(
