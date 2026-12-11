@@ -42,7 +42,7 @@ fun RemoteLibraryScreen(
     onPlay: (NetworkVideo) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var state by remember(source.id) { mutableStateOf(RemoteLibraryState()) }
+    var state by remember(source.id) { mutableStateOf(RemoteLibraryState(loading = true)) }
     val controller = remember(source.id, scope) { RemoteLibraryController(scope) { state = it } }
 
     LaunchedEffect(source.id) { controller.open(source) }
@@ -68,8 +68,8 @@ fun RemoteLibraryScreen(
         if (term.isEmpty()) state.videos else state.videos.filter { it.name.contains(term, ignoreCase = true) }
     }
 
-    LaunchedEffect(television, state.loading, state.errorMessage, visibleVideos, restorePoster) {
-        if (television && restorePoster && !state.loading && state.errorMessage == null) {
+    LaunchedEffect(television, state.connected, state.loading, state.errorMessage, visibleVideos, restorePoster) {
+        if (television && restorePoster && state.connected && !state.loading && state.errorMessage == null) {
             val target = visibleVideos.indexOfFirst { posterFingerprint(it.path) == lastPlayedFingerprint }
             if (target >= 0) {
                 gridState.scrollToItem(target)
