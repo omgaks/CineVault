@@ -13,7 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -51,6 +51,10 @@ fun RemoteLibraryScreen(
     val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     val backFocus = remember { FocusRequester() }
+    val returningPosterFocus = remember { FocusRequester() }
+    var lastPlayedIndex by rememberSaveable(source.id) { mutableIntStateOf(-1) }
+    var lastPlayedFingerprint by rememberSaveable(source.id) { mutableStateOf("") }
+    var restorePoster by remember { mutableStateOf(lastPlayedIndex >= 0) }
     LaunchedEffect(source.id, television) {
         if (television) {
             withFrameNanos { }
@@ -62,6 +66,19 @@ fun RemoteLibraryScreen(
     val visibleVideos = remember(state.videos, query) {
         val term = query.trim()
         if (term.isEmpty()) state.videos else state.videos.filter { it.name.contains(term, ignoreCase = true) }
+    }
+
+    LaunchedEffect(television, state.loading, state.errorMessage, visibleVideos, restorePoster) {
+        if (television && restorePoster && !state.loading && state.errorMessage == null) {
+            val target = visibleVideos.indexOfFirst { posterFingerprint(it.path) == lastPlayedFingerprint }
+            if (target >= 0) {
+                gridState.scrollToItem(target)
+                withFrameNanos { }
+                withFrameNanos { }
+                runCatching { returningPosterFocus.requestFocus() }
+            }
+            restorePoster = false
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SpaceBlack)) {
@@ -110,8 +127,12 @@ fun RemoteLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
                     ) {
-                        items(visibleVideos, key = { it.path }) { video ->
-                            RemoteVideoCard(video) { onPlay(video) }
+                        itemsIndexed(visibleVideos, key = { _, video -> video.path }) { index, video ->
+                            RemoteVideoCard(video, modifier = if (television && posterFingerprint(video.path) == lastPlayedFingerprint) Modifier.focusRequester(returningPosterFocus) else Modifier) {
+                                lastPlayedIndex = index
+                                lastPlayedFingerprint = posterFingerprint(video.path)
+                                onPlay(video)
+                            }
                         }
                     }
                 }
@@ -121,11 +142,11 @@ fun RemoteLibraryScreen(
 }
 
 @Composable
-private fun RemoteVideoCard(video: NetworkVideo, onClick: () -> Unit) {
+private fun RemoteVideoCard(video: NetworkVideo, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
-        Modifier.fillMaxWidth().background(Color(0xFF15161A), RoundedCornerShape(18.dp))
+        modifier.fillMaxWidth().background(Color(0xFF15161A), RoundedCornerShape(18.dp))
             .then(if (focused) Modifier.border(2.dp, AmberCore, RoundedCornerShape(18.dp)) else Modifier)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick).padding(8.dp)
     ) {
@@ -199,3 +220,6 @@ internal fun NetworkType.friendlyType(): String = when (this) {
     NetworkType.M3U -> "M3U"
     NetworkType.CINEVAULT_GATEWAY -> "CineVault Nearby"
 }
+
+private fun posterFingerprint(path: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(path.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
