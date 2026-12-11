@@ -2,6 +2,7 @@ package com.sole.cinevault.tvmode
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,7 +104,8 @@ fun TvHomeScreen(
             )
         }
 
-        if (shelves.all { it.items.isEmpty() }) {
+        val visibleShelves = shelves.filter { it.items.isNotEmpty() }
+        if (visibleShelves.isEmpty()) {
             TvEmptyLibraryState(onScanRequest)
         } else {
             LazyColumn(
@@ -124,7 +126,7 @@ fun TvHomeScreen(
                     )
                 }
 
-                itemsIndexed(shelves) { index, shelf ->
+                itemsIndexed(visibleShelves) { index, shelf ->
                     TvShelfRow(shelf, requestInitialFocus = index == 0)
                     Spacer(modifier = Modifier.height(28.dp))
                 }
@@ -191,8 +193,8 @@ private fun TvPosterCard(
                     scaleY = scale
                 }
                 .glassPanel(cornerRadius = 10.dp)
-                .focusable()
                 .onFocusChanged { focused = it.isFocused }
+                .focusable()
                 .onKeyEvent { keyEvent ->
                     val isActivate = keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter
                     if (isActivate && keyEvent.type == KeyEventType.KeyUp) {
@@ -204,7 +206,7 @@ private fun TvPosterCard(
                 }
                 .then(
                     if (focused) {
-                        Modifier.background(AmberGlow.copy(alpha = 0.14f))
+                        Modifier.border(2.dp, AmberGlow, RoundedCornerShape(10.dp)).background(AmberGlow.copy(alpha = 0.14f))
                     } else {
                         Modifier
                     }
@@ -269,8 +271,8 @@ private fun TvEmptyLibraryState(onScanRequest: () -> Unit) {
             Box(
                 modifier = Modifier
                     .focusRequester(focusRequester)
-                    .focusable()
                     .onFocusChanged { focused = it.isFocused }
+                    .focusable()
                     .onKeyEvent { keyEvent ->
                         val isActivate = keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter
                         if (isActivate && keyEvent.type == KeyEventType.KeyUp) {
