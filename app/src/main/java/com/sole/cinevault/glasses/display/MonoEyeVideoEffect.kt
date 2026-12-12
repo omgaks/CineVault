@@ -14,15 +14,15 @@ import androidx.media3.effect.GlShaderProgram
 
 /** Final SDR output pass: one decoded mono frame, identical content in both eyes. */
 @OptIn(UnstableApi::class)
-internal class MonoEyeVideoEffect : GlEffect {
+internal class MonoEyeVideoEffect(private val topBottom: Boolean = false) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         if (useHdr) throw VideoFrameProcessingException("Mono eye output requires verified SDR")
-        return MonoEyeProgram()
+        return MonoEyeProgram(topBottom)
     }
 }
 
 @OptIn(UnstableApi::class)
-private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
+private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgram(false, 1) {
     private val program = try {
         GlProgram(VERTEX, FRAGMENT)
     } catch (e: GlUtil.GlException) {
@@ -46,7 +46,7 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
             throw VideoFrameProcessingException("Invalid mono frame dimensions")
         }
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
-        val aspect = inputWidth.toFloat() / inputHeight
+        val aspect = if (topBottom) 16f / 9f else inputWidth.toFloat() / inputHeight
         val eyeAspect = 16f / 9f
         contentScale = floatArrayOf(
             minOf(1f, aspect / eyeAspect),
@@ -62,9 +62,10 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
             val viewport = ExternalViewportSessionState.gpuTransform()
-            val screenScale = GlassesScreenSize.renderScale * viewport.scale
-            pan[0] = viewport.panX
-            pan[1] = -viewport.panY
+            val screenScale = if (topBottom) 1f else GlassesScreenSize.renderScale * viewport.scale
+            pan[0] = if (topBottom) 0f else viewport.panX
+            pan[1] = if (topBottom) 0f else -viewport.panY
+            program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
             program.setFloatsUniform("uPan", pan)
             scaledContent[0] = contentScale[0] * screenScale
             scaledContent[1] = contentScale[1] * screenScale
@@ -99,6 +100,7 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
             uniform sampler2D uTexSampler;
             uniform vec2 uContentScale;
             uniform vec2 uPan;
+            uniform float uTopBottom;
             varying vec2 uv;
             void main() {
                 vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
@@ -106,6 +108,9 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
                 if (any(lessThan(sourceUv, vec2(0.0))) || any(greaterThan(sourceUv, vec2(1.0)))) {
                     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 } else {
+                    if (uTopBottom > 0.5) {
+                        sourceUv.y = sourceUv.y * 0.5 + (uv.x < 0.5 ? 0.5 : 0.0);
+                    }
                     gl_FragColor = texture2D(uTexSampler, sourceUv);
                 }
             }
