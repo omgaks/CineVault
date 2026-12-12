@@ -128,14 +128,18 @@ class PictureEnhanceController(
     private var monoEyeRequested = false
     var monoEyeInstalled by mutableStateOf(false)
         private set
+    private var topBottomRequested = false
+    private var topBottomInstalled = false
+    private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
 
     /** Called by the external surface owner; never installs an independent effects chain. */
     fun ownsPlayer(candidate: Player): Boolean = player === candidate
 
-    fun setMonoEyeOutput(enabled: Boolean) {
-        if (monoEyeRequested == enabled) return
+    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false) {
+        if (monoEyeRequested == enabled && topBottomRequested == topBottom) return
         monoEyeRequested = enabled
+        topBottomRequested = topBottom
         applyEffects()
     }
     private var installedAtMs = 0L
@@ -563,7 +567,7 @@ class PictureEnhanceController(
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
         val mono = monoEyeRequested && verifiedSdr
         if (failureHandled || !verifiedSdr) return
-        if (pipelineInstalled && monoEyeInstalled != mono) {
+        if (pipelineInstalled && (monoEyeInstalled != mono || (mono && topBottomInstalled != topBottomRequested))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
@@ -623,7 +627,8 @@ class PictureEnhanceController(
                 listOf(effect)
             }
             val mono = monoEyeRequested && !hdr
-            player.setVideoEffects(if (mono) effects + monoEyeEffect else effects)
+            player.setVideoEffects(if (mono) effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
+            topBottomInstalled = mono && topBottomRequested
             monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
