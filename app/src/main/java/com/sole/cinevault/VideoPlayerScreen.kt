@@ -1517,122 +1517,129 @@ fun VideoPlayerScreen(
             LumenRailState.bottomInset = lumenBottomInset
         }
 
-        LumenWindow(
-            visible = showAudioFxDashboard,
-            accent = LumenViolet,
-            title = "Sound FX",
-            icon = androidx.compose.material.icons.Icons.Filled.Equalizer,
-            size = LumenSize.L,
-            isLandscape = playerLayout.isLandscape,
-            bottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-        ) {
-            AudioFxDashboard(
-                controller = audioFxController,
-                onDismiss = {
-                    showAudioFxDashboard = false
-                    chromeUi.showControls = true
-                    chromeUi.showTopBar = true
+        val advancedOverlays: @Composable () -> Unit = {
+            LumenWindow(
+                visible = showAudioFxDashboard,
+                accent = LumenViolet,
+                title = "Sound FX",
+                icon = androidx.compose.material.icons.Icons.Filled.Equalizer,
+                size = LumenSize.L,
+                isLandscape = playerLayout.isLandscape,
+                bottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+            ) {
+                AudioFxDashboard(
+                    controller = audioFxController,
+                    onDismiss = {
+                        showAudioFxDashboard = false
+                        chromeUi.showControls = true
+                        chromeUi.showTopBar = true
+                    },
+                )
+            }
+    
+            PlayerConnectWindow(
+                isLandscape = playerLayout.isLandscape,
+                railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+                keepControlsVisible = { chromeUi.showControls = true },
+            )
+    
+            // Picture enhancement panel (draws nothing while closed).
+            PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
+    
+            // Slice 60: all non-main-control overlay surfaces are now hosted
+            // together: lock/Auto-Sync/delete feedback, Subtitle Studio surfaces,
+            // and the AI subtitle panels. State remains owned by this screen.
+            PlayerOverlaySurfacesHost(
+                context = context,
+                player = exoPlayer,
+                haptics = haptics,
+                controlsLocked = chromeUi.controlsLocked,
+                lockButtonVisibleWhileLocked = chromeUi.lockButtonVisibleWhileLocked,
+                showControls = chromeUi.showControls,
+                externalDisplayActive = glasses.isActive,
+                isLandscape = playerLayout.isLandscape,
+                containerWidth = playerMaxWidth,
+                containerHeight = playerMaxHeight,
+                bottomDockPadding = playerLayout.bottomDockPadding,
+                playButton = playerLayout.playButton,
+                subtitleIconCenterX = subIconX,
+                autoSyncStatus = autoSyncStatus,
+                autoSyncCoordinator = autoSyncCoordinator,
+                subtitleSearchCoordinator = subtitleSearchCoordinator,
+                subtitleDeletionCoordinator = subtitleDeletionCoordinator,
+                onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
+                isAssOrSsaFormat = isAssOrSsaFormat,
+                pendingDeleteFile = pendingDeleteConfirmFile,
+                snackbarHostState = snackbarHostState,
+                pendingDeletePaths = pendingDeletePaths,
+                currentVideoPath = currentVideo.path,
+                canDownloadExternalSubtitles = canDownloadExternalSubtitles,
+                generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
+                coreUi = coreUi,
+                trackUi = trackUi,
+                searchUi = searchUi,
+                studioUi = studioUi,
+                dualUi = dualUi,
+                appearanceUi = appearanceUi,
+                driftUi = driftUi,
+                showSubtitleDock = showSubtitleDock,
+                showSubtitleBloom = showSubtitleBloom,
+                studioCategory = studioCategory,
+                showSubtitleBehaviourWindow = showSubtitleBehaviourWindow,
+                showDualSubsWindow = showDualSubsWindow,
+                autoSyncSpeechTimeline = autoSyncSpeechTimeline,
+                dualSecondaryColorHex = dualSecondaryColorHex,
+                pendingDualAiLanguage = pendingDualAiLanguage,
+                subtitleStudioNavigation = subtitleStudioNavigation,
+                subtitleResetCoordinator = subtitleResetCoordinator,
+                subtitleSyncTools = subtitleSyncTools,
+                speechJobLabel = speechJobLabel,
+                speechJobProgress = speechJobProgress,
+                translationJobLabel = translationJobLabel,
+                translationJobProgress = translationJobProgress,
+                showSpeechSubtitlePanel = subtitleAiUi.showSpeechSubtitlePanel,
+                showSubtitleTranslationPanel = subtitleAiUi.showSubtitleTranslationPanel,
+                speechSubtitleStatus = subtitleAiUi.speechSubtitleStatus,
+                subtitleTranslationStatus = subtitleAiUi.subtitleTranslationStatus,
+                speechSubtitleCoordinator = speechSubtitleCoordinator,
+                subtitleTranslationCoordinator = subtitleTranslationCoordinator,
+                generatedSubtitleOrchestrator = generatedSubtitleOrchestrator,
+                onControlsLockedChanged = { chromeUi.controlsLocked = it },
+                onLockButtonVisibleWhileLockedChanged = { chromeUi.lockButtonVisibleWhileLocked = it },
+                onAutoSyncStatusChanged = { autoSyncStatus = it },
+                onDismissDelete = { subtitleFileRuntime.pendingDeleteFileState.value = null },
+                onConfirmDelete = { file ->
+                    subtitleFileRuntime.pendingDeleteFileState.value = null
+                    subtitleDeletionCoordinator.deleteWithUndo(file)
                 },
+                onStudioCategoryChanged = { studioCategory = it },
+                onTrackSelectorManageModeChanged = { trackSelectorManageMode = it },
+                onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
+                onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
+                onShowDualSubsWindowChanged = { showDualSubsWindow = it },
+                onShowSpeechSubtitlePanelChanged = { subtitleAiUi.showSpeechSubtitlePanel = it },
+                onShowSubtitleDockChanged = { showSubtitleDock = it },
+                onShowSubtitleTranslationPanelChanged = { subtitleAiUi.showSubtitleTranslationPanel = it },
+                onPendingDualAiLanguageChanged = { pendingDualAiLanguage = it },
+                onDualSecondaryColorHexChanged = { dualSecondaryColorHex = it },
+            )
+    
+            PlaybackInfoOverlayHost(
+                snapshot = playbackRecovery.playbackDiagnosticsSnapshot,
+                compatibilityRecorder = playbackCompatibilityRecorder,
+                infoRequested = hwInfoOpen,
+                onInfoRequestedChange = { hwInfoOpen = it },
+                topPadding = playerLayout.topClusterPaddingTop,
+                sidePadding = playerLayout.sidePadding,
+                railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+                railMaxHeight = playerMaxHeight - (playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp) - 12.dp,
             )
         }
-
-        PlayerConnectWindow(
-            isLandscape = playerLayout.isLandscape,
-            railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            keepControlsVisible = { chromeUi.showControls = true },
-        )
-
-        // Picture enhancement panel (draws nothing while closed).
-        PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
-
-        // Slice 60: all non-main-control overlay surfaces are now hosted
-        // together: lock/Auto-Sync/delete feedback, Subtitle Studio surfaces,
-        // and the AI subtitle panels. State remains owned by this screen.
-        PlayerOverlaySurfacesHost(
-            context = context,
-            player = exoPlayer,
-            haptics = haptics,
-            controlsLocked = chromeUi.controlsLocked,
-            lockButtonVisibleWhileLocked = chromeUi.lockButtonVisibleWhileLocked,
-            showControls = chromeUi.showControls,
-            externalDisplayActive = glasses.isActive,
-            isLandscape = playerLayout.isLandscape,
-            containerWidth = playerMaxWidth,
-            containerHeight = playerMaxHeight,
-            bottomDockPadding = playerLayout.bottomDockPadding,
-            playButton = playerLayout.playButton,
-            subtitleIconCenterX = subIconX,
-            autoSyncStatus = autoSyncStatus,
-            autoSyncCoordinator = autoSyncCoordinator,
-            subtitleSearchCoordinator = subtitleSearchCoordinator,
-            subtitleDeletionCoordinator = subtitleDeletionCoordinator,
-            onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
-            isAssOrSsaFormat = isAssOrSsaFormat,
-            pendingDeleteFile = pendingDeleteConfirmFile,
-            snackbarHostState = snackbarHostState,
-            pendingDeletePaths = pendingDeletePaths,
-            currentVideoPath = currentVideo.path,
-            canDownloadExternalSubtitles = canDownloadExternalSubtitles,
-            generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
-            coreUi = coreUi,
-            trackUi = trackUi,
-            searchUi = searchUi,
-            studioUi = studioUi,
-            dualUi = dualUi,
-            appearanceUi = appearanceUi,
-            driftUi = driftUi,
-            showSubtitleDock = showSubtitleDock,
-            showSubtitleBloom = showSubtitleBloom,
-            studioCategory = studioCategory,
-            showSubtitleBehaviourWindow = showSubtitleBehaviourWindow,
-            showDualSubsWindow = showDualSubsWindow,
-            autoSyncSpeechTimeline = autoSyncSpeechTimeline,
-            dualSecondaryColorHex = dualSecondaryColorHex,
-            pendingDualAiLanguage = pendingDualAiLanguage,
-            subtitleStudioNavigation = subtitleStudioNavigation,
-            subtitleResetCoordinator = subtitleResetCoordinator,
-            subtitleSyncTools = subtitleSyncTools,
-            speechJobLabel = speechJobLabel,
-            speechJobProgress = speechJobProgress,
-            translationJobLabel = translationJobLabel,
-            translationJobProgress = translationJobProgress,
-            showSpeechSubtitlePanel = subtitleAiUi.showSpeechSubtitlePanel,
-            showSubtitleTranslationPanel = subtitleAiUi.showSubtitleTranslationPanel,
-            speechSubtitleStatus = subtitleAiUi.speechSubtitleStatus,
-            subtitleTranslationStatus = subtitleAiUi.subtitleTranslationStatus,
-            speechSubtitleCoordinator = speechSubtitleCoordinator,
-            subtitleTranslationCoordinator = subtitleTranslationCoordinator,
-            generatedSubtitleOrchestrator = generatedSubtitleOrchestrator,
-            onControlsLockedChanged = { chromeUi.controlsLocked = it },
-            onLockButtonVisibleWhileLockedChanged = { chromeUi.lockButtonVisibleWhileLocked = it },
-            onAutoSyncStatusChanged = { autoSyncStatus = it },
-            onDismissDelete = { subtitleFileRuntime.pendingDeleteFileState.value = null },
-            onConfirmDelete = { file ->
-                subtitleFileRuntime.pendingDeleteFileState.value = null
-                subtitleDeletionCoordinator.deleteWithUndo(file)
-            },
-            onStudioCategoryChanged = { studioCategory = it },
-            onTrackSelectorManageModeChanged = { trackSelectorManageMode = it },
-            onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
-            onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
-            onShowDualSubsWindowChanged = { showDualSubsWindow = it },
-            onShowSpeechSubtitlePanelChanged = { subtitleAiUi.showSpeechSubtitlePanel = it },
-            onShowSubtitleDockChanged = { showSubtitleDock = it },
-            onShowSubtitleTranslationPanelChanged = { subtitleAiUi.showSubtitleTranslationPanel = it },
-            onPendingDualAiLanguageChanged = { pendingDualAiLanguage = it },
-            onDualSecondaryColorHexChanged = { dualSecondaryColorHex = it },
-        )
-
-        PlaybackInfoOverlayHost(
-            snapshot = playbackRecovery.playbackDiagnosticsSnapshot,
-            compatibilityRecorder = playbackCompatibilityRecorder,
-            infoRequested = hwInfoOpen,
-            onInfoRequestedChange = { hwInfoOpen = it },
-            topPadding = playerLayout.topClusterPaddingTop,
-            sidePadding = playerLayout.sidePadding,
-            railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            railMaxHeight = playerMaxHeight - (playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp) - 12.dp,
-        )
+        if (stereoSecondaryMenus) {
+            com.sole.cinevault.glasses.display.ExternalFlatControlsLayer(duplicateEyes = true, content = advancedOverlays)
+        } else {
+            advancedOverlays()
+        }
 
     }
 }
