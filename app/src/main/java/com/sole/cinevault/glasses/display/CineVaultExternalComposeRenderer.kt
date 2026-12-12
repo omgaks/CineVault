@@ -194,19 +194,19 @@ private class CineVaultExternalPresentation(
                             val eyeOutput = GlassesEyeOutputPolicy.resolve(
                                 hardware3d = display3dActive,
                                 filmActive = filmActive,
-                                nativeStereoFilm = fullFrameFilm,
+                                nativeStereoFilm = fullFrameFilm && ExternalPlayerHudState.nativeStereoFilm,
                             )
-                            // Until video and UI are composited independently, native stereo
-                            // must retain the full surface. Mono uses the existing eye duplication.
+                            // Both native stereo and GPU-duplicated mono require a full video surface.
+                            // Browsing retains the existing interface eye duplication.
                             // Everything (the app, the film, the calibration card) lives INSIDE
                             // the Halo surface so the glasses pointer can reach all of it.
                             HaloCanonicalCineVaultSurface(
                                 enabled = haloEnabled,
                                 acceptRemoteInput = haloEnabled,
                                 eyeSplit = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO &&
-                                    eyeOutput.video != GlassesEyeOutput.NATIVE_STEREO,
+                                    !fullFrameFilm,
                                 autoHideCursor = filmActive,
-                                stereoCursor = eyeOutput.video == GlassesEyeOutput.NATIVE_STEREO &&
+                                stereoCursor = fullFrameFilm &&
                                     eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
