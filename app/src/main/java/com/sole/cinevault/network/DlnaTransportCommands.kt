@@ -48,7 +48,21 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         return execute(action, body)
     }
 
-    private suspend fun execute(action: String, body: String): DlnaCommandResult = withContext(Dispatchers.IO) {
+    suspend fun currentUri(): String? {
+        val service = renderer.description.transport.serviceType
+        if (!service.matches(Regex("urn:schemas-upnp-org:service:AVTransport:[1-9][0-9]*"))) return null
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetMediaInfo xmlns:u="$service"><InstanceID>0</InstanceID></u:GetMediaInfo></s:Body></s:Envelope>"""
+        var uri: String? = null
+        val result = execute("GetMediaInfo", body) { xml ->
+            uri = parseDlnaCurrentUri(xml, service)
+            uri != null
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) uri else null
+    }
+
+    private suspend fun execute(action: String, body: String,
+        validate: ((String) -> Boolean)? = null,
+    ): DlnaCommandResult = withContext(Dispatchers.IO) {
         val service = renderer.description.transport
         val location = renderer.device.location
         val host = runCatching { URI(location).host }.getOrNull() ?: return@withContext DlnaCommandResult.REJECTED
@@ -81,7 +95,8 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
                         output.write(buffer, 0, count)
                     }
                 }
-                if (validateDlnaCommandResponse(output.toString("UTF-8"), service.serviceType, action))
+                val xml = output.toString("UTF-8")
+                if (validateDlnaCommandResponse(xml, service.serviceType, action) && (validate?.invoke(xml) ?: true))
                     DlnaCommandResult.ACCEPTED else DlnaCommandResult.INVALID_RESPONSE
             } finally { connection.disconnect() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
