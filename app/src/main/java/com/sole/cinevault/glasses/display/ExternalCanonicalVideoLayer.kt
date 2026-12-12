@@ -40,9 +40,10 @@ internal fun ExternalCanonicalVideoLayer() {
         }
     }
     // 2D films shrink with the app size; 3D side-by-side stays full frame so depth is not broken.
+    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d
     val size = GlassesScreenSizePolicy.effective(
         chosen = GlassesScreenSize.scale,
-        fullFrame3d = ExternalPlayerHudState.fullFrame3d,
+        fullFrame3d = nativeStereo,
     )
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         Box(
@@ -63,7 +64,7 @@ internal fun ExternalCanonicalVideoLayer() {
             )
         }
         ExternalFlatControlsLayer(
-            duplicateEyes = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d,
+            duplicateEyes = nativeStereo,
         ) {
             ExternalPlayerHudOverlay(player = player)
         }
