@@ -101,6 +101,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     onCastNext: () -> Unit = {},
     hasCastPrevious: Boolean = false,
     onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
 ) {
     fun seek(positionMs: Long) {
         if (castActive) castOwner?.remoteSeek(positionMs) else player.seekTo(positionMs)
@@ -213,7 +214,10 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         },
         onPlayPause = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (castActive) {
+            if (onDlnaPlayPause != null) {
+                onDlnaPlayPause()
+                onShowControlsChanged(true)
+            } else if (castActive) {
                 if (isPlaying) castOwner?.remotePause() else castOwner?.remotePlay()
                 onShowControlsChanged(true)
             } else if (isVideoEnded) {
