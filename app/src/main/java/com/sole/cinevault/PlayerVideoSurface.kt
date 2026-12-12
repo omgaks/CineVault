@@ -158,7 +158,8 @@ internal fun PlayerVideoSurface(
                     alpha = if (cinemaVoidHost) 0f else 1f,
                 ),
             factory = { context ->
-                PlayerView(context).apply {
+                StereoSubtitlePlayerView(context).apply {
+                    duplicateSubtitleEyes = nativeStereoOutput
                     this.player = if (cinemaVoidHost) null else player
                     useController = false
                     // Black shutter until the first frame: a transparent shutter let the window
@@ -178,6 +179,7 @@ internal fun PlayerVideoSurface(
                     playerView.player = null
                 }
 
+                playerView.duplicateSubtitleEyes = nativeStereoOutput
                 playerView.resizeMode = resolvedResizeMode
 
                 onResizeModeChanged(playerView.resizeMode)
@@ -199,3 +201,47 @@ internal fun shouldUseCinemaVoidPlayerSurface(
 ): Boolean =
     externalDisplayActive &&
         renderDestination == CineVaultRenderDestination.HOST_DISPLAY
+
+
+/**
+ * Keep Media3's existing subtitle renderer and styling, but lay it out in one
+ * eye and draw the same subtitle canvas into the other eye for native SBS.
+ * The video surface and player binding remain untouched.
+ */
+@OptIn(UnstableApi::class)
+private class StereoSubtitlePlayerView(context: android.content.Context) : PlayerView(context) {
+    var duplicateSubtitleEyes: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (!duplicateSubtitleEyes) return
+        val subtitles = subtitleView ?: return
+        val halfWidth = subtitles.width / 2
+        if (halfWidth <= 0) return
+        subtitles.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(halfWidth, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(subtitles.height, android.view.View.MeasureSpec.EXACTLY),
+        )
+        subtitles.layout(subtitles.left, subtitles.top, subtitles.left + halfWidth, subtitles.bottom)
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!duplicateSubtitleEyes) return
+        val subtitles = subtitleView ?: return
+        if (subtitles.visibility != android.view.View.VISIBLE || subtitles.width <= 0) return
+        val bounds = android.graphics.Rect(0, 0, subtitles.width, subtitles.height)
+        offsetDescendantRectToMyCoords(subtitles, bounds)
+        val saved = canvas.save()
+        canvas.translate(bounds.left.toFloat() + width / 2f, bounds.top.toFloat())
+        canvas.clipRect(0, 0, subtitles.width, subtitles.height)
+        subtitles.draw(canvas)
+        canvas.restoreToCount(saved)
+    }
+}
