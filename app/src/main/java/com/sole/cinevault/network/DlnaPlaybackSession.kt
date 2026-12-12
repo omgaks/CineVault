@@ -29,6 +29,24 @@ internal class DlnaPlaybackSession private constructor(
     suspend fun pause(): Boolean = commandForCurrentMovie { commands.pause() }
     suspend fun stopPlayback(): Boolean = commandForCurrentMovie { commands.stop() }
 
+    enum class ReceiverStatus { PLAYING, PAUSED, BUFFERING, STOPPED, UNKNOWN }
+
+    suspend fun receiverStatus(): ReceiverStatus {
+        val expected = withContext(Dispatchers.IO) { local.media()?.url }
+            ?: return ReceiverStatus.UNKNOWN
+        if (commands.currentUri() != expected) return ReceiverStatus.UNKNOWN
+        val state = withContext(Dispatchers.IO) { probeRendererTransport(local.renderer) }
+        if (commands.currentUri() != expected ||
+            withContext(Dispatchers.IO) { local.media()?.url } != expected) return ReceiverStatus.UNKNOWN
+        return when (state) {
+            "PLAYING" -> ReceiverStatus.PLAYING
+            "PAUSED_PLAYBACK" -> ReceiverStatus.PAUSED
+            "TRANSITIONING" -> ReceiverStatus.BUFFERING
+            "STOPPED", "NO_MEDIA_PRESENT" -> ReceiverStatus.STOPPED
+            else -> ReceiverStatus.UNKNOWN
+        }
+    }
+
     override fun close() = local.close()
 
     companion object {
