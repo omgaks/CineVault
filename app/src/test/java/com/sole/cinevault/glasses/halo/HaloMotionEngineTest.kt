@@ -111,4 +111,19 @@ class HaloMotionEngineTest {
         assertEquals(before.x, after.x, 0.0001f)
         assertEquals(before.y, after.y, 0.0001f)
     }
+    @Test fun invalidRemoteSampleDoesNotPoisonCursor() {
+        val engine = HaloMotionEngine()
+        val initial = engine.update(0.4f, 0.5f, 16L)
+        assertEquals(initial, engine.update(Float.NaN, 0.5f, 16L))
+        assertEquals(initial, engine.update(0.4f, Float.POSITIVE_INFINITY, 16L))
+        assertTrue(engine.update(0.41f, 0.5f, 16L).x > initial.x)
+    }
+
+    @Test fun directionReversalRespondsImmediatelyDespiteResidualMotion() {
+        val engine = HaloMotionEngine(HaloMotionConfig(smoothingAt60Hz = 0.2f))
+        engine.update(0.3f, 0.5f, 16L)
+        val forward = engine.update(0.4f, 0.5f, 16L)
+        val reverse = engine.update(0.39f, 0.5f, 16L)
+        assertTrue(reverse.x < forward.x)
+    }
 }
