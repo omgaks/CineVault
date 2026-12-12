@@ -95,8 +95,9 @@ internal fun PlayerVideoSurface(
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
         val fullFrame3d = dualEyeVideo
-        androidx.compose.runtime.LaunchedEffect(fullFrame3d) {
+        androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput
         }
         androidx.compose.runtime.LaunchedEffect(notice) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = notice
