@@ -71,7 +71,8 @@ internal fun PlayerVideoSurface(
     )
 
     // Native stereo output is valid only when the physical display is in dual-eye mode.
-    val nativeStereoOutput = stereoRenderPlan.forceFillExternalFrame &&
+    val nativeStereoOutput = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        stereoRenderPlan.forceFillExternalFrame &&
         stereoRenderPlan.supportedByNativeSbsOutput &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active
 
