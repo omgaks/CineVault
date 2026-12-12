@@ -452,13 +452,16 @@ class PictureEnhanceController(
         val decoderRightAfterInstall = code in 4001..4005 && sinceInstall < 20_000L
         if (!frameProcessing && !decoderRightAfterInstall) return false
 
+        val eyeOutputFailed = monoEyeInstalled
         failureHandled = true
         val cause = generateSequence<Throwable>(error) { it.cause }.last().message.orEmpty()
         lastError = "${error.errorCodeName}${if (cause.isNotBlank()) ": " + cause.take(140) else ""}"
-        lockedReason = "Stopped: the GPU filter failed on this video"
+        lockedReason = if (eyeOutputFailed) "Glasses GPU output failed on this video" else "Stopped: the GPU filter failed on this video"
         availability = PictureAvailability.Unavailable(lockedReason.orEmpty())
-        settings = settings.copy(preset = PicturePreset.OFF)
-        persist() // forgets the saved "on" so the title opens normally next time
+        if (!eyeOutputFailed) {
+            settings = settings.copy(preset = PicturePreset.OFF)
+            persist() // forgets the saved "on" so the title opens normally next time
+        }
         live.current = PictureShaderParams.OFF
         live.performanceScale = 1f
         try {
@@ -467,7 +470,11 @@ class PictureEnhanceController(
         }
         pipelineInstalled = false
         monoEyeInstalled = false
-        CineVaultToast.show(context, "Picture enhancement stopped — your movie continues", long = true)
+        CineVaultToast.show(
+            context,
+            if (eyeOutputFailed) "Glasses conversion stopped — switch glasses to 2D" else "Picture enhancement stopped — your movie continues",
+            long = true,
+        )
 
         val resumeAt = player.currentPosition.coerceAtLeast(0L)
         val resumePlaying = player.playWhenReady
