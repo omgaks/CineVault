@@ -38,6 +38,7 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
     }
 
     private var contentScale = floatArrayOf(1f, 1f)
+    private val scaledContent = FloatArray(2)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0) {
@@ -59,7 +60,10 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
         try {
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            program.setFloatsUniform("uContentScale", contentScale)
+            val screenScale = GlassesScreenSize.renderScale
+            scaledContent[0] = contentScale[0] * screenScale
+            scaledContent[1] = contentScale[1] * screenScale
+            program.setFloatsUniform("uContentScale", scaledContent)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
