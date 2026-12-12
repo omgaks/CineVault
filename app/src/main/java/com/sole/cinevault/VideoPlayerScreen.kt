@@ -174,6 +174,7 @@ fun VideoPlayerScreen(
     DisposableEffect(castOwner) { onDispose { castOwner.close() } }
     val dlnaOwner = remember(context) { com.sole.cinevault.network.DlnaForegroundOwner(context) }
     val dlnaPhase by dlnaOwner.phase.collectAsState()
+    val dlnaReceiverStatus by dlnaOwner.receiverStatus.collectAsState()
     var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
     DisposableEffect(dlnaOwner) { onDispose { dlnaActivation?.cancel(); dlnaOwner.close() } }
@@ -1587,6 +1588,7 @@ fun VideoPlayerScreen(
 
         PlayerConnectWindow(
             sessionOwner = castOwner,
+            dlnaReceiverStatus = dlnaReceiverStatus,
             dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
                 com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
             onStopDlna = {
