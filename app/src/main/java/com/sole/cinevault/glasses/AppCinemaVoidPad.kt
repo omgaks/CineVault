@@ -49,6 +49,9 @@ internal fun AppCinemaVoidPad() {
     // Only when the tablet itself shows the player screen (which has its own pad). Music or a
     // film shown on the glasses must not take the touchpad away.
     val filmPlaying = GlassesFilmOwner.hostShowsPlayer
+    val externalFilmPlaying = GlassesFilmOwner.externalShowsPlayer
+    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d
+    val canTransformVideo = externalFilmPlaying && !nativeStereo
     // Resets whenever a different pair of glasses is connected.
     var padOn by remember(session.display.displayId) { mutableStateOf(true) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
@@ -61,11 +64,11 @@ internal fun AppCinemaVoidPad() {
         Box(modifier = Modifier.fillMaxSize()) {
             CinemaVoidControllerSurface(
                 modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable),
-                inPlayer = false,
+                inPlayer = externalFilmPlaying,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.
                 // A 3D side-by-side film keeps its full frame, so it is not zoomed.
-                onPinchPan = if (GlassesFilmOwner.externalShowsPlayer && !ExternalPlayerHudState.fullFrame3d) {
+                onPinchPan = if (canTransformVideo) {
                     { zoom, fx, fy -> ExternalViewportSessionState.applyPadGesture(zoom, fx, fy) }
                 } else {
                     null
@@ -77,7 +80,7 @@ internal fun AppCinemaVoidPad() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassPill("Use tablet") { padOn = false }
-                if (GlassesFilmOwner.externalShowsPlayer && !ExternalPlayerHudState.fullFrame3d) {
+                if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
                     GlassPill(if (zoomPercent == 100) "Zoom: fit" else "Zoom $zoomPercent% (tap to fit)") {
                         ExternalViewportSessionState.reset()
