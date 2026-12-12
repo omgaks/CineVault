@@ -64,6 +64,7 @@ internal fun BoxScope.PlayerConnectWindow(
     sessionOwner: CastSessionOwner,
     onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)? = null,
     dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaReceiverStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
     onStopDlna: () -> Unit = {},
     onReturnToLocal: (String, CastSessionOwner.ReceiverState) -> Unit = { _, _ -> },
 ) {
@@ -179,7 +180,7 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStartDlna = onStartDlna, dlnaPhase = dlnaPhase, onStopDlna = onStopDlna, onStopCast = {
+            }, onStartDlna = onStartDlna, dlnaPhase = dlnaPhase, dlnaReceiverStatus = dlnaReceiverStatus, onStopDlna = onStopDlna, onStopCast = {
                 pendingHandoverPath = null
                 val path = handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
@@ -195,7 +196,7 @@ internal fun BoxScope.PlayerConnectWindow(
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit, onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase, onStopDlna: () -> Unit) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit, onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase, dlnaReceiverStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus, onStopDlna: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -254,7 +255,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
             }
         }
-        DlnaRendererPicker(onStartDlna, dlnaPhase, onStopDlna)
+        DlnaRendererPicker(onStartDlna, dlnaPhase, dlnaReceiverStatus, onStopDlna)
         ProviderStrip(
             title = "Media Servers",
             subtitle = "Jellyfin • Emby • DLNA",
@@ -609,12 +610,18 @@ private fun CastScopePreview(
 
 
 @Composable
-private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, phase: com.sole.cinevault.network.DlnaSessionOwner.Phase, onStop: () -> Unit) {
+private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, phase: com.sole.cinevault.network.DlnaSessionOwner.Phase, status: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus, onStop: () -> Unit) {
     val busy = phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING || phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
     if (busy) {
         ProviderStrip("DLNA televisions", "Current movie streaming", Icons.Rounded.Devices,
             AmberCore, active = phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING,
-            note = if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Preparing…" else "Playing on TV")
+            note = if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Preparing…" else when (status) {
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> "Playing on TV"
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> "Paused on TV"
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING -> "TV buffering…"
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED -> "TV playback stopped"
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> "TV status unavailable"
+            })
         TextButton(onClick = onStop) { Text(if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Cancel handover" else "End sharing") }
         return
     }
