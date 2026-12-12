@@ -1401,6 +1401,19 @@ fun VideoPlayerScreen(
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
         PlayerMainControlsChrome(
+            onDlnaPlayPause = if (dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
+                dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                {
+                    if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                        when (dlnaReceiverStatus) {
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                            else -> Unit
+                        }
+                    }
+                    Unit
+                }
+            } else null,
             dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
                 com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
             dlnaStatus = dlnaReceiverStatus,
@@ -1466,7 +1479,7 @@ fun VideoPlayerScreen(
             scale = playerLayout.scale,
             smallButton = playerLayout.smallButton,
             playButton = playerLayout.playButton,
-            isPlaying = if (castOwnsPlayback) castReceiver?.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING else isPlaying,
+            isPlaying = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING else if (castOwnsPlayback) castReceiver?.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING else isPlaying,
             isVideoEnded = !castOwnsPlayback && isVideoEnded,
             showPrevNextButtons = if (castOwnsPlayback) episodeList.any { java.io.File(it.video.path).absolutePath == castMovie?.path } && episodeList.size > 1 else showPrevNextButtons,
             hasNextVideo = if (castOwnsPlayback) episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path }.let { it >= 0 && it < episodeList.lastIndex } else hasNextVideo,
