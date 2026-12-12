@@ -80,19 +80,23 @@ internal fun PlayerVideoSurface(
     val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current
         ?.takeIf { it.ownsPlayer(player) }
     val externalOwner = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY
+    val topBottomRequested = externalOwner &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+        stereoRenderPlan.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM
     val monoEyeRequested = externalOwner &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-        !stereoRenderPlan.requiresHardware3dMode
+        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested)
     if (externalOwner && pictureOwner != null) {
         androidx.compose.runtime.DisposableEffect(pictureOwner) {
             onDispose { pictureOwner.setMonoEyeOutput(false) }
         }
-        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested) {
-            pictureOwner.setMonoEyeOutput(monoEyeRequested)
+        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested)
         }
     }
     val dualEyeVideo = nativeStereoOutput || (monoEyeRequested && pictureOwner?.monoEyeInstalled == true)
 
+    val convertedStereo = topBottomRequested && pictureOwner?.monoEyeInstalled == true
     // Tell the viewer about 3D (or that Top/Bottom plays flat) instead of staying silent.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
@@ -104,9 +108,9 @@ internal fun PlayerVideoSurface(
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
             }
         }
-        androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput) {
+        androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput, convertedStereo) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
-            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput || convertedStereo
         }
         androidx.compose.runtime.LaunchedEffect(notice) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = notice
