@@ -1401,6 +1401,9 @@ fun VideoPlayerScreen(
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
         PlayerMainControlsChrome(
+            dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+                com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
+            dlnaStatus = dlnaReceiverStatus,
             castOwner = castOwner,
             castActive = castOwnsPlayback,
             context = context,
