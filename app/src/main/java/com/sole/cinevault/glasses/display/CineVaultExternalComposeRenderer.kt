@@ -189,7 +189,7 @@ private class CineVaultExternalPresentation(
                             }
                             val filmActive = GlassesFilmOwner.externalShowsPlayer ||
                                 com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null
-                            val fullFrameFilm = filmActive && ExternalPlayerHudState.fullFrame3d
+                            val fullFrameFilm = display3dActive && filmActive && ExternalPlayerHudState.fullFrame3d
 
                             val eyeOutput = GlassesEyeOutputPolicy.resolve(
                                 hardware3d = display3dActive,
@@ -215,7 +215,7 @@ private class CineVaultExternalPresentation(
                                     // A 3D side-by-side film keeps the full frame (depth would break if
                                     // shrunk); everything else follows the chosen size.
                                     val appScale =
-                                        if (GlassesFilmOwner.externalShowsPlayer) {
+                                        if (filmActive) {
                                             GlassesScreenSizePolicy.effective(
                                                 chosen = GlassesScreenSize.scale,
                                                 fullFrame3d = fullFrameFilm,
