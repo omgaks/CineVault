@@ -63,6 +63,7 @@ class PlaybackNavigationCoordinator(
         isOriginalSubtitle: Boolean = true,
         resetSubtitleTiming: Boolean = isOriginalSubtitle,
         forceRebuild: Boolean = false,
+        autoplay: Boolean = true,
     ) {
         val currentVideo = getCurrentVideo()
         val isSmbMedia = currentVideo.path.startsWith("smb://", ignoreCase = true)
@@ -102,7 +103,7 @@ class PlaybackNavigationCoordinator(
             when {
                 useOverlay -> {
                     overlay!!.claimEarly()
-                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt)
+                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt, autoplay)
                     overlay.show(subtitleUri!!) { shown ->
                         if (!shown) {
                             // Unreadable by the overlay: let Media3 try with its own parser.
@@ -112,6 +113,7 @@ class PlaybackNavigationCoordinator(
                                 currentVideo.path,
                                 subtitleUri,
                                 exoPlayer.currentPosition.coerceAtLeast(0L),
+                                exoPlayer.playWhenReady,
                             )
                         }
                     }
@@ -119,11 +121,11 @@ class PlaybackNavigationCoordinator(
                 subtitleUri != null -> {
                     // Overlay unavailable or format not supported (e.g. ASS): attach to the item.
                     overlay?.clear()
-                    rebuildPlayer(currentVideo.path, subtitleUri, resumeAt)
+                    rebuildPlayer(currentVideo.path, subtitleUri, resumeAt, autoplay)
                 }
                 else -> {
                     overlay?.clear()
-                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt)
+                    if (needsRebuild) rebuildPlayer(currentVideo.path, null, resumeAt, autoplay)
                 }
             }
             exoPlayer.playbackParameters = PlaybackParameters(getPlaybackSpeed())
@@ -133,7 +135,7 @@ class PlaybackNavigationCoordinator(
         }
     }
 
-    private fun rebuildPlayer(videoPath: String, subtitleUri: Uri?, resumeAt: Long) {
+    private fun rebuildPlayer(videoPath: String, subtitleUri: Uri?, resumeAt: Long, autoplay: Boolean) {
         val subtitleId = if (subtitleUri != null) externalSubtitleSelector?.nextId() else null
         val mediaItem = buildPlaybackMediaItem(
             videoPath,
@@ -141,6 +143,7 @@ class PlaybackNavigationCoordinator(
             trackUi.primaryLanguage,
             subtitleId ?: "cinevault-external",
         )
+        exoPlayer.playWhenReady = autoplay
         exoPlayer.setMediaItem(mediaItem, resumeAt)
         exoPlayer.prepare()
         playerItemHasSubtitle = subtitleUri != null
@@ -151,8 +154,7 @@ class PlaybackNavigationCoordinator(
             externalSubtitleSelector?.disarm()
         }
 
-        exoPlayer.playWhenReady = true
-        exoPlayer.play()
+        exoPlayer.playWhenReady = autoplay
     }
 
     /** Gives subtitle rendering back to ExoPlayer after the overlay could not read a file. */

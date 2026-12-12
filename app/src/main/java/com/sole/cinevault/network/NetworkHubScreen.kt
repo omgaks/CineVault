@@ -6,6 +6,12 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,12 +76,21 @@ fun NetworkHubScreen(
     var addKind by remember { mutableStateOf<AddSourceKind?>(null) }
     val remembered = remember(connectState.isConnected) { CineVaultReconnectStore(context).load() }
     BackHandler(onBack = onBack)
+    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val entryFocus = remember { FocusRequester() }
+    LaunchedEffect(television) {
+        if (television) {
+            withFrameNanos { }
+            runCatching { entryFocus.requestFocus() }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SpaceBlack)) {
         val wide = maxWidth >= 720.dp
         val horizontalPadding = when { maxWidth >= 1200.dp -> 64.dp; wide -> 40.dp; else -> 20.dp }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = horizontalPadding, vertical = 20.dp)) {
-            NetworkHubHeader(onBack)
+            NetworkHubHeader(onBack, if (television) Modifier.focusRequester(entryFocus) else Modifier)
             Spacer(Modifier.height(8.dp))
             NetworkRadarHero(connectState, visibleDevices)
             Spacer(Modifier.height(8.dp))
@@ -177,7 +192,7 @@ private fun ApprovalPanel(deviceName: String, code: String?, onCancel: () -> Uni
 }
 
 @Composable private fun ConnectAction(text: String, icon: ImageVector, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
-    Row(Modifier.alpha(if (enabled) 1f else 0.55f).background(accent.copy(alpha = 0.09f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.alpha(if (enabled) 1f else 0.55f).background(accent.copy(alpha = 0.09f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(50)).hubFocusableClick(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text(text, color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -204,7 +219,7 @@ private fun ApprovalPanel(deviceName: String, code: String?, onCancel: () -> Uni
 private fun NearbyRow(device: DiscoveredNetworkDevice, subtitle: String, accent: Color, live: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val beat by rememberInfiniteTransition(label = "beat").animateFloat(0.3f, 1f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "beatAlpha")
     val kindIcon = when (device.kind) { NetworkDiscoveryKind.CINEVAULT -> Icons.Rounded.Devices; NetworkDiscoveryKind.DLNA -> Icons.Rounded.LiveTv; else -> Icons.Rounded.Wifi }
-    Row(Modifier.fillMaxWidth().hubEntrance().alpha(if (enabled) 1f else 0.72f).background(accent.copy(alpha = 0.055f), RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().hubEntrance().alpha(if (enabled) 1f else 0.72f).background(accent.copy(alpha = 0.055f), RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).hubFocusableClick(enabled = enabled, onClick = onClick).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
             Text(device.displayName.trim().firstOrNull()?.uppercase() ?: "?", color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
@@ -229,12 +244,12 @@ private fun NearbyRow(device: DiscoveredNetworkDevice, subtitle: String, accent:
     HostWindowOnly { AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = AmberCore) } }, title = { Text(title, color = TextBright) }, text = { Text(body, color = TextMuted) }, containerColor = Color(0xFF15161A)) }
 }
 
-@Composable private fun NetworkHubHeader(onBack: () -> Unit) { Row(verticalAlignment = Alignment.CenterVertically) { HubIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack); Spacer(Modifier.width(14.dp)); Column { Text("Network", color = TextBright, fontFamily = NewsreaderFamily, fontSize = CineType.Display); Text("Connect • stream • share", color = TextMuted, fontSize = 13.sp) } } }
+@Composable private fun NetworkHubHeader(onBack: () -> Unit, backModifier: Modifier = Modifier) { Row(verticalAlignment = Alignment.CenterVertically) { HubIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, backModifier); Spacer(Modifier.width(14.dp)); Column { Text("Network", color = TextBright, fontFamily = NewsreaderFamily, fontSize = CineType.Display); Text("Connect • stream • share", color = TextMuted, fontSize = 13.sp) } } }
 @Composable private fun SavedSources(sources: List<NetworkHubSourceSummary>, onClick: (String) -> Unit) = HubSection("Your Sources") { if (sources.isEmpty()) EmptyHint("No saved sources yet. Add a file share, media server or web link under Add Manually and it will wait here.") else sources.forEach { source -> HubRow(Icons.Rounded.Storage, source.name, "${source.typeLabel} • ${source.statusLabel}") { onClick(source.id) }; Spacer(Modifier.height(8.dp)) } }
 @Composable private fun AddManually(onFileShare: () -> Unit, onMediaServer: () -> Unit, onWebSource: () -> Unit) = HubSection("Add Manually") { HubRow(Icons.Rounded.Storage, "File Shares", "SMB • WebDAV • SFTP", onClick = onFileShare); Spacer(Modifier.height(8.dp)); HubRow(Icons.Rounded.Devices, "Media Servers", "Jellyfin • Emby • DLNA", accent = ConnectViolet, onClick = onMediaServer); Spacer(Modifier.height(8.dp)); HubRow(Icons.Rounded.AddLink, "Web / Playlist", "HTTP directory • M3U", accent = ConnectCyan, onClick = onWebSource) }
 @Composable private fun HubSection(title: String, content: @Composable () -> Unit) { Column(Modifier.fillMaxWidth().background(Color(0xFF121317), RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(22.dp)).padding(16.dp)) { Text(title, color = TextBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(12.dp)); content() } }
-@Composable private fun HubRow(icon: ImageVector, title: String, subtitle: String, accent: Color = AmberCore, enabled: Boolean = true, onClick: () -> Unit) { Row(Modifier.fillMaxWidth().hubEntrance().alpha(if (enabled) 1f else 0.72f).background(accent.copy(alpha = 0.055f), RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick).padding(13.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(36.dp).background(accent.copy(alpha = 0.12f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp)) }; Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = TextBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = TextMuted, fontSize = 12.sp) }; Icon(Icons.Rounded.ChevronRight, null, tint = accent.copy(alpha = 0.72f)) } }
-@Composable private fun HubIcon(icon: ImageVector, description: String, onClick: () -> Unit) { Box(Modifier.background(AmberCore.copy(alpha = 0.10f), RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(10.dp)) { Icon(icon, description, tint = AmberCore) } }
+@Composable private fun HubRow(icon: ImageVector, title: String, subtitle: String, accent: Color = AmberCore, enabled: Boolean = true, onClick: () -> Unit) { Row(Modifier.fillMaxWidth().hubEntrance().alpha(if (enabled) 1f else 0.72f).background(accent.copy(alpha = 0.055f), RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).hubFocusableClick(enabled = enabled, onClick = onClick).padding(13.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(36.dp).background(accent.copy(alpha = 0.12f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp)) }; Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = TextBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = TextMuted, fontSize = 12.sp) }; Icon(Icons.Rounded.ChevronRight, null, tint = accent.copy(alpha = 0.72f)) } }
+@Composable private fun HubIcon(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) { Box(modifier.background(AmberCore.copy(alpha = 0.10f), RoundedCornerShape(14.dp)).hubFocusableClick(onClick = onClick).padding(10.dp)) { Icon(icon, description, tint = AmberCore) } }
 @Composable private fun EmptyNearby(remembered: RememberedCineVaultPeer?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Rounded.Radar, null, tint = ConnectCyan.copy(alpha = 0.7f), modifier = Modifier.size(34.dp))
@@ -258,4 +273,13 @@ private fun Modifier.hubEntrance(): Modifier {
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(if (shown) 1f else 0f, tween(520, easing = FastOutSlowInEasing), label = "hubEntrance")
     return this.graphicsLayer { alpha = progress; translationY = (1f - progress) * 28f }
+}
+
+/** Preserve click semantics while making remote and keyboard focus visible. */
+@Composable
+private fun Modifier.hubFocusableClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    return this.then(if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(14.dp)) else Modifier)
+        .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
 }

@@ -1,0 +1,108 @@
+package com.sole.cinevault.network
+
+import com.sole.cinevault.casting.CastReceiverMedia
+import java.net.URI
+import java.net.HttpURLConnection
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
+import org.xml.sax.InputSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal enum class DlnaCommandResult { ACCEPTED, REJECTED, UNREACHABLE, INVALID_RESPONSE }
+
+internal fun validateDlnaCommandResponse(xml: String, service: String, action: String): Boolean = runCatching {
+    if (xml.length > 65536 || xml.contains("<!DOCTYPE", true) || xml.contains("<!ENTITY", true)) return false
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().apply {
+        setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
+    }
+    val doc = builder.parse(InputSource(StringReader(xml)))
+    val ns = "http://schemas.xmlsoap.org/soap/envelope/"
+    val root = doc.documentElement
+    if (root.namespaceURI != ns || root.localName != "Envelope") return false
+    val body = root.getElementsByTagNameNS(ns, "Body")
+    if (body.length != 1 || body.item(0).parentNode != root) return false
+    val elements = body.item(0).childNodes
+    val children = (0 until elements.length).mapNotNull { elements.item(it) as? org.w3c.dom.Element }
+    children.size == 1 && children[0].namespaceURI == service && children[0].localName == action + "Response"
+}.getOrDefault(false)
+
+internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRenderer) {
+    suspend fun setMedia(media: CastReceiverMedia, title: String): DlnaCommandResult {
+        val payload = prepareDlnaMediaHandover(renderer.description.transport.serviceType, media, title)
+            ?: return DlnaCommandResult.REJECTED
+        return execute("SetAVTransportURI", payload.body)
+    }
+
+    suspend fun play() = simple("Play", "<Speed>1</Speed>")
+    suspend fun pause() = simple("Pause", "")
+    suspend fun stop() = simple("Stop", "")
+
+    private suspend fun simple(action: String, args: String): DlnaCommandResult {
+        val service = renderer.description.transport.serviceType
+        if (!service.matches(Regex("urn:schemas-upnp-org:service:AVTransport:[1-9][0-9]*"))) return DlnaCommandResult.REJECTED
+        val body = """<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:$action xmlns:u="$service"><InstanceID>0</InstanceID>$args</u:$action></s:Body></s:Envelope>"""
+        return execute(action, body)
+    }
+
+    suspend fun currentUri(): String? {
+        val service = renderer.description.transport.serviceType
+        if (!service.matches(Regex("urn:schemas-upnp-org:service:AVTransport:[1-9][0-9]*"))) return null
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetMediaInfo xmlns:u="$service"><InstanceID>0</InstanceID></u:GetMediaInfo></s:Body></s:Envelope>"""
+        var uri: String? = null
+        val result = execute("GetMediaInfo", body) { xml ->
+            uri = parseDlnaCurrentUri(xml, service)
+            uri != null
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) uri else null
+    }
+
+    private suspend fun execute(action: String, body: String,
+        validate: ((String) -> Boolean)? = null,
+    ): DlnaCommandResult = withContext(Dispatchers.IO) {
+        val service = renderer.description.transport
+        val location = renderer.device.location
+        val host = runCatching { URI(location).host }.getOrNull() ?: return@withContext DlnaCommandResult.REJECTED
+        if (!rendererDescriptionMatchesPeer(location, host)) return@withContext DlnaCommandResult.REJECTED
+        val url = rendererControlUrl(location, service.controlUrl) ?: return@withContext DlnaCommandResult.REJECTED
+        try {
+            val connection = URI(url).toURL().openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 2000
+                connection.readTimeout = 2000
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "text/xml; charset=utf-8")
+                connection.setRequestProperty("SOAPAction", "\""+service.serviceType+"#"+action+"\"")
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+                if (connection.responseCode != 200) return@withContext DlnaCommandResult.REJECTED
+                if (connection.contentLength > 65536) return@withContext DlnaCommandResult.INVALID_RESPONSE
+                val output = java.io.ByteArrayOutputStream()
+                val deadline = System.nanoTime() + 3_000_000_000L
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        if (System.nanoTime() > deadline) return@withContext DlnaCommandResult.INVALID_RESPONSE
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > 65536) return@withContext DlnaCommandResult.INVALID_RESPONSE
+                        output.write(buffer, 0, count)
+                    }
+                }
+                val xml = output.toString("UTF-8")
+                if (validateDlnaCommandResponse(xml, service.serviceType, action) && (validate?.invoke(xml) ?: true))
+                    DlnaCommandResult.ACCEPTED else DlnaCommandResult.INVALID_RESPONSE
+            } finally { connection.disconnect() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            DlnaCommandResult.UNREACHABLE
+        }
+    }
+}

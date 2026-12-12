@@ -2,6 +2,7 @@ package com.sole.cinevault.tvmode
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,8 @@ import com.sole.cinevault.ui.theme.glassPanel
 fun TvHomeScreen(
     shelves: List<TvShelf>,
     backdropUrl: String?,
-    onScanRequest: () -> Unit
+    onScanRequest: () -> Unit,
+    onOpenNetwork: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -103,8 +105,9 @@ fun TvHomeScreen(
             )
         }
 
-        if (shelves.all { it.items.isEmpty() }) {
-            TvEmptyLibraryState(onScanRequest)
+        val visibleShelves = shelves.filter { it.items.isNotEmpty() }
+        if (visibleShelves.isEmpty()) {
+            TvEmptyLibraryState(onScanRequest, onOpenNetwork)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -124,7 +127,10 @@ fun TvHomeScreen(
                     )
                 }
 
-                itemsIndexed(shelves) { index, shelf ->
+                if (onOpenNetwork != null) {
+                    item { TvNetworkAction(onOpenNetwork); Spacer(Modifier.height(24.dp)) }
+                }
+                itemsIndexed(visibleShelves) { index, shelf ->
                     TvShelfRow(shelf, requestInitialFocus = index == 0)
                     Spacer(modifier = Modifier.height(28.dp))
                 }
@@ -191,8 +197,8 @@ private fun TvPosterCard(
                     scaleY = scale
                 }
                 .glassPanel(cornerRadius = 10.dp)
-                .focusable()
                 .onFocusChanged { focused = it.isFocused }
+                .focusable()
                 .onKeyEvent { keyEvent ->
                     val isActivate = keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter
                     if (isActivate && keyEvent.type == KeyEventType.KeyUp) {
@@ -204,7 +210,7 @@ private fun TvPosterCard(
                 }
                 .then(
                     if (focused) {
-                        Modifier.background(AmberGlow.copy(alpha = 0.14f))
+                        Modifier.border(2.dp, AmberGlow, RoundedCornerShape(10.dp)).background(AmberGlow.copy(alpha = 0.14f))
                     } else {
                         Modifier
                     }
@@ -243,7 +249,7 @@ private fun TvPosterCard(
 }
 
 @Composable
-private fun TvEmptyLibraryState(onScanRequest: () -> Unit) {
+private fun TvEmptyLibraryState(onScanRequest: () -> Unit, onOpenNetwork: (() -> Unit)?) {
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
 
@@ -266,11 +272,15 @@ private fun TvEmptyLibraryState(onScanRequest: () -> Unit) {
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(24.dp))
+            if (onOpenNetwork != null) {
+                TvNetworkAction(onOpenNetwork)
+                Spacer(Modifier.height(12.dp))
+            }
             Box(
                 modifier = Modifier
                     .focusRequester(focusRequester)
-                    .focusable()
                     .onFocusChanged { focused = it.isFocused }
+                    .focusable()
                     .onKeyEvent { keyEvent ->
                         val isActivate = keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter
                         if (isActivate && keyEvent.type == KeyEventType.KeyUp) {
@@ -290,6 +300,16 @@ private fun TvEmptyLibraryState(onScanRequest: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TvNetworkAction(onOpenNetwork: () -> Unit) {
+    TvFocusableSlot(isTelevision = true, onActivate = onOpenNetwork) {
+        Box(Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+            .padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text("Browse Network Library", color = TextBright, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -96,7 +96,18 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     onShowSeekPreviewChanged: (Boolean) -> Unit,
     onPreviewPositionChanged: (Long) -> Unit,
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
+    onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
 ) {
+    val dlnaActive = onDlnaPlayPause != null
+    fun seek(positionMs: Long) {
+        if (dlnaActive) return
+        if (castActive) castOwner?.remoteSeek(positionMs) else player.seekTo(positionMs)
+    }
     val anyMenuOpenForSmartSkip =
         showAudioSelector ||
             subtitleOverlayActive ||
@@ -155,7 +166,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     // The Up Next countdown owns the same spot, so the notice waits until it is gone.
     val creditNoticeVisible = creditNoticeWanted && !creditNoticeExpired && nextEpisodeCountdown <= 0
 
-    PlayerSmartPlaybackOverlays(
+    if (!dlnaActive) PlayerSmartPlaybackOverlays(
         sidePadding = sidePadding,
         showSeekPreview = showSeekPreview,
         isDraggingSeekbar = isDraggingSeekbar,
@@ -174,19 +185,19 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         onPlayNextEpisode = onPlayNextEpisode,
         onCancelNextEpisode = onCancelNextEpisode,
         onSkipSegment = { segment ->
-            player.seekTo(segment.endMs)
+            seek(segment.endMs)
             onPositionChanged(segment.endMs)
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onShowControlsChanged(true)
         },
         onJumpToCreditScene = { scene ->
-            player.seekTo(scene.startMs)
+            seek(scene.startMs)
             onPositionChanged(scene.startMs)
         },
     )
 
     PlayerBottomTransportDock(
-        visible = !showSeekPreview && !isDraggingSeekbar,
+        visible = dlnaActive || (!showSeekPreview && !isDraggingSeekbar),
         bottomDockPadding = bottomDockPadding,
         sidePadding = sidePadding,
         scale = scale,
@@ -195,19 +206,24 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         isPlaying = isPlaying,
         episodeProgress = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
         isVideoEnded = isVideoEnded,
-        showPrevNextButtons = showPrevNextButtons,
-        hasNextVideo = hasNextVideo,
+        showPrevNextButtons = !dlnaActive && showPrevNextButtons,
+        hasNextVideo = !dlnaActive && hasNextVideo,
         onBack = onBack,
-        onReplay10 = {
-            player.seekTo(
-                playerSeekBackPosition(player.currentPosition)
-            )
-            onPositionChanged(player.currentPosition)
+        onReplay10 = replay@{
+            if (dlnaActive) return@replay
+            seek(playerSeekBackPosition(if (castActive) position else player.currentPosition))
+            if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
         },
         onPlayPause = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (isVideoEnded) {
+            if (onDlnaPlayPause != null) {
+                onDlnaPlayPause()
+                onShowControlsChanged(true)
+            } else if (castActive) {
+                if (isPlaying) castOwner?.remotePause() else castOwner?.remotePlay()
+                onShowControlsChanged(true)
+            } else if (isVideoEnded) {
                 player.seekTo(0)
                 player.play()
                 onVideoEndedChanged(false)
@@ -217,18 +233,20 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 onShowControlsChanged(true)
             }
         },
-        onForward10 = {
-            player.seekTo(
-                playerSeekForwardPosition(
-                    player.currentPosition,
-                    player.duration,
-                )
-            )
-            onPositionChanged(player.currentPosition)
+        onForward10 = forward@{
+            if (dlnaActive) return@forward
+            seek(playerSeekForwardPosition(if (castActive) position else player.currentPosition, if (castActive) duration else player.duration))
+            if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
         },
-        onNext = {
-            if (hasNextVideo) {
+        showPrevious = !dlnaActive && castActive && showPrevNextButtons,
+        hasPrevious = hasCastPrevious,
+        onPrevious = { if (!dlnaActive) onCastPrevious() },
+        onNext = next@{
+            if (dlnaActive) return@next
+            if (castActive && hasNextVideo) {
+                onCastNext()
+            } else if (!castActive && hasNextVideo) {
                 haptics.performHapticFeedback(
                     HapticFeedbackType.TextHandleMove
                 )
@@ -237,7 +255,14 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         },
     )
 
-    PlayerSeekDock(
+    LaunchedEffect(dlnaActive) {
+        if (dlnaActive) {
+            liveFrameJob.value?.cancel()
+            onDraggingSeekbarChanged(false)
+            onShowSeekPreviewChanged(false)
+        }
+    }
+    if (!dlnaActive) PlayerSeekDock(
         showSeekPreview = showSeekPreview,
         previewBitmap = previewBitmap,
         previewPosition = previewPosition,
@@ -250,7 +275,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         position = position,
         isDraggingSeekbar = isDraggingSeekbar,
         seed = currentVideoPath.hashCode(),
-        bufferedProvider = { player.bufferedPosition },
+        bufferedProvider = { if (castActive) position else player.bufferedPosition },
         indexedFractionProvider = { com.sole.cinevault.playback.seekindex.SeekIndexProgress.scannedFraction(currentVideoPath) },
         markers = remember(smartSegmentResult, duration) { seekMarkersFor(smartSegmentResult, duration) },
         onPreviewPositionChanged = { pos ->
@@ -280,7 +305,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 playerBoundedSeekPosition(finalPos, duration)
             onPositionChanged(safe)
             onPreviewPositionChanged(safe)
-            player.seekTo(safe)
+            seek(safe)
             onDraggingSeekbarChanged(false)
 
             val nearest =

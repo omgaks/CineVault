@@ -9,6 +9,7 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
@@ -121,7 +122,18 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onShowSeekPreviewChanged: (Boolean) -> Unit,
     onPreviewPositionChanged: (Long) -> Unit,
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
+    onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
+    val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
+    val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
+    val recoveryStatus = castOwner?.recoveryStatus?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -158,6 +170,11 @@ internal fun BoxScope.PlayerMainControlsChrome(
         visible = mainControlsVisible,
     ) {
         PlayerTopControlCluster(
+            ownerPhase = ownerPhase,
+            receiverStatus = receiverStatus,
+            recoveryStatus = recoveryStatus,
+            dlnaPhase = dlnaPhase,
+            dlnaStatus = dlnaStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
@@ -323,6 +340,12 @@ internal fun BoxScope.PlayerMainControlsChrome(
             onShowSeekPreviewChanged = onShowSeekPreviewChanged,
             onPreviewPositionChanged = onPreviewPositionChanged,
             onPreviewBitmapChanged = onPreviewBitmapChanged,
+            castOwner = castOwner,
+            castActive = castActive,
+            onDlnaPlayPause = onDlnaPlayPause,
+            onCastNext = onCastNext,
+            hasCastPrevious = hasCastPrevious,
+            onCastPrevious = onCastPrevious,
         )
     }
 }

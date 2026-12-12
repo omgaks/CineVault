@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -69,6 +70,9 @@ internal fun BoxScope.PlayerBottomTransportDock(
     onPlayPause: () -> Unit,
     onForward10: () -> Unit,
     onNext: () -> Unit,
+    showPrevious: Boolean = false,
+    hasPrevious: Boolean = false,
+    onPrevious: () -> Unit = {},
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -88,7 +92,7 @@ internal fun BoxScope.PlayerBottomTransportDock(
                 availableDp = maxWidth.value - 2 * sidePadding.value,
                 smallButtonDp = smallButton.value * 1.12f,
                 playButtonDp = playButton.value * 1.08f,
-                smallButtonCount = if (showPrevNextButtons) 4 else 3,
+                smallButtonCount = (if (showPrevNextButtons) 4 else 3) + (if (showPrevious) 1 else 0),
                 spacingDp = 5 * scale,
                 extraGapDp = 0f,
                 sidePaddingDp = 14 * scale
@@ -111,6 +115,11 @@ internal fun BoxScope.PlayerBottomTransportDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AmberTransportButton(Icons.Rounded.ArrowBack, "Back", sb, AmberCore, onBack)
+                if (showPrevious) {
+                    AmberTransportButton(Icons.Rounded.SkipPrevious, "Previous episode", sb,
+                        if (hasPrevious) TextBright else TextMuted.copy(alpha = 0.35f),
+                        { if (hasPrevious) onPrevious() })
+                }
                 AmberTransportButton(Icons.Rounded.Replay10, "Back 10 seconds", sb, TextBright, onReplay10)
                 FrostedPlayButton(isPlaying = isPlaying, isEnded = isVideoEnded, size = pb, progress = episodeProgress, onClick = onPlayPause)
                 AmberTransportButton(Icons.Rounded.Forward10, "Forward 10 seconds", sb, TextBright, onForward10)

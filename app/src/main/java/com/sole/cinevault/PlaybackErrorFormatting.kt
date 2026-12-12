@@ -57,8 +57,12 @@ internal fun friendlyPlaybackErrorForCode(
                 "or network share, check the connection."
 
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-            "The server rejected the request for this stream." +
-                (httpStatusDetail?.let { " (HTTP $it)" } ?: "")
+            when (httpStatusDetail?.substringBefore(' ')?.toIntOrNull()) {
+                401, 403 -> "Access to this stream was denied or expired. Reopen the network library and reconnect if needed."
+                404, 410 -> "This shared video is no longer available. Refresh the network library and check the sharing device."
+                408, 429, 502, 503, 504 -> "The streaming server is temporarily unavailable. Check the sharing device and network, then retry."
+                else -> "The server rejected the request for this stream."
+            } + (httpStatusDetail?.substringBefore(' ')?.toIntOrNull()?.let { " (HTTP $it)" } ?: "")
 
         PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
             "The server returned this link as something other than a " +
