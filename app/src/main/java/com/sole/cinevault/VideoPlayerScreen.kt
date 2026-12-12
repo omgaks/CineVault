@@ -173,7 +173,10 @@ fun VideoPlayerScreen(
     )
     DisposableEffect(castOwner) { onDispose { castOwner.close() } }
     val dlnaOwner = remember(context) { com.sole.cinevault.network.DlnaForegroundOwner(context) }
-    DisposableEffect(dlnaOwner) { onDispose { dlnaOwner.close() } }
+    val dlnaPhase by dlnaOwner.phase.collectAsState()
+    var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
+    DisposableEffect(dlnaOwner) { onDispose { dlnaActivation?.cancel(); dlnaOwner.close() } }
     val activity = context.findCineActivity()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -1584,10 +1587,19 @@ fun VideoPlayerScreen(
 
         PlayerConnectWindow(
             sessionOwner = castOwner,
+            dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+                com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
+            onStopDlna = {
+                dlnaActivation?.cancel()
+                dlnaOwner.stop()
+            },
             onStartDlna = { renderer ->
+                if (!dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                    dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) {
+                dlnaPreparing = true
                 val path = currentVideo.path
                 val title = currentVideo.name
-                scope.launch {
+                dlnaActivation = scope.launch {
                     try {
                         val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
                         val catalogue = nearby.availableCastMedia()
@@ -1613,7 +1625,10 @@ fun VideoPlayerScreen(
                     } catch (_: Exception) {
                         dlnaOwner.stop()
                         android.widget.Toast.makeText(context, "Unable to prepare DLNA playback.", android.widget.Toast.LENGTH_SHORT).show()
+                    } finally {
+                        dlnaPreparing = false
                     }
+                }
                 }
             },
             isLandscape = playerLayout.isLandscape,
