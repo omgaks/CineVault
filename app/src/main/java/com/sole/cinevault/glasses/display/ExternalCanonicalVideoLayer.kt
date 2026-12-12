@@ -62,7 +62,9 @@ internal fun ExternalCanonicalVideoLayer() {
                 onResizeModeChanged = {},
             )
         }
-        ExternalFlatControlsLayer {
+        ExternalFlatControlsLayer(
+            duplicateEyes = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d,
+        ) {
             ExternalPlayerHudOverlay(player = player)
         }
     }
