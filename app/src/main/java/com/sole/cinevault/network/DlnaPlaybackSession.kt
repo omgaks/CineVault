@@ -47,6 +47,20 @@ internal class DlnaPlaybackSession private constructor(
         }
     }
 
+    /** A position snapshot is accepted only while the same authorized movie is active. */
+    data class ReceiverPosition(val positionMs: Long, val durationMs: Long?)
+
+    suspend fun receiverPosition(): ReceiverPosition? {
+        val expected = withContext(Dispatchers.IO) { local.media()?.url } ?: return null
+        if (commands.currentUri() != expected) return null
+        val info = commands.positionInfo() ?: return null
+        if (info.trackUri != expected) return null
+        if (commands.currentUri() != expected ||
+            withContext(Dispatchers.IO) { local.media()?.url } != expected) return null
+        coroutineContext.ensureActive()
+        return ReceiverPosition(info.positionMs, info.durationMs)
+    }
+
     override fun close() = local.close()
 
     companion object {
