@@ -36,7 +36,9 @@ class SsdpDiscovery(
                     socket.receive(packet)
                     val response = String(packet.data, packet.offset, packet.length, Charsets.ISO_8859_1)
                     parseSsdpResponse(response, expectedTarget = if (target == SSDP_MEDIA_RENDERER) target else null)?.let { device ->
-                        found[device.usn] = device
+                        if (target != SSDP_MEDIA_RENDERER || rendererDescriptionMatchesPeer(device.location, packet.address.hostAddress.orEmpty())) {
+                            found[device.usn] = device
+                        }
                     }
                 } catch (_: java.net.SocketTimeoutException) {
                     break
