@@ -63,6 +63,8 @@ internal fun BoxScope.PlayerConnectWindow(
     onCastConfirmed: (String) -> Unit = {},
     sessionOwner: CastSessionOwner,
     onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)? = null,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    onStopDlna: () -> Unit = {},
     onReturnToLocal: (String, CastSessionOwner.ReceiverState) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -177,7 +179,7 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStartDlna = onStartDlna, onStopCast = {
+            }, onStartDlna = onStartDlna, dlnaPhase = dlnaPhase, onStopDlna = onStopDlna, onStopCast = {
                 pendingHandoverPath = null
                 val path = handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
@@ -193,7 +195,7 @@ internal fun BoxScope.PlayerConnectWindow(
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit, onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit, onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase, onStopDlna: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -252,7 +254,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
             }
         }
-        DlnaRendererPicker(onStartDlna)
+        DlnaRendererPicker(onStartDlna, dlnaPhase, onStopDlna)
         ProviderStrip(
             title = "Media Servers",
             subtitle = "Jellyfin • Emby • DLNA",
@@ -607,7 +609,16 @@ private fun CastScopePreview(
 
 
 @Composable
-private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?) {
+private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?, phase: com.sole.cinevault.network.DlnaSessionOwner.Phase, onStop: () -> Unit) {
+    val busy = phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING || phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
+    if (busy) {
+        ProviderStrip("DLNA televisions", "Current movie streaming", Icons.Rounded.Devices,
+            AmberCore, active = phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING,
+            note = if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Preparing…" else "Playing on TV")
+        TextButton(onClick = onStop) { Text(if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Cancel handover" else "End sharing") }
+        return
+    }
+    if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED) Text("DLNA playback failed. Select a TV to retry.", color = AmberCore, fontSize = 11.sp)
     val discovery = remember { com.sole.cinevault.network.DlnaRendererDiscovery() }
     var scan by remember { mutableIntStateOf(0) }
     var scanning by remember { mutableStateOf(false) }
@@ -641,7 +652,7 @@ private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredD
             scanning = false
         }
     }
-    ProviderStrip("DLNA televisions", "Compatible smart TVs • discovery preview", Icons.Rounded.Devices,
+    ProviderStrip("DLNA televisions", "Compatible smart TVs", Icons.Rounded.Devices,
         AmberCore, active = false, note = if (scanning) "Scanning…" else null)
     QuickAction(if (scanning) "Finding TVs…" else if (scan > 0) "Refresh DLNA TVs" else "Find DLNA TVs", Icons.Rounded.Radar,
         AmberCore, enabled = !scanning, onClick = { scan++ })
