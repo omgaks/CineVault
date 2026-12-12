@@ -62,6 +62,7 @@ internal fun BoxScope.PlayerConnectWindow(
     currentPlayback: (() -> CastPlayerSnapshot)? = null,
     onCastConfirmed: (String) -> Unit = {},
     sessionOwner: CastSessionOwner,
+    onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)? = null,
     onReturnToLocal: (String, CastSessionOwner.ReceiverState) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -176,7 +177,7 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStopCast = {
+            }, onStartDlna = onStartDlna, onStopCast = {
                 pendingHandoverPath = null
                 val path = handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
@@ -192,7 +193,7 @@ internal fun BoxScope.PlayerConnectWindow(
 }
 
 @Composable
-private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit) {
+private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConnectState, castState: CastSessionRuntime.State, currentPlayback: (() -> CastPlayerSnapshot)?, ownerPhase: CastSessionOwner.Phase, preparing: Boolean, activationError: String?, owner: CastSessionOwner, activeMediaId: String?, switchingMovie: Boolean, onSwitchMovie: (com.sole.cinevault.network.CineVaultDirectMedia) -> Unit, onStartCast: (CastLibraryScope, Set<String>, Set<String>) -> Unit, onStopCast: () -> Unit, onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?) {
         Spacer(Modifier.height(16.dp))
         ProviderStrip(
             title = "CineVault",
@@ -251,7 +252,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
             }
         }
-        DlnaRendererPicker()
+        DlnaRendererPicker(onStartDlna)
         ProviderStrip(
             title = "Media Servers",
             subtitle = "Jellyfin • Emby • DLNA",
@@ -606,7 +607,7 @@ private fun CastScopePreview(
 
 
 @Composable
-private fun DlnaRendererPicker() {
+private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)?) {
     val discovery = remember { com.sole.cinevault.network.DlnaRendererDiscovery() }
     var scan by remember { mutableIntStateOf(0) }
     var scanning by remember { mutableStateOf(false) }
@@ -673,7 +674,9 @@ private fun DlnaRendererPicker() {
         val receiver = devices.firstOrNull { it.device.usn == selected }
         if (receiver != null) {
             Text("Selected: ${receiver.description.friendlyName}", color = AmberCore, fontSize = 12.sp)
-            Text("DLNA movie playback is not yet available.", color = TextMuted, fontSize = 11.sp)
+            if (onStart != null) {
+                Button(onClick = { onStart(receiver) }) { Text("Play current movie on TV") }
+            } else Text("DLNA movie playback is not yet available.", color = TextMuted, fontSize = 11.sp)
             TextButton(onClick = { selected = null }) { Text("Clear selection") }
         }
     }
