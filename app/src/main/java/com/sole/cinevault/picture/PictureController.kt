@@ -130,6 +130,7 @@ class PictureEnhanceController(
         private set
     private var topBottomRequested = false
     private var topBottomInstalled = false
+    private var enhancementInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
 
@@ -573,8 +574,9 @@ class PictureEnhanceController(
         val verifiedSdr = format != null &&
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
         val mono = monoEyeRequested && verifiedSdr
-        if (failureHandled || !verifiedSdr) return
-        if (pipelineInstalled && (monoEyeInstalled != mono || (mono && topBottomInstalled != topBottomRequested))) {
+        if (failureHandled || setupFailed || !verifiedSdr) return
+        if (pipelineInstalled && (monoEyeInstalled != mono ||
+                (mono && (topBottomInstalled != topBottomRequested || enhancementInstalled != isActive)))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
@@ -628,13 +630,16 @@ class PictureEnhanceController(
                     droppedFramePressure = badDropWindows > 0,
                 )
             )
-            val effects = if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
+            val effects = if (monoEyeRequested && !isActive) {
+                emptyList()
+            } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
                 listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
             } else {
                 listOf(effect)
             }
             val mono = monoEyeRequested && !hdr
             player.setVideoEffects(if (mono) effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
+            enhancementInstalled = !mono || isActive
             topBottomInstalled = mono && topBottomRequested
             monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
