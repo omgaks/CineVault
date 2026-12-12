@@ -23,12 +23,16 @@ class HaloMotionEngine(
      * distance between the old and new touch points.
      */
     fun anchorRaw(rawXFraction: Float, rawYFraction: Float) {
-        if (cursor == null) return
+        if (cursor == null || !rawXFraction.isFinite() || !rawYFraction.isFinite()) return
         motionTarget = cursor
         lastRaw = HaloVector(rawXFraction.coerceIn(0f, 1f), rawYFraction.coerceIn(0f, 1f))
     }
 
     fun update(rawXFraction: Float, rawYFraction: Float, deltaTimeMillis: Long): HaloVector {
+        // A malformed remote sample must not poison the accumulated cursor state.
+        if (!rawXFraction.isFinite() || !rawYFraction.isFinite()) {
+            return cursor ?: HaloVector(0.5f, 0.5f)
+        }
         val raw = HaloVector(rawXFraction.coerceIn(0f, 1f), rawYFraction.coerceIn(0f, 1f))
         val previousRaw = lastRaw
         val previousCursor = cursor
@@ -47,7 +51,13 @@ class HaloMotionEngine(
 
         // Integrate motion independently of smoothing so high-rate input does not
         // discard the unrendered fraction of every movement sample.
-        val previousTarget = motionTarget ?: previousCursor
+        val accumulated = motionTarget ?: previousCursor
+        // Discard residual motion on a direction reversal, avoiding a brief
+        // continuation in the old direction during precision corrections.
+        val previousTarget = HaloVector(
+            if (dx * (accumulated.x - previousCursor.x) < 0f) previousCursor.x else accumulated.x,
+            if (dy * (accumulated.y - previousCursor.y) < 0f) previousCursor.y else accumulated.y,
+        )
         val target = HaloVector(
             applySoftEdge(previousTarget.x, previousTarget.x + dx * gain),
             applySoftEdge(previousTarget.y, previousTarget.y + dy * gain),
