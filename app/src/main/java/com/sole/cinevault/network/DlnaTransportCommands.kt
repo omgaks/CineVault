@@ -41,6 +41,16 @@ internal fun parseDlnaTimeMs(value: String): Long? {
         fraction.padEnd(3, '0').toLong()
 }
 
+/** REL_TIME uses whole seconds for compatibility with legacy renderers. */
+internal fun formatDlnaSeekTime(positionMs: Long): String? {
+    if (positionMs < 0L) return null
+    val seconds = positionMs / 1000L
+    val hours = seconds / 3600L
+    if (hours > 999999999L) return null
+    return java.lang.String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
+        hours, (seconds / 60L) % 60L, seconds % 60L)
+}
+
 internal fun parseDlnaPositionInfo(xml: String, service: String): DlnaPositionInfo? = runCatching {
     if (!validateDlnaCommandResponse(xml, service, "GetPositionInfo")) return null
     val builder = DocumentBuilderFactory.newInstance().apply {
@@ -73,6 +83,11 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
     suspend fun play() = simple("Play", "<Speed>1</Speed>")
     suspend fun pause() = simple("Pause", "")
     suspend fun stop() = simple("Stop", "")
+
+    suspend fun seek(positionMs: Long): DlnaCommandResult {
+        val target = formatDlnaSeekTime(positionMs) ?: return DlnaCommandResult.REJECTED
+        return simple("Seek", "<Unit>REL_TIME</Unit><Target>$target</Target>")
+    }
 
     private suspend fun simple(action: String, args: String): DlnaCommandResult {
         val service = renderer.description.transport.serviceType
