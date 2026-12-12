@@ -459,7 +459,7 @@ class PictureEnhanceController(
         } catch (_: Throwable) {
         }
         pipelineInstalled = false
-            monoEyeInstalled = false
+        monoEyeInstalled = false
         CineVaultToast.show(context, "Picture enhancement stopped — your movie continues", long = true)
 
         val resumeAt = player.currentPosition.coerceAtLeast(0L)
@@ -537,14 +537,14 @@ class PictureEnhanceController(
                 live.current = PictureShaderParams.OFF
                 player.setVideoEffects(emptyList())
                 pipelineInstalled = false
-            monoEyeInstalled = false
+                monoEyeInstalled = false
                 player.stop()
                 player.prepare()
                 player.seekTo(snapshot.positionMs)
                 player.playWhenReady = snapshot.playWhenReady
             } catch (_: Throwable) {
                 pipelineInstalled = false
-            monoEyeInstalled = false
+                monoEyeInstalled = false
                 setupFailed = true
                 availability = PictureAvailability.Unavailable("HDR passthrough recovery failed")
             }
