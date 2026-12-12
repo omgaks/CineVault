@@ -37,14 +37,21 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
         )
     }
 
+    private var contentScale = floatArrayOf(1f, 1f)
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0) {
             throw VideoFrameProcessingException("Invalid mono frame dimensions")
         }
-        // Bound output allocation while retaining the source aspect ratio per eye.
-        val scale = minOf(1.0, 1920.0 / inputWidth, 1080.0 / inputHeight)
-        val eyeWidth = (inputWidth * scale).toInt().coerceAtLeast(1)
-        val height = (inputHeight * scale).toInt().coerceAtLeast(1)
+        // Keep the eye boundary fixed even for portrait and ultrawide sources.
+        val aspect = inputWidth.toFloat() / inputHeight
+        val eyeAspect = 16f / 9f
+        contentScale = floatArrayOf(
+            minOf(1f, aspect / eyeAspect),
+            minOf(1f, eyeAspect / aspect),
+        )
+        val height = inputHeight.coerceIn(2, 1080)
+        val eyeWidth = (height * eyeAspect).toInt().coerceAtLeast(2)
         return Size(eyeWidth * 2, height)
     }
 
@@ -52,6 +59,7 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
         try {
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+            program.setFloatsUniform("uContentScale", contentScale)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         } catch (e: GlUtil.GlException) {
@@ -80,9 +88,16 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
         const val FRAGMENT = """
             precision highp float;
             uniform sampler2D uTexSampler;
+            uniform vec2 uContentScale;
             varying vec2 uv;
             void main() {
-                gl_FragColor = texture2D(uTexSampler, vec2(fract(uv.x * 2.0), uv.y));
+                vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
+                vec2 sourceUv = (eyeUv - 0.5) / uContentScale + 0.5;
+                if (any(lessThan(sourceUv, vec2(0.0))) || any(greaterThan(sourceUv, vec2(1.0)))) {
+                    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                } else {
+                    gl_FragColor = texture2D(uTexSampler, sourceUv);
+                }
             }
         """
     }
