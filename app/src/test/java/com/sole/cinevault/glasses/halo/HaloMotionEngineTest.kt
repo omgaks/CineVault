@@ -84,4 +84,31 @@ class HaloMotionEngineTest {
         assertEquals(0.2f, point.x, 0.0001f)
         assertEquals(0.2f, point.y, 0.0001f)
     }
+
+    @Test fun accumulatedTravelIsConsistentAcrossSamplingRates() {
+        fun travel(stepMillis: Long): HaloVector {
+            val engine = HaloMotionEngine(HaloMotionConfig(
+                precisionGain = 1f, fastGain = 1f, softEdgeFraction = 0f,
+            ))
+            engine.update(0.2f, 0.3f, stepMillis)
+            var point = HaloVector(0.2f, 0.3f)
+            for (elapsed in stepMillis..160L step stepMillis) {
+                point = engine.update(0.2f + elapsed / 800f, 0.3f, stepMillis)
+            }
+            repeat(12) { point = engine.update(0.4f, 0.3f, stepMillis) }
+            return point
+        }
+        assertEquals(0.4f, travel(4L).x, 0.0002f)
+        assertEquals(travel(16L).x, travel(4L).x, 0.0002f)
+    }
+
+    @Test fun reanchoringDiscardsResidualMotion() {
+        val engine = HaloMotionEngine(HaloMotionConfig(smoothingAt60Hz = 0.5f))
+        engine.update(0.2f, 0.2f, 16L)
+        val before = engine.update(0.3f, 0.2f, 4L)
+        engine.anchorRaw(0.8f, 0.8f)
+        val after = engine.update(0.8f, 0.8f, 16L)
+        assertEquals(before.x, after.x, 0.0001f)
+        assertEquals(before.y, after.y, 0.0001f)
+    }
 }
