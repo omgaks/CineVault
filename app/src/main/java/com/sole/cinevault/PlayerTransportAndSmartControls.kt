@@ -103,7 +103,9 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     onCastPrevious: () -> Unit = {},
     onDlnaPlayPause: (() -> Unit)? = null,
 ) {
+    val dlnaActive = onDlnaPlayPause != null
     fun seek(positionMs: Long) {
+        if (dlnaActive) return
         if (castActive) castOwner?.remoteSeek(positionMs) else player.seekTo(positionMs)
     }
     val anyMenuOpenForSmartSkip =
@@ -164,7 +166,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     // The Up Next countdown owns the same spot, so the notice waits until it is gone.
     val creditNoticeVisible = creditNoticeWanted && !creditNoticeExpired && nextEpisodeCountdown <= 0
 
-    PlayerSmartPlaybackOverlays(
+    if (!dlnaActive) PlayerSmartPlaybackOverlays(
         sidePadding = sidePadding,
         showSeekPreview = showSeekPreview,
         isDraggingSeekbar = isDraggingSeekbar,
@@ -195,7 +197,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     )
 
     PlayerBottomTransportDock(
-        visible = !showSeekPreview && !isDraggingSeekbar,
+        visible = dlnaActive || (!showSeekPreview && !isDraggingSeekbar),
         bottomDockPadding = bottomDockPadding,
         sidePadding = sidePadding,
         scale = scale,
@@ -204,10 +206,11 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         isPlaying = isPlaying,
         episodeProgress = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
         isVideoEnded = isVideoEnded,
-        showPrevNextButtons = showPrevNextButtons,
-        hasNextVideo = hasNextVideo,
+        showPrevNextButtons = !dlnaActive && showPrevNextButtons,
+        hasNextVideo = !dlnaActive && hasNextVideo,
         onBack = onBack,
-        onReplay10 = {
+        onReplay10 = replay@{
+            if (dlnaActive) return@replay
             seek(playerSeekBackPosition(if (castActive) position else player.currentPosition))
             if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
@@ -230,15 +233,17 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 onShowControlsChanged(true)
             }
         },
-        onForward10 = {
+        onForward10 = forward@{
+            if (dlnaActive) return@forward
             seek(playerSeekForwardPosition(if (castActive) position else player.currentPosition, if (castActive) duration else player.duration))
             if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
         },
-        showPrevious = castActive && showPrevNextButtons,
+        showPrevious = !dlnaActive && castActive && showPrevNextButtons,
         hasPrevious = hasCastPrevious,
-        onPrevious = onCastPrevious,
-        onNext = {
+        onPrevious = { if (!dlnaActive) onCastPrevious() },
+        onNext = next@{
+            if (dlnaActive) return@next
             if (castActive && hasNextVideo) {
                 onCastNext()
             } else if (!castActive && hasNextVideo) {
@@ -250,7 +255,14 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         },
     )
 
-    PlayerSeekDock(
+    LaunchedEffect(dlnaActive) {
+        if (dlnaActive) {
+            liveFrameJob.value?.cancel()
+            onDraggingSeekbarChanged(false)
+            onShowSeekPreviewChanged(false)
+        }
+    }
+    if (!dlnaActive) PlayerSeekDock(
         showSeekPreview = showSeekPreview,
         previewBitmap = previewBitmap,
         previewPosition = previewPosition,
