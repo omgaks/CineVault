@@ -205,6 +205,8 @@ private class CineVaultExternalPresentation(
                                 eyeSplit = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO &&
                                     eyeOutput.video != GlassesEyeOutput.NATIVE_STEREO,
                                 autoHideCursor = GlassesFilmOwner.externalShowsPlayer,
+                                stereoCursor = eyeOutput.video == GlassesEyeOutput.NATIVE_STEREO &&
+                                    eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                                     // Shrunk toward the centre so edges the glasses crop stay visible.
