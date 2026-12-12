@@ -129,7 +129,10 @@ class PictureEnhanceController(
     var monoEyeInstalled by mutableStateOf(false)
         private set
     private var topBottomRequested = false
-    private var topBottomInstalled = false
+    private var topBottomInstalled by mutableStateOf(false)
+
+    fun hasEyeOutput(topBottom: Boolean): Boolean =
+        monoEyeInstalled && topBottomInstalled == topBottom
     private var enhancementInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
