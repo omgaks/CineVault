@@ -613,17 +613,28 @@ private fun DlnaRendererPicker() {
     var failed by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(emptyList<com.sole.cinevault.network.DiscoveredDlnaRenderer>()) }
     var selected by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(scan, PlayerConnectUi.visible) {
-        if (!PlayerConnectUi.visible || scan == 0) return@LaunchedEffect
+    val visible = PlayerConnectUi.visible
+    LaunchedEffect(scan, visible) {
+        if (!visible) {
+            scan = 0
+            scanning = false
+            failed = false
+            devices = emptyList()
+            selected = null
+            return@LaunchedEffect
+        }
+        if (scan == 0) return@LaunchedEffect
         scanning = true
         failed = false
-        devices = emptyList()
-        selected = null
         try {
-            devices = discovery.discover()
+            val refreshed = discovery.discover().sortedWith(compareByDescending<com.sole.cinevault.network.DiscoveredDlnaRenderer> { it.transportState != null }.thenBy { it.description.friendlyName.lowercase() })
+            devices = refreshed
+            selected = selected?.takeIf { id -> refreshed.any { it.device.usn == id } }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            devices = emptyList()
+            selected = null
             failed = true
         } finally {
             scanning = false
@@ -631,11 +642,12 @@ private fun DlnaRendererPicker() {
     }
     ProviderStrip("DLNA televisions", "Compatible smart TVs • discovery preview", Icons.Rounded.Devices,
         AmberCore, active = false, note = if (scanning) "Scanning…" else null)
-    QuickAction(if (scanning) "Finding TVs…" else "Find DLNA TVs", Icons.Rounded.Radar,
+    QuickAction(if (scanning) "Finding TVs…" else if (scan > 0) "Refresh DLNA TVs" else "Find DLNA TVs", Icons.Rounded.Radar,
         AmberCore, enabled = !scanning, onClick = { scan++ })
     if (failed) Text("Unable to scan. Check the local network and retry.", color = AmberCore, fontSize = 11.sp)
     else if (scan > 0 && !scanning && devices.isEmpty()) Text("No DLNA televisions found.", color = TextMuted, fontSize = 11.sp)
-    devices.forEach { renderer ->
+    if (!scanning) devices.forEach { renderer ->
+        key(renderer.device.usn) {
         val id = renderer.device.usn
         val chosen = selected == id
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
@@ -656,6 +668,13 @@ private fun DlnaRendererPicker() {
             RadioButton(selected = chosen, onClick = null)
         }
     }
-    if (selected != null) Text("TV selected for preview. DLNA movie playback is not yet available.",
-        color = TextMuted, fontSize = 11.sp)
+    }
+    if (!scanning && selected != null) {
+        val receiver = devices.firstOrNull { it.device.usn == selected }
+        if (receiver != null) {
+            Text("Selected: ${receiver.description.friendlyName}", color = AmberCore, fontSize = 12.sp)
+            Text("DLNA movie playback is not yet available.", color = TextMuted, fontSize = 11.sp)
+            TextButton(onClick = { selected = null }) { Text("Clear selection") }
+        }
+    }
 }
