@@ -61,6 +61,15 @@ internal class DlnaPlaybackSession private constructor(
         return ReceiverPosition(info.positionMs, info.durationMs)
     }
 
+    /** Require a known duration and a fresh, authorized receiver snapshot before seeking. */
+    suspend fun seek(positionMs: Long): Boolean {
+        if (positionMs < 0L) return false
+        val snapshot = receiverPosition() ?: return false
+        val duration = snapshot.durationMs?.takeIf { it > 0L } ?: return false
+        val target = positionMs.coerceAtMost(duration)
+        return commandForCurrentMovie { commands.seek(target) }
+    }
+
     override fun close() = local.close()
 
     companion object {
