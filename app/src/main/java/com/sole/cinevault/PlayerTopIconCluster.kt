@@ -102,6 +102,8 @@ internal fun TopIconCluster(
     ownerPhase: CastSessionOwner.Phase = CastSessionOwner.Phase.IDLE,
     receiverStatus: CastSessionOwner.ReceiverStatus? = null,
     recoveryStatus: CastSessionOwner.RecoveryStatus = CastSessionOwner.RecoveryStatus.NONE,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -189,7 +191,12 @@ internal fun TopIconCluster(
         val castBusy = castState.phase == CastSessionRuntime.Phase.CONNECTING ||
             castState.phase == CastSessionRuntime.Phase.DISCONNECTING || reconnecting
         val castFailed = castState.phase == CastSessionRuntime.Phase.FAILED
-        val connected = connectState.isConnected || castConnected
+        val dlnaActive = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
+        val dlnaPreparing = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+        val dlnaFailed = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED
+        val dlnaPlaying = dlnaActive && dlnaStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+        val dlnaBuffering = dlnaActive && dlnaStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING
+        val connected = connectState.isConnected || castConnected || dlnaActive
         val busy = connectState.isBusy || castBusy
         val sharing = connectState.isProviding
         val playing = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PLAYING
@@ -197,8 +204,16 @@ internal fun TopIconCluster(
         val buffering = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.BUFFERING
         val loading = castConnected && ownerPhase in setOf(CastSessionOwner.Phase.PREPARING, CastSessionOwner.Phase.LOADING, CastSessionOwner.Phase.CONFIRMING)
         val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED
-        val working = busy || buffering || loading || restoring
+        val working = busy || buffering || loading || restoring || dlnaPreparing || dlnaBuffering
         val connectAccent = when {
+            dlnaPreparing || dlnaBuffering -> NeonGold
+            dlnaActive -> when (dlnaStatus) {
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> Color(0xFF5BE39D)
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> NeonViolet
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED, com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> NeonGold
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING -> NeonGold
+            }
+            dlnaFailed && !castConnected && !connectState.isConnected && !sharing && !busy -> NeonRose
             restoring || reconnecting || buffering || loading -> NeonGold
             paused -> NeonViolet
             playbackFailed -> NeonRose
@@ -212,6 +227,15 @@ internal fun TopIconCluster(
         }
         val pop by rememberKick(trigger = connected, enabled = motion, durationMs = 520)
         val connectLabel = when {
+                dlnaPreparing -> "LOADING"
+                dlnaActive -> when (dlnaStatus) {
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> "CASTING"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> "PAUSED"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING -> "BUFFERING"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED -> "STOPPED"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> "TV STATUS"
+                }
+                dlnaFailed && !castConnected && !connectState.isConnected && !sharing && !busy -> "DLNA ERROR"
                 restoring -> "RESTORING"
                 reconnecting -> "RECONNECT"
                 castState.phase == CastSessionRuntime.Phase.DISCONNECTING -> "ENDING"
@@ -233,8 +257,8 @@ internal fun TopIconCluster(
             contentDescription = if (castConnected) "$connectLabel: ${castState.deviceName ?: "television"}" else connectLabel,
             compact = isLandscape,
             modifier = if (television) wide.focusRequester(connectFocus) else wide,
-            highlighted = connected || busy || sharing || restoring,
-            haloBreath = playing && !working,
+            highlighted = connected || busy || sharing || restoring || dlnaPreparing,
+            haloBreath = (playing || dlnaPlaying) && !working,
             blink = playbackFailed || (castFailed && !connected && !busy && !sharing),
             iconModifier = Modifier.graphicsLayer {
                 val s = 1f + 0.4f * pop
