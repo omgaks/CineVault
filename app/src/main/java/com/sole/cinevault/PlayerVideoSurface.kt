@@ -94,10 +94,11 @@ internal fun PlayerVideoSurface(
             pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested)
         }
     }
-    val dualEyeVideo = nativeStereoOutput || (monoEyeRequested && pictureOwner?.monoEyeInstalled == true)
+    val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested) == true
+    val dualEyeVideo = nativeStereoOutput || matchingEyeOutput
 
-    val convertedStereo = topBottomRequested && pictureOwner?.monoEyeInstalled == true
-    // Tell the viewer about 3D (or that Top/Bottom plays flat) instead of staying silent.
+    val convertedStereo = topBottomRequested && matchingEyeOutput
+    // Report only the installed layout matching the current request.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
             stereoRenderPlan,
