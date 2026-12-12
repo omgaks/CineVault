@@ -9,10 +9,12 @@ class HaloMotionEngine(
 ) {
     private var lastRaw: HaloVector? = null
     private var cursor: HaloVector? = null
+    private var motionTarget: HaloVector? = null
 
     fun reset(position: HaloVector? = null) {
         lastRaw = position
         cursor = position
+        motionTarget = position
     }
 
     /**
@@ -22,6 +24,7 @@ class HaloMotionEngine(
      */
     fun anchorRaw(rawXFraction: Float, rawYFraction: Float) {
         if (cursor == null) return
+        motionTarget = cursor
         lastRaw = HaloVector(rawXFraction.coerceIn(0f, 1f), rawYFraction.coerceIn(0f, 1f))
     }
 
@@ -32,6 +35,7 @@ class HaloMotionEngine(
         if (previousRaw == null || previousCursor == null) {
             lastRaw = raw
             cursor = raw
+            motionTarget = raw
             return raw
         }
 
@@ -41,10 +45,14 @@ class HaloMotionEngine(
         val velocityPerSecond = hypot(dx, dy) * (1000f / dt)
         val gain = adaptiveGain(velocityPerSecond)
 
+        // Integrate motion independently of smoothing so high-rate input does not
+        // discard the unrendered fraction of every movement sample.
+        val previousTarget = motionTarget ?: previousCursor
         val target = HaloVector(
-            applySoftEdge(previousCursor.x, previousCursor.x + dx * gain),
-            applySoftEdge(previousCursor.y, previousCursor.y + dy * gain),
+            applySoftEdge(previousTarget.x, previousTarget.x + dx * gain),
+            applySoftEdge(previousTarget.y, previousTarget.y + dy * gain),
         )
+        motionTarget = target
 
         val framesAt60Hz = dt / 16.6667f
         val alpha = 1f - (1f - config.smoothingAt60Hz).pow(framesAt60Hz)
