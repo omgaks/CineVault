@@ -36,6 +36,15 @@ internal object ExternalViewportSessionState {
     private var boundProfileName: String? = null
     private var persistTransform: ((ExternalViewportTransform) -> Unit)? = null
 
+    @Volatile private var renderTransform = ExternalViewportTransform()
+    @Volatile private var renderWidth = 0
+    @Volatile private var renderHeight = 0
+
+    fun gpuTransform(): ExternalViewportTransform {
+        val value = renderTransform
+        return value.copy(panX = value.panX / renderWidth.coerceAtLeast(1), panY = value.panY / renderHeight.coerceAtLeast(1))
+    }
+
     var transform by mutableStateOf(ExternalViewportTransform())
         private set
 
@@ -56,6 +65,7 @@ internal object ExternalViewportSessionState {
             boundProfileName = null
             persistTransform = null
             transform = ExternalViewportTransform()
+            renderTransform = transform
             return
         }
 
@@ -67,6 +77,7 @@ internal object ExternalViewportSessionState {
         boundProfileName = profileName
         persistTransform = onTransformChanged
         transform = clampTransform(restoredTransform ?: ExternalViewportTransform())
+        renderTransform = transform
     }
 
     fun unbindProfile(profileName: String?) {
@@ -82,6 +93,9 @@ internal object ExternalViewportSessionState {
         viewportWidthPx = widthPx.coerceAtLeast(0)
         viewportHeightPx = heightPx.coerceAtLeast(0)
         transform = clampTransform(transform)
+        renderWidth = viewportWidthPx
+        renderHeight = viewportHeightPx
+        renderTransform = transform
     }
 
     fun applyGesture(
@@ -123,6 +137,7 @@ internal object ExternalViewportSessionState {
 
     private fun publishTransform(value: ExternalViewportTransform) {
         transform = value
+        renderTransform = value
         persistTransform?.invoke(value)
     }
 
