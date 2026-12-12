@@ -40,6 +40,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
     private var contentScale = floatArrayOf(1f, 1f)
     private val scaledContent = FloatArray(2)
     private val pan = FloatArray(2)
+    private var sourceHalfTexelY = 0f
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0) {
@@ -52,6 +53,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             minOf(1f, aspect / eyeAspect),
             minOf(1f, eyeAspect / aspect),
         )
+        sourceHalfTexelY = 0.5f / inputHeight
         val height = inputHeight.coerceIn(2, 1080)
         val eyeWidth = (height * eyeAspect).toInt().coerceAtLeast(2)
         return Size(eyeWidth * 2, height)
@@ -66,6 +68,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             pan[0] = if (topBottom) 0f else viewport.panX
             pan[1] = if (topBottom) 0f else -viewport.panY
             program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
+            program.setFloatUniform("uHalfTexelY", sourceHalfTexelY)
             program.setFloatsUniform("uPan", pan)
             scaledContent[0] = contentScale[0] * screenScale
             scaledContent[1] = contentScale[1] * screenScale
@@ -101,6 +104,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             uniform vec2 uContentScale;
             uniform vec2 uPan;
             uniform float uTopBottom;
+            uniform float uHalfTexelY;
             varying vec2 uv;
             void main() {
                 vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
@@ -109,7 +113,9 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
                     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 } else {
                     if (uTopBottom > 0.5) {
-                        sourceUv.y = sourceUv.y * 0.5 + (uv.x < 0.5 ? 0.5 : 0.0);
+                        float eyeStart = uv.x < 0.5 ? 0.5 : 0.0;
+                        sourceUv.y = clamp(sourceUv.y * 0.5 + eyeStart,
+                            eyeStart + uHalfTexelY, eyeStart + 0.5 - uHalfTexelY);
                     }
                     gl_FragColor = texture2D(uTexSampler, sourceUv);
                 }
