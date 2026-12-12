@@ -9,6 +9,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.media3.common.util.UnstableApi
 import com.sole.cinevault.CineVaultPlayerHolder
 import com.sole.cinevault.PlayerVideoSurface
@@ -35,9 +40,10 @@ internal fun ExternalCanonicalVideoLayer() {
         }
     }
     // 2D films shrink with the app size; 3D side-by-side stays full frame so depth is not broken.
+    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d
     val size = GlassesScreenSizePolicy.effective(
         chosen = GlassesScreenSize.scale,
-        fullFrame3d = ExternalPlayerHudState.fullFrame3d,
+        fullFrame3d = nativeStereo,
     )
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         Box(
@@ -57,14 +63,39 @@ internal fun ExternalCanonicalVideoLayer() {
                 onResizeModeChanged = {},
             )
         }
-        // Controls and messages always follow the chosen size so no edge button is cropped.
+        ExternalFlatControlsLayer(
+            duplicateEyes = nativeStereo,
+        ) {
+            ExternalPlayerHudOverlay(player = player)
+        }
+    }
+}
+
+/** Independent flat HUD layer. Enable eye duplication only with matching input geometry. */
+@Composable
+internal fun ExternalFlatControlsLayer(
+    duplicateEyes: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = if (duplicateEyes) Modifier.fillMaxSize().drawWithContent {
+            val eyeWidth = size.width / 2f
+            clipRect(right = eyeWidth) {
+                this@drawWithContent.drawContent()
+            }
+            clipRect(left = eyeWidth) {
+                translate(left = eyeWidth) { this@drawWithContent.drawContent() }
+            }
+        } else Modifier.fillMaxSize(),
+    ) {
         Box(
-            modifier = Modifier.fillMaxSize().graphicsLayer {
+            modifier = (if (duplicateEyes) Modifier.fillMaxHeight().fillMaxWidth(0.5f)
+                else Modifier.fillMaxSize()).graphicsLayer {
                 scaleX = GlassesScreenSize.scale
                 scaleY = GlassesScreenSize.scale
             },
         ) {
-            ExternalPlayerHudOverlay(player = player)
+            content()
         }
     }
 }

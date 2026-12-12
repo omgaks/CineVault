@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 @Composable
 internal fun PlayerControlsVisibilityShell(
     visible: Boolean,
+    duplicateEyes: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     AnimatedVisibility(
@@ -19,9 +20,12 @@ internal fun PlayerControlsVisibilityShell(
         enter = fadeIn(),
         exit = fadeOut()
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            content = content
-        )
+        if (duplicateEyes) {
+            com.sole.cinevault.glasses.display.ExternalFlatControlsLayer(duplicateEyes = true) {
+                Box(modifier = Modifier.fillMaxSize(), content = content)
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), content = content)
+        }
     }
 }

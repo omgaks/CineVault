@@ -114,6 +114,10 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 | K4 | An MKV that could not be skipped before now skips (first open may take a moment while it is scanned) | NOT TESTED | |
 | K5 | An AVI/MP4 with no index shows the "no seek index" note instead of failing silently | NOT TESTED | |
 
+| K6 | Native SBS playback main controls appear identically in both eyes; Halo lands on the intended control and seek dragging works | NOT TESTED | Dual-eye main chrome and Halo enabled in refinement branch |
+| K7 | Leaving native SBS playback restores normal browsing and pointer projection; host playback remains unchanged | NOT TESTED | Test both manual and automatic display detection |
+| K8 | Secondary menus and subtitles remain readable and interactive in both eyes | NOT TESTED | Integration pending |
+
 ## Results log
 - 21 Nov, build 1967 (Ash): connect and first run looked fine; browsing, pointer, scroll, Back and screen size passed on his checklist up to row 25; rows 26, 27 and 29 not yet tested. Failed: a film started with the glasses pointer opened a second player (tablet blank, pad hidden, no controls); music hid the pad; scroll direction felt backwards; glasses controls did not match the real player.
 - Fix in the next build: the glasses show the real player screen; the tablet stays the pad; scroll direction setting (Reversed default); intro and calibration replay buttons. Rows above stay NOT TESTED until Ash confirms on that build.
@@ -123,9 +127,9 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 - If a film is already playing on the tablet when the glasses are plugged in, the older mirror path is used (glasses controls bar), not the real player screen.
 - Unplugging the glasses mid-film ends a film that was opened on the glasses.
 - Top/Bottom 3D is not converted; it plays flat by design for now.
-- With the glasses' own 3D mode on, a 2D film shows in one eye only; a note says how to return to 2D. Controls shown over a 3D film are not duplicated per eye.
+- With the glasses' own 3D mode on, a 2D film shows in one eye only; a note says how to return to 2D. Main playback chrome and Halo now have dual-eye rendering in the refinement branch (CI passed; device validation pending). Secondary menus and subtitles still require integration.
 - 3D mode itself is switched with the glasses' own buttons; the app cannot switch it.
 
 ## Release rule
-Glasses Mode is only called "working" when sections A to F have no FAIL and no NOT TESTED
+Glasses Mode is only called "working" when sections A to K have no FAIL and no NOT TESTED
 on the reference hardware. Every FAIL gets a note and a fix before the next build.

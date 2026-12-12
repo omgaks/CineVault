@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,25 @@ import com.sole.cinevault.ui.theme.AmberCore
 
 private const val FIVE_FINGER_SPREAD = 1.35f
 
+@Composable
+private fun GlassesDisplayModePill(context: android.content.Context) {
+    val label = when {
+        GlassesDisplay3d.enabled -> "3D: forced"
+        GlassesDisplay3d.autoDetect -> if (GlassesDisplay3d.active) "3D: auto (on)" else "3D: auto (off)"
+        else -> "3D: off"
+    }
+    GlassPill(label) {
+        when {
+            GlassesDisplay3d.enabled -> {
+                GlassesDisplay3d.setAutoDetect(context, false)
+                GlassesDisplay3d.set(context, false)
+            }
+            GlassesDisplay3d.autoDetect -> GlassesDisplay3d.set(context, true)
+            else -> GlassesDisplay3d.setAutoDetect(context, true)
+        }
+    }
+}
+
 /**
  * The tablet as a touchpad on EVERY screen while glasses are connected, not just inside a
  * film. Without it nothing on the tablet can move the glasses pointer outside playback.
@@ -43,12 +65,16 @@ private const val FIVE_FINGER_SPREAD = 1.35f
  * It is never a trap: "Use tablet" hides it, a small chip brings it back, and a five-finger
  * spread ends the glasses session. Hidden only while the tablet shows the player screen (it has its own pad).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppCinemaVoidPad() {
     val session = LocalAppGlassesSession.current ?: return
     // Only when the tablet itself shows the player screen (which has its own pad). Music or a
     // film shown on the glasses must not take the touchpad away.
     val filmPlaying = GlassesFilmOwner.hostShowsPlayer
+    val externalFilmPlaying = GlassesFilmOwner.externalShowsPlayer
+    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
+    val canTransformVideo = externalFilmPlaying && !nativeStereo
     // Resets whenever a different pair of glasses is connected.
     var padOn by remember(session.display.displayId) { mutableStateOf(true) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
@@ -61,32 +87,30 @@ internal fun AppCinemaVoidPad() {
         Box(modifier = Modifier.fillMaxSize()) {
             CinemaVoidControllerSurface(
                 modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable),
-                inPlayer = false,
+                inPlayer = externalFilmPlaying,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.
                 // A 3D side-by-side film keeps its full frame, so it is not zoomed.
-                onPinchPan = if (GlassesFilmOwner.externalShowsPlayer && !ExternalPlayerHudState.fullFrame3d) {
+                onPinchPan = if (canTransformVideo) {
                     { zoom, fx, fy -> ExternalViewportSessionState.applyPadGesture(zoom, fx, fy) }
                 } else {
                     null
                 },
             )
-            Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                modifier = Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 GlassPill("Use tablet") { padOn = false }
-                if (GlassesFilmOwner.externalShowsPlayer && !ExternalPlayerHudState.fullFrame3d) {
+                if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
                     GlassPill(if (zoomPercent == 100) "Zoom: fit" else "Zoom $zoomPercent% (tap to fit)") {
                         ExternalViewportSessionState.reset()
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
-                    GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
-                }
+                GlassesDisplayModePill(traceContext)
                 GlassSizeCapsule(
                     scale = GlassesScreenSize.scale,
                     onSmaller = { GlassesScreenSize.smaller(traceContext) },
@@ -108,9 +132,7 @@ internal fun AppCinemaVoidPad() {
                     onReset = { GlassesScreenSize.set(traceContext, 1f) },
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
-                    GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
-                }
+                GlassesDisplayModePill(traceContext)
                 GlassPill("Glasses touchpad") { padOn = true }
             }
         }
@@ -118,7 +140,10 @@ internal fun AppCinemaVoidPad() {
 }
 
 /** Five fingers spreading apart = give the tablet back. Observes only; never consumes. */
-private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier = pointerInput(Unit) {
+@Composable
+private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier {
+    val latestReturn by rememberUpdatedState(onReturn)
+    return pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var spread = 1f
@@ -126,12 +151,16 @@ private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier = pointerI
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } >= 5) {
-                spread *= event.calculateZoom()
+                val zoom = event.calculateZoom()
+                if (zoom.isFinite() && zoom > 0f) spread *= zoom
                 if (!fired && spread >= FIVE_FINGER_SPREAD) {
                     fired = true
-                    onReturn()
+                    latestReturn()
                 }
+            } else {
+                spread = 1f
             }
         } while (event.changes.any { it.pressed })
+    }
     }
 }

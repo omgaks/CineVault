@@ -70,14 +70,47 @@ internal fun PlayerVideoSurface(
             renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY,
     )
 
+    // Native stereo output is valid only when the physical display is in dual-eye mode.
+    val nativeStereoOutput = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        stereoRenderPlan.forceFillExternalFrame &&
+        stereoRenderPlan.supportedByNativeSbsOutput &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+
+    // Only the canonical external surface may request a GPU eye-layout change.
+    val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+        ?.takeIf { it.ownsPlayer(player) }
+    val externalOwner = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY
+    val topBottomRequested = externalOwner &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+        stereoRenderPlan.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM
+    val monoEyeRequested = externalOwner &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested)
+    if (externalOwner && pictureOwner != null) {
+        androidx.compose.runtime.DisposableEffect(pictureOwner) {
+            onDispose { pictureOwner.setMonoEyeOutput(false) }
+        }
+        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested)
+        }
+    }
+    val dualEyeVideo = nativeStereoOutput || (monoEyeRequested && pictureOwner?.monoEyeInstalled == true)
+
+    val convertedStereo = topBottomRequested && pictureOwner?.monoEyeInstalled == true
     // Tell the viewer about 3D (or that Top/Bottom plays flat) instead of staying silent.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
-        val fullFrame3d = stereoRenderPlan.mode ==
-            com.sole.cinevault.glasses.stereo.StereoPlaybackMode.SIDE_BY_SIDE &&
-            stereoRenderPlan.supportedByNativeSbsOutput
-        androidx.compose.runtime.LaunchedEffect(fullFrame3d) {
+        val fullFrame3d = dualEyeVideo
+        androidx.compose.runtime.DisposableEffect(player) {
+            onDispose {
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput, convertedStereo) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput || convertedStereo
         }
         androidx.compose.runtime.LaunchedEffect(notice) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = notice
@@ -86,11 +119,7 @@ internal fun PlayerVideoSurface(
 
     // A 3D side-by-side film must keep the whole frame: an old saved zoom or pan from a 2D
     // film would leave black edges and break the depth, so it is ignored for 3D.
-    val fullFrame3dSurface =
-        renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-            stereoRenderPlan.mode ==
-            com.sole.cinevault.glasses.stereo.StereoPlaybackMode.SIDE_BY_SIDE &&
-            stereoRenderPlan.supportedByNativeSbsOutput
+    val fullFrame3dSurface = dualEyeVideo
     val externalViewport = ExternalViewportSessionState.transform
     val surfaceScale =
         if (fullFrame3dSurface) {
@@ -118,15 +147,14 @@ internal fun PlayerVideoSurface(
         }
 
     val resolvedResizeMode =
-        if (
-            renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-            stereoRenderPlan.mode ==
-                com.sole.cinevault.glasses.stereo.StereoPlaybackMode.SIDE_BY_SIDE &&
-            stereoRenderPlan.supportedByNativeSbsOutput
-        ) {
+        if (nativeStereoOutput) {
             // RayNeo native 3D consumes one full-width SBS frame. FILL expands
             // half-SBS sources across that frame while full-SBS remains full.
             AspectRatioFrameLayout.RESIZE_MODE_FILL
+        } else if (dualEyeVideo) {
+            // The GPU output already has the combined aspect ratio of both eyes.
+            // Fit rather than stretch or crop across the eye boundary.
+            AspectRatioFrameLayout.RESIZE_MODE_FIT
         } else if (isZoomMode) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         } else {
@@ -163,7 +191,8 @@ internal fun PlayerVideoSurface(
                     alpha = if (cinemaVoidHost) 0f else 1f,
                 ),
             factory = { context ->
-                PlayerView(context).apply {
+                StereoSubtitlePlayerView(context).apply {
+                    duplicateSubtitleEyes = dualEyeVideo
                     this.player = if (cinemaVoidHost) null else player
                     useController = false
                     // Black shutter until the first frame: a transparent shutter let the window
@@ -183,6 +212,7 @@ internal fun PlayerVideoSurface(
                     playerView.player = null
                 }
 
+                playerView.duplicateSubtitleEyes = dualEyeVideo
                 playerView.resizeMode = resolvedResizeMode
 
                 onResizeModeChanged(playerView.resizeMode)
@@ -204,3 +234,47 @@ internal fun shouldUseCinemaVoidPlayerSurface(
 ): Boolean =
     externalDisplayActive &&
         renderDestination == CineVaultRenderDestination.HOST_DISPLAY
+
+
+/**
+ * Keep Media3's existing subtitle renderer and styling, but lay it out in one
+ * eye and draw the same subtitle canvas into the other eye for native SBS.
+ * The video surface and player binding remain untouched.
+ */
+@OptIn(UnstableApi::class)
+private class StereoSubtitlePlayerView(context: android.content.Context) : PlayerView(context) {
+    var duplicateSubtitleEyes: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (!duplicateSubtitleEyes) return
+        val subtitles = subtitleView ?: return
+        val halfWidth = subtitles.width / 2
+        if (halfWidth <= 0) return
+        subtitles.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(halfWidth, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(subtitles.height, android.view.View.MeasureSpec.EXACTLY),
+        )
+        subtitles.layout(subtitles.left, subtitles.top, subtitles.left + halfWidth, subtitles.bottom)
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!duplicateSubtitleEyes) return
+        val subtitles = subtitleView ?: return
+        if (subtitles.visibility != android.view.View.VISIBLE || subtitles.width <= 0) return
+        val bounds = android.graphics.Rect(0, 0, subtitles.width, subtitles.height)
+        offsetDescendantRectToMyCoords(subtitles, bounds)
+        val saved = canvas.save()
+        canvas.translate(bounds.left.toFloat() + width / 2f, bounds.top.toFloat())
+        canvas.clipRect(0, 0, subtitles.width, subtitles.height)
+        subtitles.draw(canvas)
+        canvas.restoreToCount(saved)
+    }
+}
