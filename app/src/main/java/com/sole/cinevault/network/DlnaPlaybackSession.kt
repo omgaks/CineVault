@@ -13,6 +13,22 @@ internal class DlnaPlaybackSession private constructor(
     private val local: DlnaLocalSession,
     private val commands: DlnaTransportCommands,
 ) : AutoCloseable {
+    /** Best-effort identity check immediately before a transport command.
+     * UPnP does not provide an atomic compare-and-command operation. */
+    private suspend fun commandForCurrentMovie(
+        command: suspend () -> DlnaCommandResult,
+    ): Boolean {
+        val expected = withContext(Dispatchers.IO) { local.media()?.url } ?: return false
+        if (commands.currentUri() != expected) return false
+        if (withContext(Dispatchers.IO) { local.media()?.url } != expected) return false
+        coroutineContext.ensureActive()
+        return command() == DlnaCommandResult.ACCEPTED
+    }
+
+    suspend fun play(): Boolean = commandForCurrentMovie { commands.play() }
+    suspend fun pause(): Boolean = commandForCurrentMovie { commands.pause() }
+    suspend fun stopPlayback(): Boolean = commandForCurrentMovie { commands.stop() }
+
     override fun close() = local.close()
 
     companion object {
