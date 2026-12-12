@@ -67,6 +67,38 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         return true
     }
 
+    private var transportJob: Job? = null
+
+    fun play(onResult: (Boolean) -> Unit): Boolean =
+        dispatchTransport({ it.play() }, onResult)
+
+    fun pause(onResult: (Boolean) -> Unit): Boolean =
+        dispatchTransport({ it.pause() }, onResult)
+
+    private fun dispatchTransport(
+        command: suspend (DlnaSessionOwner) -> Boolean,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        mainThread()
+        val active = owner ?: return false
+        if (disposed || cleanup != null || startup != null ||
+            transportJob?.isActive == true ||
+            mutablePhase.value != DlnaSessionOwner.Phase.PLAYING) return false
+        val ticket = generation
+        transportJob = scope.launch(start = CoroutineStart.LAZY) {
+            val accepted = try {
+                command(active)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (ticket == generation && owner === active && !disposed) onResult(accepted)
+        }
+        transportJob?.start()
+        return true
+    }
+
     fun stop() {
         mainThread()
         stopInternal(DlnaSessionOwner.Phase.IDLE)
@@ -75,12 +107,15 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
     private fun stopInternal(finalPhase: DlnaSessionOwner.Phase) {
         if (cleanup != null) return
         ++generation
+        val transport = transportJob
+        transportJob = null
         val pending = startup
         startup = null
         val active = owner
         owner = null
         cleanup = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                transport?.cancelAndJoin()
                 pending?.cancelAndJoin()
                 active?.stop()
             } finally {
