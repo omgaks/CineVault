@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import kotlinx.coroutines.flow.first
+
 import com.sole.cinevault.glasses.gestures.HeadGesture
 import com.sole.cinevault.glasses.display.ExternalPlayerCommands
 import com.sole.cinevault.glasses.display.ExternalPlayerHudState
@@ -1582,6 +1584,38 @@ fun VideoPlayerScreen(
 
         PlayerConnectWindow(
             sessionOwner = castOwner,
+            onStartDlna = { renderer ->
+                val path = currentVideo.path
+                val title = currentVideo.name
+                scope.launch {
+                    try {
+                        val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
+                        val catalogue = nearby.availableCastMedia()
+                        val privacy = nearby.castPrivacyPredicate()
+                        if (currentVideo.path == path && !castOwnsPlayback &&
+                            dlnaOwner.start(renderer, catalogue, path, title, privacy)) {
+                            val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {
+                                dlnaOwner.phase.first {
+                                    it != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+                                }
+                            }
+                            if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                                currentVideo.path == path) {
+                                exoPlayer.pause()
+                            } else {
+                                dlnaOwner.stop()
+                                android.widget.Toast.makeText(context, "Unable to hand over movie to TV.", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        dlnaOwner.stop()
+                        throw cancelled
+                    } catch (_: Exception) {
+                        dlnaOwner.stop()
+                        android.widget.Toast.makeText(context, "Unable to prepare DLNA playback.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             isLandscape = playerLayout.isLandscape,
             railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
             keepControlsVisible = { chromeUi.showControls = true },
