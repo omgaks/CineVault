@@ -99,7 +99,11 @@ internal fun PlayerVideoSurface(
     val convertedStereo = topBottomRequested && pictureOwner?.monoEyeInstalled == true
     // Tell the viewer about 3D (or that Top/Bottom plays flat) instead of staying silent.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
-        val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
+        val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
+            stereoRenderPlan,
+            convertedTopBottom = convertedStereo,
+            hardware3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
+        )
         val fullFrame3d = dualEyeVideo
         androidx.compose.runtime.DisposableEffect(player) {
             onDispose {
