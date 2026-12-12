@@ -84,9 +84,11 @@ internal fun PlayerVideoSurface(
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
         !stereoRenderPlan.requiresHardware3dMode
     if (externalOwner && pictureOwner != null) {
-        androidx.compose.runtime.DisposableEffect(pictureOwner, monoEyeRequested) {
-            pictureOwner.setMonoEyeOutput(monoEyeRequested)
+        androidx.compose.runtime.DisposableEffect(pictureOwner) {
             onDispose { pictureOwner.setMonoEyeOutput(false) }
+        }
+        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested)
         }
     }
     val dualEyeVideo = nativeStereoOutput || (monoEyeRequested && pictureOwner?.monoEyeInstalled == true)
@@ -95,6 +97,13 @@ internal fun PlayerVideoSurface(
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
         val fullFrame3d = dualEyeVideo
+        androidx.compose.runtime.DisposableEffect(player) {
+            onDispose {
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
+            }
+        }
         androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput
