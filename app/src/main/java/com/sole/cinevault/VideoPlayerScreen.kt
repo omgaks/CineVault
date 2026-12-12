@@ -175,6 +175,7 @@ fun VideoPlayerScreen(
     val dlnaOwner = remember(context) { com.sole.cinevault.network.DlnaForegroundOwner(context) }
     val dlnaPhase by dlnaOwner.phase.collectAsState()
     val dlnaReceiverStatus by dlnaOwner.receiverStatus.collectAsState()
+    val dlnaReceiverPosition by dlnaOwner.receiverPosition.collectAsState()
     var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
     DisposableEffect(dlnaOwner) { onDispose { dlnaActivation?.cancel(); dlnaOwner.close() } }
@@ -1467,8 +1468,8 @@ fun VideoPlayerScreen(
             exactSceneSegment = exactSceneSegment,
             creditsSegment = creditsSegment,
             smartSegmentResult = smartSegmentResult,
-            position = if (castOwnsPlayback) castReceiver?.positionMs ?: 0L else position,
-            duration = if (castOwnsPlayback) castReceiver?.durationMs ?: 0L else duration,
+            position = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverPosition?.positionMs ?: -1L else if (castOwnsPlayback) castReceiver?.positionMs ?: 0L else position,
+            duration = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverPosition?.durationMs ?: 0L else if (castOwnsPlayback) castReceiver?.durationMs ?: 0L else duration,
             previewBitmap = gestureUi.previewBitmap,
             previewPosition = gestureUi.previewPosition,
             getPreviewPosition = { gestureUi.previewPosition },
