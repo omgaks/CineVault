@@ -41,6 +41,9 @@ internal class DlnaSessionOwner(private val runtime: CastStreamingRuntime) {
         }
     }
 
+    suspend fun receiverPosition(): DlnaPlaybackSession.ReceiverPosition? =
+        mutex.withLock { session?.receiverPosition() }
+
     suspend fun receiverStatus(): DlnaPlaybackSession.ReceiverStatus = mutex.withLock {
         session?.receiverStatus() ?: DlnaPlaybackSession.ReceiverStatus.UNKNOWN
     }
