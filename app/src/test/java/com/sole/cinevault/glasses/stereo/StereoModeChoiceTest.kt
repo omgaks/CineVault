@@ -9,14 +9,14 @@ class StereoModeChoiceTest {
     @Test fun storedValuesRoundTripAndUnknownFallsBackToAuto() {
         StereoModeChoice.entries.forEach { assertEquals(it, StereoModeChoice.fromStored(it.stored)) }
         assertEquals(StereoModeChoice.AUTO, StereoModeChoice.fromStored(null))
-        assertEquals(StereoModeChoice.AUTO, StereoModeChoice.fromStored("tab"))
+        assertEquals(StereoModeChoice.AUTO, StereoModeChoice.fromStored("unknown"))
     }
 
-    @Test fun topBottomCanNeverBeForced() {
+    @Test fun manualOverridesMapToPlaybackModes() {
         assertNull(StereoModeChoice.AUTO.toOverride())
         assertEquals(StereoPlaybackMode.NORMAL_2D, StereoModeChoice.OFF.toOverride())
         assertEquals(StereoPlaybackMode.SIDE_BY_SIDE, StereoModeChoice.SIDE_BY_SIDE.toOverride())
-        StereoModeChoice.entries.forEach { assert(it.toOverride() != StereoPlaybackMode.TOP_BOTTOM) }
+        assertEquals(StereoPlaybackMode.TOP_BOTTOM, StereoModeChoice.TOP_BOTTOM.toOverride())
     }
 
     @Test fun forcedSbsOnPlainFilmStillPlansNativeSbs() {
@@ -47,7 +47,9 @@ class StereoModeChoiceTest {
         val flat = ExternalStereoRenderPlanner.plan(
             StereoPlaybackDetector.detect("a.mkv"), externalDisplayDestination = true)
         assertNotNull(StereoNoticeResolver.resolve(sbs))
-        assert(StereoNoticeResolver.resolve(tab)!!.detail.contains("flat"))
+        assert(StereoNoticeResolver.resolve(tab)!!.detail.contains("original"))
+        assert(StereoNoticeResolver.resolve(tab, hardware3d = true)!!.detail.contains("not active"))
+        assert(StereoNoticeResolver.resolve(tab, convertedTopBottom = true, hardware3d = true)!!.detail.contains("Converted"))
         assertNull(StereoNoticeResolver.resolve(flat))
     }
 }
