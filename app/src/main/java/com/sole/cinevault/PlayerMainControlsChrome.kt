@@ -127,6 +127,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onCastNext: () -> Unit = {},
     hasCastPrevious: Boolean = false,
     onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
     dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
     dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
@@ -341,6 +342,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             onPreviewBitmapChanged = onPreviewBitmapChanged,
             castOwner = castOwner,
             castActive = castActive,
+            onDlnaPlayPause = onDlnaPlayPause,
             onCastNext = onCastNext,
             hasCastPrevious = hasCastPrevious,
             onCastPrevious = onCastPrevious,
