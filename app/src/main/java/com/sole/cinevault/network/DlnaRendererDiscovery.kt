@@ -19,6 +19,7 @@ internal fun rendererDescriptionMatchesPeer(location: String, peer: String): Boo
 internal data class DiscoveredDlnaRenderer(
     val device: DlnaDevice,
     val description: DlnaRendererDescription,
+    val transportState: String? = null,
 )
 
 internal class DlnaRendererDiscovery(private val ssdp: SsdpDiscovery = SsdpDiscovery()) {
@@ -29,7 +30,9 @@ internal class DlnaRendererDiscovery(private val ssdp: SsdpDiscovery = SsdpDisco
             val key = device.usn.substringBefore("::").lowercase()
             if (key in found) continue
             val description = load(device.location) ?: continue
-            found[key] = DiscoveredDlnaRenderer(device, description)
+            val renderer = DiscoveredDlnaRenderer(device, description)
+            coroutineContext.ensureActive()
+            found[key] = renderer.copy(transportState = probeRendererTransport(renderer))
         }
         found.values.toList()
     }
