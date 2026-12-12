@@ -126,10 +126,13 @@ class PictureEnhanceController(
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     private var pipelineInstalled = false
     private var monoEyeRequested = false
-    private var monoEyeInstalled = false
+    var monoEyeInstalled by mutableStateOf(false)
+        private set
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
 
     /** Called by the external surface owner; never installs an independent effects chain. */
+    fun ownsPlayer(candidate: Player): Boolean = player === candidate
+
     fun setMonoEyeOutput(enabled: Boolean) {
         if (monoEyeRequested == enabled) return
         monoEyeRequested = enabled
@@ -603,7 +606,7 @@ class PictureEnhanceController(
             // Fail closed until the surface owner supplies actual pixel dimensions.
             val plan = PictureAnime4kPolicy.plan(
                 PictureAnime4kPolicy.Input(
-                    animeSelected = anime,
+                    animeSelected = anime && isActive && !monoEyeRequested,
                     sourceWidth = format?.width ?: 0,
                     sourceHeight = format?.height ?: 0,
                     outputWidth = outputSurfaceWidth,
