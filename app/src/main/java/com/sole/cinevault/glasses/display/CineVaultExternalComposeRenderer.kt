@@ -187,12 +187,13 @@ private class CineVaultExternalPresentation(
                             androidx.compose.runtime.SideEffect {
                                 GlassesDisplay3d.wideDetected = dualEyeWindow
                             }
-                            val fullFrameFilm = GlassesFilmOwner.externalShowsPlayer &&
-                                ExternalPlayerHudState.fullFrame3d
+                            val filmActive = GlassesFilmOwner.externalShowsPlayer ||
+                                com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null
+                            val fullFrameFilm = filmActive && ExternalPlayerHudState.fullFrame3d
 
                             val eyeOutput = GlassesEyeOutputPolicy.resolve(
                                 hardware3d = display3dActive,
-                                filmActive = GlassesFilmOwner.externalShowsPlayer,
+                                filmActive = filmActive,
                                 nativeStereoFilm = fullFrameFilm,
                             )
                             // Until video and UI are composited independently, native stereo
@@ -204,7 +205,7 @@ private class CineVaultExternalPresentation(
                                 acceptRemoteInput = haloEnabled,
                                 eyeSplit = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO &&
                                     eyeOutput.video != GlassesEyeOutput.NATIVE_STEREO,
-                                autoHideCursor = GlassesFilmOwner.externalShowsPlayer,
+                                autoHideCursor = filmActive,
                                 stereoCursor = eyeOutput.video == GlassesEyeOutput.NATIVE_STEREO &&
                                     eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO,
                             ) {
