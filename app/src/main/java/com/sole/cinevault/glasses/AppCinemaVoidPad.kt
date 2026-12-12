@@ -36,6 +36,25 @@ import com.sole.cinevault.ui.theme.AmberCore
 
 private const val FIVE_FINGER_SPREAD = 1.35f
 
+@Composable
+private fun GlassesDisplayModePill(context: android.content.Context) {
+    val label = when {
+        GlassesDisplay3d.enabled -> "3D: forced"
+        GlassesDisplay3d.autoDetect -> if (GlassesDisplay3d.active) "3D: auto (on)" else "3D: auto (off)"
+        else -> "3D: off"
+    }
+    GlassPill(label) {
+        when {
+            GlassesDisplay3d.enabled -> {
+                GlassesDisplay3d.setAutoDetect(context, false)
+                GlassesDisplay3d.set(context, false)
+            }
+            GlassesDisplay3d.autoDetect -> GlassesDisplay3d.set(context, true)
+            else -> GlassesDisplay3d.setAutoDetect(context, true)
+        }
+    }
+}
+
 /**
  * The tablet as a touchpad on EVERY screen while glasses are connected, not just inside a
  * film. Without it nothing on the tablet can move the glasses pointer outside playback.
@@ -87,9 +106,7 @@ internal fun AppCinemaVoidPad() {
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
-                    GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
-                }
+                GlassesDisplayModePill(traceContext)
                 GlassSizeCapsule(
                     scale = GlassesScreenSize.scale,
                     onSmaller = { GlassesScreenSize.smaller(traceContext) },
@@ -111,9 +128,7 @@ internal fun AppCinemaVoidPad() {
                     onReset = { GlassesScreenSize.set(traceContext, 1f) },
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
-                GlassPill(if (GlassesDisplay3d.enabled) "3D display: on" else if (GlassesDisplay3d.active) "3D display: auto" else "3D display: off") {
-                    GlassesDisplay3d.set(traceContext, !GlassesDisplay3d.enabled)
-                }
+                GlassesDisplayModePill(traceContext)
                 GlassPill("Glasses touchpad") { padOn = true }
             }
         }
