@@ -223,7 +223,10 @@ class PictureEnhanceController(
             pipelineInstalled = false
             monoEyeInstalled = false
         }
+        topBottomInstalled = false
+        enhancementInstalled = false
         installedUpscale = null
+        setupFailed = false
         failureHandled = false
         lockedReason = null
         note = null
