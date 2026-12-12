@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +65,7 @@ private fun GlassesDisplayModePill(context: android.content.Context) {
  * It is never a trap: "Use tablet" hides it, a small chip brings it back, and a five-finger
  * spread ends the glasses session. Hidden only while the tablet shows the player screen (it has its own pad).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppCinemaVoidPad() {
     val session = LocalAppGlassesSession.current ?: return
@@ -93,10 +97,10 @@ internal fun AppCinemaVoidPad() {
                     null
                 },
             )
-            Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                modifier = Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 GlassPill("Use tablet") { padOn = false }
                 if (canTransformVideo) {
@@ -136,7 +140,10 @@ internal fun AppCinemaVoidPad() {
 }
 
 /** Five fingers spreading apart = give the tablet back. Observes only; never consumes. */
-private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier = pointerInput(Unit) {
+@Composable
+private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier {
+    val latestReturn by rememberUpdatedState(onReturn)
+    return pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var spread = 1f
@@ -144,12 +151,16 @@ private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier = pointerI
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } >= 5) {
-                spread *= event.calculateZoom()
+                val zoom = event.calculateZoom()
+                if (zoom.isFinite() && zoom > 0f) spread *= zoom
                 if (!fired && spread >= FIVE_FINGER_SPREAD) {
                     fired = true
-                    onReturn()
+                    latestReturn()
                 }
+            } else {
+                spread = 1f
             }
         } while (event.changes.any { it.pressed })
+    }
     }
 }
