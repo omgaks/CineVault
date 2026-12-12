@@ -39,6 +39,7 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
 
     private var contentScale = floatArrayOf(1f, 1f)
     private val scaledContent = FloatArray(2)
+    private val pan = FloatArray(2)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0) {
@@ -60,7 +61,11 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
         try {
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            val screenScale = GlassesScreenSize.renderScale
+            val viewport = ExternalViewportSessionState.gpuTransform()
+            val screenScale = GlassesScreenSize.renderScale * viewport.scale
+            pan[0] = viewport.panX
+            pan[1] = -viewport.panY
+            program.setFloatsUniform("uPan", pan)
             scaledContent[0] = contentScale[0] * screenScale
             scaledContent[1] = contentScale[1] * screenScale
             program.setFloatsUniform("uContentScale", scaledContent)
@@ -93,10 +98,11 @@ private class MonoEyeProgram : BaseGlShaderProgram(false, 1) {
             precision highp float;
             uniform sampler2D uTexSampler;
             uniform vec2 uContentScale;
+            uniform vec2 uPan;
             varying vec2 uv;
             void main() {
                 vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
-                vec2 sourceUv = (eyeUv - 0.5) / uContentScale + 0.5;
+                vec2 sourceUv = (eyeUv - 0.5 - uPan) / uContentScale + 0.5;
                 if (any(lessThan(sourceUv, vec2(0.0))) || any(greaterThan(sourceUv, vec2(1.0)))) {
                     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 } else {
