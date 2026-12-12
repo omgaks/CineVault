@@ -127,6 +127,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onCastNext: () -> Unit = {},
     hasCastPrevious: Boolean = false,
     onCastPrevious: () -> Unit = {},
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
     val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
     val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
@@ -170,6 +172,8 @@ internal fun BoxScope.PlayerMainControlsChrome(
             ownerPhase = ownerPhase,
             receiverStatus = receiverStatus,
             recoveryStatus = recoveryStatus,
+            dlnaPhase = dlnaPhase,
+            dlnaStatus = dlnaStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
