@@ -170,6 +170,8 @@ fun VideoPlayerScreen(
         com.sole.cinevault.casting.CastSessionOwner.Phase.PAUSED,
     )
     DisposableEffect(castOwner) { onDispose { castOwner.close() } }
+    val dlnaOwner = remember(context) { com.sole.cinevault.network.DlnaForegroundOwner(context) }
+    DisposableEffect(dlnaOwner) { onDispose { dlnaOwner.close() } }
     val activity = context.findCineActivity()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
