@@ -50,7 +50,10 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
                 owner = active
                 val confirmed = active.start(renderer, catalogue, currentPath, title, stillShareable)
                 if (ticket == generation) {
-                    if (confirmed) mutablePhase.value = DlnaSessionOwner.Phase.PLAYING
+                    if (confirmed) {
+                        mutablePhase.value = DlnaSessionOwner.Phase.PLAYING
+                        monitorReceiver(active, ticket)
+                    }
                     else stopInternal(DlnaSessionOwner.Phase.FAILED)
                 }
             } catch (timeout: TimeoutCancellationException) {
@@ -68,6 +71,30 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
     }
 
     private var transportJob: Job? = null
+    private var monitoringJob: Job? = null
+    private val mutableReceiverStatus = MutableStateFlow(DlnaPlaybackSession.ReceiverStatus.UNKNOWN)
+    val receiverStatus = mutableReceiverStatus.asStateFlow()
+
+    private fun monitorReceiver(active: DlnaSessionOwner, ticket: Long) {
+        monitoringJob?.cancel()
+        monitoringJob = scope.launch {
+            while (isActive && ticket == generation && owner === active) {
+                if (transportJob?.isActive != true) {
+                    val status = try {
+                        active.receiverStatus()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        DlnaPlaybackSession.ReceiverStatus.UNKNOWN
+                    }
+                    if (ticket == generation && owner === active && !disposed) {
+                        mutableReceiverStatus.value = status
+                    }
+                }
+                delay(2000L)
+            }
+        }
+    }
 
     fun play(onResult: (Boolean) -> Unit): Boolean =
         dispatchTransport({ it.play() }, onResult)
@@ -107,6 +134,9 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
     private fun stopInternal(finalPhase: DlnaSessionOwner.Phase) {
         if (cleanup != null) return
         ++generation
+        val monitoring = monitoringJob
+        monitoringJob = null
+        mutableReceiverStatus.value = DlnaPlaybackSession.ReceiverStatus.UNKNOWN
         val transport = transportJob
         transportJob = null
         val pending = startup
@@ -115,6 +145,7 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         owner = null
         cleanup = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                monitoring?.cancelAndJoin()
                 transport?.cancelAndJoin()
                 pending?.cancelAndJoin()
                 active?.stop()
