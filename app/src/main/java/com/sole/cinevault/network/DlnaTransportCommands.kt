@@ -30,6 +30,39 @@ internal fun validateDlnaCommandResponse(xml: String, service: String, action: S
     children.size == 1 && children[0].namespaceURI == service && children[0].localName == action + "Response"
 }.getOrDefault(false)
 
+internal data class DlnaPositionInfo(val positionMs: Long, val durationMs: Long?, val trackUri: String) {
+    override fun toString() = "DlnaPositionInfo(positionMs=$positionMs, durationMs=$durationMs, trackUri=<redacted>)"
+}
+
+internal fun parseDlnaTimeMs(value: String): Long? {
+    val match = Regex("([0-9]{1,9}):([0-5][0-9]):([0-5][0-9])(?:\\.([0-9]{1,3}))?").matchEntire(value.trim()) ?: return null
+    val (hours, minutes, seconds, fraction) = match.destructured
+    return (hours.toLong() * 3600 + minutes.toLong() * 60 + seconds.toLong()) * 1000 +
+        fraction.padEnd(3, '0').toLong()
+}
+
+internal fun parseDlnaPositionInfo(xml: String, service: String): DlnaPositionInfo? = runCatching {
+    if (!validateDlnaCommandResponse(xml, service, "GetPositionInfo")) return null
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().apply {
+        setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
+    }
+    val doc = builder.parse(InputSource(StringReader(xml)))
+    val response = doc.getElementsByTagNameNS(service, "GetPositionInfoResponse").item(0) ?: return null
+    fun field(name: String): String? {
+        val nodes = response.childNodes
+        val matches = (0 until nodes.length).mapNotNull { nodes.item(it) as? org.w3c.dom.Element }
+            .filter { it.localName == name && (it.namespaceURI.isNullOrEmpty() || it.namespaceURI == service) }
+        return matches.singleOrNull()?.textContent?.trim()
+    }
+    val uri = field("TrackURI")?.takeIf { it.isNotBlank() && it.length <= 4096 && it != "NOT_IMPLEMENTED" } ?: return null
+    val position = parseDlnaTimeMs(field("RelTime") ?: return null) ?: return null
+    val duration = field("TrackDuration")?.let(::parseDlnaTimeMs)?.takeIf { it > 0 }
+    DlnaPositionInfo(if (duration != null) position.coerceAtMost(duration) else position, duration, uri)
+}.getOrNull()
+
 internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRenderer) {
     suspend fun setMedia(media: CastReceiverMedia, title: String): DlnaCommandResult {
         val payload = prepareDlnaMediaHandover(renderer.description.transport.serviceType, media, title)
@@ -58,6 +91,18 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
             uri != null
         }
         return if (result == DlnaCommandResult.ACCEPTED) uri else null
+    }
+
+    suspend fun positionInfo(): DlnaPositionInfo? {
+        val service = renderer.description.transport.serviceType
+        if (!service.matches(Regex("urn:schemas-upnp-org:service:AVTransport:[1-9][0-9]*"))) return null
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetPositionInfo xmlns:u="$service"><InstanceID>0</InstanceID></u:GetPositionInfo></s:Body></s:Envelope>"""
+        var info: DlnaPositionInfo? = null
+        val result = execute("GetPositionInfo", body) { xml ->
+            info = parseDlnaPositionInfo(xml, service)
+            info != null
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) info else null
     }
 
     private suspend fun execute(action: String, body: String,
