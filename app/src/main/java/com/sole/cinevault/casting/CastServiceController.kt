@@ -10,6 +10,10 @@ import androidx.core.content.ContextCompat
 
 /** One controller per Cast session owner, not per transient player window. */
 class CastServiceController(context: Context) : AutoCloseable {
+    private companion object {
+        // All access is confined to the main thread.
+        var activeController: CastServiceController? = null
+    }
     private val app = context.applicationContext
     private var connection: ServiceConnection? = null
     private var runtime: CastStreamingRuntime? = null
@@ -20,6 +24,11 @@ class CastServiceController(context: Context) : AutoCloseable {
     fun connect(onReady: (CastStreamingRuntime) -> Unit, onFailure: () -> Unit) {
         mainThread()
         check(connection == null)
+        if (activeController != null) {
+            onFailure()
+            return
+        }
+        activeController = this
         val candidate = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 if (connection !== this) return
@@ -46,7 +55,7 @@ class CastServiceController(context: Context) : AutoCloseable {
         try {
             ContextCompat.startForegroundService(app, intent().setAction(CastStreamingService.ACTION_START))
             if (!app.bindService(intent(), candidate, Context.BIND_AUTO_CREATE)) {
-                app.stopService(intent())
+                close()
                 onFailure()
                 return
             }
@@ -59,6 +68,7 @@ class CastServiceController(context: Context) : AutoCloseable {
 
     override fun close() {
         mainThread()
+        if (activeController !== this) return
         val previous = connection
         connection = null
         try {
@@ -67,6 +77,7 @@ class CastServiceController(context: Context) : AutoCloseable {
             runtime = null
             if (previous != null) runCatching { app.unbindService(previous) }
             runCatching { app.stopService(intent()) }
+            activeController = null
         }
     }
 }
