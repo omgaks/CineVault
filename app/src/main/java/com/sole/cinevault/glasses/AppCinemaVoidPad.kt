@@ -69,7 +69,7 @@ internal fun AppCinemaVoidPad() {
     // film shown on the glasses must not take the touchpad away.
     val filmPlaying = GlassesFilmOwner.hostShowsPlayer
     val externalFilmPlaying = GlassesFilmOwner.externalShowsPlayer
-    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d
+    val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
     val canTransformVideo = externalFilmPlaying && !nativeStereo
     // Resets whenever a different pair of glasses is connected.
     var padOn by remember(session.display.displayId) { mutableStateOf(true) }
