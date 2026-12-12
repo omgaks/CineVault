@@ -76,10 +76,25 @@ internal fun PlayerVideoSurface(
         stereoRenderPlan.supportedByNativeSbsOutput &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active
 
+    // Only the canonical external surface may request a GPU eye-layout change.
+    val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+        ?.takeIf { it.ownsPlayer(player) }
+    val externalOwner = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY
+    val monoEyeRequested = externalOwner &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+        !stereoRenderPlan.requiresHardware3dMode
+    if (externalOwner && pictureOwner != null) {
+        androidx.compose.runtime.DisposableEffect(pictureOwner, monoEyeRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested)
+            onDispose { pictureOwner.setMonoEyeOutput(false) }
+        }
+    }
+    val dualEyeVideo = nativeStereoOutput || (monoEyeRequested && pictureOwner?.monoEyeInstalled == true)
+
     // Tell the viewer about 3D (or that Top/Bottom plays flat) instead of staying silent.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(stereoRenderPlan)
-        val fullFrame3d = nativeStereoOutput
+        val fullFrame3d = dualEyeVideo
         androidx.compose.runtime.LaunchedEffect(fullFrame3d) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
         }
@@ -90,7 +105,7 @@ internal fun PlayerVideoSurface(
 
     // A 3D side-by-side film must keep the whole frame: an old saved zoom or pan from a 2D
     // film would leave black edges and break the depth, so it is ignored for 3D.
-    val fullFrame3dSurface = nativeStereoOutput
+    val fullFrame3dSurface = dualEyeVideo
     val externalViewport = ExternalViewportSessionState.transform
     val surfaceScale =
         if (fullFrame3dSurface) {
@@ -118,7 +133,7 @@ internal fun PlayerVideoSurface(
         }
 
     val resolvedResizeMode =
-        if (nativeStereoOutput) {
+        if (dualEyeVideo) {
             // RayNeo native 3D consumes one full-width SBS frame. FILL expands
             // half-SBS sources across that frame while full-SBS remains full.
             AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -159,7 +174,7 @@ internal fun PlayerVideoSurface(
                 ),
             factory = { context ->
                 StereoSubtitlePlayerView(context).apply {
-                    duplicateSubtitleEyes = nativeStereoOutput
+                    duplicateSubtitleEyes = dualEyeVideo
                     this.player = if (cinemaVoidHost) null else player
                     useController = false
                     // Black shutter until the first frame: a transparent shutter let the window
@@ -179,7 +194,7 @@ internal fun PlayerVideoSurface(
                     playerView.player = null
                 }
 
-                playerView.duplicateSubtitleEyes = nativeStereoOutput
+                playerView.duplicateSubtitleEyes = dualEyeVideo
                 playerView.resizeMode = resolvedResizeMode
 
                 onResizeModeChanged(playerView.resizeMode)
