@@ -41,12 +41,24 @@ internal class DlnaSessionOwner(private val runtime: CastStreamingRuntime) {
         }
     }
 
+    suspend fun play(): Boolean = mutex.withLock {
+        session?.play() ?: false
+    }
+
+    suspend fun pause(): Boolean = mutex.withLock {
+        session?.pause() ?: false
+    }
+
     suspend fun stop() = withContext(NonCancellable + Dispatchers.IO) {
         mutex.withLock {
             val previous = session
             session = null
             try {
-                previous?.close()
+                try {
+                    previous?.stopPlayback()
+                } finally {
+                    previous?.close()
+                }
             } finally {
                 mutablePhase.value = Phase.IDLE
             }
