@@ -30,7 +30,11 @@ internal enum class StereoModeChoice(val stored: String, val label: String) {
 internal data class StereoNotice(val title: String, val detail: String)
 
 internal object StereoNoticeResolver {
-    fun resolve(plan: ExternalStereoRenderPlan): StereoNotice? = when {
+    fun resolve(plan: ExternalStereoRenderPlan, convertedTopBottom: Boolean = false, hardware3d: Boolean = false): StereoNotice? = when {
+        plan.mode == StereoPlaybackMode.TOP_BOTTOM && convertedTopBottom ->
+            StereoNotice("3D  -  Top/Bottom", "Converted to side-by-side output for your glasses.")
+        plan.mode == StereoPlaybackMode.TOP_BOTTOM && hardware3d ->
+            StereoNotice("3D  -  Top/Bottom", "Conversion is not active. Switch the glasses to 2D if the picture is incorrect.")
         plan.mode == StereoPlaybackMode.SIDE_BY_SIDE && plan.supportedByNativeSbsOutput ->
             StereoNotice("3D  -  Side-by-side", "RayNeo Air 4 Pro: short-press brightness and volume together to switch the glasses to 3D.")
         plan.mode == StereoPlaybackMode.TOP_BOTTOM && !plan.supportedByNativeSbsOutput ->
