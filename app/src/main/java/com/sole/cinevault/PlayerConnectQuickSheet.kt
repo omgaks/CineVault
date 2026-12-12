@@ -251,6 +251,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                 CastScopePreview(castState.deviceName, runtime, currentPlayback, ownerPhase, preparing, activationError, onStartCast, onStopCast)
             }
         }
+        DlnaRendererPicker()
         ProviderStrip(
             title = "Media Servers",
             subtitle = "Jellyfin • Emby • DLNA",
@@ -601,4 +602,60 @@ private fun CastScopePreview(
             OutlinedButton(onClick = onStopCast) { Text("Return to device") }
         }
     }
+}
+
+
+@Composable
+private fun DlnaRendererPicker() {
+    val discovery = remember { com.sole.cinevault.network.DlnaRendererDiscovery() }
+    var scan by remember { mutableIntStateOf(0) }
+    var scanning by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var devices by remember { mutableStateOf(emptyList<com.sole.cinevault.network.DiscoveredDlnaRenderer>()) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(scan, PlayerConnectUi.visible) {
+        if (!PlayerConnectUi.visible || scan == 0) return@LaunchedEffect
+        scanning = true
+        failed = false
+        devices = emptyList()
+        selected = null
+        try {
+            devices = discovery.discover()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            scanning = false
+        }
+    }
+    ProviderStrip("DLNA televisions", "Compatible smart TVs • discovery preview", Icons.Rounded.Devices,
+        AmberCore, active = false, note = if (scanning) "Scanning…" else null)
+    QuickAction(if (scanning) "Finding TVs…" else "Find DLNA TVs", Icons.Rounded.Radar,
+        AmberCore, enabled = !scanning, onClick = { scan++ })
+    if (failed) Text("Unable to scan. Check the local network and retry.", color = AmberCore, fontSize = 11.sp)
+    else if (scan > 0 && !scanning && devices.isEmpty()) Text("No DLNA televisions found.", color = TextMuted, fontSize = 11.sp)
+    devices.forEach { renderer ->
+        val id = renderer.device.usn
+        val chosen = selected == id
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .background(AmberCore.copy(alpha = if (chosen) 0.12f else 0.05f), LumenCardShape)
+            .border(1.dp, AmberCore.copy(alpha = if (chosen) 0.7f else 0.2f), LumenCardShape)
+            .connectFocusableClick { selected = id }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Devices, null, tint = AmberCore)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(renderer.description.friendlyName, color = TextBright, fontSize = 13.sp)
+                val detail = listOfNotNull(renderer.description.manufacturer, renderer.description.model)
+                    .filter { it.isNotBlank() }.distinct().joinToString(" • ")
+                if (detail.isNotBlank()) Text(detail, color = TextMuted, fontSize = 11.sp)
+                Text(if (renderer.transportState != null) "Playback status verified" else "Playback status unverified",
+                    color = if (renderer.transportState != null) ConnectGreen else AmberCore, fontSize = 11.sp)
+            }
+            RadioButton(selected = chosen, onClick = null)
+        }
+    }
+    if (selected != null) Text("TV selected for preview. DLNA movie playback is not yet available.",
+        color = TextMuted, fontSize = 11.sp)
 }
