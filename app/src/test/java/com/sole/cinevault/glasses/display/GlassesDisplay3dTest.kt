@@ -32,6 +32,14 @@ class GlassesDisplay3dTest {
     }
 
     @Test
+    fun transientInvalidDimensionsRetainLastValidMode() {
+        assertTrue(resolveDualEyeDisplay(0, 1080, previous = true))
+        assertFalse(resolveDualEyeDisplay(1920, 0, previous = false))
+        assertTrue(resolveDualEyeDisplay(3840, 1080, previous = false))
+        assertFalse(resolveDualEyeDisplay(1920, 1080, previous = true))
+    }
+
+    @Test
     fun returnToTwoDNoteOnlyForAFlatFilmInThe3dMode() {
         assertTrue(shouldShowReturnTo2dNote(display3dActive = true, filmShown = true, fullFrame3dFilm = false))
         assertFalse(shouldShowReturnTo2dNote(display3dActive = true, filmShown = true, fullFrame3dFilm = true))
