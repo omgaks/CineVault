@@ -226,7 +226,7 @@ private class CineVaultExternalPresentation(
                                     // The glasses window has no system keyboard, so text fields in the
                                     // glasses copy type through the app's own on-screen keyboard.
                                     val keyboardPadding =
-                                        if (GlassesKeyboardState.visible) 330.dp else 0.dp
+                                        if (GlassesKeyboardState.visible && !fullFrameFilm) 330.dp else 0.dp
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -239,7 +239,15 @@ private class CineVaultExternalPresentation(
                                         GlassesTextInputHost { CineVaultRoot() }
                                     }
 
-                                    GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                    if (fullFrameFilm && GlassesKeyboardState.visible) {
+                                        ExternalFlatControlsLayer(duplicateEyes = true) {
+                                            Box(modifier = Modifier.fillMaxSize()) {
+                                                GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                            }
+                                        }
+                                    } else {
+                                        GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                    }
 
                                     if (filmActive) {
                                         if (fullFrameFilm) {
