@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.clipRect
+import com.sole.cinevault.glasses.display.drawForBothEyes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -398,14 +396,5 @@ internal class HaloEventClock {
 
     fun reset() {
         previousMillis = null
-    }
-}
-
-/** Draws the content once, then again shifted by half the width: one picture per eye. */
-private fun Modifier.drawForBothEyes(): Modifier = drawWithContent {
-    val eyeWidth = size.width / 2f
-    clipRect(right = eyeWidth) { this@drawWithContent.drawContent() }
-    clipRect(left = eyeWidth) {
-        translate(left = eyeWidth) { this@drawWithContent.drawContent() }
     }
 }
