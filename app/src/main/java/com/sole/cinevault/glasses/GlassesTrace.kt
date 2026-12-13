@@ -61,12 +61,28 @@ internal object GlassesTrace {
         directory?.let { updates.trySend(it) }
     }
 
+    @Volatile private var paused = false
+    private var lastPoint = 0L
+    fun pointer(x: Float, y: Float, pressed: Boolean, move: Boolean) {
+        if (recording == null || paused) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (move && now - lastPoint < 150) return
+        lastPoint = now
+        recording?.append("+${now-started}ms halo x=${(x*1000).toInt()} y=${(y*1000).toInt()} pressed=$pressed move=$move")
+    }
+    fun pauseRecording(value: Boolean) {
+        if (value) event("capture paused")
+        paused = value
+        if (!value) event("capture resumed")
+    }
     fun startRecording() {
+        paused = false
         started = android.os.SystemClock.elapsedRealtime()
         recording = DiagnosticBuffer(1200)
         event("trace started")
     }
     fun finishRecording(): String {
+        paused = false
         event("trace stopped")
         val result = "$build\n${recording?.text().orEmpty()}"
         recording = null
@@ -82,7 +98,7 @@ internal object GlassesTrace {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT).format(Date())
         val line = "$stamp player=$playback window=$presentation $message"
         buffer.append(line)
-        recording?.append("+${android.os.SystemClock.elapsedRealtime() - started}ms $line")
+        if (!paused) recording?.append("+${android.os.SystemClock.elapsedRealtime() - started}ms $line")
         directory?.let { updates.trySend(it) }
     }
 }

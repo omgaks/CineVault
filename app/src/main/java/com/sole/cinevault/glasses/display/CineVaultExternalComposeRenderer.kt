@@ -338,11 +338,17 @@ private class CineVaultExternalPresentation(
     override fun onStart() {
         super.onStart()
         if (lifetime.canStart(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
+            com.sole.cinevault.glasses.capture.GlassesCapture.window = window
             lifecycleRegistry.currentState = Lifecycle.State.STARTED
         }
     }
 
     override fun onStop() {
+        val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+        if (capture.window === window) {
+            capture.stop("window stopped")
+            capture.window = null
+        }
         // A late onStop after teardown must never resurrect a destroyed lifecycle.
         if (lifetime.canStop(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
             lifecycleRegistry.currentState = Lifecycle.State.CREATED

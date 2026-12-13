@@ -1051,6 +1051,7 @@ fun VideoPlayerScreen(
         )
 
         if (glasses.isActive) {
+            com.sole.cinevault.glasses.capture.BindCapture(localPlayerView, exoPlayer, currentVideo.path, activity?.window)
             com.sole.cinevault.glasses.BindFilmPad(audioManager, chromeUi.showControls) {
                 chromeUi.isDraggingSeekbar = false
                 gestureUi.showSeekPreview = false

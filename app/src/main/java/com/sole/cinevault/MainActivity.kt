@@ -198,6 +198,7 @@ class MainActivity : FragmentActivity() {
     // in the background. Explicit Picture-in-Picture is the exception —
     // PiP remains a visible playback mode and is allowed to continue.
     override fun onStop() {
+        com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
             CineVaultPlayerHolder.currentPlayer?.pause()
         }

@@ -1,0 +1,219 @@
+package com.sole.cinevault.glasses.capture
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.*
+import android.view.*
+import androidx.compose.runtime.*
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.sole.cinevault.glasses.GlassesTrace
+import com.sole.cinevault.glasses.display.GlassesDisplay3d
+import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import com.sole.cinevault.library.*
+import com.sole.cinevault.picture.PictureHdrPolicy
+import com.sole.cinevault.picture.PictureHdrRouting
+import com.sole.cinevault.profiles.*
+import kotlinx.coroutines.*
+import java.io.*
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+
+internal enum class CaptureKind(val suffix: String) { Frame("png"), Clip("mp4"), Trace("txt") }
+
+internal class CaptureClock {
+    var elapsed = 0L
+        private set
+    private var last = 0L
+    private var paused = false
+    fun tick(now: Long, pause: Boolean): Boolean {
+        if (!paused) elapsed += now - last
+        last = now
+        paused = pause
+        return elapsed < 90_000 && now < 180_000
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: String, val host: Window) {
+    val size get() = FrameSize(view.width, view.height)
+    fun valid(): Boolean {
+        val window = GlassesCapture.window ?: return false
+        val display = view.display ?: return false
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        if (!view.isShown || view.rootView !== window.decorView || !view.holder.surface.isValid ||
+            !display.isValid || display.displayId == Display.DEFAULT_DISPLAY ||
+            (host.attributes.flags or window.attributes.flags) and secure != 0 ||
+            view.width < 16 || view.height < 16 || ParentalPolicy.isKids) return false
+        val item = player.currentMediaItem?.localConfiguration ?: return false
+        val format = player.videoFormat ?: return false
+        return item.drmConfiguration == null && format.drmInitData == null && File(path).isAbsolute &&
+            item.uri.scheme in listOf(null, "file") && item.uri.path == path &&
+            PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
+    }
+
+    suspend fun allowed(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val item = loadLibraryCache(context)?.videos?.singleOrNull { it.video.path == path }
+            ?: return@withContext false
+        !isRestrictedFolderItem(item) &&
+            !isSecretItem(item, loadSecretVideoPaths(context), loadSecretFolderPaths(context))
+    }
+
+    suspend fun copy(bitmap: Bitmap) = suspendCoroutine<Int> { done ->
+        PixelCopy.request(view, bitmap, { result -> done.resume(result) }, Handler(Looper.getMainLooper()))
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host: Window?) {
+    val view = pv?.videoSurfaceView as? SurfaceView ?: return
+    if (host == null) return
+    DisposableEffect(view, player, path, host) {
+        val source = Source(view, player, path, host)
+        GlassesCapture.source = source
+        onDispose {
+            if (GlassesCapture.source === source) {
+                GlassesCapture.source = null
+                GlassesCapture.stop("surface detached")
+            }
+        }
+    }
+}
+
+internal object GlassesCapture {
+    var source by mutableStateOf<Source?>(null)
+    var window: Window? = null
+    var open by mutableStateOf(false)
+    var active by mutableStateOf<CaptureKind?>(null)
+        private set
+    var paused by mutableStateOf(false)
+    var seconds by mutableIntStateOf(0)
+    var status by mutableStateOf("")
+    private var stopping = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val indicator get() = if (active == null) "Capture" else
+        (if (paused) "Paused" else "● ${active?.name}") + " ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+
+    fun stop(reason: String) {
+        if (active == null || stopping) return
+        GlassesTrace.event("capture end requested $reason")
+        stopping = true
+    }
+
+    fun directory(context: Context) = File(context.cacheDir, "share/glasses/" +
+        android.net.Uri.encode(ProfileStore.activeProfileId()).replace(".", "_"))
+
+    fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
+        if (active != null || window == null || ParentalPolicy.isKids) return
+        val target = if (kind == CaptureKind.Trace) null else source?.takeIf { it.valid() } ?: return
+        val profile = ProfileStore.activeProfileId()
+        val app = context.applicationContext
+        val dir = directory(app)
+        val original = target?.size
+        val size = selection ?: original?.fit(3840, 2160)
+        val mode = GlassesDisplay3d.active
+        val swap = StereoModePrefs.swapEyesSelected
+        val trace = logs || kind == CaptureKind.Trace
+        val name = "Glasses-${System.currentTimeMillis()}"
+        val file = File(dir, "$name.${kind.suffix}")
+        val temp = File(dir, "$name.part")
+        active = kind
+        stopping = false
+        paused = false
+        seconds = 0
+        status = "Preparing"
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    dir.mkdirs()
+                    dir.listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() }
+                    check(dir.usableSpace > 32_000_000)
+                }
+                if (target != null && !target.allowed(app)) {
+                    status = "Only public local library movies can be captured"
+                    return@launch
+                }
+                fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
+                    window != null && (target == null || (target === source && target.valid() &&
+                    target.size == original && mode == GlassesDisplay3d.active && swap == StereoModePrefs.swapEyesSelected))
+                if (!current()) {
+                    status = "Output changed before capture"
+                    return@launch
+                }
+                if (trace) GlassesTrace.startRecording()
+                val start = SystemClock.elapsedRealtime()
+                val clock = CaptureClock()
+                val frame = size?.let { Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888) }
+                var count = 0
+                try {
+                    Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { worker ->
+                        var clip: Clip? = null
+                        try {
+                            if (kind == CaptureKind.Clip) withContext(worker) {
+                                check(Build.VERSION.SDK_INT >= 29 && size in supportedSizes(checkNotNull(original)))
+                                val encoder = Clip()
+                                clip = encoder
+                                encoder.begin(temp, checkNotNull(size))
+                            }
+                            status = "Capturing ${kind.name}"
+                            GlassesTrace.event("capture $kind source=$original output=$size dual=$mode swap=$swap")
+                            var held = false
+                            while (current()) {
+                                val now = SystemClock.elapsedRealtime()
+                                if (!clock.tick(now - start, paused)) break
+                                seconds = (clock.elapsed / 1000).toInt()
+                                if (paused != held) {
+                                    held = paused
+                                    withContext(worker) { clip?.pause(held) }
+                                    if (trace) GlassesTrace.pauseRecording(held)
+                                }
+                                if (held || target == null || frame == null) {
+                                    delay(100)
+                                    continue
+                                }
+                                if (!current()) break
+                                val result = target.copy(frame)
+                                if (!current()) break
+                                check(result == PixelCopy.SUCCESS) { "PixelCopy $result" }
+                                withContext(worker) {
+                                    if (count % 30 == 0) check(dir.usableSpace > 16_000_000)
+                                    if (kind == CaptureKind.Frame) {
+                                        temp.outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                                    } else checkNotNull(clip).draw(frame)
+                                }
+                                if (count++ % 30 == 0) GlassesTrace.event("capture frame=$count elapsedMs=${clock.elapsed}")
+                                if (kind == CaptureKind.Frame) break
+                                delay((34 - (SystemClock.elapsedRealtime() - now)).coerceAtLeast(1))
+                            }
+                        } finally {
+                            withContext(worker) { clip?.close() }
+                        }
+                    }
+                } finally {
+                    frame?.recycle()
+                    if (trace) {
+                        val data = GlassesTrace.finishRecording()
+                        withContext(Dispatchers.IO) { File(dir, "$name.txt").writeText(data) }
+                    }
+                }
+                if (target != null) {
+                    check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId())
+                    withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
+                }
+                status = "Saved ${file.name}"
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                // Boundary for vendor codec, PixelCopy, database and filesystem errors.
+                GlassesTrace.event("capture failed ${failure.javaClass.simpleName}")
+                status = "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { temp.delete() }
+                active = null
+                paused = false
+            }
+        }
+    }
+}

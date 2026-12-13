@@ -72,6 +72,7 @@ internal object HaloRemoteInputSession {
             sourceWidthPx = sourceWidthPx,
             sourceHeightPx = sourceHeightPx,
         )?.let { mapped ->
+            com.sole.cinevault.glasses.GlassesTrace.pointer(mapped.xFraction, mapped.yFraction, mapped.pressed, mapped.moveOnly)
             receiver?.invoke(mapped)
         }
     }
@@ -96,6 +97,7 @@ internal object HaloRemoteInputSession {
 
     /** A press turned into a scroll: forget the press so it can never click. */
     internal fun publishCancelPress() {
+        com.sole.cinevault.glasses.GlassesTrace.event("pointer cancelled")
         cancelReceiver?.invoke()
     }
 

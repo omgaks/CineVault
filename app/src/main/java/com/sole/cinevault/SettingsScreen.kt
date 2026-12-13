@@ -408,6 +408,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             val settingsContext = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { StereoModePrefs.load(settingsContext) }
+            com.sole.cinevault.glasses.capture.CaptureButton()
             Text(text = "Glasses screen size", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -867,6 +868,7 @@ fun SettingsScreen(
                 color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
+            com.sole.cinevault.glasses.capture.CaptureButton()
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
                 GlassActionRow(
                     icon = Icons.Filled.Info, iconTint = AccentAbout,

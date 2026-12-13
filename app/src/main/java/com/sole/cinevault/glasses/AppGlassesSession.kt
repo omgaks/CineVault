@@ -82,4 +82,5 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
+    com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
 }

@@ -114,7 +114,9 @@ internal fun AppCinemaVoidPad() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                GlassPill("Use tablet") { padOn = false }
+                GlassPill("Use tablet") { if (externalFilmPlaying) session.disable() else padOn = false }
+                if (!com.sole.cinevault.profiles.ParentalPolicy.isKids)
+                    GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
                 if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
                     GlassPill(if (zoomPercent == 100) "Zoom: fit" else "Zoom $zoomPercent% (tap to fit)") {
