@@ -182,7 +182,11 @@ private class CineVaultExternalPresentation(
                             // The glasses' own 3D mode makes their screen twice as wide. Watch for
                             // that so the app stays normal-looking without any switch to flip.
                             val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-                            val dualEyeWindow = looksLikeDualEyeDisplay(windowSize.width, windowSize.height)
+                            val dualEyeWindow = resolveDualEyeDisplay(
+                                windowSize.width,
+                                windowSize.height,
+                                GlassesDisplay3d.wideDetected,
+                            )
                             val display3dActive = GlassesDisplay3d.enabled ||
                                 (GlassesDisplay3d.autoDetect && dualEyeWindow)
                             androidx.compose.runtime.SideEffect {
