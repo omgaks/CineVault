@@ -1402,6 +1402,14 @@ fun VideoPlayerScreen(
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
         PlayerMainControlsChrome(
+            onDlnaSeek = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                { target ->
+                    val accepted = dlnaOwner.seek(target) { success ->
+                        if (!success) android.widget.Toast.makeText(context, "TV seek rejected", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    if (!accepted) android.widget.Toast.makeText(context, "TV seek unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } else null,
             onDlnaPlayPause = if (dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
                 dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
                 {
