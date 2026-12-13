@@ -517,7 +517,7 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             CineChip(
-                text = "Swap top/bottom eyes",
+                text = "Swap 3D eyes (SBS / TAB)",
                 selected = StereoModePrefs.swapEyesSelected,
                 onClick = { StereoModePrefs.setSwapEyes(settingsContext, !StereoModePrefs.swapEyesSelected) },
             )
