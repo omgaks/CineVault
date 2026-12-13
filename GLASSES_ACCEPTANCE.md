@@ -123,6 +123,8 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 | K11 | HDR and FFmpeg fallback preserve playback; normal host playback remains unchanged | NOT TESTED | |
 | K12 | Switch hardware modes, disconnect and reconnect; no stale detection or cursor projection | NOT TESTED | |
 
+| K13 | Native SBS swap reverses eye order without mirroring either image; disabling restores native passthrough | NOT TESTED | SDR only; verify position and audio continuity |
+
 ## Results log
 - 21 Nov, build 1967 (Ash): connect and first run looked fine; browsing, pointer, scroll, Back and screen size passed on his checklist up to row 25; rows 26, 27 and 29 not yet tested. Failed: a film started with the glasses pointer opened a second player (tablet blank, pad hidden, no controls); music hid the pad; scroll direction felt backwards; glasses controls did not match the real player.
 - Fix in the next build: the glasses show the real player screen; the tablet stays the pad; scroll direction setting (Reversed default); intro and calibration replay buttons. Rows above stay NOT TESTED until Ash confirms on that build.
@@ -131,7 +133,7 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 - The real player runs inside the glasses window. Some tablet-only actions (screen brightness swipe, picture-in-picture) still act on the tablet, not the glasses.
 - If a film is already playing on the tablet when the glasses are plugged in, the older mirror path is used (glasses controls bar), not the real player screen.
 - Unplugging the glasses mid-film ends a film that was opened on the glasses.
-- Top/Bottom conversion and eye swapping are implemented for the supported SDR GPU path. Native SBS eye swapping is not implemented.
+- Top/Bottom conversion and eye swapping are implemented for the supported SDR GPU path. Native SBS eye swapping is implemented through the optional SDR effects path; device validation pending.
 - Supported SDR 2D playback uses GPU mono duplication. HDR and unsupported playback paths retain original playback and may require switching the glasses to 2D. FFmpeg compatibility, secondary menus, subtitles and pointer hit-testing require physical validation.
 - 3D mode itself is switched with the glasses' own buttons; the app cannot switch it.
 
