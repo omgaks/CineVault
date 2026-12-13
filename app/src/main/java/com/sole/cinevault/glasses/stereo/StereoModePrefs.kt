@@ -15,12 +15,26 @@ internal object StereoModePrefs {
     var swapEyesSelected by mutableStateOf(false)
         private set
 
+    private var titleKey: String? = null
+
+    fun bindTitle(context: Context, path: String?) {
+        load(context)
+        titleKey = path?.takeIf { it.startsWith("/") }?.let {
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+            "swap_" + digest.take(16).joinToString("") { b -> "%02x".format(b) }
+        }
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val default = prefs.getBoolean(SWAP_KEY, false)
+        swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
+        swapEyesSelected = swapTopBottomEyes
+    }
+
     fun setSwapEyes(context: Context, enabled: Boolean) {
         load(context)
         swapTopBottomEyes = enabled
         swapEyesSelected = enabled
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(SWAP_KEY, enabled).apply()
+            .edit().putBoolean(titleKey ?: SWAP_KEY, enabled).apply()
     }
 
     private var loaded = false

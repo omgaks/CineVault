@@ -324,6 +324,11 @@ fun VideoPlayerScreen(
 
     // Picture enhancement (GPU filters). Installs its Media3 effect pipeline lazily, only
     // after the user first turns it on, so normal playback is untouched until then.
+    DisposableEffect(currentVideo.path) {
+        val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
+        prefs.bindTitle(context, currentVideo.path)
+        onDispose { prefs.bindTitle(context, null) }
+    }
     val pictureController = remember(exoPlayer) { PictureEnhanceController(context, exoPlayer, currentVideo.path) }
     DisposableEffect(pictureController) {
         PictureEnhanceRegistry.current = pictureController

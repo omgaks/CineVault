@@ -129,13 +129,14 @@ class PictureEnhanceController(
     var monoEyeInstalled by mutableStateOf(false)
         private set
     private var topBottomRequested = false
-    private var sbsSwapRequested = false
-    private var sbsSwapInstalled by mutableStateOf(false)
-    private val sbsSwapEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(sideBySide = true)
+    private var nativeSbsRequested = false
+    private var nativeSbsInstalled by mutableStateOf(false)
+    internal val stereoReady get() = nativeSbsInstalled && monoEyeInstalled
+    internal val processedFrames get() = live.frames
     private var topBottomInstalled by mutableStateOf(false)
 
-    fun hasEyeOutput(topBottom: Boolean, sbsSwap: Boolean = false): Boolean =
-        monoEyeInstalled && topBottomInstalled == topBottom && sbsSwapInstalled == sbsSwap
+    fun hasEyeOutput(topBottom: Boolean, nativeSbs: Boolean = false): Boolean =
+        monoEyeInstalled && topBottomInstalled == topBottom && nativeSbsInstalled == nativeSbs
     private var enhancementInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
@@ -143,11 +144,16 @@ class PictureEnhanceController(
     /** Called by the external surface owner; never installs an independent effects chain. */
     fun ownsPlayer(candidate: Player): Boolean = player === candidate
 
-    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, sbsSwap: Boolean = false) {
-        if (monoEyeRequested == enabled && topBottomRequested == topBottom && sbsSwapRequested == sbsSwap) return
+    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, nativeSbs: Boolean = false) {
+        if (monoEyeRequested == enabled && topBottomRequested == topBottom && nativeSbsRequested == nativeSbs) return
         monoEyeRequested = enabled
         topBottomRequested = topBottom
-        sbsSwapRequested = sbsSwap
+        nativeSbsRequested = nativeSbs
+        live.layout = when {
+            nativeSbs -> 1
+            topBottom -> 2
+            else -> 0
+        }
         applyEffects()
     }
     private var installedAtMs = 0L
@@ -231,7 +237,7 @@ class PictureEnhanceController(
             monoEyeInstalled = false
         }
         topBottomInstalled = false
-        sbsSwapInstalled = false
+        nativeSbsInstalled = false
         enhancementInstalled = false
         installedUpscale = null
         setupFailed = false
@@ -405,6 +411,7 @@ class PictureEnhanceController(
         val now = SystemClock.elapsedRealtime()
         val frames = live.frames
         anime4kStatus = when {
+            nativeSbsRequested || topBottomRequested -> "Packed stereo · per-eye filter only, upscaling off"
             !isActive -> "Anime4K · Off"
             !pipelineInstalled -> "Anime4K · Waiting"
             installedUpscale != null -> {
@@ -464,7 +471,7 @@ class PictureEnhanceController(
         val decoderRightAfterInstall = code in 4001..4005 && sinceInstall < 20_000L
         if (!frameProcessing && !decoderRightAfterInstall) return false
 
-        val eyeOutputFailed = monoEyeInstalled
+        val eyeOutputFailed = monoEyeInstalled || nativeSbsRequested
         failureHandled = true
         val cause = generateSequence<Throwable>(error) { it.cause }.last().message.orEmpty()
         lastError = "${error.errorCodeName}${if (cause.isNotBlank()) ": " + cause.take(140) else ""}"
@@ -584,10 +591,11 @@ class PictureEnhanceController(
         val format = player.videoFormat
         val verifiedSdr = format != null &&
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
-        val mono = monoEyeRequested && verifiedSdr
+        val mono = monoEyeRequested && verifiedSdr &&
+            (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
         if (failureHandled || setupFailed || !verifiedSdr) return
         if (pipelineInstalled && (monoEyeInstalled != mono ||
-                (mono && (topBottomInstalled != topBottomRequested || sbsSwapInstalled != sbsSwapRequested || enhancementInstalled != isActive)))) {
+                (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != isActive))))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
@@ -641,18 +649,21 @@ class PictureEnhanceController(
                     droppedFramePressure = badDropWindows > 0,
                 )
             )
-            val effects = if (monoEyeRequested && !isActive) {
+            val effects = if (monoEyeRequested && !nativeSbsRequested && !isActive) {
                 emptyList()
             } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
                 listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
             } else {
                 listOf(effect)
             }
-            val mono = monoEyeRequested && !hdr
-            player.setVideoEffects(if (mono) effects + (if (sbsSwapRequested) sbsSwapEffect else if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
+            val mono = monoEyeRequested && !hdr && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
+            // SBS already has the correct geometry. Swap and enhance within the same
+            // source-sized pass. The swap uniform changes without stopping the decoder.
+            player.setVideoEffects(if (mono && !nativeSbsRequested)
+                effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
             enhancementInstalled = !mono || isActive
             topBottomInstalled = mono && topBottomRequested
-            sbsSwapInstalled = mono && sbsSwapRequested
+            nativeSbsInstalled = mono && nativeSbsRequested
             monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true

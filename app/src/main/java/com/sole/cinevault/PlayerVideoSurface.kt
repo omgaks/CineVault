@@ -83,19 +83,19 @@ internal fun PlayerVideoSurface(
     val topBottomRequested = externalOwner &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
         stereoRenderPlan.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM
-    val sbsSwapRequested = nativeStereoOutput && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapEyesSelected
+    val nativeSbsRequested = nativeStereoOutput
     val monoEyeRequested = externalOwner &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested || sbsSwapRequested)
+        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested || nativeSbsRequested)
     if (externalOwner && pictureOwner != null) {
         androidx.compose.runtime.DisposableEffect(pictureOwner) {
             onDispose { pictureOwner.setMonoEyeOutput(false) }
         }
-        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested, sbsSwapRequested) {
-            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested, sbsSwapRequested)
+        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested, nativeSbsRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested, nativeSbsRequested)
         }
     }
-    val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, sbsSwapRequested) == true
+    val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
     val dualEyeVideo = nativeStereoOutput || matchingEyeOutput
 
     val convertedStereo = topBottomRequested && matchingEyeOutput
@@ -116,8 +116,15 @@ internal fun PlayerVideoSurface(
             hardware3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
         )
         val fullFrame3d = dualEyeVideo
+        val swapAvailable = nativeStereoOutput && pictureOwner?.stereoReady == true && !protectedHdr
+        androidx.compose.runtime.SideEffect {
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = nativeStereoOutput
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = swapAvailable
+        }
         androidx.compose.runtime.DisposableEffect(player) {
             onDispose {
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null

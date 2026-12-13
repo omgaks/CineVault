@@ -66,6 +66,8 @@ internal object ExternalPlayerHudState {
     var gestureStamp by mutableLongStateOf(0L)
 
     /** True when either native stereo or duplicated mono fills both eyes. */
+    var sbs by mutableStateOf(false)
+    var swapAvailable by mutableStateOf(false)
     var fullFrame3d by mutableStateOf(false)
     var nativeStereoFilm by mutableStateOf(false)
 

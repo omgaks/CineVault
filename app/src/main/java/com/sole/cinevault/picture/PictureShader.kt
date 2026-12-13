@@ -14,6 +14,8 @@ import androidx.media3.effect.GlShaderProgram
 
 class PictureLiveParams {
     @Volatile var current: PictureShaderParams = PictureShaderParams.OFF
+    // 0 = flat, 1 = side-by-side, 2 = top/bottom. Read once per frame.
+    @Volatile var layout: Int = 0
     @Volatile var frames: Long = 0L
     /** P7 transient workload scale; never persisted or used to change the effect list. */
     @Volatile var performanceScale: Float = 1f
@@ -56,6 +58,10 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.use()
             glProgram.setSamplerTexIdUniform("uTexSampler",inputTexId,0)
             glProgram.setFloatsUniform("uTexel",texel)
+            val layout = live.layout
+            glProgram.setFloatUniform("uLayout", layout.toFloat())
+            glProgram.setFloatUniform("uSwap", if (layout == 1 &&
+                com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             glProgram.setFloatUniform("uAmount",p.amount)
             glProgram.setFloatUniform("uSharpen",p.sharpen)
             glProgram.setFloatUniform("uDeband",p.deband)
@@ -109,6 +115,7 @@ void main(){gl_Position=aFramePosition;vTexSamplingCoord=aFramePosition.xy*0.5+0
 precision highp float;
 uniform sampler2D uTexSampler;
 uniform vec2 uTexel;
+uniform float uLayout,uSwap;
 uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uSeed;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
 uniform float uAnimeEnabled,uAnimeLine,uAnimeFlat,uAnimeHalo;
@@ -133,17 +140,30 @@ float skinMask(vec3 c){
   *smoothstep(0.05,0.14,chroma)*(1.0-smoothstep(0.50,0.70,chroma));
 }
 
+// Clamp every filter tap to texel centers within its source eye. Linear
+// sampling exactly on the packed seam would otherwise blend unrelated pixels.
+vec2 eyeOrigin;
+vec2 eyeSize;
+vec4 eyeSample(vec2 tap) {
+ return texture2D(uTexSampler,clamp(tap,eyeOrigin+0.5*uTexel,eyeOrigin+eyeSize-0.5*uTexel));
+}
 void main(){
- vec2 uv=vTexSamplingCoord; vec3 e0=texture2D(uTexSampler,uv).rgb;
+ eyeSize = uLayout<0.5 ? vec2(1.0) : (uLayout<1.5 ? vec2(0.5,1.0) : vec2(1.0,0.5));
+ vec2 eyeUv=fract(vTexSamplingCoord/eyeSize);
+ eyeOrigin=floor(vTexSamplingCoord/eyeSize)*eyeSize;
+ if(uSwap>0.5) eyeOrigin.x=0.5-eyeOrigin.x;
+ vec2 eyePixel=floor(eyeUv*eyeSize/uTexel)+0.5;
+ if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize;
+ vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=eyeSample(uv).rgb;
  if(uAmount<=0.002){gl_FragColor=vec4(e0,1.0);return;} vec3 e=e0;
 
  // P3 edge-aware gradient repair.
  if(uDeband>0.01){
-  vec2 seedXY=gl_FragCoord.xy+vec2(uSeed*61.0,uSeed*29.0);
+  vec2 seedXY=eyePixel+vec2(uSeed*61.0,uSeed*29.0);
   float radiusPx=1.5+3.2*uDeband+0.8*(rand(seedXY)-0.5);
   vec2 dx=vec2(radiusPx*uTexel.x,0.0),dy=vec2(0.0,radiusPx*uTexel.y);
-  vec3 l=texture2D(uTexSampler,uv-dx).rgb,r=texture2D(uTexSampler,uv+dx).rgb;
-  vec3 t=texture2D(uTexSampler,uv-dy).rgb,b=texture2D(uTexSampler,uv+dy).rgb;
+  vec3 l=eyeSample(uv-dx).rgb,r=eyeSample(uv+dx).rgb;
+  vec3 t=eyeSample(uv-dy).rgb,b=eyeSample(uv+dy).rgb;
   float y0=luma709(e0),yl=luma709(l),yr=luma709(r),yt=luma709(t),yb=luma709(b);
   float gh=abs(yr-yl),gv=abs(yb-yt),wh=1.0/(0.001+gh),wv=1.0/(0.001+gv);
   float ws=wh+wv; wh/=ws; wv/=ws;
@@ -161,10 +181,10 @@ void main(){
 
  // P3 chroma reconstruction.
  if(uDeband>0.01){
-  vec3 cl=texture2D(uTexSampler,uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 cr=texture2D(uTexSampler,uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 ct=texture2D(uTexSampler,uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 cb=texture2D(uTexSampler,uv+vec2(0.0,uTexel.y)).rgb;
+  vec3 cl=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
+  vec3 cr=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
+  vec3 ct=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
+  vec3 cb=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
   float yc=luma709(e);
   float yl=luma709(cl),yr=luma709(cr),yt=luma709(ct),yb=luma709(cb);
   float lumaEdge=max(abs(yr-yl),abs(yb-yt));
@@ -180,14 +200,14 @@ void main(){
 
  // P4/P5 Anime + Animation line/reconstruction engine.
  if(uAnimeEnabled>0.5){
-  vec3 aL=texture2D(uTexSampler,uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 aR=texture2D(uTexSampler,uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 aT=texture2D(uTexSampler,uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 aB=texture2D(uTexSampler,uv+vec2(0.0,uTexel.y)).rgb;
-  vec3 aTL=texture2D(uTexSampler,uv-vec2(uTexel.x,uTexel.y)).rgb;
-  vec3 aTR=texture2D(uTexSampler,uv+vec2(uTexel.x,-uTexel.y)).rgb;
-  vec3 aBL=texture2D(uTexSampler,uv+vec2(-uTexel.x,uTexel.y)).rgb;
-  vec3 aBR=texture2D(uTexSampler,uv+vec2(uTexel.x,uTexel.y)).rgb;
+  vec3 aL=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
+  vec3 aR=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
+  vec3 aT=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
+  vec3 aB=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
+  vec3 aTL=eyeSample(uv-vec2(uTexel.x,uTexel.y)).rgb;
+  vec3 aTR=eyeSample(uv+vec2(uTexel.x,-uTexel.y)).rgb;
+  vec3 aBL=eyeSample(uv+vec2(-uTexel.x,uTexel.y)).rgb;
+  vec3 aBR=eyeSample(uv+vec2(uTexel.x,uTexel.y)).rgb;
 
   float ac=luma709(e);
   float al=luma709(aL),ar=luma709(aR),at=luma709(aT),ab=luma709(aB);
@@ -232,10 +252,10 @@ void main(){
  // P6-S2 Movie Engine. Conservative live-action detail recovery in the same GPU pass.
  // Texture/grain, skin, chroma boundaries and already-hard edges suppress recovery.
  if(uMovieEnabled>0.5 && uMovieDetail>0.001){
-  vec3 mL=texture2D(uTexSampler,uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 mR=texture2D(uTexSampler,uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 mT=texture2D(uTexSampler,uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 mB=texture2D(uTexSampler,uv+vec2(0.0,uTexel.y)).rgb;
+  vec3 mL=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
+  vec3 mR=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
+  vec3 mT=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
+  vec3 mB=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
   float mc=luma709(e),ml=luma709(mL),mr=luma709(mR),mt=luma709(mT),mb=luma709(mB);
   float localMin=min(mc,min(min(ml,mr),min(mt,mb)));
   float localMax=max(mc,max(max(ml,mr),max(mt,mb)));
@@ -263,10 +283,10 @@ void main(){
  }
 
  // CAS-style adaptive sharpen. Film keeps protection, but the ceiling preserves a meaningful user-visible range.
- vec3 sb=texture2D(uTexSampler,uv+vec2(0.0,-uTexel.y)).rgb;
- vec3 sd=texture2D(uTexSampler,uv+vec2(-uTexel.x,0.0)).rgb;
- vec3 sf=texture2D(uTexSampler,uv+vec2(uTexel.x,0.0)).rgb;
- vec3 sh=texture2D(uTexSampler,uv+vec2(0.0,uTexel.y)).rgb;
+ vec3 sb=eyeSample(uv+vec2(0.0,-uTexel.y)).rgb;
+ vec3 sd=eyeSample(uv+vec2(-uTexel.x,0.0)).rgb;
+ vec3 sf=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
+ vec3 sh=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
  vec3 mn=min(min(min(sd,e),min(sf,sb)),sh),mx=max(max(max(sd,e),max(sf,sb)),sh);
  vec3 amp=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(0.0001)),0.0,1.0));
  float localSpan=max(max(mx.r-mn.r,mx.g-mn.g),mx.b-mn.b);
@@ -281,13 +301,13 @@ void main(){
  float vib=uColour*(1.0-chroma)*(1.0-0.75*skin);
  col=clamp(mix(vec3(lum),col,1.0+1.6*vib),0.0,1.0);
 
- float lo=luma709(col); vec2 ns=gl_FragCoord.xy+vec2(uSeed*113.0,uSeed*71.0);
+ float lo=luma709(col); vec2 ns=eyePixel+vec2(uSeed*113.0,uSeed*71.0);
  float n=rand(ns)+rand(ns*1.37+17.0)-1.0;
  float mask=smoothstep(0.03,0.12,lo)*(1.0-0.5*smoothstep(0.85,1.0,lo));
  col+=n*(uDeband*(0.85/255.0)+uGrain*0.035)*mask;
 
  vec3 outc=mix(e0,clamp(col,0.0,1.0),uAmount);
- if(uSplit>0.0){float sx=vTexSamplingCoord.x;if(sx>uSplit)outc=e0;}
+ if(uSplit>0.0){float sx=eyeUv.x;if(sx>uSplit)outc=e0;}
  gl_FragColor=vec4(outc,1.0);
 }"""
     }

@@ -122,6 +122,14 @@ internal fun AppCinemaVoidPad() {
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
+                if (externalFilmPlaying && ExternalPlayerHudState.sbs) {
+                    val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
+                    if (ExternalPlayerHudState.swapAvailable) {
+                        GlassPill("Swap Eyes — L ↔ R", selected = prefs.swapEyesSelected) {
+                            prefs.setSwapEyes(traceContext, !prefs.swapEyesSelected)
+                        }
+                    } else Text("Swap unavailable · requires supported SDR output", color = AmberCore)
+                }
                 GlassesDisplayModePill(traceContext)
                 GlassSizeCapsule(
                     scale = GlassesScreenSize.scale,
