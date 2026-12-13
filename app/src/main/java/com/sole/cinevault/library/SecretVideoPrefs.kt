@@ -24,6 +24,7 @@ private const val SECRET_FOLDERS_KEY = "secret_folder_paths"
 // is slow, and this store is read on every screen redraw.
 @Volatile private var cachedSecurePrefs: SharedPreferences? = null
 @Volatile private var legacyMigrationChecked = false
+internal val secretVisibilityRevision = java.util.concurrent.atomic.AtomicLong()
 
 private fun securePrefs(context: Context): SharedPreferences {
     cachedSecurePrefs?.let { return it }
@@ -86,6 +87,7 @@ fun saveSecretVideoPaths(context: Context, paths: Set<String>) {
         .edit()
         .putStringSet(SECRET_PATHS_KEY, paths)
         .apply()
+    secretVisibilityRevision.incrementAndGet()
 }
 
 fun loadSecretFolderPaths(context: Context): Set<String> {
@@ -102,6 +104,7 @@ fun saveSecretFolderPaths(context: Context, paths: Set<String>) {
         .edit()
         .putStringSet(SECRET_FOLDERS_KEY, paths)
         .apply()
+    secretVisibilityRevision.incrementAndGet()
 }
 
 fun videoIsInsideSecretFolder(videoPath: String, secretFolders: Set<String>): Boolean {

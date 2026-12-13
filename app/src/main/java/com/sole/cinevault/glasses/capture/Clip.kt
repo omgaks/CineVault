@@ -67,7 +67,8 @@ internal class Clip : AutoCloseable {
             prepare()
         }
         surface = recorder.surface
-        check(eglInitialize(display, null, 0, null, 0))
+        val version = IntArray(2)
+        check(eglInitialize(display, version, 0, version, 1))
         val attrs = intArrayOf(EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES_BIT,
             EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, 0x3142, 1, EGL_NONE)
         val configs = arrayOfNulls<android.opengl.EGLConfig>(1)

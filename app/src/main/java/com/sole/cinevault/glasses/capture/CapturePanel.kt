@@ -35,12 +35,13 @@ internal fun CapturePanel(connected: Boolean) {
     var selected by remember(source) { mutableStateOf<FrameSize?>(null) }
     var ready by remember(source) { mutableStateOf(false) }
     LaunchedEffect(source, connected, state.active) {
+        ready = false
         if (state.active != null || !connected || source == null) return@LaunchedEffect
         try {
             if (!source.allowed(context.applicationContext)) return@LaunchedEffect
             var last: FrameSize? = null
             while (isActive) {
-                ready = source.valid()
+                ready = source === state.source && source.valid()
                 val size = if (ready) source.size else null
                 if (last != size) {
                     last = size

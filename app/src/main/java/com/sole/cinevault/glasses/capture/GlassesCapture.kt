@@ -109,6 +109,7 @@ internal object GlassesCapture {
         if (active != null || window == null || ParentalPolicy.isKids) return
         val target = if (kind == CaptureKind.Trace) null else source?.takeIf { it.valid() } ?: return
         val profile = ProfileStore.activeProfileId()
+        val privacyRevision = secretVisibilityRevision.get()
         val app = context.applicationContext
         val dir = directory(app)
         val original = target?.size
@@ -136,7 +137,7 @@ internal object GlassesCapture {
                     return@launch
                 }
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
-                    window != null && (target == null || (target === source && target.valid() &&
+                    window != null && (target == null || (target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
                     target.size == original && mode == GlassesDisplay3d.active && swap == StereoModePrefs.swapEyesSelected))
                 if (!current()) {
                     status = "Output changed before capture"
@@ -145,9 +146,12 @@ internal object GlassesCapture {
                 if (trace) GlassesTrace.startRecording()
                 val start = SystemClock.elapsedRealtime()
                 val clock = CaptureClock()
-                val frame = size?.let { Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888) }
+                var allocated: Bitmap? = null
                 var count = 0
+                val power = app.getSystemService(PowerManager::class.java)
                 try {
+                    val frame = size?.let { Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888) }
+                    allocated = frame
                     Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { worker ->
                         var clip: Clip? = null
                         try {
@@ -177,11 +181,21 @@ internal object GlassesCapture {
                                 val result = target.copy(frame)
                                 if (!current()) break
                                 check(result == PixelCopy.SUCCESS) { "PixelCopy $result" }
-                                withContext(worker) {
-                                    if (count % 30 == 0) check(dir.usableSpace > 16_000_000)
+                                val written = withContext(worker) {
+                                    if (count % 30 == 0) {
+                                        if (dir.usableSpace < 16_000_000) return@withContext false
+                                        if (Build.VERSION.SDK_INT >= 29 && power != null &&
+                                            power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)
+                                            return@withContext false
+                                    }
                                     if (kind == CaptureKind.Frame) {
                                         temp.outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                                     } else checkNotNull(clip).draw(frame)
+                                    true
+                                }
+                                if (!written) {
+                                    stop("storage or thermal limit")
+                                    break
                                 }
                                 if (count++ % 30 == 0) GlassesTrace.event("capture frame=$count elapsedMs=${clock.elapsed}")
                                 if (kind == CaptureKind.Frame) break
@@ -192,14 +206,15 @@ internal object GlassesCapture {
                         }
                     }
                 } finally {
-                    frame?.recycle()
+                    allocated?.recycle()
                     if (trace) {
                         val data = GlassesTrace.finishRecording()
                         withContext(Dispatchers.IO) { File(dir, "$name.txt").writeText(data) }
                     }
                 }
                 if (target != null) {
-                    check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId())
+                    check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids &&
+                        profile == ProfileStore.activeProfileId() && secretVisibilityRevision.get() == privacyRevision)
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
                 status = "Saved ${file.name}"

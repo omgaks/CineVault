@@ -82,7 +82,7 @@ internal fun AppCinemaVoidPad() {
     androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, externalFilmPlaying, padOn) {
         GlassesTrace.log(traceContext, "app pad: active=${session.active} localView=$filmPlaying projectedFilm=$externalFilmPlaying padOn=$padOn")
     }
-    if (!session.active || filmPlaying) return
+    if (!session.active || (filmPlaying && !externalFilmPlaying)) return
 
     if (padOn || externalFilmPlaying) {
         Box(modifier = Modifier.fillMaxSize()) {
