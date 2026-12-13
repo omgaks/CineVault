@@ -139,6 +139,7 @@ private class CineVaultExternalPresentation(
         GlassesScreenSize.bind(context, display.name)
         com.sole.cinevault.glasses.halo.PadScrollPrefs.load(context)
         GlassesDisplay3d.load(context)
+        com.sole.cinevault.glasses.stereo.StereoModePrefs.load(context)
         GlassesBackBridge.handler = { backDispatcher.onBackPressed() }
 
         val composeView = ComposeView(context).apply {
@@ -321,6 +322,7 @@ private class CineVaultExternalPresentation(
         finished = true
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)
+        GlassesDisplay3d.wideDetected = false
         super.dismiss() // runs onStop while the lifecycle is still alive
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
