@@ -83,18 +83,19 @@ internal fun PlayerVideoSurface(
     val topBottomRequested = externalOwner &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
         stereoRenderPlan.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM
+    val sbsSwapRequested = nativeStereoOutput && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapEyesSelected
     val monoEyeRequested = externalOwner &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested)
+        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested || sbsSwapRequested)
     if (externalOwner && pictureOwner != null) {
         androidx.compose.runtime.DisposableEffect(pictureOwner) {
             onDispose { pictureOwner.setMonoEyeOutput(false) }
         }
-        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested) {
-            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested)
+        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested, sbsSwapRequested) {
+            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested, sbsSwapRequested)
         }
     }
-    val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested) == true
+    val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, sbsSwapRequested) == true
     val dualEyeVideo = nativeStereoOutput || matchingEyeOutput
 
     val convertedStereo = topBottomRequested && matchingEyeOutput
