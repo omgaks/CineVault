@@ -207,12 +207,8 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-val debugUnitTestTasks = tasks.withType<Test>().matching {
-    name.contains("debug", ignoreCase = true)
-}
-
 val jacocoTestReport by tasks.registering(JacocoReport::class) {
-    dependsOn(debugUnitTestTasks)
+    dependsOn("testDebugUnitTest")
 
     reports {
         xml.required.set(true)
@@ -234,6 +230,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
 
     classDirectories.setFrom(
         files(
+            // AGP 9 built-in Kotlin and Java compiler outputs.
+            fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
+                exclude(coverageExclusions)
+            },
+            fileTree(layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes")) {
+                exclude(coverageExclusions)
+            },
             fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
                 exclude(coverageExclusions)
             },
@@ -243,6 +246,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
         ),
     )
     sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    doLast {
+        val xml = reports.xml.outputLocation.get().asFile.readText()
+        val lines = Regex("""<counter type="LINE" missed="(\d+)" covered="(\d+)"/>""")
+            .findAll(xml).lastOrNull() ?: error("JaCoCo report contains no line counters")
+        val (missed, covered) = lines.destructured
+        logger.lifecycle("JaCoCo line coverage: $covered of ${missed.toLong() + covered.toLong()}")
+    }
     executionData.setFrom(
         fileTree(layout.buildDirectory) {
             include("jacoco/testDebugUnitTest.exec")
@@ -251,6 +261,6 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
     )
 }
 
-debugUnitTestTasks.configureEach {
-    finalizedBy(jacocoTestReport)
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") finalizedBy(jacocoTestReport)
 }

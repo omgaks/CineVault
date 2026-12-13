@@ -117,4 +117,22 @@ class ExternalCineVaultRenderHostTest {
             runtime.snapshot,
         )
     }
+
+    @Test
+    fun onlyTheRequestedShowingPresentationMayTakeTheHostSurface() {
+        val local = SharedCineVaultExternalRuntimeState(false, null)
+        val requested = resolveGlassesDisplayMode(true, 41, "Glasses")
+        assertEquals(local, confirmedExternalSession(requested) { false })
+        assertEquals(local, confirmedExternalSession(requested) { it == 42 })
+        assertEquals(
+            SharedCineVaultExternalRuntimeState(true, 41),
+            confirmedExternalSession(requested) { it == 41 },
+        )
+        // Backgrounding, unplugging and late dismissals must restore local ownership.
+        assertEquals(local, confirmedExternalSession(requested.copy(displayModeEnabled = false)) { true })
+        assertEquals(local, confirmedExternalSession(requested.copy(externalDisplayConnected = false)) { true })
+        assertEquals(local, confirmedExternalSession(resolveGlassesDisplayMode(false, null, null)) {
+            error("Normal playback must not query a Presentation")
+        })
+    }
 }

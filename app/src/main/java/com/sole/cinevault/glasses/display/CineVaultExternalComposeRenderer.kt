@@ -60,13 +60,30 @@ class CineVaultExternalComposeRenderer(
 ) : ExternalCineVaultRenderer {
 
     private var presentation: CineVaultExternalPresentation? = null
-    private var attachedDisplayId: Int? = null
+    private var attachedDisplayId by mutableStateOf<Int?>(null)
 
     override fun attach(displayId: Int) {
         if (attachedDisplayId == displayId && presentation?.isShowing == true) return
         detach()
         val display = findDisplay(displayId) ?: return
-        presentation = CineVaultExternalPresentation(activity, display).also { it.show() }
+        if (!display.isValid || activity.isFinishing || activity.isDestroyed) return
+        val window = CineVaultExternalPresentation(activity, display)
+        window.setOnDismissListener {
+            // A queued dismissal from the previous display must not clear its successor.
+            if (presentation === window) {
+                presentation = null
+                attachedDisplayId = null
+            }
+        }
+        try {
+            window.show()
+        } catch (removed: android.view.WindowManager.InvalidDisplayException) {
+            // The display vanished between enumeration and WindowManager.addView.
+            window.dismiss()
+            android.util.Log.w("CineVaultDisplay", "External display removed during attach")
+            return
+        }
+        presentation = window
         attachedDisplayId = displayId
     }
 
@@ -310,9 +327,7 @@ private class CineVaultExternalPresentation(
     }
 
     override fun onStop() {
-        // Dismissing marks the lifecycle DESTROYED first; Android then calls onStop and a
-        // DESTROYED lifecycle can never go back to CREATED (that crashed on unplug and on
-        // closing the app). Only step down when we are not already finished.
+        // A late onStop after teardown must never resurrect a destroyed lifecycle.
         if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
             lifecycleRegistry.currentState = Lifecycle.State.CREATED
         }
