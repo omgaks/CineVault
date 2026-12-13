@@ -49,7 +49,15 @@ fun rememberSharedCineVaultExternalRuntime(
 
     // Window operations belong to committed compositions. A failed or lost
     // Presentation must never leave the host surface hidden.
-    androidx.compose.runtime.LaunchedEffect(runtime, modeState) {
+    val lost = renderer.lostWindow
+    val initialLossCount = remember(runtime, modeState) { lost }
+    androidx.compose.runtime.LaunchedEffect(runtime, modeState, lost) {
+        if (modeState.active && lost != initialLossCount) {
+            runtime.release()
+            // At most one repair for an unsolicited dismissal on an unchanged display.
+            if (lost - initialLossCount > 1) return@LaunchedEffect
+            kotlinx.coroutines.delay(250)
+        }
         runtime.apply(modeState)
         val id = runtime.snapshot.externalDisplayId
         if (id != null && !renderer.isAttachedTo(id)) runtime.release()

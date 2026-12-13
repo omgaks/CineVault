@@ -62,6 +62,9 @@ class CineVaultExternalComposeRenderer(
     private var presentation: CineVaultExternalPresentation? = null
     private var attachedDisplayId by mutableStateOf<Int?>(null)
 
+    internal var lostWindow by mutableStateOf(0)
+        private set
+
     override fun attach(displayId: Int) {
         if (attachedDisplayId == displayId && presentation?.isShowing == true) return
         detach()
@@ -73,6 +76,7 @@ class CineVaultExternalComposeRenderer(
             if (presentation === window) {
                 presentation = null
                 attachedDisplayId = null
+                lostWindow++
             }
         }
         try {
@@ -261,7 +265,13 @@ private class CineVaultExternalPresentation(
                                         GlassesTextInputHost { CineVaultRoot() }
                                     }
 
-                                    ExternalCanonicalVideoLayer()
+                                    // Project the host-owned UI only, never a second player.
+                                    com.sole.cinevault.glasses.PlayerOutput.external?.let { film ->
+                                        Box(Modifier.fillMaxSize().graphicsLayer {
+                                            scaleX = appScale
+                                            scaleY = appScale
+                                        }) { film() }
+                                    }
 
                                     if (filmActive) {
                                         if (fullFrameFilm) {
@@ -323,27 +333,33 @@ private class CineVaultExternalPresentation(
 
     override fun onStart() {
         super.onStart()
-        lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        if (lifetime.canStart(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
+            lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        }
     }
 
     override fun onStop() {
         // A late onStop after teardown must never resurrect a destroyed lifecycle.
-        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+        if (lifetime.canStop(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
             lifecycleRegistry.currentState = Lifecycle.State.CREATED
         }
         super.onStop()
     }
 
-    private var finished = false
+    private val lifetime = PresentationLifetime()
 
     override fun dismiss() {
-        if (finished) return
-        finished = true
+        if (!lifetime.beginDismiss()) return
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)
         GlassesDisplay3d.wideDetected = false
-        super.dismiss() // runs onStop while the lifecycle is still alive
-        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
-        viewModelStore.clear()
+        try {
+            super.dismiss() // Android calls onStop while the lifecycle is still alive.
+        } finally {
+            if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+                lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+            }
+            viewModelStore.clear()
+        }
     }
 }

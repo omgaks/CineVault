@@ -205,6 +205,7 @@ internal fun PlayerVideoSurface(
                     translationY = if (cinemaVoidHost) 0f else surfaceOffsetY,
                     alpha = if (cinemaVoidHost) 0f else 1f,
                 ),
+            onRelease = { view -> view.player = null },
             factory = { context ->
                 StereoSubtitlePlayerView(context).apply {
                     duplicateSubtitleEyes = dualEyeVideo

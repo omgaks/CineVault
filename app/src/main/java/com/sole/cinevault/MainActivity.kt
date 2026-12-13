@@ -17,8 +17,6 @@ import com.sole.cinevault.tvmode.TvShelfItem
 import com.sole.cinevault.glasses.AppCinemaVoidPad
 import com.sole.cinevault.glasses.ExternalPlayRequest
 import com.sole.cinevault.glasses.GlassesFilmOwner
-import com.sole.cinevault.glasses.LocalAppGlassesSession
-import com.sole.cinevault.glasses.shouldOpenFilmOnGlasses
 import com.sole.cinevault.glasses.BrowseRoute
 import com.sole.cinevault.glasses.ProvideAppGlassesSession
 import com.sole.cinevault.glasses.browseRouteFromSession
@@ -525,7 +523,7 @@ fun CineVaultApp() {
     }
     // Folder or NAS sync runs quietly once the library is known, when it is set up.
     LaunchedEffect(allLibraryVideos.isNotEmpty()) {
-        if (allLibraryVideos.isNotEmpty()) {
+        if (isHostCopy && allLibraryVideos.isNotEmpty()) {
             kotlinx.coroutines.delay(5_000)
             com.sole.cinevault.sync.FolderSync.autoRun(context)
             com.sole.cinevault.sync.WifiSync.autoRun(context)
@@ -540,19 +538,14 @@ fun CineVaultApp() {
     val current = backStack.last()
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
 
-    // With glasses connected, a film opens in the glasses copy of the app (the real player
-    // screen, on the glasses) and this tablet stays the touchpad. The glasses copy itself
-    // has no session of its own, so it keeps pushing the player onto its own stack.
-    val filmOnGlassesSession = LocalAppGlassesSession.current
+    // A Presentation may disappear at any time. Only the host owns a player route.
     fun push(dest: Destination) {
         // Areas a Kids profile can never open.
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids &&
             (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
                 dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
         ) return
-        if (dest is Destination.Player &&
-            shouldOpenFilmOnGlasses(isHostCopy, filmOnGlassesSession?.active == true)
-        ) {
+        if (dest is Destination.Player && !isHostCopy) {
             GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
         } else {
             backStack = backStack + dest
@@ -574,11 +567,14 @@ fun CineVaultApp() {
     }
     fun replaceTop(dest: Destination) { backStack = backStack.dropLast(1) + dest }
 
-    // Glasses copy: open the film the tablet asked for.
+    // Consume an external selection even if the display unplugged in the meantime.
     val pendingFilm = GlassesFilmOwner.request
     LaunchedEffect(pendingFilm) {
-        if (!isHostCopy && pendingFilm != null) {
-            GlassesFilmOwner.take()?.let { push(Destination.Player(it.video, it.mediaType, it.episodeList)) }
+        if (isHostCopy && pendingFilm != null) {
+            GlassesFilmOwner.take()?.let {
+                val next = Destination.Player(it.video, it.mediaType, it.episodeList)
+                if (current is Destination.Player) replaceTop(next) else push(next)
+            }
         }
     }
 

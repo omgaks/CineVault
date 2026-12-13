@@ -72,14 +72,14 @@ internal fun AppCinemaVoidPad() {
     // Only when the tablet itself shows the player screen (which has its own pad). Music or a
     // film shown on the glasses must not take the touchpad away.
     val filmPlaying = GlassesFilmOwner.hostShowsPlayer
-    val externalFilmPlaying = GlassesFilmOwner.externalShowsPlayer
+    val externalFilmPlaying = PlayerOutput.external != null
     val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
     val canTransformVideo = externalFilmPlaying && !nativeStereo
     // Resets whenever a different pair of glasses is connected.
     var padOn by remember(session.display.displayId) { mutableStateOf(true) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, padOn) {
-        GlassesTrace.log(traceContext, "app pad: active=${session.active} filmPlaying=$filmPlaying padOn=$padOn")
+    androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, externalFilmPlaying, padOn) {
+        GlassesTrace.log(traceContext, "app pad: active=${session.active} localView=$filmPlaying projectedFilm=$externalFilmPlaying padOn=$padOn")
     }
     if (!session.active || filmPlaying) return
 

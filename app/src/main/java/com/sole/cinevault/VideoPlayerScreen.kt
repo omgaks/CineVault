@@ -881,7 +881,82 @@ fun VideoPlayerScreen(
         if (!remoteKeysMenuOpen && !chromeUi.showControls) runCatching { remoteKeyFocus.requestFocus() }
     }
 
-    BoxWithConstraints(
+    // Slice 69: downstream surfaces now consume the immutable
+    // PlayerSurfaceLayout snapshot directly instead of unpacking 20+ aliases.
+
+    // Slice 61: playlist navigation, Smart Segment runtime, credits-driven
+    // next-episode triggering, and countdown completion now live together.
+    val episodeRuntime = rememberPlayerEpisodeRuntime(
+        smartSegmentRepository = smartSegmentRepository,
+        currentVideo = currentVideo,
+        episodeList = episodeList,
+        isCurrentTvShow = isCurrentTvShow,
+        isRestrictedFolderMedia = isRestrictedFolderMedia,
+        smartSegmentResult = smartSegmentResult,
+        duration = duration,
+        position = position,
+        showNextEpisodeOverlay = showNextEpisodeOverlay,
+        nextEpisodeDismissed = nextEpisodeDismissed,
+        pendingNextEpisode = pendingNextEpisode,
+        isPlaying = isPlaying,
+        isVideoEnded = isVideoEnded,
+        onSmartSegmentResultChanged = { smartSegmentResult = it },
+        onPendingNextEpisodeChanged = { pendingNextEpisode = it },
+        onNextEpisodeCountdownChanged = { nextEpisodeCountdown = it },
+        onShowNextEpisodeOverlayChanged = { showNextEpisodeOverlay = it },
+        onCurrentMediaTypeChanged = { currentMediaType = it },
+        onCurrentVideoChanged = {
+        playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
+        playbackRecovery.resetForNewVideo()
+        currentVideo = it
+    },
+        onPlayNext = onPlayNext,
+    )
+    val currentMeta = episodeRuntime.currentMeta
+    LaunchedEffect(currentVideo.path, currentMeta?.genres) {
+        pictureController.bindVideo(
+            path = currentVideo.path,
+            fileName = currentVideo.name,
+            genres = currentMeta?.genres.orEmpty(),
+        )
+    }
+    val activeSmartSegment = episodeRuntime.activeSmartSegment
+    val exactSceneSegment = episodeRuntime.exactSceneSegment
+    val creditsSegment = episodeRuntime.creditsSegment
+    val showPrevNextButtons = episodeRuntime.showPrevNextButtons
+    val hasNextVideo = episodeRuntime.hasNextVideo
+
+    // When a film or episode finishes and nothing is queued to play next, leave the player
+    // for the page it was opened from (the episode list, or the library for a film) so the
+    // next thing can be picked there, instead of parking on a replay button.
+    LaunchedEffect(isVideoEnded, autoPlayEnabled, hasNextVideo) {
+        if (isVideoEnded && !(autoPlayEnabled && hasNextVideo)) {
+            kotlinx.coroutines.delay(900)
+            if (isVideoEnded) latestOnBack()
+        }
+    }
+
+    // A film flagged as having a scene after the credits but with no exact time: work out
+    // a likely start from audio + subtitles and show it with a confidence percentage.
+    PlayerFilmLoudnessEffect(
+        scanner = filmLoudnessScanner,
+        filePath = currentVideo.path,
+        duration = duration,
+        seed = currentVideo.path.hashCode()
+    )
+
+    PlayerSceneDetectionEffect(
+        runner = sceneDetectionRunner,
+        filePath = currentVideo.path,
+        isTvEpisode = isCurrentTvShow,
+        result = smartSegmentResult,
+        position = position,
+        duration = duration,
+        subtitleUri = trackUi.originalUri,
+        onResult = { smartSegmentResult = it }
+    )
+
+    com.sole.cinevault.glasses.PlayerOutput.Surface(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
@@ -950,81 +1025,6 @@ fun VideoPlayerScreen(
             setAudioSyncMs = { audioSyncMs = it },
             setShowControls = { chromeUi.showControls = it },
             incrementMenuTouchKey = { studioUi.menuTouchKey++ },
-        )
-
-        // Slice 69: downstream surfaces now consume the immutable
-        // PlayerSurfaceLayout snapshot directly instead of unpacking 20+ aliases.
-
-        // Slice 61: playlist navigation, Smart Segment runtime, credits-driven
-        // next-episode triggering, and countdown completion now live together.
-        val episodeRuntime = rememberPlayerEpisodeRuntime(
-            smartSegmentRepository = smartSegmentRepository,
-            currentVideo = currentVideo,
-            episodeList = episodeList,
-            isCurrentTvShow = isCurrentTvShow,
-            isRestrictedFolderMedia = isRestrictedFolderMedia,
-            smartSegmentResult = smartSegmentResult,
-            duration = duration,
-            position = position,
-            showNextEpisodeOverlay = showNextEpisodeOverlay,
-            nextEpisodeDismissed = nextEpisodeDismissed,
-            pendingNextEpisode = pendingNextEpisode,
-            isPlaying = isPlaying,
-            isVideoEnded = isVideoEnded,
-            onSmartSegmentResultChanged = { smartSegmentResult = it },
-            onPendingNextEpisodeChanged = { pendingNextEpisode = it },
-            onNextEpisodeCountdownChanged = { nextEpisodeCountdown = it },
-            onShowNextEpisodeOverlayChanged = { showNextEpisodeOverlay = it },
-            onCurrentMediaTypeChanged = { currentMediaType = it },
-            onCurrentVideoChanged = {
-            playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
-            playbackRecovery.resetForNewVideo()
-            currentVideo = it
-        },
-            onPlayNext = onPlayNext,
-        )
-        val currentMeta = episodeRuntime.currentMeta
-        LaunchedEffect(currentVideo.path, currentMeta?.genres) {
-            pictureController.bindVideo(
-                path = currentVideo.path,
-                fileName = currentVideo.name,
-                genres = currentMeta?.genres.orEmpty(),
-            )
-        }
-        val activeSmartSegment = episodeRuntime.activeSmartSegment
-        val exactSceneSegment = episodeRuntime.exactSceneSegment
-        val creditsSegment = episodeRuntime.creditsSegment
-        val showPrevNextButtons = episodeRuntime.showPrevNextButtons
-        val hasNextVideo = episodeRuntime.hasNextVideo
-
-        // When a film or episode finishes and nothing is queued to play next, leave the player
-        // for the page it was opened from (the episode list, or the library for a film) so the
-        // next thing can be picked there, instead of parking on a replay button.
-        LaunchedEffect(isVideoEnded, autoPlayEnabled, hasNextVideo) {
-            if (isVideoEnded && !(autoPlayEnabled && hasNextVideo)) {
-                kotlinx.coroutines.delay(900)
-                if (isVideoEnded) latestOnBack()
-            }
-        }
-
-        // A film flagged as having a scene after the credits but with no exact time: work out
-        // a likely start from audio + subtitles and show it with a confidence percentage.
-        PlayerFilmLoudnessEffect(
-            scanner = filmLoudnessScanner,
-            filePath = currentVideo.path,
-            duration = duration,
-            seed = currentVideo.path.hashCode()
-        )
-
-        PlayerSceneDetectionEffect(
-            runner = sceneDetectionRunner,
-            filePath = currentVideo.path,
-            isTvEpisode = isCurrentTvShow,
-            result = smartSegmentResult,
-            position = position,
-            duration = duration,
-            subtitleUri = trackUi.originalUri,
-            onResult = { smartSegmentResult = it }
         )
 
         PlayerVideoSurface(
@@ -1098,7 +1098,7 @@ fun VideoPlayerScreen(
             if (onGlasses) {
                 // Zoom belongs to one film. An old saved zoom (for example 90%) would shrink
                 // every new film and push the controls out beside the picture.
-                com.sole.cinevault.glasses.display.ExternalViewportSessionState.reset()
+                // The viewport belongs to the display profile, not to a transient surface.
                 com.sole.cinevault.glasses.GlassesFilmOwner.externalShowsPlayer = true
             } else {
                 com.sole.cinevault.glasses.GlassesFilmOwner.hostShowsPlayer = true
@@ -1145,7 +1145,7 @@ fun VideoPlayerScreen(
             activity = activity,
             player = exoPlayer,
             audioManager = audioManager,
-            externalDisplayActive = glasses.isActive,
+            externalDisplayActive = false,
             currentVideoPath = currentVideo.path,
             episodeList = episodeList,
             isLandscape = playerLayout.isLandscape,
@@ -1184,8 +1184,7 @@ fun VideoPlayerScreen(
                 chromeUi.brightnessGestureKey++
                 chromeUi.volumeGestureKey++
             },
-            // Glasses: the REAL controls (and Subtitle Studio, Audio Studio ...) show on the
-            // tablet; the glasses mirror a read-only status through ExternalPlayerHudState.
+            // Halo dispatches directly into the projected controls.
             externalControlsVisible = { chromeUi.showControls },
             externalShowTouchPulse = {},
             externalClickPointer = { false },
@@ -1396,7 +1395,7 @@ fun VideoPlayerScreen(
             showSubtitleBehaviourWindow = showSubtitleBehaviourWindow,
             showSpeechSubtitlePanel = subtitleAiUi.showSpeechSubtitlePanel,
             showSubtitleTranslationPanel = subtitleAiUi.showSubtitleTranslationPanel,
-            externalDisplayActive = glasses.isActive,
+            externalDisplayActive = false,
             autoSubtitleStatus = autoSubtitleFetch.status,
             playbackSpeed = playbackSpeed,
             sleepTimerActive = sleepTimerActive,
@@ -1556,7 +1555,7 @@ fun VideoPlayerScreen(
                 controlsLocked = chromeUi.controlsLocked,
                 lockButtonVisibleWhileLocked = chromeUi.lockButtonVisibleWhileLocked,
                 showControls = chromeUi.showControls,
-                externalDisplayActive = glasses.isActive,
+                externalDisplayActive = false,
                 isLandscape = playerLayout.isLandscape,
                 containerWidth = playerMaxWidth,
                 containerHeight = playerMaxHeight,
