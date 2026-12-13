@@ -40,84 +40,87 @@ internal fun PlayerAutoHideEffects(
     onHideDualSubsWindow: () -> Unit,
     externalInteractionKey: Int = 0,
 ) {
-    LaunchedEffect(
-        showControls,
-        showAudioSelector,
-        coreUi.showSettings,
-        trackUi.showSelector,
-        searchUi.showSearch,
-        showSpeedMenu,
-        showSleepMenu,
-        showSrtBrowser,
-        isDraggingSeekbar,
-        externalInteractionKey,
-    ) {
-        val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
-            searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
-            coreUi.dialogueSyncArmed || showSpeedMenu ||
-            showSleepMenu || showSrtBrowser
-        if (showControls && !anyMenuOpen && !isDraggingSeekbar) {
-            delay(9000)
-            if (!isDraggingSeekbar && !anyMenuOpen) onHideControls()
+    val projected = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true
+    if (com.sole.cinevault.glasses.allowControlTimeout(projected)) {
+        LaunchedEffect(
+            showControls,
+            showAudioSelector,
+            coreUi.showSettings,
+            trackUi.showSelector,
+            searchUi.showSearch,
+            showSpeedMenu,
+            showSleepMenu,
+            showSrtBrowser,
+            isDraggingSeekbar,
+            externalInteractionKey,
+        ) {
+            val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
+                searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
+                coreUi.dialogueSyncArmed || showSpeedMenu ||
+                showSleepMenu || showSrtBrowser
+            if (showControls && !anyMenuOpen && !isDraggingSeekbar) {
+                delay(9000)
+                if (!isDraggingSeekbar && !anyMenuOpen) onHideControls()
+            }
         }
-    }
 
-    LaunchedEffect(controlsLocked, lockButtonVisibleWhileLocked) {
-        if (controlsLocked && lockButtonVisibleWhileLocked) {
-            delay(9000)
-            onHideLockedButton()
+        LaunchedEffect(controlsLocked, lockButtonVisibleWhileLocked) {
+            if (controlsLocked && lockButtonVisibleWhileLocked) {
+                delay(9000)
+                onHideLockedButton()
+            }
         }
-    }
 
-    LaunchedEffect(
-        showTopBar,
-        showAudioSelector,
-        coreUi.showSettings,
-        trackUi.showSelector,
-        searchUi.showSearch,
-        showSpeedMenu,
-        showSleepMenu,
-        showSrtBrowser,
-        isDraggingSeekbar,
-    ) {
-        val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
-            searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
-            coreUi.dialogueSyncArmed || showSpeedMenu ||
-            showSleepMenu || showSrtBrowser
-        if (showTopBar && !anyMenuOpen && !isDraggingSeekbar) {
-            delay(9000)
-            if (!isDraggingSeekbar && !anyMenuOpen) onHideTopBar()
+        LaunchedEffect(
+            showTopBar,
+            showAudioSelector,
+            coreUi.showSettings,
+            trackUi.showSelector,
+            searchUi.showSearch,
+            showSpeedMenu,
+            showSleepMenu,
+            showSrtBrowser,
+            isDraggingSeekbar,
+        ) {
+            val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
+                searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
+                coreUi.dialogueSyncArmed || showSpeedMenu ||
+                showSleepMenu || showSrtBrowser
+            if (showTopBar && !anyMenuOpen && !isDraggingSeekbar) {
+                delay(9000)
+                if (!isDraggingSeekbar && !anyMenuOpen) onHideTopBar()
+            }
         }
-    }
 
-    LaunchedEffect(showAudioSelector, menuTouchKey) {
-        if (showAudioSelector) {
-            delay(9000)
-            onHideAudioSelector()
+        LaunchedEffect(showAudioSelector, menuTouchKey) {
+            if (showAudioSelector) {
+                delay(9000)
+                onHideAudioSelector()
+            }
         }
-    }
-    LaunchedEffect(coreUi.showSettings, studioUi.menuTouchKey) {
-        if (coreUi.showSettings) {
-            delay(9000)
-            coreUi.showSettings = false
+        LaunchedEffect(coreUi.showSettings, studioUi.menuTouchKey) {
+            if (coreUi.showSettings) {
+                delay(9000)
+                coreUi.showSettings = false
+            }
         }
-    }
-LaunchedEffect(showSrtBrowser) {
-        if (showSrtBrowser) {
-            delay(20000)
-            onHideSrtBrowser()
+    LaunchedEffect(showSrtBrowser) {
+            if (showSrtBrowser) {
+                delay(20000)
+                onHideSrtBrowser()
+            }
         }
-    }
-    LaunchedEffect(showSpeedMenu) {
-        if (showSpeedMenu) {
-            delay(20000)
-            onHideSpeedMenu()
+        LaunchedEffect(showSpeedMenu) {
+            if (showSpeedMenu) {
+                delay(20000)
+                onHideSpeedMenu()
+            }
         }
-    }
-    LaunchedEffect(showSleepMenu) {
-        if (showSleepMenu) {
-            delay(20000)
-            onHideSleepMenu()
+        LaunchedEffect(showSleepMenu) {
+            if (showSleepMenu) {
+                delay(20000)
+                onHideSleepMenu()
+            }
         }
     }
     LaunchedEffect(brightnessGestureKey) {

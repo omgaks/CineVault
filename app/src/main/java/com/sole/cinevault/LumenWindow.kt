@@ -194,6 +194,14 @@ internal fun BoxScope.LumenWindow(
             Column(
                 modifier = Modifier
                     .width(width)
+                    // Capture unhandled panel taps instead of sending them to the film.
+                    .then(if (com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY)
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent()
+                            }
+                        } else Modifier)
                     .heightIn(max = maxH)
                     .graphicsLayer { alpha = ghostAlpha }
                     .shadow(14.dp, LumenShape, ambientColor = accent, spotColor = accent)

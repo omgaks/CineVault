@@ -160,6 +160,17 @@ internal fun ExternalPlayerHudOverlay(player: Player, modifier: Modifier = Modif
 @Composable
 internal fun ExternalStereoNoticeOverlay(modifier: Modifier = Modifier) {
     val hud = ExternalPlayerHudState
+    var levelVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(hud.gestureStamp) {
+        if (hud.gestureStamp != 0L && hud.gestureLabel.isNotEmpty()) {
+            levelVisible = true
+            delay(1300)
+            levelVisible = false
+        }
+    }
+    if (levelVisible) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        GesturePill(hud.gestureLabel, hud.gestureValue, hud.gestureProgress)
+    }
     // The 3D note shows for a few seconds when a film starts (or the choice changes).
     var noticeShown by remember { mutableStateOf(false) }
     LaunchedEffect(hud.stereoNotice) {

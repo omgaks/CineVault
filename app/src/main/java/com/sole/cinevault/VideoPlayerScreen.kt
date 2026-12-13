@@ -1044,6 +1044,15 @@ fun VideoPlayerScreen(
             },
         )
 
+        if (glasses.isActive) {
+            com.sole.cinevault.glasses.BindFilmPad(audioManager, chromeUi.showControls) {
+                chromeUi.isDraggingSeekbar = false
+                gestureUi.showSeekPreview = false
+            }
+            val light = com.sole.cinevault.glasses.PlayerOutput.light
+            if (light < 1f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - light)))
+        }
+
         val transientUiSnapshot = playerTransientUiSnapshot(
             audioSelector = chromeUi.showAudioSelector,
             audioFxDashboard = showAudioFxDashboard,

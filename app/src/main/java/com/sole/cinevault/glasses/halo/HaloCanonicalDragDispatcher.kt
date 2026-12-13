@@ -18,7 +18,10 @@ class HaloCanonicalDragDispatcher(
     private var session: HaloDragDispatchSession? = null
 
     fun dispatch(event: HaloDragEvent): Boolean {
-        if (rootView.width <= 0 || rootView.height <= 0) return false
+        if (rootView.width <= 0 || rootView.height <= 0) {
+            cancel()
+            return false
+        }
 
         return when (event.type) {
             HaloDragEventType.DRAG_START -> start(event)
@@ -30,12 +33,12 @@ class HaloCanonicalDragDispatcher(
 
     fun cancel() {
         val active = session ?: return
+        session = null
         dispatchMotion(
             action = MotionEvent.ACTION_CANCEL,
             position = active.lastPosition,
             downTimeMillis = active.downTimeMillis,
         )
-        session = null
     }
 
     private fun start(event: HaloDragEvent): Boolean {
@@ -82,12 +85,12 @@ class HaloCanonicalDragDispatcher(
         val active = session ?: return false
         active.lastPosition = position
 
+        session = null
         val handled = dispatchMotion(
             action = if (cancelled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,
             position = position,
             downTimeMillis = active.downTimeMillis,
         )
-        session = null
         return handled
     }
 

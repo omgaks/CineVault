@@ -28,11 +28,13 @@ import kotlin.math.hypot
  */
 internal fun Modifier.appPadTouch(
     allowScroll: Boolean = true,
+    playerPad: Boolean = false,
     onActivity: () -> Unit = {},
     onTwoFingerTap: (() -> Unit)? = null,
     /** During a film: two fingers pinch (zoom ratio) and drag (pad fractions) instead of scrolling. */
     onPinchPan: ((zoom: Float, panX: Float, panY: Float) -> Unit)? = null,
-): Modifier = pointerInput(allowScroll, onPinchPan != null) {
+): Modifier = pointerInput(allowScroll, onPinchPan != null, playerPad) {
+    try {
     awaitEachGesture {
         val w = size.width
         val h = size.height
@@ -68,7 +70,7 @@ internal fun Modifier.appPadTouch(
 
         when (early) {
             1 -> {
-                twoFingerScroll(w, h, allowScroll, onTwoFingerTap, onPinchPan)
+                twoFingerScroll(w, h, allowScroll, onTwoFingerTap, onPinchPan, playerPad)
                 return@awaitEachGesture
             }
             2 -> { // quick tap
@@ -102,10 +104,14 @@ internal fun Modifier.appPadTouch(
             val down = event.changes.count { it.pressed }
             if (down >= 2) {
                 HaloRemoteInputSession.publishCancelPress()
-                twoFingerScroll(w, h, allowScroll, onTwoFingerTap, onPinchPan)
+                twoFingerScroll(w, h, allowScroll, onTwoFingerTap, onPinchPan, playerPad)
                 return@awaitEachGesture
             }
-            val mine = event.changes.firstOrNull { it.id == first.id } ?: break
+            val mine = event.changes.firstOrNull { it.id == first.id }
+            if (mine == null || (!mine.pressed && down > 0)) {
+                HaloRemoteInputSession.publishCancelPress()
+                break
+            }
             pos = mine.position
             if (down == 0 || !mine.pressed) {
                 send(pos, pressed = false, moveOnly = !held)
@@ -121,6 +127,9 @@ internal fun Modifier.appPadTouch(
             send(pos, pressed = true, moveOnly = !held)
         }
     }
+    } finally {
+        HaloRemoteInputSession.publishCancelPress()
+    }
 }
 
 /**
@@ -133,7 +142,14 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
     allowScroll: Boolean,
     onTap: (() -> Unit)?,
     onPinchPan: ((Float, Float, Float) -> Unit)? = null,
+    playerPad: Boolean,
 ) {
+    val initial = currentEvent.changes.filter { it.pressed }
+    val start = if (initial.size == 2) (initial[0].position + initial[1].position) / 2f else Offset.Zero
+    val initialSpread = if (initial.size == 2) (initial[0].position - initial[1].position).getDistance() else 0f
+    val policy = PadGesturePolicy(start.x / w)
+    val ids = initial.map { it.id }
+    var level = false
     var previousSpread = 0f
     var pinchStarted = false
     val startTime = System.currentTimeMillis()
@@ -146,6 +162,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
     do {
         val event = awaitPointerEvent(PointerEventPass.Final)
         val pressed = event.changes.filter { it.pressed }
+        if (playerPad && (initial.size != 2 || pressed.any { it.id !in ids })) {
+            scrolling = false
+            level = true
+        }
         if (scrolling && pressed.size >= 2) {
             val centre = Offset(
                 pressed.map { it.position.x }.average().toFloat(),
@@ -155,6 +175,17 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
                 pressed[0].position.x - pressed[1].position.x,
                 pressed[0].position.y - pressed[1].position.y,
             )
+            if (playerPad) {
+                val action = policy.update(pressed.size, (centre.x-start.x)/w, (centre.y-start.y)/h,
+                    (spread-initialSpread)/w)
+                if (action == PadAction.BRIGHTNESS || action == PadAction.VOLUME) {
+                    if (!level) PlayerOutput.beginLevel(action)
+                    level = true
+                    PlayerOutput.level?.invoke(action, (start.y-centre.y)/h)
+                    continue
+                }
+                if (action == PadAction.UNDECIDED) continue
+            }
             previous?.let {
                 val dx = (centre.x - it.x) / w
                 val dy = (centre.y - it.y) / h
@@ -187,6 +218,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
         }
     } while (event.changes.fastAny { it.pressed })
 
+    if (level) return
     if (started) {
         HaloRemoteInputSession.publishScroll(HaloRemoteInputSession.ScrollPhase.END, 0f, 0f)
     } else if (pinchStarted) {

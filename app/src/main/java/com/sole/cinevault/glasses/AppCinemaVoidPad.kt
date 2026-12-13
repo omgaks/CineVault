@@ -1,5 +1,6 @@
 package com.sole.cinevault.glasses
 
+import com.sole.cinevault.glasses.halo.haloSpeedHoldGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -85,8 +86,19 @@ internal fun AppCinemaVoidPad() {
 
     if (padOn) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val film = com.sole.cinevault.CineVaultPlayerHolder.currentPlayer
+            val speed = if (externalFilmPlaying && film != null) {
+                var original by remember(film) { mutableStateOf<Float?>(null) }
+                Modifier.haloSpeedHoldGestures(film) { held ->
+                    if (held != null && original == null) original = film.playbackParameters.speed
+                    if (com.sole.cinevault.CineVaultPlayerHolder.currentPlayer === film) {
+                        (held ?: original)?.let { film.setPlaybackSpeed(it) }
+                    }
+                    if (held == null) original = null
+                }
+            } else Modifier
             CinemaVoidControllerSurface(
-                modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable),
+                modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable).then(speed),
                 inPlayer = externalFilmPlaying,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.

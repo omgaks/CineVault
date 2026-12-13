@@ -275,6 +275,12 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 }
             }
         },
+        onSeekCancelled = {
+            liveFrameJob.value?.cancel()
+            onDraggingSeekbarChanged(false)
+            onShowSeekPreviewChanged(false)
+            onPositionChanged(player.currentPosition.coerceAtLeast(0))
+        },
         onSeekFinished = { finalPos ->
             val safe =
                 playerBoundedSeekPosition(finalPos, duration)
