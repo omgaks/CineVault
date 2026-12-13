@@ -14,6 +14,24 @@ internal object PairedDeviceStoreCodec {
     // PairCrypto stores 32 bytes as unpadded base64url. The final two bits are padding.
     private val encodedKey = Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
 
+    fun validId(id: String?): Boolean = id != null && uuid.matches(id)
+
+    // A failed read cannot authorize a peer or be treated as an empty store on write.
+    fun read(load: () -> String?): List<PairedDevice>? {
+        val json = try {
+            load()
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: java.security.GeneralSecurityException) {
+            return null
+        } catch (_: java.io.IOException) {
+            return null
+        } catch (_: ClassCastException) {
+            return null
+        }
+        return decode(json)
+    }
+
     fun encode(devices: List<PairedDevice>): String = gson.toJson(devices)
 
     fun decode(json: String?): List<PairedDevice> {
@@ -41,7 +59,7 @@ internal object PairedDeviceStoreCodec {
 
     private fun JsonObject.device(idField: String, nameField: String, keyField: String): PairedDevice? {
         val id = string(idField)?.takeIf(uuid::matches) ?: return null
-        val key = string(keyField)?.takeIf(encodedKey::matches) ?: return null
+        val key = string(keyField)?.removeSuffix("=")?.takeIf(encodedKey::matches) ?: return null
         val name = string(nameField) ?: return null
         return PairedDevice(id, name.ifBlank { "Device" }, key)
     }

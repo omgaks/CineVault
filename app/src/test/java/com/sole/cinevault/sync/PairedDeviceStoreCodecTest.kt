@@ -30,6 +30,24 @@ class PairedDeviceStoreCodecTest {
         assertTrue(paired.last() == second)
     }
 
+    @Test fun paddedKeysNormalizeBeforeTheNextWrite() {
+        val padded = legacy.replace(key, "$key=")
+        assertTrue(PairedDeviceStoreCodec.decode("[$padded]").single() == device)
+        assertTrue(PairedDeviceStoreCodec.decode("[${legacy.replace(key, "$key==")}]").isEmpty())
+    }
+
+    @Test fun unreadableCiphertextDoesNotAuthorizePeersOrPermitOverwritingTheStore() {
+        val failed = PairedDeviceStoreCodec.read { throw SecurityException("bad authentication tag") }
+        assertTrue(failed == null)
+        assertTrue(failed.orEmpty().isEmpty())
+        assertTrue(PairedDeviceStoreCodec.read { "[]" } == emptyList<PairedDevice>())
+    }
+
+    @Test(expected = kotlinx.coroutines.CancellationException::class)
+    fun cancellationStillPropagates() {
+        PairedDeviceStoreCodec.read { throw kotlinx.coroutines.CancellationException("cancelled") }
+    }
+
     @Test fun invalidAndAmbiguousRowsNeverBecomeTrustedDevices() {
         val mixed = legacy.dropLast(1) + ""","id":"$id"}"""
         for (bad in listOf(null, "", "null", "{}", "[", "[null]", "[$mixed]",
