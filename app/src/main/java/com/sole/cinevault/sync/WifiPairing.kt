@@ -6,7 +6,6 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Base64
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.sole.cinevault.openSecurePrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,17 +95,12 @@ object PairInviteCodec {
 /** Paired devices, stored encrypted because they hold secret keys. */
 object PairedDevices {
     private const val PREFS = "cinevault_wifi_pairs_secure"
-    private val gson = Gson()
 
-    fun list(context: Context): List<PairedDevice> = runCatching {
-        gson.fromJson<List<PairedDevice>>(
-            openSecurePrefs(context, PREFS).getString("list", "[]"),
-            object : TypeToken<List<PairedDevice>>() {}.type
-        )
-    }.getOrNull().orEmpty()
+    fun list(context: Context): List<PairedDevice> =
+        PairedDeviceStoreCodec.decode(openSecurePrefs(context, PREFS).getString("list", "[]"))
 
     private fun save(context: Context, list: List<PairedDevice>) {
-        openSecurePrefs(context, PREFS).edit().putString("list", gson.toJson(list)).apply()
+        openSecurePrefs(context, PREFS).edit().putString("list", PairedDeviceStoreCodec.encode(list)).apply()
     }
 
     fun add(context: Context, d: PairedDevice) = save(context, list(context).filterNot { it.id == d.id } + d)
