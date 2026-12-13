@@ -120,10 +120,31 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         return if (result == DlnaCommandResult.ACCEPTED) info else null
     }
 
+    val hasRenderingControl: Boolean
+        get() = renderingService() != null
+
+    private fun renderingService(): DlnaService? =
+        renderer.description.renderingControl?.takeIf {
+            it.serviceType.matches(Regex("urn:schemas-upnp-org:service:RenderingControl:[1-9][0-9]*")) &&
+                rendererControlUrl(renderer.device.location, it.controlUrl) != null
+        }
+
+    suspend fun volume(): Int? {
+        val service = renderingService() ?: return null
+        val action = "GetVolume"
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetVolume xmlns:u="${service.serviceType}"><InstanceID>0</InstanceID><Channel>Master</Channel></u:GetVolume></s:Body></s:Envelope>"""
+        var volume: Int? = null
+        val result = execute(action, body, service) { xml ->
+            volume = parseDlnaVolume(xml, service.serviceType)
+            volume != null
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) volume else null
+    }
+
     private suspend fun execute(action: String, body: String,
+        service: DlnaService = renderer.description.transport,
         validate: ((String) -> Boolean)? = null,
     ): DlnaCommandResult = withContext(Dispatchers.IO) {
-        val service = renderer.description.transport
         val location = renderer.device.location
         val host = runCatching { URI(location).host }.getOrNull() ?: return@withContext DlnaCommandResult.REJECTED
         if (!rendererDescriptionMatchesPeer(location, host)) return@withContext DlnaCommandResult.REJECTED
@@ -166,3 +187,20 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         }
     }
 }
+
+internal fun parseDlnaVolume(xml: String, service: String): Int? = runCatching {
+    if (!validateDlnaCommandResponse(xml, service, "GetVolume")) return null
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().apply {
+        setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
+    }
+    val doc = builder.parse(InputSource(StringReader(xml)))
+    val body = doc.documentElement.getElementsByTagNameNS("http://schemas.xmlsoap.org/soap/envelope/", "Body").item(0)
+        ?: return null
+    val response = (0 until body.childNodes.length).mapNotNull { body.childNodes.item(it) as? org.w3c.dom.Element }.singleOrNull() ?: return null
+    val fields = (0 until response.childNodes.length).mapNotNull { response.childNodes.item(it) as? org.w3c.dom.Element }
+        .filter { it.localName == "CurrentVolume" && (it.namespaceURI.isNullOrEmpty() || it.namespaceURI == service) }
+    fields.singleOrNull()?.textContent?.trim()?.toIntOrNull()?.takeIf { it in 0..100 }
+}.getOrNull()
