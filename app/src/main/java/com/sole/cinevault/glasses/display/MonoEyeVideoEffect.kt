@@ -54,7 +54,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             minOf(1f, eyeAspect / aspect),
         )
         sourceHalfTexelY = 0.5f / inputHeight
-        val height = (if (topBottom) inputHeight / 2 else inputHeight).coerceIn(2, 1080)
+        val height = (if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight).coerceIn(2, 1080)
         val eyeWidth = ((height * eyeAspect).toInt() / 2 * 2).coerceAtLeast(2)
         return Size(eyeWidth * 2, height)
     }
@@ -68,6 +68,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             pan[0] = if (topBottom) 0f else viewport.panX
             pan[1] = if (topBottom) 0f else -viewport.panY
             program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
+            program.setFloatUniform("uSwapEyes", if (topBottom && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             program.setFloatUniform("uHalfTexelY", sourceHalfTexelY)
             program.setFloatsUniform("uPan", pan)
             scaledContent[0] = contentScale[0] * screenScale
@@ -104,6 +105,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             uniform vec2 uContentScale;
             uniform vec2 uPan;
             uniform float uTopBottom;
+            uniform float uSwapEyes;
             uniform float uHalfTexelY;
             varying vec2 uv;
             void main() {
@@ -113,7 +115,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
                     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 } else {
                     if (uTopBottom > 0.5) {
-                        float eyeStart = uv.x < 0.5 ? 0.5 : 0.0;
+                        float eyeStart = (uv.x < 0.5) != (uSwapEyes > 0.5) ? 0.5 : 0.0;
                         sourceUv.y = clamp(sourceUv.y * 0.5 + eyeStart,
                             eyeStart + uHalfTexelY, eyeStart + 0.5 - uHalfTexelY);
                     }
