@@ -111,6 +111,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     hasCastPrevious: Boolean = false,
     onCastPrevious: () -> Unit = {},
     onDlnaPlayPause: (() -> Unit)? = null,
+    onDlnaSeek: ((Long) -> Unit)? = null,
 ) {
     val dlnaActive = onDlnaPlayPause != null
     fun seek(positionMs: Long) {
@@ -271,7 +272,27 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             onShowSeekPreviewChanged(false)
         }
     }
-    if (dlnaActive) {
+    val remoteSeekAvailable = dlnaActive && onDlnaSeek != null && position >= 0L && duration > 0L
+    var remotePreview by remember(dlnaActive) { mutableStateOf<Long?>(null) }
+    if (remoteSeekAvailable) PlayerSeekDock(
+        showSeekPreview = false,
+        previewBitmap = null,
+        previewPosition = remotePreview ?: position,
+        duration = duration,
+        isLandscape = isLandscape,
+        isSeekPreviewLarge = false,
+        seekBottomPadding = seekBottomPadding,
+        sidePadding = sidePadding,
+        scale = scale,
+        position = position,
+        isDraggingSeekbar = remotePreview != null,
+        seed = currentVideoPath.hashCode(),
+        bufferedProvider = { 0L },
+        onPreviewPositionChanged = { remotePreview = it.coerceIn(0L, duration); onShowControlsChanged(true) },
+        onSeekFinished = { target -> remotePreview = null; onDlnaSeek?.invoke(target.coerceIn(0L, duration)); onShowControlsChanged(true) },
+    )
+    LaunchedEffect(remoteSeekAvailable) { if (!remoteSeekAvailable) remotePreview = null }
+    if (dlnaActive && !remoteSeekAvailable) {
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = sidePadding, end = sidePadding, bottom = seekBottomPadding),
