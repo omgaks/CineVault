@@ -178,6 +178,7 @@ fun VideoPlayerScreen(
     val dlnaReceiverPosition by dlnaOwner.receiverPosition.collectAsState()
     var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
+    val dlnaOwnsControls = dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
     DisposableEffect(dlnaOwner) { onDispose { dlnaActivation?.cancel(); dlnaOwner.close() } }
     val activity = context.findCineActivity()
     val scope = rememberCoroutineScope()
@@ -927,7 +928,13 @@ fun VideoPlayerScreen(
                 val code = event.nativeKeyEvent.keyCode
                 when (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen)) {
                     RemoteKeyAction.TOGGLE_PLAY -> {
-                        if (castOwnsPlayback) {
+                        if (dlnaOwnsControls) {
+                            when (dlnaReceiverStatus) {
+                                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                                else -> Unit
+                            }
+                        } else if (castOwnsPlayback) {
                             when (castReceiver?.status) {
                                 com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING -> castOwner.remotePause()
                                 com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED -> castOwner.remotePlay()
@@ -936,12 +943,18 @@ fun VideoPlayerScreen(
                         } else if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         true
                     }
-                    RemoteKeyAction.PLAY -> { if (castOwnsPlayback) castOwner.remotePlay() else exoPlayer.play(); true }
-                    RemoteKeyAction.PAUSE -> { if (castOwnsPlayback) castOwner.remotePause() else exoPlayer.pause(); true }
+                    RemoteKeyAction.PLAY -> { if (dlnaOwnsControls) dlnaOwner.play { } else if (castOwnsPlayback) castOwner.remotePlay() else exoPlayer.play(); true }
+                    RemoteKeyAction.PAUSE -> { if (dlnaOwnsControls) dlnaOwner.pause { } else if (castOwnsPlayback) castOwner.remotePause() else exoPlayer.pause(); true }
                     RemoteKeyAction.SEEK_BACK, RemoteKeyAction.SEEK_FORWARD -> {
                         val sign = if (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen) ==
                             RemoteKeyAction.SEEK_BACK) -1L else 1L
-                        if (castOwnsPlayback) {
+                        if (dlnaOwnsControls) {
+                            dlnaReceiverPosition?.let { remote ->
+                                remote.durationMs?.takeIf { it > 0L }?.let { total ->
+                                    dlnaOwner.seek(seekTargetMs(remote.positionMs, total, sign * remoteSeekStepMs(code))) { }
+                                }
+                            }
+                        } else if (castOwnsPlayback) {
                             castReceiver?.let { remote ->
                                 castOwner.remoteSeek(seekTargetMs(remote.positionMs, remote.durationMs ?: 0L, sign * remoteSeekStepMs(code)))
                             }
