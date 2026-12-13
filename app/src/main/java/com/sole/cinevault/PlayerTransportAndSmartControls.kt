@@ -220,7 +220,13 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         hasNextVideo = !dlnaActive && hasNextVideo,
         onBack = onBack,
         onReplay10 = replay@{
-            if (dlnaActive) return@replay
+            if (dlnaActive) {
+                if (position >= 0L && duration > 0L) {
+                    onDlnaSeek?.invoke((position - 10000L).coerceIn(0L, duration))
+                }
+                onShowControlsChanged(true)
+                return@replay
+            }
             seek(playerSeekBackPosition(if (castActive) position else player.currentPosition))
             if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
@@ -244,7 +250,14 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             }
         },
         onForward10 = forward@{
-            if (dlnaActive) return@forward
+            if (dlnaActive) {
+                if (position >= 0L && duration > 0L) {
+                    val bounded = position.coerceIn(0L, duration)
+                    onDlnaSeek?.invoke(bounded + minOf(10000L, duration - bounded))
+                }
+                onShowControlsChanged(true)
+                return@forward
+            }
             seek(playerSeekForwardPosition(if (castActive) position else player.currentPosition, if (castActive) duration else player.duration))
             if (!castActive) onPositionChanged(player.currentPosition)
             onShowControlsChanged(true)
