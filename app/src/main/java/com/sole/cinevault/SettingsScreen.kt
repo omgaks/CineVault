@@ -515,6 +515,17 @@ fun SettingsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            CineChip(
+                text = "Swap top/bottom eyes",
+                selected = StereoModePrefs.swapEyesSelected,
+                onClick = { StereoModePrefs.setSwapEyes(settingsContext, !StereoModePrefs.swapEyesSelected) },
+            )
+            Text(
+                text = "Reverses eye order for converted top/bottom films only.",
+                color = TextMuted,
+                fontSize = CineType.Caption,
+            )
         }
     }
 
