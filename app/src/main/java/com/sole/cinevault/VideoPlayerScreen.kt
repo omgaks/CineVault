@@ -927,6 +927,21 @@ fun VideoPlayerScreen(
             .onKeyEvent { event ->
                 if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
                 val code = event.nativeKeyEvent.keyCode
+                if (dlnaOwnsControls && (code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                    code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
+                    code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE)) {
+                    if (code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE) {
+                        dlnaReceiverAudio?.muted?.let { muted -> dlnaOwner.setMute(!muted) { } }
+                    } else {
+                        dlnaReceiverAudio?.volume?.let { volume ->
+                            val target = (volume + if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) 5 else -5).coerceIn(0, 100)
+                            dlnaOwner.setVolume(target) { accepted ->
+                                if (accepted) chromeUi.showVolumeCircle = true
+                            }
+                        }
+                    }
+                    return@onKeyEvent true
+                }
                 when (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen)) {
                     RemoteKeyAction.TOGGLE_PLAY -> {
                         if (dlnaOwnsControls) {
@@ -1206,7 +1221,8 @@ fun VideoPlayerScreen(
             dlnaVolume = dlnaReceiverAudio?.volume,
             onDlnaVolume = { target ->
                 if (!dlnaOwner.setVolume(target) { accepted ->
-                    if (!accepted) Toast.makeText(context, "TV volume command failed", Toast.LENGTH_SHORT).show()
+                    if (accepted) chromeUi.showVolumeCircle = true
+                    else Toast.makeText(context, "TV volume command failed", Toast.LENGTH_SHORT).show()
                 }) Toast.makeText(context, "TV volume unavailable or busy", Toast.LENGTH_SHORT).show()
             },
             onDlnaSeekBy = { delta ->
@@ -1319,8 +1335,8 @@ fun VideoPlayerScreen(
             hudSize = playerLayout.hudSize,
             showBrightnessCircle = chromeUi.showBrightnessCircle,
             brightnessPercent = chromeUi.brightnessPercent,
-            showVolumeCircle = chromeUi.showVolumeCircle,
-            volumePercent = if (castOwnsPlayback) castReceiver?.volume?.let { (it * 100).toInt() } ?: 0 else chromeUi.volumePercent,
+            showVolumeCircle = chromeUi.showVolumeCircle && (!dlnaOwnsControls || dlnaReceiverAudio?.volume != null),
+            volumePercent = if (dlnaOwnsControls) dlnaReceiverAudio?.volume ?: 0 else if (castOwnsPlayback) castReceiver?.volume?.let { (it * 100).toInt() } ?: 0 else chromeUi.volumePercent,
             edgeSwipeHint = gestureUi.edgeSwipeHint,
             showGlassesConnectedHint = showGlassesConnectedHint,
             showBufferingSpinner = playbackHealth.showBufferingSpinner,
