@@ -25,6 +25,7 @@ android {
         applicationId = "com.sole.cinevault"
         minSdk = 24
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // CI passes its run number so every release build is a newer version for Android.
         versionCode = System.getenv("CINEVAULT_BUILD_NUMBER")?.toIntOrNull() ?: 2
         versionName = "2.0"

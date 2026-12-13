@@ -1,4 +1,5 @@
 package com.sole.cinevault
+import com.sole.cinevault.subtitles.SubtitleWebPolicy
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertFalse
