@@ -89,6 +89,8 @@ internal fun PlayerPlaybackGestureLayer(
     dlnaActive: Boolean = false,
     onDlnaSeekBy: (Long) -> Unit = {},
     onDlnaToggle: () -> Unit = {},
+    dlnaVolume: Int? = null,
+    onDlnaVolume: (Int) -> Unit = {},
     castReceiver: com.sole.cinevault.casting.CastSessionOwner.ReceiverState? = null,
 ) {
     val view = LocalView.current
@@ -105,6 +107,9 @@ internal fun PlayerPlaybackGestureLayer(
     val dlnaControls by rememberUpdatedState(dlnaActive)
     val dlnaSeekBy by rememberUpdatedState(onDlnaSeekBy)
     val dlnaToggle by rememberUpdatedState(onDlnaToggle)
+    val dlnaVolumeState by rememberUpdatedState(dlnaVolume)
+    val dlnaVolumeCommand by rememberUpdatedState(onDlnaVolume)
+    var dlnaVolumeTarget by remember(dlnaActive) { mutableStateOf<Int?>(null) }
     val remoteActive by rememberUpdatedState(castActive)
     val remoteOwner by rememberUpdatedState(castOwner)
     val remoteState by rememberUpdatedState(castReceiver)
@@ -335,6 +340,8 @@ internal fun PlayerPlaybackGestureLayer(
                 },
                 onDragSettled = {
                     remoteVolumeTarget = null
+                    dlnaVolumeTarget?.let { if (dlnaControls) dlnaVolumeCommand(it) }
+                    dlnaVolumeTarget = null
                     onGestureEnd()
                 },
                 onEdgeSwipeNext = {
@@ -355,7 +362,10 @@ internal fun PlayerPlaybackGestureLayer(
                     onShowBrightnessCircleChanged(true)
                 },
                 onVolumeDrag = { deltaY ->
-                    if (dlnaControls) { Unit } else if (remoteActive) {
+                    if (dlnaControls) {
+                        val initial = dlnaVolumeTarget ?: dlnaVolumeState
+                        if (initial != null) dlnaVolumeTarget = adjustPlayerVolumePercent(initial, deltaY, maxPercent = 100)
+                    } else if (remoteActive) {
                         val initial = remoteVolumeTarget ?: remoteState?.volume?.let { (it * 100).toInt() }
                         if (initial != null) {
                             val target = adjustPlayerVolumePercent(initial, deltaY, maxPercent = 100)
