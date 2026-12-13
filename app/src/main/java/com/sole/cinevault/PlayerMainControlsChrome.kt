@@ -128,6 +128,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
     hasCastPrevious: Boolean = false,
     onCastPrevious: () -> Unit = {},
     onDlnaPlayPause: (() -> Unit)? = null,
+    onDlnaSeek: ((Long) -> Unit)? = null,
     dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
     dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
@@ -343,6 +344,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             castOwner = castOwner,
             castActive = castActive,
             onDlnaPlayPause = onDlnaPlayPause,
+            onDlnaSeek = onDlnaSeek,
             onCastNext = onCastNext,
             hasCastPrevious = hasCastPrevious,
             onCastPrevious = onCastPrevious,
