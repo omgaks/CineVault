@@ -1,0 +1,108 @@
+name: PR 174 signed device check
+on:
+  push:
+    branches: [test/pr174-signed-68754704]
+permissions:
+  contents: read
+jobs:
+  test-apk:
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 687547048c05d6707a23419a1b15f81ea4ad5c19
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Inject API keys from secrets
+        run: |
+          echo "TMDB_TOKEN=${{ secrets.TMDB_TOKEN }}" >> local.properties
+          echo "OMDB_API_KEY=${{ secrets.OMDB_API_KEY }}" >> local.properties
+          echo "FANART_API_KEY=${{ secrets.FANART_API_KEY }}" >> local.properties
+          echo "OPENSUB_API_KEY=${{ secrets.OPENSUB_API_KEY }}" >> local.properties
+          echo "SUBDL_API_KEY=${{ secrets.SUBDL_API_KEY }}" >> local.properties
+
+      - name: Run unit tests
+        run: ./gradlew test --no-daemon
+
+      # New code must not introduce new lint issues.
+      # Existing issues are frozen in app/lint-baseline.xml.
+      - name: Run lint
+        continue-on-error: false
+        run: ./gradlew lintRelease --no-daemon
+
+      - name: Check keystore secret present
+        id: keystore_check
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode signing keystore
+        if: steps.keystore_check.outputs.present == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > cinevault-release.jks
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          CINEVAULT_BUILD_NUMBER: "1984"
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify signed update and protect delivery
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 20de560752ed58c716ce4012f422921eec7a8617ba264be327bf644f99066fa4' "$RUNNER_TEMP/certs"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep "^package: name='com.sole.cinevault' versionCode='1984'" "$RUNNER_TEMP/badging"
+          python3 .github/scripts/check_pairing_dex.py app/build/intermediates/dex/release/minifyReleaseWithR8
+          name=CineVault-1984-PR174.apk
+          cp "$apk" "$name"
+          sha256sum "$name"
+          cat > "$RUNNER_TEMP/delivery.pub" <<'PUB'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAn4A6mrxo9UJWFHHprP1F
+          NFG0ebd/iNsY0hg+EbT01IVMioEAyI2gVdo1EcmFh2uCFG8N0Exq6Uj54K9F11lF
+          PvZpRCormfPTGAsYxUy2ASgPJLWYs6sXPkwDlCqmJdL+LHrN6XFzXtujjOoF16oP
+          N125ZE3b1f8lUnlGXzRgRO2e1CGZYsxp04Ew7GxhP1Zkplvg8cKPLN078ES0eaaK
+          3tFyTYKC4PeRluL7d5lgV7nnDl7vFdXAYINPaUEv+EC0LWxWq3mwdOob68jWL2d3
+          rzydVMo2ovD0lVd768maPqi5+fQv/7C0RC0s39etCWd3YeAG+yLQaFTpwZmRt1xJ
+          4r6P6GdKJ6t45l8Jf0sxGkyUhmgkUhW6O0MtAg+S0H183EusRttRWbgi7DPW5GBY
+          d/x//BH4MRGSDnKO6aLFOVC3pLCr9YqpRQwJg4OKwQljzvhRkzQqmrAD8roE8UTu
+          6JtQY68duUruEVdH0hejBpNRMrZO4jwkKSywUBhADZeRAgMBAAE=
+          -----END PUBLIC KEY-----
+          PUB
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          sealed=$(printf %s "$password" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/delivery.pub" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)
+          echo "DeliveryEnvelope=$sealed"
+          7z a -tzip -mem=AES256 -mx=0 -p"$password" CineVault-1984-protected.zip "$name"
+          7z t -p"$password" CineVault-1984-protected.zip
+      - name: Upload protected test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CineVault-1984-PR174
+          path: CineVault-1984-protected.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
