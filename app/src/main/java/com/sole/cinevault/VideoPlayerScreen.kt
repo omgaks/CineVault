@@ -1201,6 +1201,21 @@ fun VideoPlayerScreen(
         }
 
         PlayerPlaybackGestureLayer(
+            dlnaActive = dlnaOwnsControls,
+            onDlnaSeekBy = { delta ->
+                dlnaReceiverPosition?.let { remote ->
+                    remote.durationMs?.takeIf { it > 0L }?.let { total ->
+                        dlnaOwner.seek(seekTargetMs(remote.positionMs, total, delta)) { }
+                    }
+                }
+            },
+            onDlnaToggle = {
+                when (dlnaReceiverStatus) {
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                    else -> Unit
+                }
+            },
             castOwner = castOwner,
             castActive = castOwnsPlayback,
             castReceiver = castReceiver,
