@@ -67,7 +67,21 @@ internal class DlnaPlaybackSession private constructor(
         val snapshot = receiverPosition() ?: return false
         val duration = snapshot.durationMs?.takeIf { it > 0L } ?: return false
         val target = positionMs.coerceAtMost(duration)
-        return commandForCurrentMovie { commands.seek(target) }
+        if (!commandForCurrentMovie { commands.seek(target) }) return false
+        // REL_TIME is sent in whole seconds. Allow a small tolerance for
+        // receiver rounding and playback advancement during network polling.
+        val requested = (target / 1000L) * 1000L
+        return kotlinx.coroutines.withTimeoutOrNull(12000L) {
+            repeat(4) { attempt ->
+                coroutineContext.ensureActive()
+                if (attempt > 0) kotlinx.coroutines.delay(500L)
+                val actual = receiverPosition() ?: return@withTimeoutOrNull false
+                if (kotlin.math.abs(actual.positionMs - requested) <= 2000L) {
+                    return@withTimeoutOrNull true
+                }
+            }
+            false
+        } ?: false
     }
 
     override fun close() = local.close()
