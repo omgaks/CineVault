@@ -84,6 +84,37 @@ internal class DlnaPlaybackSession private constructor(
         } ?: false
     }
 
+    /** Audio controls are restricted to the current authorized playback session. */
+    val hasRenderingControl: Boolean get() = commands.hasRenderingControl
+
+    suspend fun setVolume(volume: Int): Boolean {
+        if (!hasRenderingControl || volume !in 0..100) return false
+        return commandForCurrentMovie { commands.setVolume(volume) }
+    }
+
+    suspend fun setMute(muted: Boolean): Boolean {
+        if (!hasRenderingControl) return false
+        return commandForCurrentMovie { commands.setMute(muted) }
+    }
+
+    data class ReceiverAudio(val volume: Int?, val muted: Boolean?)
+
+    suspend fun receiverAudio(): ReceiverAudio? {
+        if (!hasRenderingControl) return null
+        val expected = withContext(Dispatchers.IO) { local.media()?.url } ?: return null
+        if (commands.currentUri() != expected) return null
+        val volume = commands.volume()
+        coroutineContext.ensureActive()
+        if (commands.currentUri() != expected ||
+            withContext(Dispatchers.IO) { local.media()?.url } != expected) return null
+        val muted = commands.muted()
+        if (commands.currentUri() != expected ||
+            withContext(Dispatchers.IO) { local.media()?.url } != expected) return null
+        coroutineContext.ensureActive()
+        if (volume == null && muted == null) return null
+        return ReceiverAudio(volume, muted)
+    }
+
     override fun close() = local.close()
 
     companion object {
