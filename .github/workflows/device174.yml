@@ -34,15 +34,6 @@ jobs:
           echo "OPENSUB_API_KEY=${{ secrets.OPENSUB_API_KEY }}" >> local.properties
           echo "SUBDL_API_KEY=${{ secrets.SUBDL_API_KEY }}" >> local.properties
 
-      - name: Run unit tests
-        run: ./gradlew test --no-daemon
-
-      # New code must not introduce new lint issues.
-      # Existing issues are frozen in app/lint-baseline.xml.
-      - name: Run lint
-        continue-on-error: false
-        run: ./gradlew lintRelease --no-daemon
-
       - name: Check keystore secret present
         id: keystore_check
         run: |
@@ -64,7 +55,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           CINEVAULT_BUILD_NUMBER: "1984"
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew test lintRelease assembleRelease --no-daemon
 
       - name: Verify signed update and protect delivery
         id: verify
@@ -74,11 +65,14 @@ jobs:
           umask 077
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
           apk=app/build/outputs/apk/release/app-release.apk
-          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 20de560752ed58c716ce4012f422921eec7a8617ba264be327bf644f99066fa4' "$RUNNER_TEMP/certs"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/apksigner" verify --print-certs-pem "$apk" > "$RUNNER_TEMP/certs"
+          openssl x509 -in "$RUNNER_TEMP/certs" -outform DER -out "$RUNNER_TEMP/signer.der"
+          echo "20de560752ed58c716ce4012f422921eec7a8617ba264be327bf644f99066fa4  $RUNNER_TEMP/signer.der" | sha256sum -c -
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
           grep "^package: name='com.sole.cinevault' versionCode='1984'" "$RUNNER_TEMP/badging"
-          python3 .github/scripts/check_pairing_dex.py app/build/intermediates/dex/release/minifyReleaseWithR8
+          unzip -q "$apk" 'classes*.dex' -d "$RUNNER_TEMP/checkdex"
+          python3 .github/scripts/check_pairing_dex.py "$RUNNER_TEMP/checkdex"
           name=CineVault-1984-PR174.apk
           cp "$apk" "$name"
           sha256sum "$name"
