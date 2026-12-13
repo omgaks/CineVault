@@ -76,7 +76,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
-      # Run the real release shrinker without signing, packaging or publishing.
-      - run: bash gradlew :app:minifyReleaseWithR8 --no-daemon
-      - name: Verify persisted fields in the minified bytecode
-        run: python3 .github/scripts/check_pairing_dex.py app/build/intermediates/dex/release/minifyReleaseWithR8
+      # Only build in the ephemeral runner. No signing keys, APK upload or release.
+      - name: Assemble minified release locally on the runner
+        run: bash gradlew :app:assembleRelease --no-daemon
+      - name: Verify persisted fields in the packaged minified bytecode
+        run: |
+          unzip -q app/build/outputs/apk/release/*.apk 'classes*.dex' -d "$RUNNER_TEMP/release-dex"
+          python3 .github/scripts/check_pairing_dex.py "$RUNNER_TEMP/release-dex"
