@@ -14,15 +14,15 @@ import androidx.media3.effect.GlShaderProgram
 
 /** Final SDR output pass: one decoded mono frame, identical content in both eyes. */
 @OptIn(UnstableApi::class)
-internal class MonoEyeVideoEffect(private val topBottom: Boolean = false) : GlEffect {
+internal class MonoEyeVideoEffect(private val topBottom: Boolean = false, private val sideBySide: Boolean = false) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         if (useHdr) throw VideoFrameProcessingException("Mono eye output requires verified SDR")
-        return MonoEyeProgram(topBottom)
+        return MonoEyeProgram(topBottom, sideBySide)
     }
 }
 
 @OptIn(UnstableApi::class)
-private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgram(false, 1) {
+private class MonoEyeProgram(private val topBottom: Boolean, private val sideBySide: Boolean) : BaseGlShaderProgram(false, 1) {
     private val program = try {
         GlProgram(VERTEX, FRAGMENT)
     } catch (e: GlUtil.GlException) {
@@ -41,10 +41,16 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
     private val scaledContent = FloatArray(2)
     private val pan = FloatArray(2)
     private var sourceHalfTexelY = 0f
+    private var sourceHalfTexelX = 0f
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0 || (topBottom && inputHeight < 2)) {
             throw VideoFrameProcessingException("Invalid mono frame dimensions")
+        }
+        sourceHalfTexelX = 0.5f / inputWidth
+        if (sideBySide) {
+            if (inputWidth < 2 || inputWidth % 2 != 0) throw VideoFrameProcessingException("Invalid SBS width")
+            return Size(inputWidth, inputHeight)
         }
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
         val aspect = if (topBottom) 16f / 9f else inputWidth.toFloat() / inputHeight
@@ -67,8 +73,10 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             val screenScale = if (topBottom) 1f else GlassesScreenSize.renderScale * viewport.scale
             pan[0] = if (topBottom) 0f else viewport.panX
             pan[1] = if (topBottom) 0f else -viewport.panY
+            program.setFloatUniform("uSideBySide", if (sideBySide) 1f else 0f)
+            program.setFloatUniform("uHalfTexelX", sourceHalfTexelX)
             program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
-            program.setFloatUniform("uSwapEyes", if (topBottom && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
+            program.setFloatUniform("uSwapEyes", if ((topBottom || sideBySide) && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             program.setFloatUniform("uHalfTexelY", sourceHalfTexelY)
             program.setFloatsUniform("uPan", pan)
             scaledContent[0] = contentScale[0] * screenScale
@@ -105,10 +113,19 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             uniform vec2 uContentScale;
             uniform vec2 uPan;
             uniform float uTopBottom;
+            uniform float uSideBySide;
+            uniform float uHalfTexelX;
             uniform float uSwapEyes;
             uniform float uHalfTexelY;
             varying vec2 uv;
             void main() {
+                if (uSideBySide > 0.5) {
+                    float start = (uv.x < 0.5) != (uSwapEyes > 0.5) ? 0.0 : 0.5;
+                    float x = clamp(fract(uv.x * 2.0) * 0.5 + start,
+                        start + uHalfTexelX, start + 0.5 - uHalfTexelX);
+                    gl_FragColor = texture2D(uTexSampler, vec2(x, uv.y));
+                    return;
+                }
                 vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
                 vec2 sourceUv = (eyeUv - 0.5 - uPan) / uContentScale + 0.5;
                 if (any(lessThan(sourceUv, vec2(0.0))) || any(greaterThan(sourceUv, vec2(1.0)))) {
