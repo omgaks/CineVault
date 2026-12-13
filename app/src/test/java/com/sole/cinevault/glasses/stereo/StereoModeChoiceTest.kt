@@ -47,6 +47,7 @@ class StereoModeChoiceTest {
         val flat = ExternalStereoRenderPlanner.plan(
             StereoPlaybackDetector.detect("a.mkv"), externalDisplayDestination = true)
         assertNotNull(StereoNoticeResolver.resolve(sbs))
+        assertNull(StereoNoticeResolver.resolve(sbs, hardware3d = true))
         assert(StereoNoticeResolver.resolve(tab)!!.detail.contains("original"))
         assert(StereoNoticeResolver.resolve(tab, hardware3d = true)!!.detail.contains("not active"))
         assert(StereoNoticeResolver.resolve(tab, convertedTopBottom = true, hardware3d = true)!!.detail.contains("Converted"))
