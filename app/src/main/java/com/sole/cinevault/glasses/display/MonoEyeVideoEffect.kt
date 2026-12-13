@@ -43,7 +43,7 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
     private var sourceHalfTexelY = 0f
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        if (inputWidth <= 0 || inputHeight <= 0) {
+        if (inputWidth <= 0 || inputHeight <= 0 || (topBottom && inputHeight < 2)) {
             throw VideoFrameProcessingException("Invalid mono frame dimensions")
         }
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
@@ -54,8 +54,8 @@ private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgr
             minOf(1f, eyeAspect / aspect),
         )
         sourceHalfTexelY = 0.5f / inputHeight
-        val height = inputHeight.coerceIn(2, 1080)
-        val eyeWidth = (height * eyeAspect).toInt().coerceAtLeast(2)
+        val height = (if (topBottom) inputHeight / 2 else inputHeight).coerceIn(2, 1080)
+        val eyeWidth = ((height * eyeAspect).toInt() / 2 * 2).coerceAtLeast(2)
         return Size(eyeWidth * 2, height)
     }
 
