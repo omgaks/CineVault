@@ -78,15 +78,7 @@ internal fun ExternalFlatControlsLayer(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier = if (duplicateEyes) Modifier.fillMaxSize().drawWithContent {
-            val eyeWidth = size.width / 2f
-            clipRect(right = eyeWidth) {
-                this@drawWithContent.drawContent()
-            }
-            clipRect(left = eyeWidth) {
-                translate(left = eyeWidth) { this@drawWithContent.drawContent() }
-            }
-        } else Modifier.fillMaxSize(),
+        modifier = if (duplicateEyes) Modifier.fillMaxSize().drawForBothEyes() else Modifier.fillMaxSize(),
     ) {
         Box(
             modifier = (if (duplicateEyes) Modifier.fillMaxHeight().fillMaxWidth(0.5f)
@@ -97,5 +89,14 @@ internal fun ExternalFlatControlsLayer(
         ) {
             content()
         }
+    }
+}
+
+/** Draw the same logical left-eye content in each clipped eye viewport. */
+internal fun Modifier.drawForBothEyes(): Modifier = drawWithContent {
+    val eyeWidth = size.width / 2f
+    clipRect(right = eyeWidth) { this@drawWithContent.drawContent() }
+    clipRect(left = eyeWidth) {
+        translate(left = eyeWidth) { this@drawWithContent.drawContent() }
     }
 }
