@@ -86,6 +86,9 @@ internal fun PlayerPlaybackGestureLayer(
     disableGlassesSession: () -> Unit,
     castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
     castActive: Boolean = false,
+    dlnaActive: Boolean = false,
+    onDlnaSeekBy: (Long) -> Unit = {},
+    onDlnaToggle: () -> Unit = {},
     castReceiver: com.sole.cinevault.casting.CastSessionOwner.ReceiverState? = null,
 ) {
     val view = LocalView.current
@@ -99,6 +102,9 @@ internal fun PlayerPlaybackGestureLayer(
     var liveVideoOffsetX = videoOffsetX
     var liveVideoOffsetY = videoOffsetY
 
+    val dlnaControls by rememberUpdatedState(dlnaActive)
+    val dlnaSeekBy by rememberUpdatedState(onDlnaSeekBy)
+    val dlnaToggle by rememberUpdatedState(onDlnaToggle)
     val remoteActive by rememberUpdatedState(castActive)
     val remoteOwner by rememberUpdatedState(castOwner)
     val remoteState by rememberUpdatedState(castReceiver)
@@ -190,7 +196,7 @@ internal fun PlayerPlaybackGestureLayer(
     var speedBeforeHold by remember { mutableStateOf<Float?>(null) }
 
     val playbackGestureModifier =
-        if (externalDisplayActive) {
+        if (externalDisplayActive && !dlnaActive) {
             Modifier
                 .haloPlayerLiveDragGestures(
                     gestureKey = currentVideoPath to isLandscape,
@@ -281,7 +287,7 @@ internal fun PlayerPlaybackGestureLayer(
                 view = view,
                 videoPathKey = currentVideoPath,
                 episodeListKey = episodeList,
-                edgeSwipeNextEnabled = { if (remoteActive) latestEpisodePaths.size > 1 else localEpisodeNavigation },
+                edgeSwipeNextEnabled = { if (dlnaControls) false else if (remoteActive) latestEpisodePaths.size > 1 else localEpisodeNavigation },
                 onTap = {
                     if (currentTransientUi.anyVisible) {
                         onDismissTransientUi()
@@ -294,7 +300,7 @@ internal fun PlayerPlaybackGestureLayer(
                     }
                 },
                 onSeekBack = {
-                    if (remoteActive) {
+                    if (dlnaControls) { dlnaSeekBy(-10000L) } else if (remoteActive) {
                         remoteState?.let { remoteOwner?.remoteSeek(playerSeekBackPosition(it.positionMs)) }
                     } else {
                         player.seekTo(playerSeekBackPosition(player.currentPosition))
@@ -302,7 +308,7 @@ internal fun PlayerPlaybackGestureLayer(
                     }
                 },
                 onSeekForward = {
-                    if (remoteActive) {
+                    if (dlnaControls) { dlnaSeekBy(10000L) } else if (remoteActive) {
                         remoteState?.let { remote ->
                             remote.durationMs?.let { remoteOwner?.remoteSeek(playerSeekForwardPosition(remote.positionMs, it)) }
                         }
@@ -317,7 +323,7 @@ internal fun PlayerPlaybackGestureLayer(
                     onShowTopBarChanged(true)
                 },
                 onTogglePlayPause = {
-                    if (remoteActive) {
+                    if (dlnaControls) { dlnaToggle() } else if (remoteActive) {
                         when (remoteState?.status) {
                             com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING -> remoteOwner?.remotePause()
                             com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED -> remoteOwner?.remotePlay()
@@ -332,7 +338,7 @@ internal fun PlayerPlaybackGestureLayer(
                     onGestureEnd()
                 },
                 onEdgeSwipeNext = {
-                    if (remoteActive) {
+                    if (dlnaControls) { Unit } else if (remoteActive) {
                         remoteOwner?.navigateEpisode(latestEpisodePaths, 1) { success ->
                             if (!success) Toast.makeText(context, "Next episode is unavailable in the current Cast sharing scope.", Toast.LENGTH_SHORT).show()
                         }
@@ -349,7 +355,7 @@ internal fun PlayerPlaybackGestureLayer(
                     onShowBrightnessCircleChanged(true)
                 },
                 onVolumeDrag = { deltaY ->
-                    if (remoteActive) {
+                    if (dlnaControls) { Unit } else if (remoteActive) {
                         val initial = remoteVolumeTarget ?: remoteState?.volume?.let { (it * 100).toInt() }
                         if (initial != null) {
                             val target = adjustPlayerVolumePercent(initial, deltaY, maxPercent = 100)
@@ -403,7 +409,7 @@ internal fun PlayerPlaybackGestureLayer(
     // Glasses: while the glasses controls are showing, one finger is a POINTER for those
     // controls (tap presses what the pointer is on, hold-then-drag slides the seek bar);
     // with the controls hidden the film gestures (seek, volume, speed ...) apply as before.
-    val glassesPointerMode = externalDisplayActive && externalControlsVisible()
+    val glassesPointerMode = externalDisplayActive && !dlnaActive && externalControlsVisible()
     Box(
         modifier =
             Modifier
