@@ -154,8 +154,15 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 isInPipMode = CineVaultPlayerHolder.isInPipMode,
             )
 
+    val nativeStereoControls =
+        com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+            com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+            com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d
+
     PlayerControlsVisibilityShell(
         visible = mainControlsVisible,
+        duplicateEyes = nativeStereoControls,
     ) {
         PlayerTopControlCluster(
             isLandscape = isLandscape,

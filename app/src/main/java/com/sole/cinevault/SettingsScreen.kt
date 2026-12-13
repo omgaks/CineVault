@@ -497,13 +497,16 @@ fun SettingsScreen(
             Text(text = "3D video on glasses", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Auto reads 3D from the file name. Pick Side-by-side for a 3D film without it in the name, or Off to always play flat. Top/Bottom plays flat for now.",
+                text = "Auto detects 3D from the file name. Choose Side-by-side or Top/bottom to override detection, or Off to disable it. Top/bottom conversion requires hardware 3D and supported SDR playback.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 StereoModeChoice.entries.forEach { option ->
                     CineChip(
                         text = option.label,
@@ -512,6 +515,17 @@ fun SettingsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            CineChip(
+                text = "Swap 3D eyes (SBS / TAB)",
+                selected = StereoModePrefs.swapEyesSelected,
+                onClick = { StereoModePrefs.setSwapEyes(settingsContext, !StereoModePrefs.swapEyesSelected) },
+            )
+            Text(
+                text = "Reverses eye order for converted top/bottom films only.",
+                color = TextMuted,
+                fontSize = CineType.Caption,
+            )
         }
     }
 

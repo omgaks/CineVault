@@ -48,6 +48,10 @@ internal object GlassesScreenSize {
     var scale by mutableFloatStateOf(1f)
         private set
 
+    // GPU thread reads a plain volatile snapshot, not Compose state.
+    @Volatile var renderScale: Float = 1f
+        private set
+
     fun bind(context: Context, name: String?) {
         displayName = name ?: "default"
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -55,10 +59,12 @@ internal object GlassesScreenSize {
         scale = GlassesScreenSizePolicy.snap(
             prefs.getFloat("scale_$displayName", prefs.getFloat("scale_default", 1f))
         )
+        renderScale = scale
     }
 
     fun set(context: Context, value: Float) {
         scale = GlassesScreenSizePolicy.snap(value)
+        renderScale = scale
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putFloat("scale_$displayName", scale).putFloat("scale_default", scale).apply()
     }
