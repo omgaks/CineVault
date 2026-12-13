@@ -41,6 +41,17 @@ internal class DlnaSessionOwner(private val runtime: CastStreamingRuntime) {
         }
     }
 
+    suspend fun setVolume(volume: Int): Boolean = mutex.withLock {
+        session?.setVolume(volume) ?: false
+    }
+
+    suspend fun setMute(muted: Boolean): Boolean = mutex.withLock {
+        session?.setMute(muted) ?: false
+    }
+
+    suspend fun receiverAudio(): DlnaPlaybackSession.ReceiverAudio? =
+        mutex.withLock { session?.receiverAudio() }
+
     suspend fun seek(positionMs: Long): Boolean = mutex.withLock {
         session?.seek(positionMs) ?: false
     }
