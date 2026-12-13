@@ -141,6 +141,32 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         return if (result == DlnaCommandResult.ACCEPTED) volume else null
     }
 
+    suspend fun setVolume(volume: Int): DlnaCommandResult {
+        if (volume !in 0..100) return DlnaCommandResult.REJECTED
+        return renderingCommand("SetVolume", "<DesiredVolume>$volume</DesiredVolume>")
+    }
+
+    suspend fun setMute(muted: Boolean): DlnaCommandResult =
+        renderingCommand("SetMute", "<DesiredMute>${if (muted) 1 else 0}</DesiredMute>")
+
+    suspend fun muted(): Boolean? {
+        val service = renderingService() ?: return null
+        var muted: Boolean? = null
+        val result = renderingCommand("GetMute", "") { xml ->
+            muted = parseDlnaMute(xml, service.serviceType)
+            muted != null
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) muted else null
+    }
+
+    private suspend fun renderingCommand(action: String, args: String,
+        validate: ((String) -> Boolean)? = null,
+    ): DlnaCommandResult {
+        val service = renderingService() ?: return DlnaCommandResult.REJECTED
+        val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:$action xmlns:u="${service.serviceType}"><InstanceID>0</InstanceID><Channel>Master</Channel>$args</u:$action></s:Body></s:Envelope>"""
+        return execute(action, body, service, validate)
+    }
+
     private suspend fun execute(action: String, body: String,
         service: DlnaService = renderer.description.transport,
         validate: ((String) -> Boolean)? = null,
@@ -203,4 +229,25 @@ internal fun parseDlnaVolume(xml: String, service: String): Int? = runCatching {
     val fields = (0 until response.childNodes.length).mapNotNull { response.childNodes.item(it) as? org.w3c.dom.Element }
         .filter { it.localName == "CurrentVolume" && (it.namespaceURI.isNullOrEmpty() || it.namespaceURI == service) }
     fields.singleOrNull()?.textContent?.trim()?.toIntOrNull()?.takeIf { it in 0..100 }
+}.getOrNull()
+
+internal fun parseDlnaMute(xml: String, service: String): Boolean? = runCatching {
+    if (!validateDlnaCommandResponse(xml, service, "GetMute")) return null
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().apply {
+        setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
+    }
+    val doc = builder.parse(InputSource(StringReader(xml)))
+    val body = doc.documentElement.getElementsByTagNameNS("http://schemas.xmlsoap.org/soap/envelope/", "Body").item(0)
+        ?: return null
+    val response = (0 until body.childNodes.length).mapNotNull { body.childNodes.item(it) as? org.w3c.dom.Element }.singleOrNull() ?: return null
+    val fields = (0 until response.childNodes.length).mapNotNull { response.childNodes.item(it) as? org.w3c.dom.Element }
+        .filter { it.localName == "CurrentMute" && (it.namespaceURI.isNullOrEmpty() || it.namespaceURI == service) }
+    when (fields.singleOrNull()?.textContent?.trim()?.lowercase(java.util.Locale.ROOT)) {
+        "1", "true" -> true
+        "0", "false" -> false
+        else -> null
+    }
 }.getOrNull()
