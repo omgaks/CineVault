@@ -14,11 +14,14 @@ object ProfileSession {
     fun start(context: Context) {
         if (openProfileId != null) return
         ProfileStore.ensureInitialised(context, com.sole.cinevault.loadDisplayName(context))
-        openProfileId = if (ProfileStore.needsPicker(context)) null else ProfileStore.activeProfileId()
+        val direct = !ProfileStore.needsPicker(context)
+        if (direct) ParentalPolicy.load(context)
+        openProfileId = if (direct) ProfileStore.activeProfileId() else null
     }
 
     fun open(context: Context, id: String) {
         ProfileStore.setActive(context, id)
+        ParentalPolicy.load(context)
         openProfileId = id
     }
 

@@ -125,6 +125,31 @@ class PictureEnhanceController(
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     private var pipelineInstalled = false
+    private var monoEyeRequested = false
+    var monoEyeInstalled by mutableStateOf(false)
+        private set
+    private var topBottomRequested = false
+    private var sbsSwapRequested = false
+    private var sbsSwapInstalled by mutableStateOf(false)
+    private val sbsSwapEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(sideBySide = true)
+    private var topBottomInstalled by mutableStateOf(false)
+
+    fun hasEyeOutput(topBottom: Boolean, sbsSwap: Boolean = false): Boolean =
+        monoEyeInstalled && topBottomInstalled == topBottom && sbsSwapInstalled == sbsSwap
+    private var enhancementInstalled = false
+    private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
+    private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
+
+    /** Called by the external surface owner; never installs an independent effects chain. */
+    fun ownsPlayer(candidate: Player): Boolean = player === candidate
+
+    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, sbsSwap: Boolean = false) {
+        if (monoEyeRequested == enabled && topBottomRequested == topBottom && sbsSwapRequested == sbsSwap) return
+        monoEyeRequested = enabled
+        topBottomRequested = topBottom
+        sbsSwapRequested = sbsSwap
+        applyEffects()
+    }
     private var installedAtMs = 0L
     private var badDropWindows = 0
     private var currentPath = ""
@@ -203,8 +228,13 @@ class PictureEnhanceController(
             live.current = PictureShaderParams.OFF
             try { player.setVideoEffects(emptyList()) } catch (_: Throwable) { }
             pipelineInstalled = false
+            monoEyeInstalled = false
         }
+        topBottomInstalled = false
+        sbsSwapInstalled = false
+        enhancementInstalled = false
         installedUpscale = null
+        setupFailed = false
         failureHandled = false
         lockedReason = null
         note = null
@@ -434,13 +464,16 @@ class PictureEnhanceController(
         val decoderRightAfterInstall = code in 4001..4005 && sinceInstall < 20_000L
         if (!frameProcessing && !decoderRightAfterInstall) return false
 
+        val eyeOutputFailed = monoEyeInstalled
         failureHandled = true
         val cause = generateSequence<Throwable>(error) { it.cause }.last().message.orEmpty()
         lastError = "${error.errorCodeName}${if (cause.isNotBlank()) ": " + cause.take(140) else ""}"
-        lockedReason = "Stopped: the GPU filter failed on this video"
+        lockedReason = if (eyeOutputFailed) "Glasses GPU output failed on this video" else "Stopped: the GPU filter failed on this video"
         availability = PictureAvailability.Unavailable(lockedReason.orEmpty())
-        settings = settings.copy(preset = PicturePreset.OFF)
-        persist() // forgets the saved "on" so the title opens normally next time
+        if (!eyeOutputFailed) {
+            settings = settings.copy(preset = PicturePreset.OFF)
+            persist() // forgets the saved "on" so the title opens normally next time
+        }
         live.current = PictureShaderParams.OFF
         live.performanceScale = 1f
         try {
@@ -448,7 +481,12 @@ class PictureEnhanceController(
         } catch (_: Throwable) {
         }
         pipelineInstalled = false
-        CineVaultToast.show(context, "Picture enhancement stopped — your movie continues", long = true)
+        monoEyeInstalled = false
+        CineVaultToast.show(
+            context,
+            if (eyeOutputFailed) "Glasses conversion stopped — switch glasses to 2D" else "Picture enhancement stopped — your movie continues",
+            long = true,
+        )
 
         val resumeAt = player.currentPosition.coerceAtLeast(0L)
         val resumePlaying = player.playWhenReady
@@ -525,12 +563,14 @@ class PictureEnhanceController(
                 live.current = PictureShaderParams.OFF
                 player.setVideoEffects(emptyList())
                 pipelineInstalled = false
+                monoEyeInstalled = false
                 player.stop()
                 player.prepare()
                 player.seekTo(snapshot.positionMs)
                 player.playWhenReady = snapshot.playWhenReady
             } catch (_: Throwable) {
                 pipelineInstalled = false
+                monoEyeInstalled = false
                 setupFailed = true
                 availability = PictureAvailability.Unavailable("HDR passthrough recovery failed")
             }
@@ -541,7 +581,32 @@ class PictureEnhanceController(
     private fun applyEffects() {
         refreshLive() // values must be ready before the first frame reaches the shader
         // Fail closed while transfer metadata is unavailable: never assume SDR.
-        if (isActive && player.videoFormat != null && !pipelineInstalled && !failureHandled) {
+        val format = player.videoFormat
+        val verifiedSdr = format != null &&
+            PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
+        val mono = monoEyeRequested && verifiedSdr
+        if (failureHandled || setupFailed || !verifiedSdr) return
+        if (pipelineInstalled && (monoEyeInstalled != mono ||
+                (mono && (topBottomInstalled != topBottomRequested || sbsSwapInstalled != sbsSwapRequested || enhancementInstalled != isActive)))) {
+            if (!mono && !isActive) {
+                try {
+                    player.setVideoEffects(emptyList())
+                    pipelineInstalled = false
+                    monoEyeInstalled = false
+                    installedUpscale = null
+                    val position = player.currentPosition
+                    val playing = player.playWhenReady
+                    player.stop()
+                    player.prepare()
+                    player.seekTo(position)
+                    player.playWhenReady = playing
+                } catch (_: Throwable) {
+                    setupFailed = true
+                }
+            } else {
+                installPipeline(restart = true)
+            }
+        } else if ((isActive || mono) && !pipelineInstalled) {
             installPipeline(restart = true)
         }
     }
@@ -565,7 +630,7 @@ class PictureEnhanceController(
             // Fail closed until the surface owner supplies actual pixel dimensions.
             val plan = PictureAnime4kPolicy.plan(
                 PictureAnime4kPolicy.Input(
-                    animeSelected = anime,
+                    animeSelected = anime && isActive && !monoEyeRequested,
                     sourceWidth = format?.width ?: 0,
                     sourceHeight = format?.height ?: 0,
                     outputWidth = outputSurfaceWidth,
@@ -576,12 +641,19 @@ class PictureEnhanceController(
                     droppedFramePressure = badDropWindows > 0,
                 )
             )
-            val effects = if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
+            val effects = if (monoEyeRequested && !isActive) {
+                emptyList()
+            } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
                 listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
             } else {
                 listOf(effect)
             }
-            player.setVideoEffects(effects)
+            val mono = monoEyeRequested && !hdr
+            player.setVideoEffects(if (mono) effects + (if (sbsSwapRequested) sbsSwapEffect else if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
+            enhancementInstalled = !mono || isActive
+            topBottomInstalled = mono && topBottomRequested
+            sbsSwapInstalled = mono && sbsSwapRequested
+            monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
             installedAtMs = SystemClock.elapsedRealtime()
@@ -597,6 +669,7 @@ class PictureEnhanceController(
             setupFailed = true
             installedUpscale = null
             pipelineInstalled = false
+            monoEyeInstalled = false
             availability = PictureAvailability.Unavailable("Video effects aren't available here")
         }
     }

@@ -12,6 +12,7 @@ internal fun requestSecretFolderUnlock(
     onUnlocked: () -> Unit,
     onAuthenticationError: () -> Unit
 ) {
+    if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
     val activity = context.findCineActivity() as? FragmentActivity
     if (activity == null) {
         Toast.makeText(

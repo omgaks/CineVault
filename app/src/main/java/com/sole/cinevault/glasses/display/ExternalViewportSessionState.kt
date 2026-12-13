@@ -36,6 +36,17 @@ internal object ExternalViewportSessionState {
     private var boundProfileName: String? = null
     private var persistTransform: ((ExternalViewportTransform) -> Unit)? = null
 
+    @Volatile private var renderTransform = ExternalViewportTransform()
+
+    fun gpuTransform(): ExternalViewportTransform = renderTransform
+
+    private fun publishGpuTransform() {
+        renderTransform = transform.copy(
+            panX = transform.panX / viewportWidthPx.coerceAtLeast(1),
+            panY = transform.panY / viewportHeightPx.coerceAtLeast(1),
+        )
+    }
+
     var transform by mutableStateOf(ExternalViewportTransform())
         private set
 
@@ -56,6 +67,7 @@ internal object ExternalViewportSessionState {
             boundProfileName = null
             persistTransform = null
             transform = ExternalViewportTransform()
+            publishGpuTransform()
             return
         }
 
@@ -67,6 +79,7 @@ internal object ExternalViewportSessionState {
         boundProfileName = profileName
         persistTransform = onTransformChanged
         transform = clampTransform(restoredTransform ?: ExternalViewportTransform())
+        publishGpuTransform()
     }
 
     fun unbindProfile(profileName: String?) {
@@ -82,6 +95,7 @@ internal object ExternalViewportSessionState {
         viewportWidthPx = widthPx.coerceAtLeast(0)
         viewportHeightPx = heightPx.coerceAtLeast(0)
         transform = clampTransform(transform)
+        publishGpuTransform()
     }
 
     fun applyGesture(
@@ -123,6 +137,7 @@ internal object ExternalViewportSessionState {
 
     private fun publishTransform(value: ExternalViewportTransform) {
         transform = value
+        publishGpuTransform()
         persistTransform?.invoke(value)
     }
 
@@ -153,8 +168,8 @@ internal object ExternalViewportSessionState {
 
         return ExternalViewportTransform(
             scale = safeScale,
-            panX = candidate.panX.coerceIn(-maxPanX, maxPanX),
-            panY = candidate.panY.coerceIn(-maxPanY, maxPanY),
+            panX = candidate.panX.takeIf(Float::isFinite).orZero().coerceIn(-maxPanX, maxPanX),
+            panY = candidate.panY.takeIf(Float::isFinite).orZero().coerceIn(-maxPanY, maxPanY),
         )
     }
 

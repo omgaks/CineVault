@@ -139,6 +139,7 @@ private class CineVaultExternalPresentation(
         GlassesScreenSize.bind(context, display.name)
         com.sole.cinevault.glasses.halo.PadScrollPrefs.load(context)
         GlassesDisplay3d.load(context)
+        com.sole.cinevault.glasses.stereo.StereoModePrefs.load(context)
         GlassesBackBridge.handler = { backDispatcher.onBackPressed() }
 
         val composeView = ComposeView(context).apply {
@@ -181,21 +182,37 @@ private class CineVaultExternalPresentation(
                             // The glasses' own 3D mode makes their screen twice as wide. Watch for
                             // that so the app stays normal-looking without any switch to flip.
                             val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-                            androidx.compose.runtime.LaunchedEffect(windowSize) {
-                                GlassesDisplay3d.wideDetected =
-                                    looksLikeDualEyeDisplay(windowSize.width, windowSize.height)
+                            val dualEyeWindow = resolveDualEyeDisplay(
+                                windowSize.width,
+                                windowSize.height,
+                                GlassesDisplay3d.wideDetected,
+                            )
+                            val display3dActive = GlassesDisplay3d.enabled ||
+                                (GlassesDisplay3d.autoDetect && dualEyeWindow)
+                            androidx.compose.runtime.SideEffect {
+                                GlassesDisplay3d.wideDetected = dualEyeWindow
                             }
+                            val filmActive = GlassesFilmOwner.externalShowsPlayer ||
+                                com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null
+                            val fullFrameFilm = display3dActive && filmActive && ExternalPlayerHudState.fullFrame3d
 
+                            val eyeOutput = GlassesEyeOutputPolicy.resolve(
+                                hardware3d = display3dActive,
+                                filmActive = filmActive,
+                                nativeStereoFilm = fullFrameFilm && ExternalPlayerHudState.nativeStereoFilm,
+                            )
+                            // Both native stereo and GPU-duplicated mono require a full video surface.
+                            // Browsing retains the existing interface eye duplication.
                             // Everything (the app, the film, the calibration card) lives INSIDE
                             // the Halo surface so the glasses pointer can reach all of it.
                             HaloCanonicalCineVaultSurface(
                                 enabled = haloEnabled,
                                 acceptRemoteInput = haloEnabled,
-                                eyeSplit = shouldSplitForEyes(
-                                    display3dOn = GlassesDisplay3d.active,
-                                    fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
-                                ),
-                                autoHideCursor = GlassesFilmOwner.externalShowsPlayer,
+                                eyeSplit = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO &&
+                                    !fullFrameFilm,
+                                autoHideCursor = filmActive,
+                                stereoCursor = fullFrameFilm &&
+                                    eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                                     // Shrunk toward the centre so edges the glasses crop stay visible.
@@ -203,10 +220,10 @@ private class CineVaultExternalPresentation(
                                     // A 3D side-by-side film keeps the full frame (depth would break if
                                     // shrunk); everything else follows the chosen size.
                                     val appScale =
-                                        if (GlassesFilmOwner.externalShowsPlayer) {
+                                        if (filmActive) {
                                             GlassesScreenSizePolicy.effective(
                                                 chosen = GlassesScreenSize.scale,
-                                                fullFrame3d = ExternalPlayerHudState.fullFrame3d,
+                                                fullFrame3d = fullFrameFilm,
                                             )
                                         } else {
                                             GlassesScreenSize.scale
@@ -214,7 +231,7 @@ private class CineVaultExternalPresentation(
                                     // The glasses window has no system keyboard, so text fields in the
                                     // glasses copy type through the app's own on-screen keyboard.
                                     val keyboardPadding =
-                                        if (GlassesKeyboardState.visible) 330.dp else 0.dp
+                                        if (GlassesKeyboardState.visible && !fullFrameFilm) 330.dp else 0.dp
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -227,32 +244,55 @@ private class CineVaultExternalPresentation(
                                         GlassesTextInputHost { CineVaultRoot() }
                                     }
 
-                                    GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                    ExternalCanonicalVideoLayer()
 
-                                    if (GlassesFilmOwner.externalShowsPlayer) {
-                                        ExternalStereoNoticeOverlay()
+                                    if (filmActive) {
+                                        if (fullFrameFilm) {
+                                            ExternalFlatControlsLayer(duplicateEyes = true) {
+                                                ExternalStereoNoticeOverlay()
+                                            }
+                                        } else {
+                                            ExternalStereoNoticeOverlay()
+                                        }
                                     }
 
                                     GlassesReturnTo2dNote(
                                         show = shouldShowReturnTo2dNote(
-                                            display3dActive = GlassesDisplay3d.active,
-                                            filmShown = GlassesFilmOwner.externalShowsPlayer,
-                                            fullFrame3dFilm = ExternalPlayerHudState.fullFrame3d,
+                                            display3dActive = display3dActive,
+                                            filmShown = filmActive,
+                                            fullFrame3dFilm = fullFrameFilm,
                                         ),
                                         modifier = Modifier.align(Alignment.BottomCenter),
                                     )
 
-                                    ExternalCanonicalVideoLayer()
-
-                                    GlassesCalibrationPrompt(
-                                        visible = showCalibration,
-                                        displayName = display.name,
-                                        isLandscape =
-                                            configuration.orientation ==
-                                                android.content.res.Configuration.ORIENTATION_LANDSCAPE,
-                                        onDone = { showCalibration = false },
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
+                                    val keyboard: @androidx.compose.runtime.Composable () -> Unit = {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                        }
+                                    }
+                                    val calibration: @androidx.compose.runtime.Composable () -> Unit = {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            GlassesCalibrationPrompt(
+                                                visible = showCalibration,
+                                                displayName = display.name,
+                                                isLandscape =
+                                                    configuration.orientation ==
+                                                        android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+                                                onDone = { showCalibration = false },
+                                                modifier = Modifier.align(Alignment.Center),
+                                            )
+                                        }
+                                    }
+                                    if (fullFrameFilm && GlassesKeyboardState.visible) {
+                                        ExternalFlatControlsLayer(duplicateEyes = true, content = keyboard)
+                                    } else {
+                                        keyboard()
+                                    }
+                                    if (fullFrameFilm && showCalibration) {
+                                        ExternalFlatControlsLayer(duplicateEyes = true, content = calibration)
+                                    } else {
+                                        calibration()
+                                    }
                                 }
                             }
                         }
@@ -286,6 +326,7 @@ private class CineVaultExternalPresentation(
         finished = true
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)
+        GlassesDisplay3d.wideDetected = false
         super.dismiss() // runs onStop while the lifecycle is still alive
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()

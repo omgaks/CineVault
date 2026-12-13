@@ -273,6 +273,7 @@ fun SettingsScreen(
     }
 
     var showProfiles by remember { mutableStateOf(false) }
+    var showSync by remember { mutableStateOf(false) }
     val profilesSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Profiles",
@@ -297,6 +298,24 @@ fun SettingsScreen(
                     subtitle = "Add, rename, PIN and fingerprint",
                     action = "OPEN"
                 ) { showProfiles = true }
+            }
+        }
+    }
+
+    val backupSection: @Composable () -> Unit = {
+        GlassSectionCard(
+            title = "Backup and sync",
+            subtitle = "No account. Everything is encrypted with a passphrase only you know.",
+            icon = Icons.Rounded.Edit,
+            accent = AccentAbout
+        ) {
+            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showSync = true }) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
+                    title = "Backup and sync",
+                    subtitle = "Backup file, folder or NAS, Wi-Fi pairing",
+                    action = "OPEN"
+                ) { showSync = true }
             }
         }
     }
@@ -478,13 +497,16 @@ fun SettingsScreen(
             Text(text = "3D video on glasses", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Auto reads 3D from the file name. Pick Side-by-side for a 3D film without it in the name, or Off to always play flat. Top/Bottom plays flat for now.",
+                text = "Auto detects 3D from the file name. Choose Side-by-side or Top/bottom to override detection, or Off to disable it. Top/bottom conversion requires hardware 3D and supported SDR playback.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 StereoModeChoice.entries.forEach { option ->
                     CineChip(
                         text = option.label,
@@ -493,6 +515,17 @@ fun SettingsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            CineChip(
+                text = "Swap 3D eyes (SBS / TAB)",
+                selected = StereoModePrefs.swapEyesSelected,
+                onClick = { StereoModePrefs.setSwapEyes(settingsContext, !StereoModePrefs.swapEyesSelected) },
+            )
+            Text(
+                text = "Reverses eye order for converted top/bottom films only.",
+                color = TextMuted,
+                fontSize = CineType.Caption,
+            )
         }
     }
 
@@ -849,10 +882,10 @@ fun SettingsScreen(
         SettingsGroup.Network to listOf(networkSection, streamSection),
         SettingsGroup.Playback to listOf(glassesSection, playerPointerSection, voiceSection),
         SettingsGroup.Tutorial to listOf(tutorialSection),
-        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, resetSection, supportSection, aboutSection)
+        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, backupSection, resetSection, supportSection, aboutSection)
     )
     val phoneOrder: List<@Composable () -> Unit> = listOf(
-        quickSwitchesSection, nameSection, profilesSection, tutorialSection, networkSection, streamSection,
+        quickSwitchesSection, nameSection, profilesSection, backupSection, tutorialSection, networkSection, streamSection,
         foldersSection, libraryToolsSection, secretHelpSection, glassesSection, playerPointerSection, voiceSection,
         resetSection, supportSection, aboutSection
     )
@@ -1138,8 +1171,16 @@ fun SettingsScreen(
             )
         }
 
+        if (showSync) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                com.sole.cinevault.sync.SyncPage(onClose = { showSync = false })
+            }
+        }
+
         if (showProfiles) {
-            com.sole.cinevault.profiles.ProfileManagerDialog(onClose = { showProfiles = false })
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                com.sole.cinevault.profiles.ui.ProfilesPage(onClose = { showProfiles = false })
+            }
         }
 
         if (showTutorial) {

@@ -1380,75 +1380,87 @@ fun VideoPlayerScreen(
         )
 
         // Speed / Sleep menus: above the dismiss layer so they can be tapped and scrolled.
-        PlayerSpeedAndSleepMenus(
-            showSpeedMenu = chromeUi.showSpeedMenu,
-            showSleepMenu = chromeUi.showSleepMenu,
-            playbackSpeed = playbackSpeed,
-            sleepTimerMinutes = sleepTimerMinutes,
-            isLandscape = playerLayout.isLandscape,
-            railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
-            onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },
-            onSleepSelected = { playerSessionActionsCoordinator.setSleepTimer(it) },
-            onDismissSleepMenu = { chromeUi.showSleepMenu = false },
-        )
+        val stereoSecondaryMenus =
+            com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+                com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+                ExternalPlayerHudState.fullFrame3d
+        val secondaryMenus: @Composable () -> Unit = {
+            PlayerSpeedAndSleepMenus(
+                showSpeedMenu = chromeUi.showSpeedMenu,
+                showSleepMenu = chromeUi.showSleepMenu,
+                playbackSpeed = playbackSpeed,
+                sleepTimerMinutes = sleepTimerMinutes,
+                isLandscape = playerLayout.isLandscape,
+                railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+                onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
+                onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },
+                onSleepSelected = { playerSessionActionsCoordinator.setSleepTimer(it) },
+                onDismissSleepMenu = { chromeUi.showSleepMenu = false },
+            )
 
-        PlayerSubtitleSelectionAndAcquisitionSurfaces(
-            context = context,
-            player = exoPlayer,
-            trackSelector = trackSelector,
-            videoPath = currentVideo.path,
-            canDownloadExternalSubtitles = canDownloadExternalSubtitles,
-            pendingDeletePaths = pendingDeletePaths,
-            generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
-            showSrtBrowser = chromeUi.showSrtBrowser,
-            showAudioSelector = chromeUi.showAudioSelector,
-            audioSyncMs = audioSyncMs,
-            popupBottomPadding = playerLayout.popupBottomPadding,
-            srtPopupWidth = playerLayout.srtPopupWidth,
-            srtPopupMaxHeight = playerLayout.srtPopupMaxHeight,
-            audioPopupWidth = playerLayout.audioPopupWidth,
-            subtitlePopupWidth = playerLayout.subtitlePopupWidth,
-            trackStudioWidth = playerLayout.trackStudioWidth,
-            trackSelectorWidth = playerLayout.trackSelectorWidth,
-            trackStudioMaxHeight = playerLayout.trackStudioMaxHeight,
-            styleStudioWidth = playerLayout.styleStudioWidth,
-            styleStudioMaxHeight = playerLayout.styleStudioMaxHeight,
-            studioFrameInset = playerLayout.studioFrameInset,
-            visibleMovieWidth = playerLayout.visibleMovieWidth,
-            containerWidth = maxWidth,
-            containerHeight = maxHeight,
-            isLandscape = playerLayout.isLandscape,
-            isCompactLandscape = playerLayout.isCompactLandscape,
-            screenWidthPx = playerLayout.screenWidthPx,
-            density = LocalDensity.current,
-            subtitleIconCenterX = subIconX,
-            audioIconCenterX = audioIconX,
-            duration = duration,
-            position = position,
-            isAssOrSsaFormat = isAssOrSsaFormat,
-            coreUi = coreUi,
-            trackUi = trackUi,
-            searchUi = searchUi,
-            driftUi = driftUi,
-            studioUi = studioUi,
-            appearanceUi = appearanceUi,
-            trackSelectorManageMode = trackSelectorManageMode,
-            subtitleSearchCoordinator = subtitleSearchCoordinator,
-            subtitleDeletionCoordinator = subtitleDeletionCoordinator,
-            subtitleResetCoordinator = subtitleResetCoordinator,
-            subtitleSyncTools = subtitleSyncTools,
-            onPendingSrtUriChanged = { pendingSrtUri = it },
-            onShowSrtBrowserChanged = { chromeUi.showSrtBrowser = it },
-            onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
-            onAudioSyncMsChanged = { audioSyncMs = it },
-            onAudioMenuInteraction = { menuTouchKey++ },
-            onShowControlsChanged = { chromeUi.showControls = it },
-            onShowTopBarChanged = { chromeUi.showTopBar = it },
-            onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
-            onStudioCategoryChanged = { studioCategory = it },
-            onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
-        )
+            PlayerSubtitleSelectionAndAcquisitionSurfaces(
+                context = context,
+                player = exoPlayer,
+                trackSelector = trackSelector,
+                videoPath = currentVideo.path,
+                canDownloadExternalSubtitles = canDownloadExternalSubtitles,
+                pendingDeletePaths = pendingDeletePaths,
+                generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
+                showSrtBrowser = chromeUi.showSrtBrowser,
+                showAudioSelector = chromeUi.showAudioSelector,
+                audioSyncMs = audioSyncMs,
+                popupBottomPadding = playerLayout.popupBottomPadding,
+                srtPopupWidth = playerLayout.srtPopupWidth,
+                srtPopupMaxHeight = playerLayout.srtPopupMaxHeight,
+                audioPopupWidth = playerLayout.audioPopupWidth,
+                subtitlePopupWidth = playerLayout.subtitlePopupWidth,
+                trackStudioWidth = playerLayout.trackStudioWidth,
+                trackSelectorWidth = playerLayout.trackSelectorWidth,
+                trackStudioMaxHeight = playerLayout.trackStudioMaxHeight,
+                styleStudioWidth = playerLayout.styleStudioWidth,
+                styleStudioMaxHeight = playerLayout.styleStudioMaxHeight,
+                studioFrameInset = playerLayout.studioFrameInset,
+                visibleMovieWidth = playerLayout.visibleMovieWidth,
+                containerWidth = maxWidth,
+                containerHeight = maxHeight,
+                isLandscape = playerLayout.isLandscape,
+                isCompactLandscape = playerLayout.isCompactLandscape,
+                screenWidthPx = playerLayout.screenWidthPx,
+                density = LocalDensity.current,
+                subtitleIconCenterX = subIconX,
+                audioIconCenterX = audioIconX,
+                duration = duration,
+                position = position,
+                isAssOrSsaFormat = isAssOrSsaFormat,
+                coreUi = coreUi,
+                trackUi = trackUi,
+                searchUi = searchUi,
+                driftUi = driftUi,
+                studioUi = studioUi,
+                appearanceUi = appearanceUi,
+                trackSelectorManageMode = trackSelectorManageMode,
+                subtitleSearchCoordinator = subtitleSearchCoordinator,
+                subtitleDeletionCoordinator = subtitleDeletionCoordinator,
+                subtitleResetCoordinator = subtitleResetCoordinator,
+                subtitleSyncTools = subtitleSyncTools,
+                onPendingSrtUriChanged = { pendingSrtUri = it },
+                onShowSrtBrowserChanged = { chromeUi.showSrtBrowser = it },
+                onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
+                onAudioSyncMsChanged = { audioSyncMs = it },
+                onAudioMenuInteraction = { menuTouchKey++ },
+                onShowControlsChanged = { chromeUi.showControls = it },
+                onShowTopBarChanged = { chromeUi.showTopBar = it },
+                onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
+                onStudioCategoryChanged = { studioCategory = it },
+                onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
+            )
+        }
+        if (stereoSecondaryMenus) {
+            com.sole.cinevault.glasses.display.ExternalFlatControlsLayer(duplicateEyes = true, content = secondaryMenus)
+        } else {
+            secondaryMenus()
+        }
 
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
@@ -1643,210 +1655,217 @@ fun VideoPlayerScreen(
             LumenRailState.bottomInset = lumenBottomInset
         }
 
-        LumenWindow(
-            visible = showAudioFxDashboard,
-            accent = LumenViolet,
-            title = "Sound FX",
-            icon = androidx.compose.material.icons.Icons.Filled.Equalizer,
-            size = LumenSize.L,
-            isLandscape = playerLayout.isLandscape,
-            bottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-        ) {
-            AudioFxDashboard(
-                controller = audioFxController,
-                onDismiss = {
-                    showAudioFxDashboard = false
-                    chromeUi.showControls = true
-                    chromeUi.showTopBar = true
-                },
-            )
-        }
+        val advancedOverlays: @Composable () -> Unit = {
+            LumenWindow(
+                visible = showAudioFxDashboard,
+                accent = LumenViolet,
+                title = "Sound FX",
+                icon = androidx.compose.material.icons.Icons.Filled.Equalizer,
+                size = LumenSize.L,
+                isLandscape = playerLayout.isLandscape,
+                bottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+            ) {
+                AudioFxDashboard(
+                    controller = audioFxController,
+                    onDismiss = {
+                        showAudioFxDashboard = false
+                        chromeUi.showControls = true
+                        chromeUi.showTopBar = true
+                    },
+                )
+            }
 
-        PlayerConnectWindow(
-            sessionOwner = castOwner,
-            dlnaReceiverStatus = dlnaReceiverStatus,
-            dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
-                com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
-            onStopDlna = {
-                dlnaActivation?.cancel()
-                dlnaOwner.stop()
-            },
-            onStartDlna = { renderer ->
-                if (!dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
-                    dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) {
-                dlnaPreparing = true
-                val path = currentVideo.path
-                val title = currentVideo.name
-                dlnaActivation = scope.launch {
-                    try {
-                        val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
-                        val catalogue = nearby.availableCastMedia()
-                        val privacy = nearby.castPrivacyPredicate()
-                        if (currentVideo.path == path && !castOwnsPlayback &&
-                            dlnaOwner.start(renderer, catalogue, path, title, privacy)) {
-                            val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {
-                                dlnaOwner.phase.first {
-                                    it != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+            PlayerConnectWindow(
+                sessionOwner = castOwner,
+                dlnaReceiverStatus = dlnaReceiverStatus,
+                dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+                    com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
+                onStopDlna = {
+                    dlnaActivation?.cancel()
+                    dlnaOwner.stop()
+                },
+                onStartDlna = { renderer ->
+                    if (!dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                        dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) {
+                    dlnaPreparing = true
+                    val path = currentVideo.path
+                    val title = currentVideo.name
+                    dlnaActivation = scope.launch {
+                        try {
+                            val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
+                            val catalogue = nearby.availableCastMedia()
+                            val privacy = nearby.castPrivacyPredicate()
+                            if (currentVideo.path == path && !castOwnsPlayback &&
+                                dlnaOwner.start(renderer, catalogue, path, title, privacy)) {
+                                val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {
+                                    dlnaOwner.phase.first {
+                                        it != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+                                    }
+                                }
+                                if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                                    currentVideo.path == path) {
+                                    exoPlayer.pause()
+                                } else {
+                                    dlnaOwner.stop()
+                                    android.widget.Toast.makeText(context, "Unable to hand over movie to TV.", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
-                                currentVideo.path == path) {
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            dlnaOwner.stop()
+                            throw cancelled
+                        } catch (_: Exception) {
+                            dlnaOwner.stop()
+                            android.widget.Toast.makeText(context, "Unable to prepare DLNA playback.", android.widget.Toast.LENGTH_SHORT).show()
+                        } finally {
+                            dlnaPreparing = false
+                        }
+                    }
+                    }
+                },
+                isLandscape = playerLayout.isLandscape,
+                railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+                keepControlsVisible = { chromeUi.showControls = true },
+                currentPlayback = {
+                    CastPlayerSnapshot(currentVideo.path, exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.playWhenReady)
+                },
+                onCastConfirmed = { path ->
+                    if (currentVideo.path == path) exoPlayer.pause()
+                },
+                onReturnToLocal = { path, snapshot ->
+                    if (currentVideo.path != path) {
+                        scope.launch {
+                            val target = withContext(Dispatchers.IO) {
+                                val hiddenPaths = loadSecretVideoPaths(context)
+                                val hiddenFolders = loadSecretFolderPaths(context)
+                                loadLibraryCache(context)?.videos.orEmpty().firstOrNull {
+                                    java.io.File(it.video.path).absolutePath == path &&
+                                        java.io.File(it.video.path).isFile &&
+                                        !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
+                                }
+                            }
+                            if (target != null) {
+                                withContext(Dispatchers.IO) {
+                                    PlaybackPositionDatabase.getInstance(context).playbackPositionDao()
+                                        .upsert(PlaybackPositionEntity(target.video.path, snapshot.positionMs.coerceAtLeast(0L)))
+                                }
                                 exoPlayer.pause()
+                                playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
+                                playbackRecovery.resetForNewVideo()
+                                castReturnPausedPath = if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED) target.video.path else null
+                                currentMediaType = target.type
+                                currentVideo = target.video
+                                onPlayNext(target)
                             } else {
-                                dlnaOwner.stop()
-                                android.widget.Toast.makeText(context, "Unable to hand over movie to TV.", android.widget.Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "The television movie is no longer available locally.", Toast.LENGTH_LONG).show()
                             }
                         }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        dlnaOwner.stop()
-                        throw cancelled
-                    } catch (_: Exception) {
-                        dlnaOwner.stop()
-                        android.widget.Toast.makeText(context, "Unable to prepare DLNA playback.", android.widget.Toast.LENGTH_SHORT).show()
-                    } finally {
-                        dlnaPreparing = false
+                    } else {
+                        exoPlayer.seekTo(snapshot.positionMs)
+                        if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING ||
+                            snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.BUFFERING) {
+                            exoPlayer.play()
+                        } else exoPlayer.pause()
                     }
-                }
-                }
-            },
-            isLandscape = playerLayout.isLandscape,
-            railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            keepControlsVisible = { chromeUi.showControls = true },
-            currentPlayback = {
-                CastPlayerSnapshot(currentVideo.path, exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.playWhenReady)
-            },
-            onCastConfirmed = { path ->
-                if (currentVideo.path == path) exoPlayer.pause()
-            },
-            onReturnToLocal = { path, snapshot ->
-                if (currentVideo.path != path) {
-                    scope.launch {
-                        val target = withContext(Dispatchers.IO) {
-                            val hiddenPaths = loadSecretVideoPaths(context)
-                            val hiddenFolders = loadSecretFolderPaths(context)
-                            loadLibraryCache(context)?.videos.orEmpty().firstOrNull {
-                                java.io.File(it.video.path).absolutePath == path &&
-                                    java.io.File(it.video.path).isFile &&
-                                    !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
-                            }
-                        }
-                        if (target != null) {
-                            withContext(Dispatchers.IO) {
-                                PlaybackPositionDatabase.getInstance(context).playbackPositionDao()
-                                    .upsert(PlaybackPositionEntity(target.video.path, snapshot.positionMs.coerceAtLeast(0L)))
-                            }
-                            exoPlayer.pause()
-                            playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
-                            playbackRecovery.resetForNewVideo()
-                            castReturnPausedPath = if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED) target.video.path else null
-                            currentMediaType = target.type
-                            currentVideo = target.video
-                            onPlayNext(target)
-                        } else {
-                            Toast.makeText(context, "The television movie is no longer available locally.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                } else {
-                    exoPlayer.seekTo(snapshot.positionMs)
-                    if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING ||
-                        snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.BUFFERING) {
-                        exoPlayer.play()
-                    } else exoPlayer.pause()
-                }
-            },
-        )
+                },
+            )
 
-        // Picture enhancement panel (draws nothing while closed).
-        PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
+            // Picture enhancement panel (draws nothing while closed).
+            PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
 
-        // Slice 60: all non-main-control overlay surfaces are now hosted
-        // together: lock/Auto-Sync/delete feedback, Subtitle Studio surfaces,
-        // and the AI subtitle panels. State remains owned by this screen.
-        PlayerOverlaySurfacesHost(
-            context = context,
-            player = exoPlayer,
-            haptics = haptics,
-            controlsLocked = chromeUi.controlsLocked,
-            lockButtonVisibleWhileLocked = chromeUi.lockButtonVisibleWhileLocked,
-            showControls = chromeUi.showControls,
-            externalDisplayActive = glasses.isActive,
-            isLandscape = playerLayout.isLandscape,
-            containerWidth = playerMaxWidth,
-            containerHeight = playerMaxHeight,
-            bottomDockPadding = playerLayout.bottomDockPadding,
-            playButton = playerLayout.playButton,
-            subtitleIconCenterX = subIconX,
-            autoSyncStatus = autoSyncStatus,
-            autoSyncCoordinator = autoSyncCoordinator,
-            subtitleSearchCoordinator = subtitleSearchCoordinator,
-            subtitleDeletionCoordinator = subtitleDeletionCoordinator,
-            onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
-            isAssOrSsaFormat = isAssOrSsaFormat,
-            pendingDeleteFile = pendingDeleteConfirmFile,
-            snackbarHostState = snackbarHostState,
-            pendingDeletePaths = pendingDeletePaths,
-            currentVideoPath = currentVideo.path,
-            canDownloadExternalSubtitles = canDownloadExternalSubtitles,
-            generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
-            coreUi = coreUi,
-            trackUi = trackUi,
-            searchUi = searchUi,
-            studioUi = studioUi,
-            dualUi = dualUi,
-            appearanceUi = appearanceUi,
-            driftUi = driftUi,
-            showSubtitleDock = showSubtitleDock,
-            showSubtitleBloom = showSubtitleBloom,
-            studioCategory = studioCategory,
-            showSubtitleBehaviourWindow = showSubtitleBehaviourWindow,
-            showDualSubsWindow = showDualSubsWindow,
-            autoSyncSpeechTimeline = autoSyncSpeechTimeline,
-            dualSecondaryColorHex = dualSecondaryColorHex,
-            pendingDualAiLanguage = pendingDualAiLanguage,
-            subtitleStudioNavigation = subtitleStudioNavigation,
-            subtitleResetCoordinator = subtitleResetCoordinator,
-            subtitleSyncTools = subtitleSyncTools,
-            speechJobLabel = speechJobLabel,
-            speechJobProgress = speechJobProgress,
-            translationJobLabel = translationJobLabel,
-            translationJobProgress = translationJobProgress,
-            showSpeechSubtitlePanel = subtitleAiUi.showSpeechSubtitlePanel,
-            showSubtitleTranslationPanel = subtitleAiUi.showSubtitleTranslationPanel,
-            speechSubtitleStatus = subtitleAiUi.speechSubtitleStatus,
-            subtitleTranslationStatus = subtitleAiUi.subtitleTranslationStatus,
-            speechSubtitleCoordinator = speechSubtitleCoordinator,
-            subtitleTranslationCoordinator = subtitleTranslationCoordinator,
-            generatedSubtitleOrchestrator = generatedSubtitleOrchestrator,
-            onControlsLockedChanged = { chromeUi.controlsLocked = it },
-            onLockButtonVisibleWhileLockedChanged = { chromeUi.lockButtonVisibleWhileLocked = it },
-            onAutoSyncStatusChanged = { autoSyncStatus = it },
-            onDismissDelete = { subtitleFileRuntime.pendingDeleteFileState.value = null },
-            onConfirmDelete = { file ->
-                subtitleFileRuntime.pendingDeleteFileState.value = null
-                subtitleDeletionCoordinator.deleteWithUndo(file)
-            },
-            onStudioCategoryChanged = { studioCategory = it },
-            onTrackSelectorManageModeChanged = { trackSelectorManageMode = it },
-            onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
-            onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
-            onShowDualSubsWindowChanged = { showDualSubsWindow = it },
-            onShowSpeechSubtitlePanelChanged = { subtitleAiUi.showSpeechSubtitlePanel = it },
-            onShowSubtitleDockChanged = { showSubtitleDock = it },
-            onShowSubtitleTranslationPanelChanged = { subtitleAiUi.showSubtitleTranslationPanel = it },
-            onPendingDualAiLanguageChanged = { pendingDualAiLanguage = it },
-            onDualSecondaryColorHexChanged = { dualSecondaryColorHex = it },
-        )
+            // Slice 60: all non-main-control overlay surfaces are now hosted
+            // together: lock/Auto-Sync/delete feedback, Subtitle Studio surfaces,
+            // and the AI subtitle panels. State remains owned by this screen.
+            PlayerOverlaySurfacesHost(
+                context = context,
+                player = exoPlayer,
+                haptics = haptics,
+                controlsLocked = chromeUi.controlsLocked,
+                lockButtonVisibleWhileLocked = chromeUi.lockButtonVisibleWhileLocked,
+                showControls = chromeUi.showControls,
+                externalDisplayActive = glasses.isActive,
+                isLandscape = playerLayout.isLandscape,
+                containerWidth = playerMaxWidth,
+                containerHeight = playerMaxHeight,
+                bottomDockPadding = playerLayout.bottomDockPadding,
+                playButton = playerLayout.playButton,
+                subtitleIconCenterX = subIconX,
+                autoSyncStatus = autoSyncStatus,
+                autoSyncCoordinator = autoSyncCoordinator,
+                subtitleSearchCoordinator = subtitleSearchCoordinator,
+                subtitleDeletionCoordinator = subtitleDeletionCoordinator,
+                onLaunchSrtPicker = subtitleFileRuntime.launchSrtPicker,
+                isAssOrSsaFormat = isAssOrSsaFormat,
+                pendingDeleteFile = pendingDeleteConfirmFile,
+                snackbarHostState = snackbarHostState,
+                pendingDeletePaths = pendingDeletePaths,
+                currentVideoPath = currentVideo.path,
+                canDownloadExternalSubtitles = canDownloadExternalSubtitles,
+                generatedSubtitleFiles = subtitleAiUi.generatedSubtitleFiles,
+                coreUi = coreUi,
+                trackUi = trackUi,
+                searchUi = searchUi,
+                studioUi = studioUi,
+                dualUi = dualUi,
+                appearanceUi = appearanceUi,
+                driftUi = driftUi,
+                showSubtitleDock = showSubtitleDock,
+                showSubtitleBloom = showSubtitleBloom,
+                studioCategory = studioCategory,
+                showSubtitleBehaviourWindow = showSubtitleBehaviourWindow,
+                showDualSubsWindow = showDualSubsWindow,
+                autoSyncSpeechTimeline = autoSyncSpeechTimeline,
+                dualSecondaryColorHex = dualSecondaryColorHex,
+                pendingDualAiLanguage = pendingDualAiLanguage,
+                subtitleStudioNavigation = subtitleStudioNavigation,
+                subtitleResetCoordinator = subtitleResetCoordinator,
+                subtitleSyncTools = subtitleSyncTools,
+                speechJobLabel = speechJobLabel,
+                speechJobProgress = speechJobProgress,
+                translationJobLabel = translationJobLabel,
+                translationJobProgress = translationJobProgress,
+                showSpeechSubtitlePanel = subtitleAiUi.showSpeechSubtitlePanel,
+                showSubtitleTranslationPanel = subtitleAiUi.showSubtitleTranslationPanel,
+                speechSubtitleStatus = subtitleAiUi.speechSubtitleStatus,
+                subtitleTranslationStatus = subtitleAiUi.subtitleTranslationStatus,
+                speechSubtitleCoordinator = speechSubtitleCoordinator,
+                subtitleTranslationCoordinator = subtitleTranslationCoordinator,
+                generatedSubtitleOrchestrator = generatedSubtitleOrchestrator,
+                onControlsLockedChanged = { chromeUi.controlsLocked = it },
+                onLockButtonVisibleWhileLockedChanged = { chromeUi.lockButtonVisibleWhileLocked = it },
+                onAutoSyncStatusChanged = { autoSyncStatus = it },
+                onDismissDelete = { subtitleFileRuntime.pendingDeleteFileState.value = null },
+                onConfirmDelete = { file ->
+                    subtitleFileRuntime.pendingDeleteFileState.value = null
+                    subtitleDeletionCoordinator.deleteWithUndo(file)
+                },
+                onStudioCategoryChanged = { studioCategory = it },
+                onTrackSelectorManageModeChanged = { trackSelectorManageMode = it },
+                onShowSubtitleBloomChanged = { if (it) showSubtitleDock = true else showSubtitleBloom = false },
+                onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
+                onShowDualSubsWindowChanged = { showDualSubsWindow = it },
+                onShowSpeechSubtitlePanelChanged = { subtitleAiUi.showSpeechSubtitlePanel = it },
+                onShowSubtitleDockChanged = { showSubtitleDock = it },
+                onShowSubtitleTranslationPanelChanged = { subtitleAiUi.showSubtitleTranslationPanel = it },
+                onPendingDualAiLanguageChanged = { pendingDualAiLanguage = it },
+                onDualSecondaryColorHexChanged = { dualSecondaryColorHex = it },
+            )
 
-        PlaybackInfoOverlayHost(
-            snapshot = playbackRecovery.playbackDiagnosticsSnapshot,
-            compatibilityRecorder = playbackCompatibilityRecorder,
-            infoRequested = hwInfoOpen,
-            onInfoRequestedChange = { hwInfoOpen = it },
-            topPadding = playerLayout.topClusterPaddingTop,
-            sidePadding = playerLayout.sidePadding,
-            railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            railMaxHeight = playerMaxHeight - (playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp) - 12.dp,
-        )
+            PlaybackInfoOverlayHost(
+                snapshot = playbackRecovery.playbackDiagnosticsSnapshot,
+                compatibilityRecorder = playbackCompatibilityRecorder,
+                infoRequested = hwInfoOpen,
+                onInfoRequestedChange = { hwInfoOpen = it },
+                topPadding = playerLayout.topClusterPaddingTop,
+                sidePadding = playerLayout.sidePadding,
+                railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
+                railMaxHeight = playerMaxHeight - (playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp) - 12.dp,
+            )
+        }
+        if (stereoSecondaryMenus) {
+            com.sole.cinevault.glasses.display.ExternalFlatControlsLayer(duplicateEyes = true, content = advancedOverlays)
+        } else {
+            advancedOverlays()
+        }
 
     }
 }

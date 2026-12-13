@@ -65,8 +65,9 @@ internal object ExternalPlayerHudState {
     var gestureProgress by mutableStateOf<Int?>(null)
     var gestureStamp by mutableLongStateOf(0L)
 
-    /** True while a supported 3D side-by-side film fills the whole glasses frame. */
+    /** True when either native stereo or duplicated mono fills both eyes. */
     var fullFrame3d by mutableStateOf(false)
+    var nativeStereoFilm by mutableStateOf(false)
 
     var stereoNotice by mutableStateOf<com.sole.cinevault.glasses.stereo.StereoNotice?>(null)
 
@@ -92,6 +93,7 @@ internal object ExternalPlayerHudState {
         controlsVisible = false
         stereoNotice = null
         fullFrame3d = false
+        nativeStereoFilm = false
         seekPreviewVisible = false
         seekPreviewBitmap = null
         gestureLabel = ""

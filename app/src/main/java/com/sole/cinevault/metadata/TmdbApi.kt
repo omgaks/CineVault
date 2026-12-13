@@ -61,6 +61,18 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): TmdbSeasonDetails
 
+    @GET("movie/{movie_id}/release_dates")
+    suspend fun getMovieReleaseDates(
+        @Header("Authorization") bearerToken: String,
+        @Path("movie_id") movieId: Int
+    ): TmdbReleaseDatesResponse
+
+    @GET("tv/{series_id}/content_ratings")
+    suspend fun getTvContentRatings(
+        @Header("Authorization") bearerToken: String,
+        @Path("series_id") seriesId: Int
+    ): TmdbContentRatingsResponse
+
     @GET("movie/{movie_id}/external_ids")
     suspend fun getMovieExternalIds(
         @Header("Authorization") bearerToken: String,
@@ -143,3 +155,12 @@ data class TmdbExternalIds(
     val imdb_id: String?,
     val tvdb_id: Int? = null
 )
+
+data class TmdbReleaseDatesResponse(val results: List<TmdbCountryReleases> = emptyList())
+data class TmdbCountryReleases(
+    val iso_3166_1: String = "",
+    val release_dates: List<TmdbReleaseCertification> = emptyList()
+)
+data class TmdbReleaseCertification(val certification: String = "")
+data class TmdbContentRatingsResponse(val results: List<TmdbCountryRating> = emptyList())
+data class TmdbCountryRating(val iso_3166_1: String = "", val rating: String = "")

@@ -76,8 +76,12 @@ abstract class PlaybackPositionDatabase : RoomDatabase() {
         private val instances = HashMap<String, PlaybackPositionDatabase>()
 
         /** One database file per profile; the first profile keeps the original file name. */
-        fun getInstance(context: Context): PlaybackPositionDatabase {
-            val name = com.sole.cinevault.profiles.ProfileStore.scoped("cinevault_playback_positions.db")
+        fun getInstance(context: Context): PlaybackPositionDatabase =
+            forProfile(context, com.sole.cinevault.profiles.ProfileStore.activeProfileId())
+
+        /** The database of a specific profile (used by sync, which works on profiles that are not open). */
+        fun forProfile(context: Context, profileId: String): PlaybackPositionDatabase {
+            val name = com.sole.cinevault.profiles.ProfileLogic.scopedName("cinevault_playback_positions.db", profileId)
             return synchronized(instances) {
                 instances.getOrPut(name) {
                     Room.databaseBuilder(context.applicationContext, PlaybackPositionDatabase::class.java, name)

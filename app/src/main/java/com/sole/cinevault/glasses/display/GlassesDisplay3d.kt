@@ -61,6 +61,10 @@ internal object GlassesDisplay3d {
 internal fun looksLikeDualEyeDisplay(widthPx: Int, heightPx: Int): Boolean =
     widthPx > 0 && heightPx > 0 && widthPx.toFloat() / heightPx.toFloat() >= 3f
 
+/** Preserve the last valid detection while Android recreates the display window. */
+internal fun resolveDualEyeDisplay(widthPx: Int, heightPx: Int, previous: Boolean): Boolean =
+    if (widthPx <= 0 || heightPx <= 0) previous else looksLikeDualEyeDisplay(widthPx, heightPx)
+
 /** The app is drawn once per eye except while a 3D film owns the full frame. */
 internal fun shouldSplitForEyes(display3dOn: Boolean, fullFrame3dFilm: Boolean): Boolean =
     display3dOn && !fullFrame3dFilm

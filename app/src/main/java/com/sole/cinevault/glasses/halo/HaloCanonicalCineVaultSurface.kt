@@ -6,8 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.translate
+import com.sole.cinevault.glasses.display.drawForBothEyes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,10 +44,12 @@ fun HaloCanonicalCineVaultSurface(
     /** Hide the pointer a moment after it stops moving (used while a film plays). */
     autoHideCursor: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Duplicate only the cursor over a full-width stereo film. */
+    stereoCursor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    androidx.compose.runtime.DisposableEffect(eyeSplit) {
-        HaloSurfaceBounds.widthFraction = if (eyeSplit) 0.5f else 1f
+    androidx.compose.runtime.DisposableEffect(eyeSplit, stereoCursor) {
+        HaloSurfaceBounds.widthFraction = if (eyeSplit || stereoCursor) 0.5f else 1f
         onDispose { HaloSurfaceBounds.widthFraction = 1f }
     }
     var lastMoveStamp by remember { mutableStateOf(0L) }
@@ -170,18 +172,24 @@ fun HaloCanonicalCineVaultSurface(
                 wheelDispatcher.scroll(
                     position = origin,
                     vScroll = scrollSign(PadScrollPrefs.reversed) * wheelUnits(dy, rootView.height / density),
-                    hScroll = -scrollSign(PadScrollPrefs.reversed) * wheelUnits(dx, rootView.width / density),
+                    hScroll = -scrollSign(PadScrollPrefs.reversed) * wheelUnits(dx, HaloSurfaceBounds.projectedWidthPx(rootView.width) / density),
                 )
             }
             HaloRemoteInputSession.ScrollPhase.END -> Unit
         }
     }
 
+    val latestSample by rememberUpdatedState(processSample)
+    val latestScroll by rememberUpdatedState(processScroll)
     DisposableEffect(enabled, acceptRemoteInput, dragDispatcher) {
         if (enabled && acceptRemoteInput) {
-            HaloRemoteInputSession.setReceiver(processSample)
-            HaloRemoteInputSession.setScrollReceiver(processScroll)
-            HaloRemoteInputSession.setCancelReceiver { coordinator.reset(haloPosition) }
+            HaloRemoteInputSession.setReceiver { latestSample(it) }
+            HaloRemoteInputSession.setScrollReceiver { phase, dx, dy -> latestScroll(phase, dx, dy) }
+            HaloRemoteInputSession.setCancelReceiver {
+                dragDispatcher.cancel()
+                coordinator.reset(haloPosition)
+                clock.reset()
+            }
         }
 
         onDispose {
@@ -204,19 +212,21 @@ fun HaloCanonicalCineVaultSurface(
         }
     }
 
+    var measuredSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    LaunchedEffect(measuredSize, eyeSplit, stereoCursor, acceptRemoteInput) {
+        if (acceptRemoteInput && measuredSize.width > 0 && measuredSize.height > 0) {
+            HaloRemoteInputSession.updateTargetViewport(
+                widthPx = (measuredSize.width * if (eyeSplit || stereoCursor) 0.5f else 1f).toInt().coerceAtLeast(1),
+                heightPx = measuredSize.height,
+            )
+        }
+    }
     HaloInputSurface(
         enabled = enabled,
         modifier =
             modifier
                 .fillMaxSize()
-                .onSizeChanged { size ->
-                    if (acceptRemoteInput) {
-                        HaloRemoteInputSession.updateTargetViewport(
-                            widthPx = size.width,
-                            heightPx = size.height,
-                        )
-                    }
-                },
+                .onSizeChanged { measuredSize = it },
         onSample = processSample,
     ) {
         Box(
@@ -230,7 +240,7 @@ fun HaloCanonicalCineVaultSurface(
                 },
             ) {
                 content()
-                if (enabled && !cursorIdle) {
+                if (enabled && !cursorIdle && !stereoCursor) {
                     haloPosition?.let {
                         HaloCursor(
                             position = it,
@@ -238,6 +248,19 @@ fun HaloCanonicalCineVaultSurface(
                             awareness = awareness,
                             pulseProgress = pulseProgress,
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+            if (enabled && !cursorIdle && stereoCursor && !eyeSplit) {
+                haloPosition?.let {
+                    Box(Modifier.fillMaxSize().drawForBothEyes()) {
+                        HaloCursor(
+                            position = it,
+                            stable = haloStable,
+                            awareness = awareness,
+                            pulseProgress = pulseProgress,
+                            modifier = Modifier.fillMaxHeight().fillMaxWidth(0.5f),
                         )
                     }
                 }
@@ -373,13 +396,5 @@ internal class HaloEventClock {
 
     fun reset() {
         previousMillis = null
-    }
-}
-
-/** Draws the content once, then again shifted by half the width: one picture per eye. */
-private fun Modifier.drawForBothEyes(): Modifier = drawWithContent {
-    drawContent()
-    translate(left = size.width / 2f) {
-        this@drawWithContent.drawContent()
     }
 }

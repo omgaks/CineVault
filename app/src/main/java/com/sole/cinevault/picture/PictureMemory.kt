@@ -6,7 +6,7 @@ import android.content.Context
 object PictureMemory {
     private const val PREFS = "cinevault_picture_memory"
 
-    private fun key(path: String): String = "p" + path.hashCode().toString(16)
+    internal fun key(path: String): String = "p" + path.hashCode().toString(16)
 
     fun load(context: Context, path: String): PictureSettings? =
         PictureSettingsCodec.decode(

@@ -81,6 +81,7 @@ fun loadSecretVideoPaths(context: Context): Set<String> {
 }
 
 fun saveSecretVideoPaths(context: Context, paths: Set<String>) {
+    if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
     securePrefs(context)
         .edit()
         .putStringSet(SECRET_PATHS_KEY, paths)
@@ -96,6 +97,7 @@ fun loadSecretFolderPaths(context: Context): Set<String> {
 }
 
 fun saveSecretFolderPaths(context: Context, paths: Set<String>) {
+    if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
     securePrefs(context)
         .edit()
         .putStringSet(SECRET_FOLDERS_KEY, paths)

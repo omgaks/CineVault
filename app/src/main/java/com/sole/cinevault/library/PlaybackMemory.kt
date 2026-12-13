@@ -116,6 +116,8 @@ suspend fun saveLibraryCache(
     context: Context,
     videos: List<VideoWithMetadata>
 ) {
+    // A Kids session sees a filtered library, so it must never overwrite the saved full one.
+    if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
     ensureLibraryCacheMigratedToRoom(context)
     val dao = LibraryCacheDatabase.getInstance(context).libraryCacheDao()
     val entities = videos.map { LibraryCacheVideoEntity(it.video.path, Gson().toJson(it)) }
