@@ -78,24 +78,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       # Run the real release shrinker without signing, packaging or publishing.
       - run: bash gradlew :app:minifyReleaseWithR8 --no-daemon
-      - name: Verify the persisted field names in the release mapping
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          mapping = Path("app/build/outputs/mapping/release/mapping.txt")
-          model = "com.sole.cinevault.sync.PairedDevice"
-          expected = {"id", "name", "keyB64"}
-          inside = False
-          with mapping.open() as lines:
-              for line in lines:
-                  if line.startswith("#"):
-                      continue
-                  if not line.startswith(" "):
-                      inside = line.strip() == f"{model} -> {model}:"
-                  elif inside:
-                      for field in expected.copy():
-                          if line.strip() == f"java.lang.String {field} -> {field}":
-                              expected.remove(field)
-          if expected:
-              raise SystemExit(f"Missing or renamed pairing fields: {sorted(expected)}")
-          PY
+      - name: Verify persisted fields in the minified bytecode
+        run: python3 .github/scripts/check_pairing_dex.py app/build/intermediates/dex/release/minifyReleaseWithR8
