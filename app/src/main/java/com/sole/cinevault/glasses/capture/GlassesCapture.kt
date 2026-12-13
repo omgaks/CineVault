@@ -83,7 +83,7 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
 }
 
 internal object GlassesCapture {
-    var source by mutableStateOf<Source?>(null)
+    internal var source by mutableStateOf<Source?>(null)
     var window: Window? = null
     var open by mutableStateOf(false)
     var active by mutableStateOf<CaptureKind?>(null)
@@ -203,6 +203,9 @@ internal object GlassesCapture {
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
                 status = "Saved ${file.name}"
+            } catch (_: OutOfMemoryError) {
+                GlassesTrace.event("capture allocation failed")
+                status = "Insufficient memory for capture"
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {

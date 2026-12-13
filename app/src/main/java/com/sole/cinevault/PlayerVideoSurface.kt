@@ -88,11 +88,12 @@ internal fun PlayerVideoSurface(
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
         (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested || nativeSbsRequested)
     if (externalOwner && pictureOwner != null) {
-        androidx.compose.runtime.DisposableEffect(pictureOwner) {
-            onDispose { pictureOwner.setMonoEyeOutput(false) }
+        val token = androidx.compose.runtime.remember(pictureOwner) { Any() }
+        androidx.compose.runtime.DisposableEffect(token) {
+            onDispose { pictureOwner.unproject(token) }
         }
-        androidx.compose.runtime.LaunchedEffect(pictureOwner, monoEyeRequested, topBottomRequested, nativeSbsRequested) {
-            pictureOwner.setMonoEyeOutput(monoEyeRequested, topBottomRequested, nativeSbsRequested)
+        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested) {
+            pictureOwner.project(token, monoEyeRequested, topBottomRequested, nativeSbsRequested)
         }
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true

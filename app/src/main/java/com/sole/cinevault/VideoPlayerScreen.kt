@@ -345,6 +345,7 @@ fun VideoPlayerScreen(
 
     var localPlayerView by remember { mutableStateOf<PlayerView?>(null) }
     val glasses = rememberPlayerGlassesMode(
+        canonicalPlayer = exoPlayer,
         localPlayerView = localPlayerView,
         onBoundPlayerViewChanged = { studioUi.playerView = it },
     )
@@ -1051,6 +1052,8 @@ fun VideoPlayerScreen(
         )
 
         if (glasses.isActive) {
+            // Nested menu BackHandlers registered later get first refusal.
+            BackHandler { latestOnBack() }
             com.sole.cinevault.glasses.capture.BindCapture(localPlayerView, exoPlayer, currentVideo.path, activity?.window)
             com.sole.cinevault.glasses.BindFilmPad(audioManager, chromeUi.showControls) {
                 chromeUi.isDraggingSeekbar = false
@@ -1144,7 +1147,8 @@ fun VideoPlayerScreen(
             ExternalPlayerCommands.subtitlesOn = coreUi.subtitlesEnabled
         }
         LaunchedEffect(ExternalPlayerHudState.hideRequested) {
-            if (ExternalPlayerHudState.hideRequested != 0L) {
+            if (glasses.isActive && ExternalPlayerHudState.hideRequested != 0L) {
+                ExternalPlayerHudState.hideRequested = 0L
                 chromeUi.showControls = false
                 chromeUi.showTopBar = false
             }

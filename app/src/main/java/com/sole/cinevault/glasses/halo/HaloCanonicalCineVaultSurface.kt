@@ -106,6 +106,8 @@ fun HaloCanonicalCineVaultSurface(
                 deltaTimeMillis = clock.deltaMillis(now),
             )
 
+            com.sole.cinevault.glasses.GlassesTrace.pointer(
+                frame.position.x, frame.position.y, sample.pressed, sample.moveOnly)
             haloPosition = frame.position
             haloStable = frame.stability.isStable
             lastMoveStamp = now

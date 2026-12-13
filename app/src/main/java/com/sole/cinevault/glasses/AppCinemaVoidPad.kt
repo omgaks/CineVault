@@ -84,7 +84,7 @@ internal fun AppCinemaVoidPad() {
     }
     if (!session.active || filmPlaying) return
 
-    if (padOn) {
+    if (padOn || externalFilmPlaying) {
         Box(modifier = Modifier.fillMaxSize()) {
             val film = com.sole.cinevault.CineVaultPlayerHolder.currentPlayer
             val speed = if (externalFilmPlaying && film != null) {

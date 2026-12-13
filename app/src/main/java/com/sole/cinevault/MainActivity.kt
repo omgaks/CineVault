@@ -21,7 +21,6 @@ import com.sole.cinevault.glasses.BrowseRoute
 import com.sole.cinevault.glasses.ProvideAppGlassesSession
 import com.sole.cinevault.glasses.browseRouteFromSession
 import com.sole.cinevault.glasses.shouldFollowMirror
-import com.sole.cinevault.glasses.rememberExternalDisplayState
 import com.sole.cinevault.glasses.tutorial.GlassesFirstRunTutorial
 import com.sole.cinevault.glasses.tutorial.GlassesGestureTutorialScreen
 import com.sole.cinevault.glasses.tutorial.hasSeenGlassesFirstRunTutorial
@@ -466,7 +465,7 @@ fun CineVaultApp() {
 
     // G6B-3: app-wide first-run glasses onboarding. This watches the same
     // external-display state as playback, but does not alter player behavior.
-    val glassesDisplay by rememberExternalDisplayState()
+    val glassesDisplay = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.display
     var showGlassesFirstRunTutorial by remember {
         mutableStateOf(false)
     }
@@ -496,8 +495,8 @@ fun CineVaultApp() {
         if (introReplayStamp != 0L && isHostCopy) showGlassesFirstRunTutorial = true
     }
 
-    LaunchedEffect(glassesDisplay.isConnected) {
-        if (glassesDisplay.isConnected && !hasSeenGlassesFirstRunTutorial(context)) {
+    LaunchedEffect(glassesDisplay?.isConnected == true) {
+        if (glassesDisplay?.isConnected == true && !hasSeenGlassesFirstRunTutorial(context)) {
             showGlassesFirstRunTutorial = true
         }
     }

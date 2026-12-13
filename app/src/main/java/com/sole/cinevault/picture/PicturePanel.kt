@@ -51,9 +51,18 @@ private enum class PicturePage { MAIN, FINE }
 @Composable
 fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp = 120.dp) {
     val configuration = LocalConfiguration.current
-    LaunchedEffect(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
-        delay(450)
-        controller.refreshFrame()
+    // Initial composition, projection and fallback are surface changes, not a rotation.
+    val geometry = Triple(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp)
+    var previous by remember(controller) { mutableStateOf(geometry) }
+    val local = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.HOST_DISPLAY
+    LaunchedEffect(controller, geometry) {
+        val changed = previous != geometry
+        previous = geometry
+        if (changed && local) {
+            delay(450)
+            controller.refreshFrame()
+        }
     }
     if (!controller.panelOpen && !controller.splitView && !controller.comparing) return
 

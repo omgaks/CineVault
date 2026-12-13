@@ -144,7 +144,18 @@ class PictureEnhanceController(
     /** Called by the external surface owner; never installs an independent effects chain. */
     fun ownsPlayer(candidate: Player): Boolean = player === candidate
 
-    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, nativeSbs: Boolean = false) {
+    private val outputLease = StereoSurfaceLease()
+    private var released = false
+
+    internal fun project(owner: Any, enabled: Boolean, topBottom: Boolean, nativeSbs: Boolean) {
+        if (outputLease.bind(owner)) setMonoEyeOutput(enabled, topBottom, nativeSbs)
+    }
+
+    internal fun unproject(owner: Any) {
+        if (outputLease.unbind(owner)) setMonoEyeOutput(false)
+    }
+
+    private fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, nativeSbs: Boolean = false) {
         if (monoEyeRequested == enabled && topBottomRequested == topBottom && nativeSbsRequested == nativeSbs) return
         monoEyeRequested = enabled
         topBottomRequested = topBottom
@@ -389,7 +400,7 @@ class PictureEnhanceController(
      * the user having to press play.
      */
     suspend fun refreshFrame() {
-        if (!pipelineInstalled) return
+        if (released || !pipelineInstalled) return
         if (player.playbackState != Player.STATE_READY || player.playWhenReady) return
         // A paused movie only redraws when a NEW frame arrives. Seeking to the same spot was not
         // enough on device, so play for a split second with the sound off, then pause and return
@@ -397,13 +408,19 @@ class PictureEnhanceController(
         val position = player.currentPosition
         val volume = player.volume
         player.volume = 0f
-        player.playWhenReady = true
-        kotlinx.coroutines.delay(260)
-        if (player.playWhenReady) {
-            player.playWhenReady = false
-            player.seekTo(position)
+        val media = player.currentMediaItem
+        try {
+            player.playWhenReady = true
+            kotlinx.coroutines.delay(260)
+        } finally {
+            if (!released) {
+                player.volume = volume
+                if (player.currentMediaItem === media && player.playWhenReady) {
+                    player.playWhenReady = false
+                    player.seekTo(position)
+                }
+            }
         }
-        player.volume = volume
     }
 
     /** Called by the panel while it is open so the status line reflects reality. */
@@ -504,6 +521,8 @@ class PictureEnhanceController(
     }
 
     fun release() {
+        released = true
+        outputLease.release()
         try {
             player.removeListener(playerListener)
             player.removeAnalyticsListener(analyticsListener)
@@ -593,7 +612,17 @@ class PictureEnhanceController(
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
         val mono = monoEyeRequested && verifiedSdr &&
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
-        if (failureHandled || setupFailed || !verifiedSdr) return
+        if (failureHandled || setupFailed || !verifiedSdr || released) return
+        if (reusePicturePass(pipelineInstalled, installedUpscale != null,
+                monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested) &&
+            (nativeSbsInstalled || (nativeSbsRequested && mono))) {
+            // Changing displays must not stop or prepare an unchanged decoder chain.
+            monoEyeInstalled = mono
+            nativeSbsInstalled = mono && nativeSbsRequested
+            topBottomInstalled = false
+            enhancementInstalled = true
+            return
+        }
         if (pipelineInstalled && (monoEyeInstalled != mono ||
                 (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != isActive))))) {
             if (!mono && !isActive) {

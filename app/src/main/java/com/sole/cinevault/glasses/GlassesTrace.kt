@@ -54,7 +54,9 @@ internal object GlassesTrace {
     fun currentText() = "$build\n${buffer.text()}"
     fun history(context: Context): String = File(context.noBackupFilesDir, "display-events").listFiles()
         ?.filter { it.name != "$session.txt" }?.sortedByDescending { it.lastModified() }
-        ?.take(3)?.joinToString("\n") { it.readText() }.orEmpty()
+        ?.take(3)?.joinToString("\n") {
+            try { it.readText() } catch (_: java.io.IOException) { "Session unavailable" }
+        }.orEmpty()
 
     fun clear() {
         buffer.clear()
@@ -62,11 +64,12 @@ internal object GlassesTrace {
     }
 
     @Volatile private var paused = false
+    val collecting get() = recording != null && !paused
     private var lastPoint = 0L
     fun pointer(x: Float, y: Float, pressed: Boolean, move: Boolean) {
         if (recording == null || paused) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (move && now - lastPoint < 150) return
+        if (pressed && now - lastPoint < 150) return
         lastPoint = now
         recording?.append("+${now-started}ms halo x=${(x*1000).toInt()} y=${(y*1000).toInt()} pressed=$pressed move=$move")
     }

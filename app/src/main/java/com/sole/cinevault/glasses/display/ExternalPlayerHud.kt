@@ -92,6 +92,7 @@ internal object ExternalPlayerHudState {
     }
 
     fun reset() {
+        hideRequested = 0L
         controlsVisible = false
         stereoNotice = null
         fullFrame3d = false

@@ -44,7 +44,9 @@ fun rememberExternalDisplayState(): State<ExternalDisplayInfo> {
             }
 
             override fun onDisplayChanged(displayId: Int) {
-                GlassesTrace.log(context, "Android display changed id=$displayId")
+                if (displayId == state.value.displayId) {
+                    GlassesTrace.log(context, "Android display changed id=$displayId")
+                }
                 state.value = currentExternalDisplay(context)
             }
         }

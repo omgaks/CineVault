@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhanceController, audio: AudioFxController) {
     val id = remember(player, key) { java.util.UUID.randomUUID().toString().take(8) }
     val external = LocalAppGlassesSession.current?.active == true
+    val recording = com.sole.cinevault.glasses.capture.GlassesCapture.active
     DisposableEffect(id) {
         GlassesTrace.playback = id
         GlassesTrace.event("playback owner created")
@@ -23,7 +24,7 @@ internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhan
             }
         }
     }
-    LaunchedEffect(id, external, audio.attachedSessionId, ExternalPlayerHudState.sbs, StereoModePrefs.swapEyesSelected) {
+    LaunchedEffect(id, external, recording, audio.attachedSessionId, ExternalPlayerHudState.sbs, StereoModePrefs.swapEyesSelected) {
         var previous = picture.processedFrames
         while (true) {
             val format = player.videoFormat
@@ -38,7 +39,7 @@ internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhan
                 "shaderFramesDelta=${frames - previous} audioSession=${audio.attachedSessionId} ${audio.pathStatus()}")
             previous = frames
             if (!external) break
-            delay(10000)
+            delay(if (GlassesTrace.collecting) 2000 else 10000)
         }
     }
 }

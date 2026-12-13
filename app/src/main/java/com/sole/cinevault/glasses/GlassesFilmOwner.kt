@@ -9,6 +9,7 @@ internal class ExternalPlayRequest(
     val video: com.sole.cinevault.library.VideoFile,
     val mediaType: String,
     val episodeList: List<com.sole.cinevault.VideoWithMetadata>,
+    val profile: String = com.sole.cinevault.profiles.ProfileStore.activeProfileId(),
 )
 
 /** These flags describe UI destinations. The Activity always owns playback. */
@@ -25,10 +26,10 @@ internal object GlassesFilmOwner {
     fun take(): ExternalPlayRequest? {
         val r = request
         request = null
-        return r
+        return r?.takeIf { it.profile == com.sole.cinevault.profiles.ProfileStore.activeProfileId() }
     }
 }
 
-/** Pure rule: should a film start be handed to the glasses copy instead of the tablet? */
+/** Pure rule: should the host project its player UI into the external window? */
 internal fun shouldOpenFilmOnGlasses(isHostCopy: Boolean, glassesSessionActive: Boolean): Boolean =
     isHostCopy && glassesSessionActive

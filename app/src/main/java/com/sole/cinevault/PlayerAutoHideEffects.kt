@@ -104,7 +104,7 @@ internal fun PlayerAutoHideEffects(
                 coreUi.showSettings = false
             }
         }
-    LaunchedEffect(showSrtBrowser) {
+        LaunchedEffect(showSrtBrowser) {
             if (showSrtBrowser) {
                 delay(20000)
                 onHideSrtBrowser()
