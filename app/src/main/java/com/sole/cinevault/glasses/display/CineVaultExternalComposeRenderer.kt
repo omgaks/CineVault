@@ -260,40 +260,33 @@ private class CineVaultExternalPresentation(
                                         modifier = Modifier.align(Alignment.BottomCenter),
                                     )
 
-                                    if (fullFrameFilm && GlassesKeyboardState.visible) {
-                                        ExternalFlatControlsLayer(duplicateEyes = true) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
-                                            }
+                                    val keyboard: @androidx.compose.runtime.Composable () -> Unit = {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
                                         }
-                                    } else {
-                                        GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
                                     }
-
-                                    if (fullFrameFilm && showCalibration) {
-                                        ExternalFlatControlsLayer(duplicateEyes = true) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                GlassesCalibrationPrompt(
-                                                    visible = showCalibration,
-                                                    displayName = display.name,
-                                                    isLandscape =
-                                                        configuration.orientation ==
-                                                            android.content.res.Configuration.ORIENTATION_LANDSCAPE,
-                                                    onDone = { showCalibration = false },
-                                                    modifier = Modifier.align(Alignment.Center),
-                                                )
-                                            }
+                                    val calibration: @androidx.compose.runtime.Composable () -> Unit = {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            GlassesCalibrationPrompt(
+                                                visible = showCalibration,
+                                                displayName = display.name,
+                                                isLandscape =
+                                                    configuration.orientation ==
+                                                        android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+                                                onDone = { showCalibration = false },
+                                                modifier = Modifier.align(Alignment.Center),
+                                            )
                                         }
+                                    }
+                                    if (fullFrameFilm && GlassesKeyboardState.visible) {
+                                        ExternalFlatControlsLayer(duplicateEyes = true, content = keyboard)
                                     } else {
-                                        GlassesCalibrationPrompt(
-                                            visible = showCalibration,
-                                            displayName = display.name,
-                                            isLandscape =
-                                                configuration.orientation ==
-                                                    android.content.res.Configuration.ORIENTATION_LANDSCAPE,
-                                            onDone = { showCalibration = false },
-                                            modifier = Modifier.align(Alignment.Center),
-                                        )
+                                        keyboard()
+                                    }
+                                    if (fullFrameFilm && showCalibration) {
+                                        ExternalFlatControlsLayer(duplicateEyes = true, content = calibration)
+                                    } else {
+                                        calibration()
                                     }
                                 }
                             }
