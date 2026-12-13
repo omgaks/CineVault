@@ -129,10 +129,13 @@ class PictureEnhanceController(
     var monoEyeInstalled by mutableStateOf(false)
         private set
     private var topBottomRequested = false
+    private var sbsSwapRequested = false
+    private var sbsSwapInstalled by mutableStateOf(false)
+    private val sbsSwapEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(sideBySide = true)
     private var topBottomInstalled by mutableStateOf(false)
 
-    fun hasEyeOutput(topBottom: Boolean): Boolean =
-        monoEyeInstalled && topBottomInstalled == topBottom
+    fun hasEyeOutput(topBottom: Boolean, sbsSwap: Boolean = false): Boolean =
+        monoEyeInstalled && topBottomInstalled == topBottom && sbsSwapInstalled == sbsSwap
     private var enhancementInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
@@ -140,10 +143,11 @@ class PictureEnhanceController(
     /** Called by the external surface owner; never installs an independent effects chain. */
     fun ownsPlayer(candidate: Player): Boolean = player === candidate
 
-    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false) {
-        if (monoEyeRequested == enabled && topBottomRequested == topBottom) return
+    fun setMonoEyeOutput(enabled: Boolean, topBottom: Boolean = false, sbsSwap: Boolean = false) {
+        if (monoEyeRequested == enabled && topBottomRequested == topBottom && sbsSwapRequested == sbsSwap) return
         monoEyeRequested = enabled
         topBottomRequested = topBottom
+        sbsSwapRequested = sbsSwap
         applyEffects()
     }
     private var installedAtMs = 0L
@@ -227,6 +231,7 @@ class PictureEnhanceController(
             monoEyeInstalled = false
         }
         topBottomInstalled = false
+        sbsSwapInstalled = false
         enhancementInstalled = false
         installedUpscale = null
         setupFailed = false
@@ -582,7 +587,7 @@ class PictureEnhanceController(
         val mono = monoEyeRequested && verifiedSdr
         if (failureHandled || setupFailed || !verifiedSdr) return
         if (pipelineInstalled && (monoEyeInstalled != mono ||
-                (mono && (topBottomInstalled != topBottomRequested || enhancementInstalled != isActive)))) {
+                (mono && (topBottomInstalled != topBottomRequested || sbsSwapInstalled != sbsSwapRequested || enhancementInstalled != isActive)))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
@@ -644,9 +649,10 @@ class PictureEnhanceController(
                 listOf(effect)
             }
             val mono = monoEyeRequested && !hdr
-            player.setVideoEffects(if (mono) effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
+            player.setVideoEffects(if (mono) effects + (if (sbsSwapRequested) sbsSwapEffect else if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
             enhancementInstalled = !mono || isActive
             topBottomInstalled = mono && topBottomRequested
+            sbsSwapInstalled = mono && sbsSwapRequested
             monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
