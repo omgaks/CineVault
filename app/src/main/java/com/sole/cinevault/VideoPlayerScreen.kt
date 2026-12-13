@@ -1385,7 +1385,6 @@ fun VideoPlayerScreen(
         PlayerMainControlsChrome(
             context = context,
             activity = activity,
-            scope = scope,
             player = exoPlayer,
             haptics = haptics,
             currentMeta = currentMeta,

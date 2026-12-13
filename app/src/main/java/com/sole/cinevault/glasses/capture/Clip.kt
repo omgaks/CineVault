@@ -41,6 +41,8 @@ internal fun supportedSizes(size: FrameSize): List<FrameSize> {
  * A single RGBA buffer feeds the encoder. No decoder, microphone or projection service. */
 @Suppress("DEPRECATION")
 internal class Clip : AutoCloseable {
+    private val lifetime = EncoderLifetime()
+    private var bound = false
     private val recorder = MediaRecorder()
     private var surface: Surface? = null
     private val display = eglGetDisplay(EGL_DEFAULT_DISPLAY)
@@ -69,6 +71,7 @@ internal class Clip : AutoCloseable {
         surface = recorder.surface
         val version = IntArray(2)
         check(eglInitialize(display, version, 0, version, 1))
+        lifetime.initialized()
         val attrs = intArrayOf(EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES_BIT,
             EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, 0x3142, 1, EGL_NONE)
         val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
@@ -78,6 +81,7 @@ internal class Clip : AutoCloseable {
         check(context != EGL_NO_CONTEXT)
         window = eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL_NONE), 0)
         check(window != EGL_NO_SURFACE && eglMakeCurrent(display, window, window, context))
+        bound = true
         glViewport(0, 0, size.width, size.height)
         glEnable(GL_TEXTURE_2D)
         glEnableClientState(GL_VERTEX_ARRAY)
@@ -103,17 +107,17 @@ internal class Clip : AutoCloseable {
 
     fun pause(paused: Boolean) = if (paused) recorder.pause() else recorder.resume()
 
-    override fun close() {
-        try {
-            if (started) recorder.stop()
-        } finally {
-            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
+    override fun close() = lifetime.close(
+        stop = { if (started) recorder.stop() },
+        egl = {
+            if (bound) eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
             if (window != EGL_NO_SURFACE) eglDestroySurface(display, window)
             if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context)
             eglReleaseThread()
             eglTerminate(display)
-            surface?.release()
-            recorder.release()
-        }
-    }
+        },
+        release = {
+            try { surface?.release() } finally { recorder.release() }
+        },
+    )
 }

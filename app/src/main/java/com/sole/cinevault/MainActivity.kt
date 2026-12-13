@@ -196,7 +196,16 @@ class MainActivity : FragmentActivity() {
     // screen pauses normal playback so audio never continues unexpectedly
     // in the background. Explicit Picture-in-Picture is the exception —
     // PiP remains a visible playback mode and is allowed to continue.
+    private var stallProbe: kotlinx.coroutines.Job? = null
+
+    override fun onStart() {
+        super.onStart()
+        stallProbe = com.sole.cinevault.glasses.monitorForeground()
+    }
+
     override fun onStop() {
+        stallProbe?.cancel()
+        stallProbe = null
         com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
             CineVaultPlayerHolder.currentPlayer?.pause()

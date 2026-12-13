@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -417,33 +419,48 @@ object VideoThumbnailHelper {
  */
 class LivePreviewFrames(private val context: Context, private val videoPath: String) {
     private val lock = Any()
+    private val closed = java.util.concurrent.atomic.AtomicBoolean()
     private var retriever: MediaMetadataRetriever? = null
 
     suspend fun frameAt(positionMs: Long): Bitmap? = withContext(Dispatchers.IO) {
         synchronized(lock) {
+            coroutineContext.ensureActive()
+            if (closed.get()) return@synchronized null
             try {
+                if (retriever == null && !videoPath.startsWith("content://") && !File(videoPath).exists())
+                    return@synchronized null
                 val r = retriever ?: MediaMetadataRetriever().also { m ->
+                    retriever = m
                     if (videoPath.startsWith("content://")) m.setDataSource(context, Uri.parse(videoPath))
                     else {
-                        if (!File(videoPath).exists()) return@synchronized null
                         m.setDataSource(videoPath)
                     }
-                    retriever = m
                 }
                 r.getFrameAtTime(
                     positionMs.coerceAtLeast(0L) * 1000L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 )?.let { frame -> with(VideoThumbnailHelper) { frame.scaleForPreview() } }
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                closeRetriever()
                 null
             }
         }
     }
 
+    private fun closeRetriever() {
+        val old = retriever ?: return
+        retriever = null
+        try { old.release() } catch (_: java.io.IOException) {
+            android.util.Log.w("LivePreview", "Retriever release failed")
+        }
+    }
+
     fun release() {
-        synchronized(lock) {
-            try { retriever?.release() } catch (_: Exception) {}
-            retriever = null
+        if (!closed.compareAndSet(false, true)) return
+        // Never make the main thread wait for a native frame fetch or binder release.
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            synchronized(lock) { closeRetriever() }
         }
     }
 }

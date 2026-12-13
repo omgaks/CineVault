@@ -20,7 +20,6 @@ import com.sole.cinevault.segments.SegmentType
 import com.sole.cinevault.segments.seekMarkersFor
 import com.sole.cinevault.segments.SmartSegment
 import com.sole.cinevault.segments.SmartSegmentResult
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -34,7 +33,6 @@ private const val NOTICE_LEAD_MS = 120_000L
 @Composable
 internal fun BoxScope.PlayerTransportAndSmartControls(
     context: Context,
-    scope: CoroutineScope,
     player: ExoPlayer,
     haptics: HapticFeedback,
     currentVideoPath: String,
@@ -106,8 +104,12 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
 
     // Live seek-preview frames: one retriever per video, released when the video changes.
     val livePreview = remember(currentVideoPath) { LivePreviewFrames(context, currentVideoPath) }
-    val liveFrameJob = remember { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    androidx.compose.runtime.DisposableEffect(livePreview) { onDispose { livePreview.release() } }
+    val previewScope = androidx.compose.runtime.rememberCoroutineScope()
+    val liveFrameJob = remember(livePreview) { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(livePreview) { onDispose {
+        liveFrameJob.value?.cancel()
+        livePreview.release()
+    } }
 
     val suppressCreditsPillForScene =
         activeSmartSegment?.type == SegmentType.CREDITS &&
@@ -254,6 +256,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         indexedFractionProvider = { com.sole.cinevault.playback.seekindex.SeekIndexProgress.scannedFraction(currentVideoPath) },
         markers = remember(smartSegmentResult, duration) { seekMarkersFor(smartSegmentResult, duration) },
         onPreviewPositionChanged = { pos ->
+            liveFrameJob.value?.cancel()
             onDraggingSeekbarChanged(true)
             onShowSeekPreviewChanged(true)
             onShowControlsChanged(true)
@@ -267,8 +270,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 .nearestPreviewFrame(previewFrames, bounded)
                 ?.let(onPreviewBitmapChanged)
             if (!isStreamMedia) {
-                liveFrameJob.value?.cancel()
-                liveFrameJob.value = scope.launch {
+                liveFrameJob.value = previewScope.launch {
                     delay(40)
                     val bmp = livePreview.frameAt(bounded)
                     if (bmp != null && isDraggingSeekbarNow()) onPreviewBitmapChanged(bmp)
@@ -282,6 +284,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             onPositionChanged(player.currentPosition.coerceAtLeast(0))
         },
         onSeekFinished = { finalPos ->
+            liveFrameJob.value?.cancel()
             val safe =
                 playerBoundedSeekPosition(finalPos, duration)
             onPositionChanged(safe)
@@ -300,14 +303,14 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             onShowSeekPreviewChanged(true)
 
             if (isStreamMedia) {
-                scope.launch {
+                liveFrameJob.value = previewScope.launch {
                     delay(playerStreamSeekPreviewHideDelayMs())
                     if (!isDraggingSeekbarNow()) {
                         onShowSeekPreviewChanged(false)
                     }
                 }
             } else {
-                scope.launch {
+                liveFrameJob.value = previewScope.launch {
                     val bmp =
                         VideoThumbnailHelper.generateFrameAtTime(
                             context,

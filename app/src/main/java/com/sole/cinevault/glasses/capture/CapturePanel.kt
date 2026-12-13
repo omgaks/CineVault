@@ -16,7 +16,6 @@ import com.sole.cinevault.ui.theme.*
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.Date
-import java.util.zip.*
 
 @Composable
 internal fun CaptureButton() {
@@ -63,7 +62,7 @@ internal fun CapturePanel(connected: Boolean) {
         confirmButton = { TextButton(onClick = close) { Text("Close panel") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("External video surface only. No audio, Halo, menus or tablet. Trace includes pointer positions and display events.")
+                Text("Both eyes in packed mode. External video surface only. Silent, up to 30 fps. No single-eye, Halo, menus, tablet or 60 fps. Trace includes pointer positions and display events.")
                 if (state.active != null) {
                     Text(state.indicator, color = AmberCore)
                     Row {
@@ -108,36 +107,36 @@ private fun Gallery() {
         }
     }
     Text("Private cache · Android may reclaim space", color = AmberCore)
+    val busy = remember { mutableStateMapOf<File, Boolean>() }
     files.forEach { file ->
+        val zip = File(dir, "${file.nameWithoutExtension}.zip")
         val trace = files.find { it.nameWithoutExtension == file.nameWithoutExtension && it.extension == "txt" }
         Text("${Date(file.lastModified())} · ${file.extension} · ${file.length() / 1024} KB")
         Row {
             TextButton(onClick = { openFile(context, file, false) }) { Text("View") }
             TextButton(onClick = { openFile(context, file, true) }) { Text("Share") }
-            if (trace != null && file != trace) TextButton(onClick = {
+            if (trace != null && file != trace) TextButton(enabled = busy[zip] != true, onClick = {
                 scope.launch {
-                    val zip = File(dir, "${file.nameWithoutExtension}.zip")
+                    if (!CaptureArchives.claim(zip)) return@launch
+                    busy[zip] = true
                     try {
-                        withContext(Dispatchers.IO) {
-                            ZipOutputStream(zip.outputStream().buffered()).use { out ->
-                                for (part in listOf(file, trace)) {
-                                    out.putNextEntry(ZipEntry(part.name))
-                                    part.inputStream().use { it.copyTo(out) }
-                                    out.closeEntry()
-                                }
-                            }
-                        }
+                        withContext(Dispatchers.IO) { CaptureArchives.pack(zip, file, trace) }
                         openFile(context, zip, true)
                     } catch (_: java.io.IOException) {
                         GlassesCapture.status = "Could not package capture"
-                        zip.delete()
+                    } finally {
+                        busy.remove(zip)
+                        CaptureArchives.done(zip)
                     }
                 }
-            }) { Text("ZIP") }
-            TextButton(onClick = {
+            }) { Text(if (busy[zip] == true) "Saving…" else "ZIP") }
+            TextButton(enabled = busy[zip] != true, onClick = {
                 if (confirm == file) {
-                    File(dir, "${file.nameWithoutExtension}.zip").delete()
-                    if (!file.delete()) GlassesCapture.status = "Delete failed"
+                    if (!CaptureArchives.claim(zip)) return@TextButton
+                    try {
+                        zip.delete()
+                        if (!file.delete()) GlassesCapture.status = "Delete failed"
+                    } finally { CaptureArchives.done(zip) }
                     confirm = null
                     revision++
                 } else confirm = file
