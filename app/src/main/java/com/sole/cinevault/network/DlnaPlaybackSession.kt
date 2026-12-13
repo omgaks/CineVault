@@ -76,7 +76,7 @@ internal class DlnaPlaybackSession private constructor(
                 coroutineContext.ensureActive()
                 if (attempt > 0) kotlinx.coroutines.delay(500L)
                 val actual = receiverPosition() ?: return@withTimeoutOrNull false
-                if (kotlin.math.abs(actual.positionMs - requested) <= 2000L) {
+                if (confirmsDlnaSeekPosition(requested, actual.positionMs)) {
                     return@withTimeoutOrNull true
                 }
             }
@@ -119,4 +119,10 @@ internal class DlnaPlaybackSession private constructor(
             }
         }
     }
+}
+
+/** Compare nonnegative whole-second seek targets with receiver timestamps. */
+internal fun confirmsDlnaSeekPosition(requestedMs: Long, actualMs: Long): Boolean {
+    if (requestedMs < 0L || actualMs < 0L) return false
+    return kotlin.math.abs(actualMs - requestedMs) <= 2000L
 }
