@@ -48,6 +48,7 @@ internal fun BindFilmPad(audio: android.media.AudioManager, visible: Boolean, ca
         var start = 0f
         var lastIndex = -1
         PlayerOutput.beginLevel = { action ->
+            GlassesTrace.event("pad=$action")
             start = if (action == PadAction.BRIGHTNESS) PlayerOutput.light
                 else audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream).coerceAtLeast(1)
             lastIndex = -1

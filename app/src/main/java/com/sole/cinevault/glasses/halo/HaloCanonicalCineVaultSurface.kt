@@ -119,13 +119,17 @@ fun HaloCanonicalCineVaultSurface(
             awareness = currentAwareness
 
             frame.activity?.let(onActivity)
-            frame.dragEvents.forEach(dragDispatcher::dispatch)
+            frame.dragEvents.forEach {
+                if (it.type != HaloDragEventType.DRAG) com.sole.cinevault.glasses.GlassesTrace.event("pointer=${it.type}")
+                dragDispatcher.dispatch(it)
+            }
 
             val dragging = frame.dragEvents.isNotEmpty()
 
             frame.clickEvents
                 .firstOrNull { it.type == HaloClickEventType.CLICK }
                 ?.let { click ->
+                    com.sole.cinevault.glasses.GlassesTrace.event("pointer click")
                     val decision = HaloTargetActivationPolicy.decide(
                         awareness = currentAwareness,
                         clickQualified = true,
@@ -186,6 +190,7 @@ fun HaloCanonicalCineVaultSurface(
             HaloRemoteInputSession.setReceiver { latestSample(it) }
             HaloRemoteInputSession.setScrollReceiver { phase, dx, dy -> latestScroll(phase, dx, dy) }
             HaloRemoteInputSession.setCancelReceiver {
+                com.sole.cinevault.glasses.GlassesTrace.event("pointer cancel")
                 dragDispatcher.cancel()
                 coordinator.reset(haloPosition)
                 clock.reset()

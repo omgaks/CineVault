@@ -582,7 +582,7 @@ fun CineVaultApp() {
     // composition to the same top-level tab. Do not touch deeper destinations
     // unless the shared tab identity actually changed.
     LaunchedEffect(sessionSnapshot.selectedTab) {
-        if (activeTabIndex != sessionSnapshot.selectedTab) {
+        if (current !is Destination.Player && activeTabIndex != sessionSnapshot.selectedTab) {
             backStack = listOf(Destination.Tab(sessionSnapshot.selectedTab))
         }
     }
@@ -628,6 +628,7 @@ fun CineVaultApp() {
         sessionSnapshot.selectedVideoKey,
         libraryVideos.size,
     ) {
+        if (current is Destination.Player) return@LaunchedEffect
         val target = browseRouteFromSession(
             selectedTab = sessionSnapshot.selectedTab,
             videoKey = sessionSnapshot.selectedVideoKey,

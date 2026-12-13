@@ -28,6 +28,10 @@ android {
         // CI passes its run number so every release build is a newer version for Android.
         versionCode = System.getenv("CINEVAULT_BUILD_NUMBER")?.toIntOrNull() ?: 2
         versionName = "2.0"
+        val sourceSha = System.getenv("GITHUB_SHA")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+            ?: providers.exec { commandLine("git", "rev-parse", "HEAD"); isIgnoreExitValue = true }
+                .standardOutput.asText.get().trim().ifEmpty { "local" }
+        buildConfigField("String", "BUILD_SHA", "\"$sourceSha\"")
 
         buildConfigField("String", "TMDB_TOKEN", "\"${localProperties.getProperty("TMDB_TOKEN", "")}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${localProperties.getProperty("OMDB_API_KEY", "")}\"")

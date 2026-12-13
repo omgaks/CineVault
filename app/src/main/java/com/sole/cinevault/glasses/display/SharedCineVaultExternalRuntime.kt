@@ -58,7 +58,9 @@ fun rememberSharedCineVaultExternalRuntime(
             if (lost - initialLossCount > 1) return@LaunchedEffect
             kotlinx.coroutines.delay(250)
         }
-        runtime.apply(modeState)
+        val change = runtime.apply(modeState)
+        com.sole.cinevault.glasses.GlassesTrace.log(activity,
+            "route=${change.action} display=${modeState.externalDisplayId} connected=${modeState.externalDisplayConnected} foreground=$appInForeground enabled=$enabled lost=$lost")
         val id = runtime.snapshot.externalDisplayId
         if (id != null && !renderer.isAttachedTo(id)) runtime.release()
     }

@@ -188,6 +188,8 @@ internal fun PlayerVideoSurface(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { size ->
+                    com.sole.cinevault.glasses.GlassesTrace.log(traceContext,
+                        "surface=$renderDestination target=${size.width}x${size.height} mode=${stereoRenderPlan.mode}")
                     // Compose reports physical pixels, not density-independent dp.
                     // A hidden host view must never authorize 4K GPU processing.
                     if (cinemaVoidHost) {

@@ -6,6 +6,7 @@ import com.sole.cinevault.glasses.GlassesFilmOwner
 import com.sole.cinevault.glasses.keyboard.GlassesKeyboardOverlay
 import com.sole.cinevault.glasses.keyboard.GlassesKeyboardState
 import com.sole.cinevault.glasses.keyboard.GlassesTextInputHost
+import com.sole.cinevault.glasses.GlassesTrace
 import android.app.Activity
 import android.app.Presentation
 import android.hardware.display.DisplayManager
@@ -87,11 +88,14 @@ class CineVaultExternalComposeRenderer(
             android.util.Log.w("CineVaultDisplay", "External display removed during attach")
             return
         }
+        GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        GlassesTrace.log(activity, "presentation shown display=$displayId")
         presentation = window
         attachedDisplayId = displayId
     }
 
     override fun detach() {
+        if (presentation != null) GlassesTrace.log(activity, "app detach display=$attachedDisplayId")
         presentation?.dismiss()
         presentation = null
         attachedDisplayId = null
@@ -350,6 +354,8 @@ private class CineVaultExternalPresentation(
 
     override fun dismiss() {
         if (!lifetime.beginDismiss()) return
+        GlassesTrace.log(context, "dismiss display=${display.displayId} valid=${display.isValid}")
+        GlassesTrace.presentation = "-"
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)
         GlassesDisplay3d.wideDetected = false

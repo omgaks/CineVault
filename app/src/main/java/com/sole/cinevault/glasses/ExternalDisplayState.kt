@@ -34,19 +34,23 @@ fun rememberExternalDisplayState(): State<ExternalDisplayInfo> {
 
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {
+                GlassesTrace.log(context, "Android display added id=$displayId")
                 state.value = currentExternalDisplay(context)
             }
 
             override fun onDisplayRemoved(displayId: Int) {
+                GlassesTrace.log(context, "Android display removed id=$displayId")
                 state.value = currentExternalDisplay(context)
             }
 
             override fun onDisplayChanged(displayId: Int) {
+                GlassesTrace.log(context, "Android display changed id=$displayId")
                 state.value = currentExternalDisplay(context)
             }
         }
 
-        manager.registerDisplayListener(listener, null)
+        manager.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        state.value = currentExternalDisplay(context)
 
         onDispose {
             manager.unregisterDisplayListener(listener)

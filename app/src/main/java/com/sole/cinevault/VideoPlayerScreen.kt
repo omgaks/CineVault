@@ -340,6 +340,7 @@ fun VideoPlayerScreen(
         }
     }
     val audioFxController = remember { AudioFxController(context) }
+    com.sole.cinevault.glasses.PlaybackTrace(exoPlayer, currentVideo.path, pictureController, audioFxController)
     var showAudioFxDashboard by remember { mutableStateOf(false) }
 
     var localPlayerView by remember { mutableStateOf<PlayerView?>(null) }

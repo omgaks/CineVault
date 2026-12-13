@@ -63,7 +63,7 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         enabled = lifecycle.isSessionEnabled,
     )
 
-    LaunchedEffect(externalDisplay.displayId, shared.active) {
+    LaunchedEffect(externalDisplay.displayId, shared.active, lifecycle.isSessionEnabled) {
         GlassesTrace.log(
             context,
             "session: display=${externalDisplay.displayId} connected=${externalDisplay.isConnected} " +
