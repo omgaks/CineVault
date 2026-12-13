@@ -156,6 +156,7 @@ dependencies {
     // Picture enhancement: GPU video effects (GlEffect / setVideoEffects).
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
+    implementation("androidx.media3:media3-cast:$media3Version")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.mlkit:translate:17.0.3")
@@ -207,12 +208,8 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-val debugUnitTestTasks = tasks.withType<Test>().matching {
-    name.contains("debug", ignoreCase = true)
-}
-
 val jacocoTestReport by tasks.registering(JacocoReport::class) {
-    dependsOn(debugUnitTestTasks)
+    dependsOn("testDebugUnitTest")
 
     reports {
         xml.required.set(true)
@@ -234,6 +231,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
 
     classDirectories.setFrom(
         files(
+            // AGP 9 built-in Kotlin and Java compiler outputs.
+            fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
+                exclude(coverageExclusions)
+            },
+            fileTree(layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes")) {
+                exclude(coverageExclusions)
+            },
             fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
                 exclude(coverageExclusions)
             },
@@ -243,6 +247,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
         ),
     )
     sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    doLast {
+        val xml = reports.xml.outputLocation.get().asFile.readText()
+        val lines = Regex("""<counter type="LINE" missed="(\d+)" covered="(\d+)"/>""")
+            .findAll(xml).lastOrNull() ?: error("JaCoCo report contains no line counters")
+        val (missed, covered) = lines.destructured
+        logger.lifecycle("JaCoCo line coverage: $covered of ${missed.toLong() + covered.toLong()}")
+    }
     executionData.setFrom(
         fileTree(layout.buildDirectory) {
             include("jacoco/testDebugUnitTest.exec")
@@ -251,6 +262,6 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
     )
 }
 
-debugUnitTestTasks.configureEach {
-    finalizedBy(jacocoTestReport)
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") finalizedBy(jacocoTestReport)
 }

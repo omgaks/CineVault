@@ -2,6 +2,8 @@ package com.sole.cinevault.network
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 data class RemoteLibraryState(
@@ -18,11 +20,13 @@ class RemoteLibraryController(
     private val onState: (RemoteLibraryState) -> Unit,
 ) {
     private var job: Job? = null
+    private var generation = 0L
     private var source: NetworkSource? = null
     private var state = RemoteLibraryState()
 
     fun open(networkSource: NetworkSource) {
         source = networkSource
+        val request = ++generation
         job?.cancel()
         state = RemoteLibraryState(
             sourceName = networkSource.displayName,
@@ -31,31 +35,38 @@ class RemoteLibraryController(
         )
         onState(state)
         job = scope.launch {
-            state = try {
+            val initial = state
+            val next = try {
                 when (val result = networkSource.testConnection()) {
                     NetworkConnectionResult.Connected -> {
                         val videos = networkSource.scan()
                             .filter { it.path.isNotBlank() && it.name.isNotBlank() }
                             .distinctBy { it.path }
                             .sortedBy { it.name.lowercase() }
-                        state.copy(loading = false, connected = true, videos = videos, errorMessage = null)
+                        initial.copy(loading = false, connected = true, videos = videos, errorMessage = null)
                     }
                     is NetworkConnectionResult.Failed ->
-                        state.copy(loading = false, connected = false, errorMessage = result.userMessage)
+                        initial.copy(loading = false, connected = false, errorMessage = result.userMessage)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
-                state.copy(
+                initial.copy(
                     loading = false,
                     connected = false,
                     errorMessage = friendlyNetworkError(t),
                 )
             }
-            onState(state)
+            coroutineContext.ensureActive()
+            if (request == generation) {
+                state = next
+                onState(state)
+            }
         }
     }
 
     fun retry() = source?.let(::open)
-    fun close() { job?.cancel(); job = null; source = null }
+    fun close() { generation++; job?.cancel(); job = null; source = null }
 
     private fun friendlyNetworkError(t: Throwable): String {
         val message = t.message.orEmpty()
