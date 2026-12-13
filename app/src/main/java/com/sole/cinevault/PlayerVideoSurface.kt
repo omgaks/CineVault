@@ -100,7 +100,16 @@ internal fun PlayerVideoSurface(
     val convertedStereo = topBottomRequested && matchingEyeOutput
     // Report only the installed layout matching the current request.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
-        val notice = com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
+        val format = player.videoFormat
+        val protectedHdr = format != null &&
+            com.sole.cinevault.picture.PictureHdrRouting.decide(format).route ==
+            com.sole.cinevault.picture.PictureHdrPolicy.Route.HDR_PASSTHROUGH
+        val notice = if (monoEyeRequested && !matchingEyeOutput && (pictureOwner == null || protectedHdr)) {
+            com.sole.cinevault.glasses.stereo.StereoNotice(
+                "Original playback protected",
+                "Eye conversion is unavailable for this playback path. Switch the glasses to 2D for the original picture.",
+            )
+        } else com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
             stereoRenderPlan,
             convertedTopBottom = convertedStereo,
             hardware3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
