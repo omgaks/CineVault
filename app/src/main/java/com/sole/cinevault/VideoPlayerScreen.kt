@@ -176,6 +176,7 @@ fun VideoPlayerScreen(
     val dlnaPhase by dlnaOwner.phase.collectAsState()
     val dlnaReceiverStatus by dlnaOwner.receiverStatus.collectAsState()
     val dlnaReceiverPosition by dlnaOwner.receiverPosition.collectAsState()
+    val dlnaReceiverAudio by dlnaOwner.receiverAudio.collectAsState()
     var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
     val dlnaOwnsControls = dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
@@ -1202,6 +1203,12 @@ fun VideoPlayerScreen(
 
         PlayerPlaybackGestureLayer(
             dlnaActive = dlnaOwnsControls,
+            dlnaVolume = dlnaReceiverAudio?.volume,
+            onDlnaVolume = { target ->
+                if (!dlnaOwner.setVolume(target) { accepted ->
+                    if (!accepted) Toast.makeText(context, "TV volume command failed", Toast.LENGTH_SHORT).show()
+                }) Toast.makeText(context, "TV volume unavailable or busy", Toast.LENGTH_SHORT).show()
+            },
             onDlnaSeekBy = { delta ->
                 dlnaReceiverPosition?.let { remote ->
                     remote.durationMs?.takeIf { it > 0L }?.let { total ->
