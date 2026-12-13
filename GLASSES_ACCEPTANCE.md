@@ -30,9 +30,9 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 | # | Check | Status | Notes |
 |---|-------|--------|-------|
 | C1 | Film video shows on the glasses (not black), audio plays | NOT TESTED | |
-| C2 | Tap shows/hides the controls on the tablet and glasses title bar | NOT TESTED | |
-| C3 | Seek: horizontal swipe in the top half moves position, preview shows on glasses | NOT TESTED | |
-| C4 | Brightness (left edge) and volume (right edge) swipes work and show on glasses | NOT TESTED | |
+| C2 | Tap empty video to toggle controls on the glasses. Wait 30 seconds and verify controls remain open | NOT TESTED | |
+| C3 | Tap or hold and drag the seek bar, lift and immediately move Halo. Position must stop following Halo | NOT TESTED | |
+| C4 | Two-finger left and right edge swipes adjust dimming and volume with visible feedback | NOT TESTED | |
 | C5 | Double tap skips; pinch/pan zooms | NOT TESTED | |
 | C6 | Hold 2/3/4 fingers still gives 2x/3x/5x speed and releases back to normal | NOT TESTED | |
 | C7 | Seek bar can be dragged with the pointer on glasses (code exists, unverified) | NOT TESTED | |
@@ -129,14 +129,34 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 - 21 Nov, build 1967 (Ash): connect and first run looked fine; browsing, pointer, scroll, Back and screen size passed on his checklist up to row 25; rows 26, 27 and 29 not yet tested. Failed: a film started with the glasses pointer opened a second player (tablet blank, pad hidden, no controls); music hid the pad; scroll direction felt backwards; glasses controls did not match the real player.
 - Fix in the next build: the glasses show the real player screen; the tablet stays the pad; scroll direction setting (Reversed default); intro and calibration replay buttons. Rows above stay NOT TESTED until Ash confirms on that build.
 
-## Known gaps (not bugs in the table above)
-- The real player runs inside the glasses window. Some tablet-only actions (screen brightness swipe, picture-in-picture) still act on the tablet, not the glasses.
-- If a film is already playing on the tablet when the glasses are plugged in, the older mirror path is used (glasses controls bar), not the real player screen.
-- Unplugging the glasses mid-film ends a film that was opened on the glasses.
-- Top/Bottom conversion and eye swapping are implemented for the supported SDR GPU path. Native SBS eye swapping is implemented through the optional SDR effects path; device validation pending.
-- Supported SDR 2D playback uses GPU mono duplication. HDR and unsupported playback paths retain original playback and may require switching the glasses to 2D. FFmpeg compatibility, secondary menus, subtitles and pointer hit-testing require physical validation.
-- 3D mode itself is switched with the glasses' own buttons; the app cannot switch it.
+## L. Stabilization candidate
+
+Record the build SHA, date with zone, device, OS, display mode and audio route. Run on Xiaomi Pad 7 first and repeat the regression cases on Vivo X300 Pro. Use non-sensitive local test files. Compare the player and window identifiers in Settings → diagnostics before and after each interruption.
+
+| Check | Expected result | Status |
+|---|---|---|
+| Upgrade in place from an older paired installation, launch five times without glasses and wait for discovery | Library, Wi-Fi pairing and normal movie start remain usable. No fresh crash | NOT TESTED |
+| Start from tablet and from Halo. For each, run external 2D and native 3D for at least 30 minutes each | Stable A/V sync, frame pacing, temperature and power. Compare with another player on the same cable if interrupted | NOT TESTED |
+| Unplug and reconnect five consecutive times, including during launch, seek and pause. Include a 20-second authorization delay | Same player identifier, new window when needed, no second audio. Position follows elapsed playing time and remains fixed while paused | NOT TESTED |
+| Background, foreground, rotate and switch hardware 2D → 3D → 2D during play and pause | Movie, track, subtitle style, speed, picture and sound choices survive. Background pause remains paused. Confirm PiP separately | NOT TESTED |
+| Test both side gestures in both modes, add or remove a finger, cancel and immediately move the cursor | No stray click, seek or pointer movement during levels. Preview ends on release, dismissal or disconnect | NOT TESTED |
+| Leave each track, subtitle, appearance, Audio FX, picture, speed and sleep panel open 30 seconds | Nested buttons and sliders still work. Explicit dismissal works. Host-only controls still time out | NOT TESTED |
+| Use labeled left and right patterns in Half and Full SBS and swap twice during playback | Correct eye order, geometry, pointer and menu alignment, no restart. Reopen title and check another title | NOT TESTED |
+| Compare equal frames with Sharp off and on, including the seam. Test profiles, tuning, Eco/Balanced/Max, comparison, SDR Anime4K and HDR | Shader counter advances where supported. Verify actual detail, equal eyes, no seam contamination and protected HDR bypass | NOT TESTED |
+| Check Avatar source dimensions, bitrate and output. Compare Blade Runner. Briefly check Disclosure Day eye order only if comfortable | Record source and per-eye dimensions. Stop on discomfort. Do not assume eye reversal or change disparity automatically | NOT TESTED |
+| Compare sound off and on using known PCM samples and supported EQ, dialogue, bass, presets and surround | Confirm audible or measured response, route, session ID, sync and no duplicate sound after reconnection. Check offload and passthrough separately | NOT TESTED |
+| Capture external frame and clip in both modes. Pause, resume, stop and inspect files. Try interruption, low space and background | Check timer, actual resolution, orientation, order, file finalization, pacing, safe failure and resource release. No audio or UI expected in video | NOT TESTED |
+| Start trace alone and with clip. Move Halo, seek and switch modes. Share ZIP, inspect dates, relative frame events and metadata, delete files | No media titles, paths, credentials or text. Secret, restricted, protected and Kids captures blocked. Verify session/history separation, clear, copy and share | NOT TESTED |
+| Repeat normal playback and navigation without glasses after all transitions | Verify Media3, FFmpeg rescue, PiP, MediaSession, remote keys, accessibility, artwork, subtitle and audio selection, Audio FX, enhancement and Nearby library streaming | NOT TESTED |
+| On a separate integration build containing #165 | Verify Chromecast and DLNA handoff, seek, volume and return to local. This branch does not include #165 | NOT TESTED |
+
+### Interpretation
+
+The Activity owns the playback session. The external window can disappear without owning the decoder. Android may require fresh mirroring consent. System display callbacks establish what Android reported, not whether a cable, firmware or a deliberate switch caused it. Activity destruction and process death are separate tests.
+
+A 1920 × 1080 Half SBS frame supplies 960 × 1080 per eye. Full SBS at 3840 × 1080 supplies 1920 × 1080 per eye. The shader harness in `tools/check_glasses_shader.py` exercises the production shader body with desktop EGL, NumPy and ModernGL. It does not measure the glasses optics, Android scaling, Media3 timing or thermal limits. Packed spatial upscaling stays off. Protected HDR and unknown transfer retain the original picture.
+
+Capture uses PixelCopy on the app-owned external SurfaceView. It excludes other layers, viewport transforms and system UI. Window copies can omit the video layer and include private controls. MediaProjection cannot be assumed to select this Presentation. Clips use a single reusable bitmap and an EGL-fed MediaRecorder AVC surface. Android 10 or newer and an advertised hardware encoder size are required. Output rate depends on copy and encoding time. Test availability on each device. No 60 fps, audio, full composite or single-eye output is offered. Trace-only capture covers interactions. Force termination may leave an unfinished temporary file until the next capture.
 
 ## Release rule
-Glasses Mode is only called "working" when sections A to K have no FAIL and no NOT TESTED
-on the reference hardware. Every FAIL gets a note and a fix before the next build.
+Treat Glasses Mode as unverified until all applicable cases in A through L pass on the reference hardware. Record any exclusions and reasons.
