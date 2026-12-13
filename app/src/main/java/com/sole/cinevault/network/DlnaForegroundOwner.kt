@@ -128,6 +128,15 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         return dispatchTransport({ it.seek(positionMs) }, onResult)
     }
 
+    fun setVolume(volume: Int, onResult: (Boolean) -> Unit): Boolean {
+        mainThread()
+        if (volume !in 0..100) return false
+        return dispatchTransport({ it.setVolume(volume) }, onResult)
+    }
+
+    fun setMute(muted: Boolean, onResult: (Boolean) -> Unit): Boolean =
+        dispatchTransport({ it.setMute(muted) }, onResult)
+
     private fun dispatchTransport(
         command: suspend (DlnaSessionOwner) -> Boolean,
         onResult: (Boolean) -> Unit,
