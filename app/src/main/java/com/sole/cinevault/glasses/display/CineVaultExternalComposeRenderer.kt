@@ -241,14 +241,20 @@ private class CineVaultExternalPresentation(
 
                                     GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
 
-                                    if (GlassesFilmOwner.externalShowsPlayer) {
-                                        ExternalStereoNoticeOverlay()
+                                    if (filmActive) {
+                                        if (fullFrameFilm) {
+                                            ExternalFlatControlsLayer(duplicateEyes = true) {
+                                                ExternalStereoNoticeOverlay()
+                                            }
+                                        } else {
+                                            ExternalStereoNoticeOverlay()
+                                        }
                                     }
 
                                     GlassesReturnTo2dNote(
                                         show = shouldShowReturnTo2dNote(
                                             display3dActive = display3dActive,
-                                            filmShown = GlassesFilmOwner.externalShowsPlayer,
+                                            filmShown = filmActive,
                                             fullFrame3dFilm = fullFrameFilm,
                                         ),
                                         modifier = Modifier.align(Alignment.BottomCenter),
