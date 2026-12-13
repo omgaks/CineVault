@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CapturePolicyTest {
+    @Test fun captureRejectsHostProtectedRemoteAndUnknownOutput() {
+        val allowed = CaptureAccess(true, false, false, true, true, false)
+        assertTrue(allowed.eligible)
+        assertFalse(allowed.copy(external = false).eligible)
+        assertFalse(allowed.copy(secure = true).eligible)
+        assertFalse(allowed.copy(drm = true).eligible)
+        assertFalse(allowed.copy(local = false).eligible)
+        assertFalse(allowed.copy(sdr = false).eligible)
+        assertFalse(allowed.copy(kids = true).eligible)
+    }
+
     @Test fun packedEyesStayEqualWithoutStretchOrUpscaling() {
         assertEquals(listOf(FrameSize(1280,360), FrameSize(1920,540), FrameSize(3840,1080)),
             FrameSize(3840,1080).candidates())

@@ -88,6 +88,7 @@ class CineVaultExternalComposeRenderer(
             android.util.Log.w("CineVaultDisplay", "External display removed during attach")
             return
         }
+        com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
         GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
         GlassesTrace.log(activity, "presentation shown display=$displayId")
         presentation = window
@@ -338,17 +339,20 @@ private class CineVaultExternalPresentation(
     override fun onStart() {
         super.onStart()
         if (lifetime.canStart(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
-            com.sole.cinevault.glasses.capture.GlassesCapture.window = window
             lifecycleRegistry.currentState = Lifecycle.State.STARTED
         }
     }
 
-    override fun onStop() {
+    private fun detachCapture() {
         val capture = com.sole.cinevault.glasses.capture.GlassesCapture
         if (capture.window === window) {
             capture.stop("window stopped")
             capture.window = null
         }
+    }
+
+    override fun onStop() {
+        detachCapture()
         // A late onStop after teardown must never resurrect a destroyed lifecycle.
         if (lifetime.canStop(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
             lifecycleRegistry.currentState = Lifecycle.State.CREATED
@@ -360,6 +364,7 @@ private class CineVaultExternalPresentation(
 
     override fun dismiss() {
         if (!lifetime.beginDismiss()) return
+        detachCapture()
         GlassesTrace.log(context, "dismiss display=${display.displayId} valid=${display.isValid}")
         GlassesTrace.presentation = "-"
         GlassesBackBridge.handler = null

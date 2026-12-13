@@ -22,6 +22,17 @@ import kotlin.coroutines.suspendCoroutine
 
 internal enum class CaptureKind(val suffix: String) { Frame("png"), Clip("mp4"), Trace("txt") }
 
+internal data class CaptureAccess(
+    val external: Boolean,
+    val secure: Boolean,
+    val drm: Boolean,
+    val local: Boolean,
+    val sdr: Boolean,
+    val kids: Boolean,
+) {
+    val eligible get() = external && !secure && !drm && local && sdr && !kids
+}
+
 internal class CaptureClock {
     var elapsed = 0L
         private set
@@ -43,14 +54,18 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
         val display = view.display ?: return false
         val secure = WindowManager.LayoutParams.FLAG_SECURE
         if (!view.isShown || view.rootView !== window.decorView || !view.holder.surface.isValid ||
-            !display.isValid || display.displayId == Display.DEFAULT_DISPLAY ||
-            (host.attributes.flags or window.attributes.flags) and secure != 0 ||
-            view.width < 16 || view.height < 16 || ParentalPolicy.isKids) return false
+            !display.isValid || view.width < 16 || view.height < 16) return false
         val item = player.currentMediaItem?.localConfiguration ?: return false
         val format = player.videoFormat ?: return false
-        return item.drmConfiguration == null && format.drmInitData == null && File(path).isAbsolute &&
-            item.uri.scheme in listOf(null, "file") && item.uri.path == path &&
-            PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
+        return CaptureAccess(
+            external = display.displayId != Display.DEFAULT_DISPLAY,
+            secure = (host.attributes.flags or window.attributes.flags) and secure != 0,
+            drm = item.drmConfiguration != null || format.drmInitData != null,
+            local = File(path).isAbsolute && (item.uri.scheme == null || item.uri.scheme == "file") &&
+                item.uri.path == path,
+            sdr = PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT,
+            kids = ParentalPolicy.isKids,
+        ).eligible
     }
 
     suspend fun allowed(context: Context): Boolean = withContext(Dispatchers.IO) {
