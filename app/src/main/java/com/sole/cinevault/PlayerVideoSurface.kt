@@ -100,7 +100,7 @@ internal fun PlayerVideoSurface(
     val convertedStereo = topBottomRequested && matchingEyeOutput
     // Report only the installed layout matching the current request.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
-        val format = player.videoFormat
+        val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
         val protectedHdr = format != null &&
             com.sole.cinevault.picture.PictureHdrRouting.decide(format).route ==
             com.sole.cinevault.picture.PictureHdrPolicy.Route.HDR_PASSTHROUGH
