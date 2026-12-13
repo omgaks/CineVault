@@ -58,7 +58,7 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 | E1 | "SBS" film fills glasses, shows "3D - Side-by-side" note | NOT TESTED | |
 | E2 | Unmarked 3D film plays 3D after Settings > 3D video > Side-by-side | NOT TESTED | |
 | E3 | Same SBS film with 3D set to Off plays flat, no note | NOT TESTED | |
-| E4 | Top/Bottom film plays flat with the "not converted yet" note | NOT TESTED | |
+| E4 | Top/Bottom film converts to SBS on supported SDR playback; unsupported playback shows fallback guidance | NOT TESTED | |
 | E5 | 3D choice survives closing and reopening the app | NOT TESTED | |
 | E6 | Normal 2D film is unchanged (no stretch, no note) | NOT TESTED | |
 
@@ -110,13 +110,18 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 |---|-------|--------|-------|
 | K1 | Switch the glasses to their own 3D mode (brightness + volume): the app stays normal-looking in both eyes without touching any setting | NOT TESTED | Auto-detects the wide screen |
 | K2 | A 3D film then fills the full frame; leaving it brings the normal app back | NOT TESTED | |
-| K3 | A 2D film in 3D mode shows a note on how to return to 2D (brightness + volume) | NOT TESTED | 2D film still reaches one eye only |
+| K3 | A 2D film in 3D mode appears identically in both eyes on supported SDR playback; unsupported playback shows return-to-2D guidance | NOT TESTED | GPU path |
 | K4 | An MKV that could not be skipped before now skips (first open may take a moment while it is scanned) | NOT TESTED | |
 | K5 | An AVI/MP4 with no index shows the "no seek index" note instead of failing silently | NOT TESTED | |
 
 | K6 | Native SBS playback main controls appear identically in both eyes; Halo lands on the intended control and seek dragging works | NOT TESTED | Dual-eye main chrome and Halo enabled in refinement branch |
 | K7 | Leaving native SBS playback restores normal browsing and pointer projection; host playback remains unchanged | NOT TESTED | Test both manual and automatic display detection |
-| K8 | Secondary menus and subtitles remain readable and interactive in both eyes | NOT TESTED | Integration pending |
+| K8 | Secondary menus and subtitles remain readable and interactive in both eyes | NOT TESTED | Implemented paths require device verification |
+
+| K9 | Top/bottom eye swap changes eye order without restarting playback | NOT TESTED | SDR conversion only |
+| K10 | Open keyboard and calibration during stereo playback; video geometry remains stable and pointer selects intended controls | NOT TESTED | |
+| K11 | HDR and FFmpeg fallback preserve playback; normal host playback remains unchanged | NOT TESTED | |
+| K12 | Switch hardware modes, disconnect and reconnect; no stale detection or cursor projection | NOT TESTED | |
 
 ## Results log
 - 21 Nov, build 1967 (Ash): connect and first run looked fine; browsing, pointer, scroll, Back and screen size passed on his checklist up to row 25; rows 26, 27 and 29 not yet tested. Failed: a film started with the glasses pointer opened a second player (tablet blank, pad hidden, no controls); music hid the pad; scroll direction felt backwards; glasses controls did not match the real player.
@@ -126,8 +131,8 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 - The real player runs inside the glasses window. Some tablet-only actions (screen brightness swipe, picture-in-picture) still act on the tablet, not the glasses.
 - If a film is already playing on the tablet when the glasses are plugged in, the older mirror path is used (glasses controls bar), not the real player screen.
 - Unplugging the glasses mid-film ends a film that was opened on the glasses.
-- Top/Bottom 3D is not converted; it plays flat by design for now.
-- With the glasses' own 3D mode on, a 2D film shows in one eye only; a note says how to return to 2D. Main playback chrome and Halo now have dual-eye rendering in the refinement branch (CI passed; device validation pending). Secondary menus and subtitles still require integration.
+- Top/Bottom conversion and eye swapping are implemented for the supported SDR GPU path. Native SBS eye swapping is not implemented.
+- Supported SDR 2D playback uses GPU mono duplication. HDR and unsupported playback paths retain original playback and may require switching the glasses to 2D. FFmpeg compatibility, secondary menus, subtitles and pointer hit-testing require physical validation.
 - 3D mode itself is switched with the glasses' own buttons; the app cannot switch it.
 
 ## Release rule
