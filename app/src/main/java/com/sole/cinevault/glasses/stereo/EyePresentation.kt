@@ -23,3 +23,16 @@ internal data class EyePresentation(
         StereoPlaybackMode.NORMAL_2D -> width to height
     }
 }
+
+/** Main-thread changes invalidate in-flight copies even if the setting toggles back. */
+internal class EyeOrder {
+    private var swapped = false
+    var revision = 0L
+        private set
+
+    fun update(value: Boolean) {
+        if (value == swapped) return
+        swapped = value
+        revision++
+    }
+}

@@ -590,7 +590,15 @@ fun CineVaultApp() {
         backStack = listOf(Destination.Tab(index))
     }
     fun replaceTop(dest: Destination) {
-        if (dest is Destination.Player) push(dest) else backStack = backStack.dropLast(1) + dest
+        when {
+            dest is Destination.Player -> push(dest)
+            tablet.showPlayerRoute -> {
+                // Voice "open" replaces the visible player, preserving the browse stack.
+                if (tablet.connected) useTablet = true else movie = null
+                push(dest)
+            }
+            else -> backStack = backStack.dropLast(1) + dest
+        }
     }
 
     // Consume an external selection even if the display unplugged in the meantime.

@@ -149,6 +149,7 @@ internal object GlassesCapture {
         val sourceMode = ExternalPlayerHudState.sourceMode
         fun swapping() = ExternalPlayerHudState.swapAvailable && StereoModePrefs.swapEyesSelected
         val swap = swapping()
+        val swapRevision = StereoModePrefs.swapRevision
         val trace = logs || kind == CaptureKind.Trace
         val name = "Glasses-${System.currentTimeMillis()}"
         val file = File(dir, "$name.${kind.suffix}")
@@ -171,7 +172,8 @@ internal object GlassesCapture {
                 }
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
                     window != null && (target == null || (target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
-                    target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode && swap == swapping()))
+                    target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode &&
+                    swapRevision == StereoModePrefs.swapRevision && swap == swapping()))
                 if (!current()) {
                     status = "Output changed before capture"
                     return@launch

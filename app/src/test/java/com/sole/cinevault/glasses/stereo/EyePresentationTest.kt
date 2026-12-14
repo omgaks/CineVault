@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EyePresentationTest {
+    @Test fun doubleSwapInvalidatesPendingCaptureEvenWhenOrderReturnsToNormal() {
+        val order = EyeOrder()
+        val before = order.revision
+        order.update(false)
+        assertEquals(before, order.revision)
+        order.update(true)
+        order.update(false)
+        assertEquals(before + 2, order.revision)
+    }
+
     @Test fun protectedMonoAndTopBottomNeverShowAnUnpackedSurface() {
         for (mode in StereoPlaybackMode.entries) {
             val native = mode == StereoPlaybackMode.SIDE_BY_SIDE

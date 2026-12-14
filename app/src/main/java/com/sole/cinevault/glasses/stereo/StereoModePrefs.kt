@@ -10,8 +10,13 @@ internal object StereoModePrefs {
     private const val PREFS = "cinevault_glasses_stereo"
     private const val KEY = "mode"
     private const val SWAP_KEY = "swap_tab_eyes"
+    private val order = EyeOrder()
+    val swapRevision get() = order.revision
     @Volatile var swapTopBottomEyes = false
-        private set
+        private set(value) {
+            order.update(value)
+            field = value
+        }
     var swapEyesSelected by mutableStateOf(false)
         private set
 

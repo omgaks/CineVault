@@ -265,8 +265,8 @@ private fun SeekPreview(bitmap: Bitmap?, positionMs: Long, durationMs: Long) {
 }
 
 /**
- * Shown for a few seconds when a 2D film plays while the glasses are in their own 3D mode:
- * such a film reaches only one eye, and the way back is the glasses' own button combination.
+ * Keep guidance while unsupported single-eye output is masked. Hiding it by timer
+ * would leave a black screen. A confirmed packed path removes it immediately.
  */
 @Composable
 internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier) {

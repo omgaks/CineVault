@@ -108,6 +108,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     val liveFrameJob = remember(livePreview) { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
     androidx.compose.runtime.DisposableEffect(livePreview) { onDispose {
         liveFrameJob.value?.cancel()
+        onDraggingSeekbarChanged(false)
+        onShowSeekPreviewChanged(false)
         livePreview.release()
     } }
 
