@@ -149,10 +149,10 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
         }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
-            Row(
+            FlowRow(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 GlassSizeCapsule(
                     scale = GlassesScreenSize.scale,

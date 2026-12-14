@@ -1240,63 +1240,50 @@ fun VideoPlayerScreen(
 
         // Slice 64: auxiliary playback surfaces are now hosted together:
         // subtitle gestures, transient playback/status overlays and speed/sleep menus.
-        val stereoSecondaryMenus =
-            com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
-                com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-                com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-                ExternalPlayerHudState.fullFrame3d
-        val statusLayers: @Composable () -> Unit = {
-            Box(Modifier.fillMaxSize()) {
-                PlayerAuxiliarySurfaces(
-                    player = exoPlayer,
-                    haptics = haptics,
-                    isStreamMedia = isStreamMedia,
-                    bottomDockPadding = playerLayout.bottomDockPadding,
-                    playButtonSize = playerLayout.playButton,
-                    coreUi = coreUi,
-                    appearanceUi = appearanceUi,
-                    studioUi = studioUi,
-                    isLandscape = playerLayout.isLandscape,
-                    hudSize = playerLayout.hudSize,
-                    showBrightnessCircle = chromeUi.showBrightnessCircle,
-                    brightnessPercent = chromeUi.brightnessPercent,
-                    showVolumeCircle = chromeUi.showVolumeCircle,
-                    volumePercent = chromeUi.volumePercent,
-                    edgeSwipeHint = gestureUi.edgeSwipeHint,
-                    showGlassesConnectedHint = showGlassesConnectedHint,
-                    showBufferingSpinner = playbackHealth.showBufferingSpinner,
-                    stuckBufferingHint = playbackHealth.stuckBufferingHint,
-                    playerErrorMessage = playbackHealth.playerErrorMessage,
-                    sleepTimerActive = sleepTimerActive,
-                    sleepTimerRemainingMs = sleepTimerRemainingMs,
-                    translationSuccessLanguage = subtitleAiUi.translationSuccessLanguage,
-                    translationSuccessBottomPadding = playerLayout.bottomDockPadding + playerLayout.playButton + 26.dp,
-                    showSpeedMenu = chromeUi.showSpeedMenu,
-                    showSleepMenu = chromeUi.showSleepMenu,
-                    playbackSpeed = playbackSpeed,
-                    sleepTimerMinutes = sleepTimerMinutes,
-                    topClusterPaddingTop = playerLayout.topClusterPaddingTop,
-                    clusterHeightPx = clusterHeightPx,
-                    sidePadding = playerLayout.sidePadding,
-                    smallMenuWidth = playerLayout.smallMenuWidth,
-                    smallMenuMaxHeight = playerLayout.smallMenuMaxHeight,
-                    onShowControls = { chromeUi.showControls = true },
-                    onBack = onBack,
-                    onRetry = {
-                        playbackHealth.errorRetryCount = 0
-                        replaySubtitlePreservingTiming(position)
-                    },
-                    onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
-                    onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },
-                    onSleepSelected = { playerSessionActionsCoordinator.setSleepTimer(it) },
-                    onDismissSleepMenu = { chromeUi.showSleepMenu = false },
-                )
-
-            }
-        }
-        if (stereoSecondaryMenus) {
-            com.sole.cinevault.glasses.display.ExternalFlatControlsLayer(duplicateEyes = true, content = statusLayers)
-        } else statusLayers()
+        PlayerAuxiliarySurfaces(
+            player = exoPlayer,
+            haptics = haptics,
+            isStreamMedia = isStreamMedia,
+            bottomDockPadding = playerLayout.bottomDockPadding,
+            playButtonSize = playerLayout.playButton,
+            coreUi = coreUi,
+            appearanceUi = appearanceUi,
+            studioUi = studioUi,
+            isLandscape = playerLayout.isLandscape,
+            hudSize = playerLayout.hudSize,
+            showBrightnessCircle = chromeUi.showBrightnessCircle,
+            brightnessPercent = chromeUi.brightnessPercent,
+            showVolumeCircle = chromeUi.showVolumeCircle,
+            volumePercent = chromeUi.volumePercent,
+            edgeSwipeHint = gestureUi.edgeSwipeHint,
+            showGlassesConnectedHint = showGlassesConnectedHint,
+            showBufferingSpinner = playbackHealth.showBufferingSpinner,
+            stuckBufferingHint = playbackHealth.stuckBufferingHint,
+            playerErrorMessage = playbackHealth.playerErrorMessage,
+            sleepTimerActive = sleepTimerActive,
+            sleepTimerRemainingMs = sleepTimerRemainingMs,
+            translationSuccessLanguage = subtitleAiUi.translationSuccessLanguage,
+            translationSuccessBottomPadding = playerLayout.bottomDockPadding + playerLayout.playButton + 26.dp,
+            showSpeedMenu = chromeUi.showSpeedMenu,
+            showSleepMenu = chromeUi.showSleepMenu,
+            playbackSpeed = playbackSpeed,
+            sleepTimerMinutes = sleepTimerMinutes,
+            topClusterPaddingTop = playerLayout.topClusterPaddingTop,
+            clusterHeightPx = clusterHeightPx,
+            sidePadding = playerLayout.sidePadding,
+            smallMenuWidth = playerLayout.smallMenuWidth,
+            smallMenuMaxHeight = playerLayout.smallMenuMaxHeight,
+            onShowControls = { chromeUi.showControls = true },
+            onBack = onBack,
+            onRetry = {
+                playbackHealth.errorRetryCount = 0
+                replaySubtitlePreservingTiming(position)
+            },
+            onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
+            onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },
+            onSleepSelected = { playerSessionActionsCoordinator.setSleepTimer(it) },
+            onDismissSleepMenu = { chromeUi.showSleepMenu = false },
+        )
 
         // Slice 57: local/audio track popups, quick subtitle controls, track
         // selector, acquisition flow, drift sync and appearance studio now live
@@ -1311,6 +1298,11 @@ fun VideoPlayerScreen(
         )
 
         // Speed / Sleep menus: above the dismiss layer so they can be tapped and scrolled.
+        val stereoSecondaryMenus =
+            com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+                com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
+                ExternalPlayerHudState.fullFrame3d
         val secondaryMenus: @Composable () -> Unit = {
             PlayerSpeedAndSleepMenus(
                 showSpeedMenu = chromeUi.showSpeedMenu,
