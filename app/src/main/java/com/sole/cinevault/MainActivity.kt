@@ -544,7 +544,15 @@ fun CineVaultApp() {
         }
     }
 
-    val current = backStack.last()
+    // Keep the composable owning playback at a stable call site, independent
+    // of browse navigation while the tablet is used beside a projected film.
+    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    var movie by remember { mutableStateOf<Destination.Player?>(null) }
+    var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
+        mutableStateOf(false)
+    }
+    val tablet = com.sole.cinevault.glasses.TabletNavigation(movie != null, externalSession?.active == true, useTablet)
+    val current = movie?.takeIf { tablet.showPlayerRoute } ?: backStack.last()
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
 
     // A Presentation may disappear at any time. Only the host owns a player route.
@@ -554,8 +562,13 @@ fun CineVaultApp() {
             (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
                 dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
         ) return
-        if (dest is Destination.Player && !isHostCopy) {
-            GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+        if (dest is Destination.Player) {
+            if (isHostCopy) {
+                movie = dest
+                useTablet = false
+            } else {
+                GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+            }
         } else {
             backStack = backStack + dest
         }
@@ -574,7 +587,9 @@ fun CineVaultApp() {
         sessionAppState.onTabSelected(index)
         backStack = listOf(Destination.Tab(index))
     }
-    fun replaceTop(dest: Destination) { backStack = backStack.dropLast(1) + dest }
+    fun replaceTop(dest: Destination) {
+        if (dest is Destination.Player) push(dest) else backStack = backStack.dropLast(1) + dest
+    }
 
     // Consume an external selection even if the display unplugged in the meantime.
     val pendingFilm = GlassesFilmOwner.request
@@ -741,8 +756,13 @@ fun CineVaultApp() {
     // Settings) exited the app immediately. Now: pop any pushed screen first
     // (unchanged), then if sitting at a tab's root and it's not Home, fall
     // back to Home instead of exiting — only Home's own root actually exits.
-    BackHandler(enabled = backStack.size > 1 || activeTabIndex != 0) {
-        if (backStack.size > 1) pop() else switchTab(0)
+    BackHandler(enabled = movie != null || backStack.size > 1 || activeTabIndex != 0) {
+        when {
+            tablet.showPlayerRoute -> movie = null
+            backStack.size > 1 -> pop()
+            activeTabIndex != 0 -> switchTab(0)
+            else -> useTablet = false
+        }
     }
 
     // FIX: Only the player screen should be immersive (nav bar hidden).
@@ -783,24 +803,19 @@ fun CineVaultApp() {
                 .weight(1f)
                 .fillMaxHeight()
         ) {
+            movie?.let { playing ->
+                VideoPlayerScreen(
+                    video = playing.video,
+                    episodeList = playing.episodeList,
+                    mediaType = playing.mediaType,
+                    onBack = { movie = null },
+                    onPlayNext = { nextVideo ->
+                        movie = Destination.Player(nextVideo.video, nextVideo.type, playing.episodeList)
+                    },
+                )
+            }
             when (val dest = current) {
-                is Destination.Player -> {
-                    VideoPlayerScreen(
-                        video = dest.video,
-                        episodeList = dest.episodeList,
-                        mediaType = dest.mediaType,
-                        onBack = { pop() },
-                        onPlayNext = { nextVideo ->
-                            // Advancing to the next episode/video REPLACES the
-                            // current Player entry rather than pushing a new
-                            // one — otherwise Back during a long autoplay
-                            // binge would have to step through every
-                            // previously auto-played episode one at a time.
-                            replaceTop(Destination.Player(nextVideo.video, nextVideo.type, dest.episodeList))
-                        }
-                    )
-                }
-
+                is Destination.Player -> Unit
                 is Destination.TvShow -> {
                     TvShowDetailScreen(
                         group = dest.group,
@@ -1286,6 +1301,6 @@ fun CineVaultApp() {
     if (!showGlassesFirstRunTutorial &&
         LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     ) {
-        AppCinemaVoidPad()
+        AppCinemaVoidPad(tablet) { useTablet = it }
     }
 }

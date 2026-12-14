@@ -68,7 +68,7 @@ private fun GlassesDisplayModePill(context: android.content.Context) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AppCinemaVoidPad() {
+internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) -> Unit) {
     val session = LocalAppGlassesSession.current ?: return
     // Only when the tablet itself shows the player screen (which has its own pad). Music or a
     // film shown on the glasses must not take the touchpad away.
@@ -77,19 +77,21 @@ internal fun AppCinemaVoidPad() {
     val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
     val canTransformVideo = externalFilmPlaying && !nativeStereo
     // Resets whenever a different pair of glasses is connected.
-    var padOn by remember(session.display.displayId) { mutableStateOf(true) }
+    val padOn = tablet.showPad
+    var holdRate by remember { mutableStateOf(2) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, externalFilmPlaying, padOn) {
         GlassesTrace.log(traceContext, "app pad: active=${session.active} localView=$filmPlaying projectedFilm=$externalFilmPlaying padOn=$padOn")
     }
     if (!session.active || (filmPlaying && !externalFilmPlaying)) return
 
-    if (padOn || externalFilmPlaying) {
+    if (padOn) {
         Box(modifier = Modifier.fillMaxSize()) {
             val film = com.sole.cinevault.CineVaultPlayerHolder.currentPlayer
             val speed = if (externalFilmPlaying && film != null) {
                 var original by remember(film) { mutableStateOf<Float?>(null) }
-                Modifier.haloSpeedHoldGestures(film) { held ->
+                Modifier.haloSpeedHoldGestures(film to holdRate) { detected ->
+                    val held = if (detected == 2f) holdRate.toFloat() else detected
                     if (held != null && original == null) original = film.playbackParameters.speed
                     if (com.sole.cinevault.CineVaultPlayerHolder.currentPlayer === film) {
                         (held ?: original)?.let { film.setPlaybackSpeed(it) }
@@ -114,7 +116,11 @@ internal fun AppCinemaVoidPad() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                GlassPill("Use tablet") { if (externalFilmPlaying) session.disable() else padOn = false }
+                GlassPill("Use tablet") { selectTablet(true) }
+                if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
+                    holdRate = nextHoldRate(holdRate)
+                    ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
+                }
                 if (!com.sole.cinevault.profiles.ParentalPolicy.isKids)
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
                 if (canTransformVideo) {
@@ -155,7 +161,12 @@ internal fun AppCinemaVoidPad() {
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
                 GlassesDisplayModePill(traceContext)
-                GlassPill("Glasses touchpad") { padOn = true }
+                GlassPill("Glasses touchpad") { selectTablet(false) }
+                if (com.sole.cinevault.glasses.capture.GlassesCapture.active != null) {
+                    GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) {
+                        com.sole.cinevault.glasses.capture.GlassesCapture.open = true
+                    }
+                }
             }
         }
     }
