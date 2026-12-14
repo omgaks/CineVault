@@ -3,7 +3,6 @@ package com.sole.cinevault
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.sole.cinevault.library.VideoFile
@@ -173,11 +172,7 @@ fun PlayerVideoSessionInitializationEffect(
 
         if (!savedPrimaryUriText.isNullOrBlank() && rememberedPrimaryUri == null) {
             clearRememberedSubtitleReference(context, video.path)
-            Toast.makeText(
-                context,
-                "Saved subtitle is no longer available — CineVault cleared the old reference.",
-                Toast.LENGTH_LONG,
-            ).show()
+            CineVaultToast.show(context, "Saved subtitle is no longer available — CineVault cleared the old reference.", long = true)
         }
 
         val restoredRememberedPrimary = rememberedPrimaryUri != null

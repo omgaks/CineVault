@@ -56,6 +56,8 @@ internal fun rememberStereoPlaybackRuntime(
             }
         }
         player.addListener(listener)
+        // Reconnecting to an already playing title may produce no new size callback.
+        listener.onVideoSizeChanged(player.videoSize)
         onDispose { player.removeListener(listener) }
     }
 

@@ -135,10 +135,16 @@ fun installCrashLogger(context: Context) {
     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
         try {
             val logFile = java.io.File(context.filesDir, CRASH_LOG_FILE_NAME)
-            val writer = java.io.StringWriter()
-            throwable.printStackTrace(java.io.PrintWriter(writer))
-            val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-            val entry = "\n\n=== Crash at $timestamp (thread: ${thread.name}) ===\n$writer"
+            val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.ROOT).format(java.util.Date())
+            val entry = buildString {
+                appendLine("\n=== Crash at $timestamp ===")
+                appendLine(com.sole.cinevault.glasses.GlassesTrace.build)
+                // Exception messages and thread names can contain private paths and URLs.
+                generateSequence(throwable) { it.cause }.take(6).forEach { cause ->
+                    appendLine(cause.javaClass.name)
+                    cause.stackTrace.take(60).forEach { appendLine("    at $it") }
+                }
+            }.take(24000)
             // Keeps the log from growing forever — trims to the last ~50KB
             // (roughly the last several crashes) before appending the new one.
             val existing = try { logFile.readText() } catch (_: Exception) { "" }

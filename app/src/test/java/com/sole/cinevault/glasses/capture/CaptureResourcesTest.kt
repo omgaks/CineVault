@@ -1,0 +1,45 @@
+package com.sole.cinevault.glasses.capture
+
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.zip.ZipFile
+import org.junit.Assert.*
+import org.junit.Test
+
+class CaptureResourcesTest {
+    @Test fun onlyInitializedDisplayIsTerminatedEvenWhenRecorderFails() {
+        for (initialized in listOf(false, true)) {
+            val lifetime = EncoderLifetime()
+            if (initialized) lifetime.initialized()
+            var egl = 0
+            var releases = 0
+            assertThrows(IllegalStateException::class.java) {
+                lifetime.close({ error("encoder") }, { egl++ }, { releases++ })
+            }
+            lifetime.close({ fail() }, { egl++ }, { releases++ })
+            assertEquals(if (initialized) 1 else 0, egl)
+            assertEquals(1, releases)
+        }
+    }
+
+    @Test fun concurrentWritersAndPartialArchiveCannotReachShare() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val pool = Executors.newFixedThreadPool(4)
+        val archive = File(dir, "test.zip")
+        try {
+            val claims = (1..10).map { pool.submit<Boolean> { CaptureArchives.claim(archive) } }
+            assertEquals(1, claims.count { it.get() })
+            val frame = File(dir, "test.png").apply { writeText("image") }
+            val trace = File(dir, "test.txt")
+            assertThrows(java.io.IOException::class.java) { CaptureArchives.pack(archive, frame, trace) }
+            assertFalse(archive.exists())
+            trace.writeText("test")
+            CaptureArchives.pack(archive, frame, trace)
+            ZipFile(archive).use { assertEquals(2, it.size()) }
+        } finally {
+            pool.shutdownNow()
+            CaptureArchives.done(archive)
+            dir.deleteRecursively()
+        }
+    }
+}

@@ -38,7 +38,7 @@ jobs:
       # Keeping these tasks in one invocation lets Gradle reuse the task graph
       # and avoids starting a fresh daemon/process for each quality gate.
       - name: Run CI quality gates
-        run: bash gradlew test jacocoTestReport lintRelease --no-daemon
+        run: bash gradlew test jacocoTestReport lintRelease :app:compileDebugAndroidTestKotlin --no-daemon
 
       # New code must not introduce new lint issues.
       # Existing issues are frozen in app/lint-baseline.xml.
@@ -64,3 +64,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+
+  release-schema:
+    name: Verify minified Wi-Fi pairing schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      # Only build in the ephemeral runner. No signing keys, APK upload or release.
+      - name: Assemble minified release locally on the runner
+        run: bash gradlew :app:assembleRelease --no-daemon
+      - name: Verify persisted fields in the packaged minified bytecode
+        run: |
+          unzip -q app/build/outputs/apk/release/*.apk 'classes*.dex' -d "$RUNNER_TEMP/release-dex"
+          python3 .github/scripts/check_pairing_dex.py "$RUNNER_TEMP/release-dex"

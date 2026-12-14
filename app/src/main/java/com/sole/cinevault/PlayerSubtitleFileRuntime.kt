@@ -59,7 +59,6 @@ internal fun rememberPlayerSubtitleFileRuntime(
     DisposableEffect(snackbarHostState, scope) {
         CineVaultToast.sink = { message ->
             scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
             }
         }

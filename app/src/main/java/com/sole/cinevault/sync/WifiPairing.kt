@@ -6,7 +6,6 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Base64
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.sole.cinevault.openSecurePrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,21 +95,26 @@ object PairInviteCodec {
 /** Paired devices, stored encrypted because they hold secret keys. */
 object PairedDevices {
     private const val PREFS = "cinevault_wifi_pairs_secure"
-    private val gson = Gson()
 
-    fun list(context: Context): List<PairedDevice> = runCatching {
-        gson.fromJson<List<PairedDevice>>(
-            openSecurePrefs(context, PREFS).getString("list", "[]"),
-            object : TypeToken<List<PairedDevice>>() {}.type
-        )
-    }.getOrNull().orEmpty()
-
-    private fun save(context: Context, list: List<PairedDevice>) {
-        openSecurePrefs(context, PREFS).edit().putString("list", gson.toJson(list)).apply()
+    internal fun read(context: Context) = PairedDeviceStoreCodec.read {
+        openSecurePrefs(context, PREFS).getString("list", "[]")
     }
 
-    fun add(context: Context, d: PairedDevice) = save(context, list(context).filterNot { it.id == d.id } + d)
-    fun remove(context: Context, id: String) = save(context, list(context).filterNot { it.id == id })
+    fun list(context: Context): List<PairedDevice> = read(context).orEmpty()
+
+    private fun save(context: Context, list: List<PairedDevice>) {
+        openSecurePrefs(context, PREFS).edit().putString("list", PairedDeviceStoreCodec.encode(list)).apply()
+    }
+
+    fun add(context: Context, d: PairedDevice) {
+        val existing = read(context) ?: error("Cannot read encrypted pairings")
+        save(context, existing.filterNot { it.id == d.id } + d)
+    }
+
+    fun remove(context: Context, id: String) {
+        val existing = read(context) ?: return
+        save(context, existing.filterNot { it.id == id })
+    }
 }
 
 /** Direct Wi-Fi sync between your own paired devices: no server, everything encrypted with the pair's key. */
@@ -191,7 +195,7 @@ object WifiSync {
         val pk = pairingKey
         if (pk != null && System.currentTimeMillis() < pairingExpires) {
             val msg = PairCrypto.open(frame, pk)
-            if (msg != null && msg.t == "pair" && msg.id.isNotBlank()) {
+            if (msg != null && msg.t == "pair" && PairedDeviceStoreCodec.validId(msg.id)) {
                 PairedDevices.add(app, PairedDevice(msg.id, msg.name.ifBlank { "Device" }, PairCrypto.encodeKey(pk)))
                 writeFrame(client, PairCrypto.seal(PairMessage("paired", SyncStores.deviceId(app), deviceName(app)), pk))
                 pairingKey = null
@@ -232,14 +236,16 @@ object WifiSync {
     suspend fun pairWith(context: Context, invite: PairInvite): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         runCatching {
+            require(PairedDeviceStoreCodec.validId(invite.deviceId)) { "Invalid device ID" }
             val key = PairCrypto.decodeKey(invite.keyB64)
+            require(key.size == 32) { "Invalid pairing key" }
             Socket().use { s ->
                 s.connect(InetSocketAddress(invite.host, invite.port), 6_000)
                 s.soTimeout = 15_000
                 writeFrame(s, PairCrypto.seal(PairMessage("pair", SyncStores.deviceId(app), deviceName(app)), key))
                 val reply = readFrame(s)?.let { PairCrypto.open(it, key) }
                 if (reply == null || reply.t != "paired") error("The other device did not accept the code")
-                PairedDevices.add(app, PairedDevice(invite.deviceId, reply.name.ifBlank { invite.deviceName.ifBlank { "Device" } }, invite.keyB64))
+                PairedDevices.add(app, PairedDevice(invite.deviceId, reply.name.ifBlank { invite.deviceName.ifBlank { "Device" } }, PairCrypto.encodeKey(key)))
             }
             pairedVersion++
             syncWith(app, PairedDevices.list(app).first { it.id == invite.deviceId }, InetSocketAddress(invite.host, invite.port))
@@ -264,7 +270,8 @@ object WifiSync {
     /** Finds every paired device that is on this Wi-Fi right now and syncs with it. */
     suspend fun syncAll(context: Context): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val paired = PairedDevices.list(app)
+        val paired = PairedDevices.read(app)
+            ?: return@withContext "Cannot read encrypted pairings."
         if (paired.isEmpty()) return@withContext "No paired devices yet."
         ensureRunning(app)
         val found = discover(app)

@@ -34,9 +34,7 @@ class PlayerGlassesMode(
 /**
  * D13-S3 — canonical audio routing follows the shared glasses lifecycle.
  *
- * The existing host PlayerView already points at CineVault's one ExoPlayer.
- * We deliberately obtain that same player here instead of creating or passing
- * a second playback object.
+ * Use the host player even during the interval between external and local views.
  *
  * active external session -> apply glasses routing policy
  * inactive/disconnected/disposed -> return routing ownership to Android
@@ -44,6 +42,7 @@ class PlayerGlassesMode(
 @OptIn(UnstableApi::class)
 @Composable
 fun rememberPlayerGlassesMode(
+    canonicalPlayer: ExoPlayer,
     localPlayerView: PlayerView?,
     onBoundPlayerViewChanged: (PlayerView?) -> Unit,
 ): PlayerGlassesMode {
@@ -52,8 +51,7 @@ fun rememberPlayerGlassesMode(
     // The glasses session now belongs to the whole app (see AppGlassesSession), so
     // opening a film never starts or restarts it; the player just joins it.
     val appSession = LocalAppGlassesSession.current
-    val rememberedDisplay by rememberExternalDisplayState()
-    val externalDisplay = appSession?.display ?: rememberedDisplay
+    val externalDisplay = appSession?.display ?: rememberExternalDisplayState().value
 
     var showConnectedHint by remember { mutableStateOf(false) }
 
@@ -86,22 +84,19 @@ fun rememberPlayerGlassesMode(
         localPlayerView?.let(onBoundPlayerViewChanged)
     }
 
-    // D13-S3: route the exact canonical ExoPlayer already bound to PlayerView.
-    val canonicalPlayer = localPlayerView?.player as? ExoPlayer
-    val audioRouteController =
-        remember(context, canonicalPlayer) {
-            canonicalPlayer?.let { CineAudioRouteController(context, it) }
-        }
-
-    LaunchedEffect(audioRouteController, sharedExternalActive) {
-        audioRouteController?.apply(
-            glassesSessionActive = sharedExternalActive,
-        )
+    // Never derive audio ownership from a transient video surface.
+    val audioRouteController = remember(context, canonicalPlayer) {
+        CineAudioRouteController(context, canonicalPlayer)
+    }
+    LaunchedEffect(audioRouteController, sharedExternalActive, externalDisplay.displayId) {
+        val decision = audioRouteController.apply(glassesSessionActive = sharedExternalActive)
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "audio preference=${decision.reason} device=${decision.preferredDeviceId} session=${canonicalPlayer.audioSessionId}")
     }
 
     DisposableEffect(audioRouteController) {
         onDispose {
-            audioRouteController?.releaseToSystem()
+            audioRouteController.releaseToSystem()
         }
     }
 

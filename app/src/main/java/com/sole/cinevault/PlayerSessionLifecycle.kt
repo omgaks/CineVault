@@ -86,7 +86,6 @@ internal fun PlayerSessionLifecycle(
             }
             audioFxController.stopAutoSwitching()
             audioFxController.detachFromPlayer(player)
-            audioFxController.release()
             player.release()
             AudioSyncHolder.offsetUs = 0L
             if (CineVaultPlayerHolder.currentPlayer == player) {

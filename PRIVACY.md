@@ -132,6 +132,12 @@ CineVault normally removes its private databases, preferences, cache, logs,
 and downloaded subtitle copies. Original media files remain where the user
 stored them.
 
+### Glasses diagnostics and capture
+
+CineVault keeps a bounded local display event history with build and device information, playback timing, audio and rendering status, and temporary session identifiers. New crash records include build information and stack frames. You can inspect, clear or explicitly share diagnostics in Settings.
+
+Glasses Capture starts only on request. On compatible devices it saves an external movie frame or a short silent video from an eligible local library movie. The optional interaction trace includes relative pointer coordinates and event timing. Captures can reveal what you were watching. They live in private app cache, which Android can reclaim. Use the gallery to delete them. Opening a file in another app or sharing a file or ZIP gives the chosen app access to that copy. CineVault cannot revoke copies saved by recipients.
+
 ## Data retention and user control
 
 Data remains on the device until it is removed through CineVault, cleared in

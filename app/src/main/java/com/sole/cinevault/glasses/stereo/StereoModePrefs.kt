@@ -10,17 +10,33 @@ internal object StereoModePrefs {
     private const val PREFS = "cinevault_glasses_stereo"
     private const val KEY = "mode"
     private const val SWAP_KEY = "swap_tab_eyes"
+    private val order = EyeOrder()
+    val swapRevision get() = order.revision
     @Volatile var swapTopBottomEyes = false
-        private set
+        private set(value) {
+            order.update(value)
+            field = value
+        }
     var swapEyesSelected by mutableStateOf(false)
         private set
+
+    private var titleKey: String? = null
+
+    fun bindTitle(context: Context, path: String?) {
+        load(context)
+        titleKey = swapPreferenceKey(path)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val default = prefs.getBoolean(SWAP_KEY, false)
+        swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
+        swapEyesSelected = swapTopBottomEyes
+    }
 
     fun setSwapEyes(context: Context, enabled: Boolean) {
         load(context)
         swapTopBottomEyes = enabled
         swapEyesSelected = enabled
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(SWAP_KEY, enabled).apply()
+            .edit().putBoolean(titleKey ?: SWAP_KEY, enabled).apply()
     }
 
     private var loaded = false

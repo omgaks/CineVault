@@ -66,6 +66,9 @@ internal object ExternalPlayerHudState {
     var gestureStamp by mutableLongStateOf(0L)
 
     /** True when either native stereo or duplicated mono fills both eyes. */
+    var sourceMode by mutableStateOf(com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D)
+    var sbs by mutableStateOf(false)
+    var swapAvailable by mutableStateOf(false)
     var fullFrame3d by mutableStateOf(false)
     var nativeStereoFilm by mutableStateOf(false)
 
@@ -90,6 +93,8 @@ internal object ExternalPlayerHudState {
     }
 
     fun reset() {
+        sourceMode = com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D
+        hideRequested = 0L
         controlsVisible = false
         stereoNotice = null
         fullFrame3d = false
@@ -160,6 +165,17 @@ internal fun ExternalPlayerHudOverlay(player: Player, modifier: Modifier = Modif
 @Composable
 internal fun ExternalStereoNoticeOverlay(modifier: Modifier = Modifier) {
     val hud = ExternalPlayerHudState
+    var levelVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(hud.gestureStamp) {
+        if (hud.gestureStamp != 0L && hud.gestureLabel.isNotEmpty()) {
+            levelVisible = true
+            delay(1300)
+            levelVisible = false
+        }
+    }
+    if (levelVisible) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        GesturePill(hud.gestureLabel, hud.gestureValue, hud.gestureProgress)
+    }
     // The 3D note shows for a few seconds when a film starts (or the choice changes).
     var noticeShown by remember { mutableStateOf(false) }
     LaunchedEffect(hud.stereoNotice) {
@@ -249,18 +265,17 @@ private fun SeekPreview(bitmap: Bitmap?, positionMs: Long, durationMs: Long) {
 }
 
 /**
- * Shown for a few seconds when a 2D film plays while the glasses are in their own 3D mode:
- * such a film reaches only one eye, and the way back is the glasses' own button combination.
+ * Keep guidance while unsupported single-eye output is masked. Hiding it by timer
+ * would leave a black screen. A confirmed packed path removes it immediately.
  */
 @Composable
 internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier) {
-    var visible by remember { mutableStateOf(false) }
+    var visible by remember(show) { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (show) {
+            delay(900)
             visible = true
-            delay(9000)
         }
-        visible = false
     }
     AnimatedVisibility(
         visible = visible,
@@ -276,9 +291,9 @@ internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("This film is 2D", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Dual-eye video unavailable", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
-                "The glasses are in 3D mode, so it shows in one eye. Press brightness and volume together to return to 2D.",
+                "Switch the glasses to 2D and turn off any forced 3D setting to see the original picture.",
                 color = TextBright,
                 fontSize = 13.sp,
             )

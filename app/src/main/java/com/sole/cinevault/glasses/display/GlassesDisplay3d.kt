@@ -39,6 +39,7 @@ internal object GlassesDisplay3d {
     }
 
     fun set(context: Context, value: Boolean) {
+        com.sole.cinevault.glasses.GlassesTrace.event("manual dual-eye override=$value")
         enabled = value
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -46,6 +47,7 @@ internal object GlassesDisplay3d {
     }
 
     fun setAutoDetect(context: Context, value: Boolean) {
+        com.sole.cinevault.glasses.GlassesTrace.event("automatic dual-eye detection=$value")
         autoDetect = value
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)

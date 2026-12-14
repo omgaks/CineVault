@@ -52,6 +52,9 @@ fun Modifier.haloSpeedHoldGestures(
                     }
                     false
                 }
+                // Once the two fingers move together they belong to a level or
+                // transform gesture. A later pause during the swipe is not a hold.
+                if (stayedStill == false && carry == null) break
                 // withTimeoutOrNull returns null when the whole hold time passed without movement.
                 if (stayedStill == null) {
                     active = wanted

@@ -1,6 +1,10 @@
 package com.sole.cinevault
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.sole.cinevault.glasses.display.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -55,38 +59,46 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
     onSleepSelected: (Int) -> Unit,
     onDismissSleepMenu: () -> Unit,
 ) {
-    PlayerSubtitleGestureOverlay(
-        player = player,
-        haptics = haptics,
-        isStreamMedia = isStreamMedia,
-        bottomDockPadding = bottomDockPadding,
-        playButtonSize = playButtonSize,
-        coreUi = coreUi,
-        appearanceUi = appearanceUi,
-        studioUi = studioUi,
-        onShowControls = onShowControls,
-    )
+    val layers: @Composable BoxScope.() -> Unit = {
+        PlayerSubtitleGestureOverlay(
+            player = player,
+            haptics = haptics,
+            isStreamMedia = isStreamMedia,
+            bottomDockPadding = bottomDockPadding,
+            playButtonSize = playButtonSize,
+            coreUi = coreUi,
+            appearanceUi = appearanceUi,
+            studioUi = studioUi,
+            onShowControls = onShowControls,
+        )
 
-    PlayerPlaybackStatusOverlays(
-        isLandscape = isLandscape,
-        hudSize = hudSize,
-        showBrightnessCircle = showBrightnessCircle,
-        brightnessPercent = brightnessPercent,
-        showVolumeCircle = showVolumeCircle,
-        volumePercent = volumePercent,
-        edgeSwipeHint = edgeSwipeHint,
-        showGlassesConnectedHint = showGlassesConnectedHint,
-        showBufferingSpinner = showBufferingSpinner,
-        stuckBufferingHint = stuckBufferingHint,
-        playerErrorMessage = playerErrorMessage,
-        sleepTimerActive = sleepTimerActive,
-        sleepTimerRemainingMs = sleepTimerRemainingMs,
-        translationSuccessLanguage = translationSuccessLanguage,
-        translationSuccessBottomPadding = translationSuccessBottomPadding,
-        onBack = onBack,
-        onRetry = onRetry,
-    )
+        PlayerPlaybackStatusOverlays(
+            isLandscape = isLandscape,
+            hudSize = hudSize,
+            showBrightnessCircle = showBrightnessCircle,
+            brightnessPercent = brightnessPercent,
+            showVolumeCircle = showVolumeCircle,
+            volumePercent = volumePercent,
+            edgeSwipeHint = edgeSwipeHint,
+            showGlassesConnectedHint = showGlassesConnectedHint,
+            showBufferingSpinner = showBufferingSpinner,
+            stuckBufferingHint = stuckBufferingHint,
+            playerErrorMessage = playerErrorMessage,
+            sleepTimerActive = sleepTimerActive,
+            sleepTimerRemainingMs = sleepTimerRemainingMs,
+            translationSuccessLanguage = translationSuccessLanguage,
+            translationSuccessBottomPadding = translationSuccessBottomPadding,
+            onBack = onBack,
+            onRetry = onRetry,
+        )
 
-    // Speed / Sleep menus are drawn from VideoPlayerScreen, AFTER the "tap outside" dismiss layer.
-    // Drawn here they sat underneath it, so the dismiss layer swallowed every tap and scroll.
+        // Speed / Sleep menus are drawn from VideoPlayerScreen, AFTER the "tap outside" dismiss layer.
+        // Drawn here they sat underneath it, so the dismiss layer swallowed every tap and scroll.
+    }
+    if (LocalCineVaultRenderDestination.current == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d) {
+        ExternalFlatControlsLayer(duplicateEyes = true) {
+            Box(Modifier.fillMaxSize(), content = layers)
+        }
+    } else layers()
 }
