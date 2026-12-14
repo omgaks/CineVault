@@ -1,7 +1,6 @@
 package com.sole.cinevault
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.media3.common.Player
@@ -28,7 +27,7 @@ internal fun PlayerSeekSupportEffect(
                 if (told || player.playbackState != Player.STATE_READY) return
                 if (player.isCurrentMediaItemDynamic || player.isCurrentMediaItemSeekable) return
                 told = true
-                Toast.makeText(context, seekUnsupportedMessage(currentVideoPath), Toast.LENGTH_LONG).show()
+                CineVaultToast.show(context, seekUnsupportedMessage(currentVideoPath), long = true)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) = check()

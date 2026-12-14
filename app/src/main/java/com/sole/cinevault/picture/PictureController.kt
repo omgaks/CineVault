@@ -569,7 +569,7 @@ class PictureEnhanceController(
                 format == null -> null
                 PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.HDR_PASSTHROUGH ->
                     "HDR or unknown colour transfer — original playback protected"
-                format.height > 1440 || format.width > 2560 -> "Not needed for 4K video"
+                format.height > 1440 || format.width > 2560 -> "Enhancement unavailable at this resolution"
                 else -> null
             }
             val next: PictureAvailability =

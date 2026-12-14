@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.sole.cinevault.glasses.GlassesTrace
+import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import com.sole.cinevault.glasses.display.GlassesDisplay3d
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import com.sole.cinevault.library.*
@@ -51,6 +52,7 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
     val size get() = FrameSize(view.width, view.height)
     fun valid(): Boolean {
         val window = GlassesCapture.window ?: return false
+        if (GlassesDisplay3d.active && !ExternalPlayerHudState.fullFrame3d) return false
         val display = view.display ?: return false
         val secure = WindowManager.LayoutParams.FLAG_SECURE
         if (!view.isShown || view.rootView !== window.decorView || !view.holder.surface.isValid ||
@@ -130,7 +132,9 @@ internal object GlassesCapture {
         val original = target?.size
         val size = selection ?: original?.fit(3840, 2160)
         val mode = GlassesDisplay3d.active
-        val swap = StereoModePrefs.swapEyesSelected
+        val sourceMode = ExternalPlayerHudState.sourceMode
+        fun swapping() = ExternalPlayerHudState.swapAvailable && StereoModePrefs.swapEyesSelected
+        val swap = swapping()
         val trace = logs || kind == CaptureKind.Trace
         val name = "Glasses-${System.currentTimeMillis()}"
         val file = File(dir, "$name.${kind.suffix}")
@@ -153,7 +157,7 @@ internal object GlassesCapture {
                 }
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
                     window != null && (target == null || (target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
-                    target.size == original && mode == GlassesDisplay3d.active && swap == StereoModePrefs.swapEyesSelected))
+                    target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode && swap == swapping()))
                 if (!current()) {
                     status = "Output changed before capture"
                     return@launch
@@ -177,7 +181,7 @@ internal object GlassesCapture {
                                 encoder.begin(temp, checkNotNull(size))
                             }
                             status = "Capturing ${kind.name}"
-                            GlassesTrace.event("capture $kind source=$original output=$size dual=$mode swap=$swap")
+                            GlassesTrace.event("capture $kind source=$original output=$size dual=$mode format=$sourceMode swap=$swap")
                             var held = false
                             while (current()) {
                                 val now = SystemClock.elapsedRealtime()

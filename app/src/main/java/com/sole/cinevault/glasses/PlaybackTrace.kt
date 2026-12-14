@@ -24,18 +24,20 @@ internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhan
             }
         }
     }
-    LaunchedEffect(id, external, recording, audio.attachedSessionId, ExternalPlayerHudState.sbs, StereoModePrefs.swapEyesSelected) {
+    LaunchedEffect(id, external, recording, audio.attachedSessionId, ExternalPlayerHudState.sourceMode, ExternalPlayerHudState.swapAvailable, ExternalPlayerHudState.fullFrame3d, StereoModePrefs.swapEyesSelected) {
         var previous = picture.processedFrames
         while (true) {
             val format = player.videoFormat
             val size = player.videoSize
-            val sbs = external && ExternalPlayerHudState.sbs
-            val eye = if (sbs) size.width / 2 else size.width
+            val mode = ExternalPlayerHudState.sourceMode
+            val layout = com.sole.cinevault.glasses.stereo.EyePresentation(
+                mode, external && ExternalPlayerHudState.fullFrame3d, ExternalPlayerHudState.swapAvailable)
+            val eye = layout.sourceEye(format?.width ?: size.width, format?.height ?: size.height)
             val frames = picture.processedFrames
             GlassesTrace.event("external=$external state=${player.playbackState} intent=${player.playWhenReady} " +
                 "positionMs=${player.currentPosition} source=${format?.width}x${format?.height} fps=${format?.frameRate} " +
-                "bitrate=${format?.bitrate} decoded=${size.width}x${size.height} SBS=$sbs eye=${eye}x${size.height} " +
-                "swap=${sbs && picture.stereoReady && StereoModePrefs.swapEyesSelected} preset=${picture.settings.preset} " +
+                "bitrate=${format?.bitrate} decoded=${size.width}x${size.height} mode=$mode sourceEye=${eye.first}x${eye.second} packed=${layout.dual} " +
+                "swap=${layout.canSwap && StereoModePrefs.swapEyesSelected} preset=${picture.settings.preset} " +
                 "shaderFramesDelta=${frames - previous} audioSession=${audio.attachedSessionId} ${audio.pathStatus()}")
             previous = frames
             if (!external) break

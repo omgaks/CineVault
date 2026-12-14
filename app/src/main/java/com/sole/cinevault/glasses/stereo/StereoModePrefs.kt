@@ -19,10 +19,7 @@ internal object StereoModePrefs {
 
     fun bindTitle(context: Context, path: String?) {
         load(context)
-        titleKey = path?.takeIf { it.startsWith("/") }?.let {
-            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
-            "swap_" + digest.take(16).joinToString("") { b -> "%02x".format(b) }
-        }
+        titleKey = swapPreferenceKey(path)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val default = prefs.getBoolean(SWAP_KEY, false)
         swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default

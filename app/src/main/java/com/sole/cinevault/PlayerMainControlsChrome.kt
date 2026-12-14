@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Rational
-import android.widget.Toast
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -222,11 +221,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
                         val enabled = !autoPlayEnabled
                         onAutoPlayEnabledChanged(enabled)
                         onShowControlsChanged(true)
-                        Toast.makeText(
-                            context,
-                            if (enabled) "Autoplay on" else "Autoplay off",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        CineVaultToast.show(context, if (enabled) "Autoplay on" else "Autoplay off")
                     },
                     audioActive = showAudioSelector,
                     onAudioClick = {

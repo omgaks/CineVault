@@ -1,5 +1,6 @@
 package com.sole.cinevault
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -97,7 +98,11 @@ internal fun PlayerVideoSurface(
         }
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
-    val dualEyeVideo = nativeStereoOutput || matchingEyeOutput
+    val eyes = com.sole.cinevault.glasses.stereo.EyePresentation(
+        stereoRenderPlan.mode, externalOwner && com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
+        matchingEyeOutput,
+    )
+    val dualEyeVideo = eyes.packed
 
     val convertedStereo = topBottomRequested && matchingEyeOutput
     // Report only the installed layout matching the current request.
@@ -106,7 +111,7 @@ internal fun PlayerVideoSurface(
         val protectedHdr = format != null &&
             com.sole.cinevault.picture.PictureHdrRouting.decide(format).route ==
             com.sole.cinevault.picture.PictureHdrPolicy.Route.HDR_PASSTHROUGH
-        val notice = if (monoEyeRequested && !matchingEyeOutput && (pictureOwner == null || protectedHdr)) {
+        val notice = if (eyes.maskSingleEye && (pictureOwner == null || protectedHdr)) {
             com.sole.cinevault.glasses.stereo.StereoNotice(
                 "Original playback protected",
                 "Eye conversion is unavailable for this playback path. Switch the glasses to 2D for the original picture.",
@@ -117,8 +122,9 @@ internal fun PlayerVideoSurface(
             hardware3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
         )
         val fullFrame3d = dualEyeVideo
-        val swapAvailable = nativeStereoOutput && pictureOwner?.stereoReady == true && !protectedHdr
+        val swapAvailable = eyes.canSwap && !protectedHdr
         androidx.compose.runtime.SideEffect {
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.sourceMode = stereoRenderPlan.mode
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = nativeStereoOutput
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = swapAvailable
         }
@@ -215,8 +221,12 @@ internal fun PlayerVideoSurface(
                     translationY = if (cinemaVoidHost) 0f else surfaceOffsetY,
                     alpha = if (cinemaVoidHost) 0f else 1f,
                 ),
-            onRelease = { view -> view.player = null },
+            onRelease = { view ->
+                view.player = null
+                com.sole.cinevault.glasses.GlassesTrace.event("surface detached dest=$renderDestination")
+            },
             factory = { context ->
+                com.sole.cinevault.glasses.GlassesTrace.event("surface attach dest=$renderDestination")
                 StereoSubtitlePlayerView(context).apply {
                     duplicateSubtitleEyes = dualEyeVideo
                     this.player = if (cinemaVoidHost) null else player
@@ -246,6 +256,12 @@ internal fun PlayerVideoSurface(
             },
         )
 
+        // A SurfaceView is a separate Android layer. Replaying Compose draw
+        // commands cannot duplicate its pixels. Cover unsupported output until
+        // a matching packed path is available or the display returns to 2D.
+        if (eyes.maskSingleEye) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+        }
         if (cinemaVoidHost) {
             CinemaVoidControllerSurface(
                 modifier = Modifier.fillMaxSize(),

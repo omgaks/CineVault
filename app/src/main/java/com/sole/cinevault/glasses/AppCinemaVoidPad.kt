@@ -130,7 +130,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
-                if (externalFilmPlaying && ExternalPlayerHudState.sbs) {
+                if (externalFilmPlaying && (ExternalPlayerHudState.sbs || ExternalPlayerHudState.swapAvailable)) {
                     val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
                     if (ExternalPlayerHudState.swapAvailable) {
                         GlassPill("Swap Eyes — L ↔ R", selected = prefs.swapEyesSelected) {
