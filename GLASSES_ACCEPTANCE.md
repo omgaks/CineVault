@@ -3,7 +3,7 @@
 Nothing here counts as working until it is marked PASS from a real device.
 Status values: `NOT TESTED`, `PASS`, `FAIL` (add a note). Update the Build and Date when you test.
 
-Reference hardware: RayNeo glasses + Xiaomi Pad (first target).
+Reference hardware — RayNeo glasses with Xiaomi Pad 7 first, then Vivo X300 Pro.
 Tester: Ash. Build (versionCode): ____  Date: ____
 
 ## A. Connect and first run
@@ -34,12 +34,12 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 | C3 | Tap or hold and drag the seek bar, lift and immediately move Halo. Position must stop following Halo | NOT TESTED | |
 | C4 | Two-finger left and right edge swipes adjust dimming and volume with visible feedback | NOT TESTED | |
 | C5 | Double tap skips; pinch/pan zooms | NOT TESTED | |
-| C6 | Hold 2/3/4 fingers still gives 2x/3x/5x speed and releases back to normal | NOT TESTED | |
+| C6 | Default stationary 2/3/4-finger holds give 2×/3×/5× and release restores the previous speed | NOT TESTED | |
 | C7 | Seek bar can be dragged with the pointer on glasses (code exists, unverified) | NOT TESTED | |
 | C8 | Gesture guide shows when a film starts (about 18 s) | NOT TESTED | |
 
 | C9 | Film started from the glasses pointer OR the tablet opens the real player screen on the glasses (same look as the tablet player) | NOT TESTED | New design, replaces the old glasses-only controls |
-| C10 | The tablet stays the touchpad for the whole film (not blank, not the black card) | NOT TESTED | |
+| C10 | The tablet stays a usable touchpad until Use tablet is selected | NOT TESTED | |
 | C11 | Tap on the pad shows the real controls on the glasses; pointer taps buttons; seek bar tap and hold-then-drag work | NOT TESTED | |
 | C12 | Subtitles, Audio, Speed open from the real controls on the glasses and change the film | NOT TESTED | |
 | C13 | Two-finger tap on the pad (or Back on screen) leaves the film and returns to the app on the glasses | NOT TESTED | |
@@ -149,6 +149,35 @@ Record the build SHA, date with zone, device, OS, display mode and audio route. 
 | Start trace alone and with clip. Move Halo, seek and switch modes. Share ZIP, inspect dates, relative frame events and metadata, delete files | No media titles, paths, credentials or text. Secret, restricted, protected and Kids captures blocked. Verify session/history separation, clear, copy and share | NOT TESTED |
 | Repeat normal playback and navigation without glasses after all transitions | Verify Media3, FFmpeg rescue, PiP, MediaSession, remote keys, accessibility, artwork, subtitle and audio selection, Audio FX, enhancement and Nearby library streaming | NOT TESTED |
 | On a separate integration build containing #165 | Verify Chromecast and DLNA handoff, seek, volume and return to local. This branch does not include #165 | NOT TESTED |
+
+### PR 175 final acceptance record
+
+Run each applicable row independently on both devices. Use public test clips. Mark PASS, FAIL or blocked with the exact reason. Record the Android build, app SHA, glasses firmware, cable, source format, display resolution, time zone and route. Record the session ID before each interruption and compare it with the recovery log.
+
+| Test | Xiaomi Pad 7 | Vivo X300 Pro |
+|---|---|---|
+| Five launches without glasses, wait beyond Wi-Fi discovery, start a movie each time. No new crash or ANR | NOT TESTED | NOT TESTED |
+| External 2D uninterrupted for 30 minutes, native SBS uninterrupted for 30 minutes. Record heat, dropped frames, audio sync and any stalls | NOT TESTED | NOT TESTED |
+| Five unplug and reconnect cycles during play, pause, seek and menu use. Wait through mirroring approval. Check movie, playlist, position, pause, selected tracks, subtitle style, speed, effects and eye order. No duplicate audio | NOT TESTED | NOT TESTED |
+| Background, foreground, screen lock and repeated hardware 2D → 3D → 2D changes, including resolution changes. Recover with no unintended autoplay | NOT TESTED | NOT TESTED |
+| Play ordinary SDR 1080p, 4K, portrait and wide films with hardware 3D active. Compare both eyes for identical detail, preserved aspect and readable UI. Protected HDR or unsupported paths must give a safe 2D instruction without single-eye playback | NOT TESTED | NOT TESTED |
+| Check labeled Half SBS, Full SBS and top/bottom. Swap live twice, reopen file and document URI independently, then play 2D. Check geometry, ordering, no restart, no preference bleed | NOT TESTED | NOT TESTED |
+| Autoplay on/off message, sleep, speed, subtitle alerts, track and level panels appear in both eyes. No split notifications. Check original, styled and dual subtitles | NOT TESTED | NOT TESTED |
+| Move Halo with one finger. Adjust left brightness and right volume with two fingers in external 2D, native SBS and duplicated mono. Add and remove a finger. Check no stray movement or clicks | NOT TESTED | NOT TESTED |
+| Try stationary three and four fingers. Record any OEM interception. Tap 2-finger hold to select 2×, 3× or 5×, then hold two still and release. Original speed returns, including after cancellation. No system setting change needed | NOT TESTED | NOT TESTED |
+| Tap, hold and drag the seek bar. Lift and move away immediately. Cancel by adding a finger, closing controls and disconnecting. No continued seeking, stale preview or frozen UI | NOT TESTED | NOT TESTED |
+| Leave controls and each nested panel open 30 seconds. Move Halo. Test subtitle size, position, dual selection, audio, Picture, Audio FX, Quick Connect discovery, speed, sleep and stereo settings. Explicitly dismiss via empty space or Back | NOT TESTED | NOT TESTED |
+| Player lock, play/pause, ±10 seconds, 1×/2×/3×, autoplay and sleep timer. Open HW info, compatibility report and matrix. Confirm moving video and same surface throughout | NOT TESTED | NOT TESTED |
+| Use tablet during native 3D and 2D. Browse library, search, settings and detail pages without replacing the film. Return via Glasses touchpad. Confirm continuous audio, same player, advancing position or preserved pause, eye mode, settings and Halo | NOT TESTED | NOT TESTED |
+| Compare Auto/Movie/Anime/Animation, Natural/Cinema/Vivid/Sharp, Eco/Balanced/Max, grain, colour, gradients, sharpening and comparison. Check shader frame deltas and both sides of the seam. Verify eligible 2D Anime4K and packed/HDR limits | NOT TESTED | NOT TESTED |
+| Change dual-language tracks before and after reconnect. Compare EQ, presets, bass, dialogue, surround and tuning with known PCM. Check session replacement, passthrough indication, routing, sync and actual sound | NOT TESTED | NOT TESTED |
+| Capture an external frame and silent AVC clip at each offered size. Start, pause, resume, stop, inspect timer and indicator in pad and tablet modes. Verify packed geometry, playback, gallery, share and delete | NOT TESTED | NOT TESTED |
+| Record trace alone and with clip. Compare relative frame and pointer timestamps. Press ZIP twice during export. Verify archive opens, interrupted recording cleans up and private, protected or Kids sources are blocked | NOT TESTED | NOT TESTED |
+| Disconnect, background and switch mode while recording. Check storage warning, temperature, performance, 90-second limit, subsequent recording and absence of crashes or ANRs | NOT TESTED | NOT TESTED |
+| After glasses, check normal phone or tablet Media3, FFmpeg, Picture, Audio FX, Subtitle Master, audio selection, PiP, MediaSession, remote keys, accessibility, metadata, Quick Connect and CineVault library streaming | NOT TESTED | NOT TESTED |
+| Combined candidate only — Chromecast and DLNA discovery, handoff, volume, mute, seek, queue, network loss, return to local, glasses reconnect and grant revocation | NOT TESTED | NOT TESTED |
+
+If Android reports that CineVault is not responding, record the exact time and last action. Save a private Android bug report with the ANR traces as soon as possible. Export current and historical CineVault diagnostics separately. Redact personal data before sharing. A main-queue stall warning alone does not establish an Android ANR.
 
 ### Interpretation
 

@@ -77,8 +77,22 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
             !isSecretItem(item, loadSecretVideoPaths(context), loadSecretFolderPaths(context))
     }
 
-    suspend fun copy(bitmap: Bitmap) = suspendCoroutine<Int> { done ->
-        PixelCopy.request(view, bitmap, { result -> done.resume(result) }, Handler(Looper.getMainLooper()))
+    private val callbacks = Handler(Looper.getMainLooper())
+
+    suspend fun copy(bitmap: Bitmap, worker: CoroutineDispatcher): Int {
+        // Inspect the View only on main. Older PixelCopy implementations do
+        // synchronous GPU readback before posting the completion callback.
+        val surface = view.holder.surface
+        return withContext(worker) {
+            suspendCoroutine<Int> { done ->
+                try {
+                    PixelCopy.request(surface, bitmap, { result -> done.resume(result) }, callbacks)
+                } catch (invalid: IllegalArgumentException) {
+                    if (surface.isValid) throw invalid
+                    done.resume(PixelCopy.ERROR_SOURCE_INVALID)
+                }
+            }
+        }
     }
 }
 
@@ -169,9 +183,11 @@ internal object GlassesCapture {
                 var count = 0
                 val power = app.getSystemService(PowerManager::class.java)
                 try {
-                    val frame = size?.let { Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888) }
-                    allocated = frame
                     Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { worker ->
+                        val frame = withContext(worker) {
+                            size?.let { Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888) }
+                        }
+                        allocated = frame
                         var clip: Clip? = null
                         try {
                             if (kind == CaptureKind.Clip) withContext(worker) {
@@ -197,9 +213,13 @@ internal object GlassesCapture {
                                     continue
                                 }
                                 if (!current()) break
-                                val result = target.copy(frame)
+                                val result = target.copy(frame, worker)
                                 if (!current()) break
-                                check(result == PixelCopy.SUCCESS) { "PixelCopy $result" }
+                                if (result != PixelCopy.SUCCESS) {
+                                    GlassesTrace.event("PixelCopy stopped result=$result")
+                                    if (count > 0) break
+                                    error("No external frame available")
+                                }
                                 val written = withContext(worker) {
                                     if (count % 30 == 0) {
                                         if (dir.usableSpace < 16_000_000) return@withContext false
@@ -225,7 +245,7 @@ internal object GlassesCapture {
                         }
                     }
                 } finally {
-                    allocated?.recycle()
+                    withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
                     if (trace) {
                         val data = GlassesTrace.finishRecording()
                         withContext(Dispatchers.IO) { File(dir, "$name.txt").writeText(data) }

@@ -93,6 +93,8 @@ internal fun CapturePanel(connected: Boolean) {
     )
 }
 
+private data class GalleryItem(val file: File, val modified: Long, val bytes: Long)
+
 @Composable
 private fun Gallery() {
     val context = LocalContext.current
@@ -100,18 +102,22 @@ private fun Gallery() {
     val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<File?>(null) }
-    val files by produceState(emptyList<File>(), dir, revision, GlassesCapture.active) {
+    val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active) {
         value = withContext(Dispatchers.IO) {
             dir.listFiles()?.filter { it.extension in setOf("png", "mp4", "txt") }
-                ?.sortedByDescending { it.lastModified() }.orEmpty()
+                ?.map { GalleryItem(it, it.lastModified(), it.length()) }
+                ?.sortedByDescending { it.modified }.orEmpty()
         }
     }
     Text("Private cache · Android may reclaim space", color = AmberCore)
     val busy = remember { mutableStateMapOf<File, Boolean>() }
-    files.forEach { file ->
+    val traces = remember(files) {
+        files.filter { it.file.extension == "txt" }.associate { it.file.nameWithoutExtension to it.file }
+    }
+    files.forEach { (file, modified, bytes) ->
         val zip = File(dir, "${file.nameWithoutExtension}.zip")
-        val trace = files.find { it.nameWithoutExtension == file.nameWithoutExtension && it.extension == "txt" }
-        Text("${Date(file.lastModified())} · ${file.extension} · ${file.length() / 1024} KB")
+        val trace = traces[file.nameWithoutExtension]
+        Text("${Date(modified)} · ${file.extension} · ${bytes / 1024} KB")
         Row {
             TextButton(onClick = { openFile(context, file, false) }) { Text("View") }
             TextButton(onClick = { openFile(context, file, true) }) { Text("Share") }
