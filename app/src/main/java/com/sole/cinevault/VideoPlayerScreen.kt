@@ -1498,7 +1498,7 @@ fun VideoPlayerScreen(
                 playerMenuCloseCoordinator.closeAll()
                 showAudioFxDashboard = !wasOpen
                 if (showAudioFxDashboard) {
-                    chromeUi.showControls = false
+                    chromeUi.showControls = glasses.isActive
                     chromeUi.showTopBar = false
                 } else {
                     chromeUi.showControls = true

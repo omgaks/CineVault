@@ -52,10 +52,10 @@ internal fun rememberStereoPlaybackRuntime(
             listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "))
     }
     StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
-    val decision = media.decision(StereoModePrefs.choice.toOverride(), externalDisplayDestination)
+    val decision = media.decision(StereoModePrefs.packing.mode ?: StereoModePrefs.choice.toOverride(), externalDisplayDestination)
     LaunchedEffect(media, decision, externalDisplayDestination) {
         if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
-            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} choice=${StereoModePrefs.choice} effective=${decision.mode} reason=${decision.reason}")
+            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
     }
     return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
 }

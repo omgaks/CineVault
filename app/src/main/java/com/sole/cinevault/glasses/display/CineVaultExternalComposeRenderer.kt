@@ -272,10 +272,8 @@ private class CineVaultExternalPresentation(
 
                                     // Project the host-owned UI only, never a second player.
                                     com.sole.cinevault.glasses.PlayerOutput.external?.let { film ->
-                                        Box(Modifier.fillMaxSize().graphicsLayer {
-                                            scaleX = appScale
-                                            scaleY = appScale
-                                        }) { film() }
+                                        // The movie owns its viewport. The app-size preference applies to navigation.
+                                        Box(Modifier.fillMaxSize()) { film() }
                                     }
 
                                     if (filmActive) {

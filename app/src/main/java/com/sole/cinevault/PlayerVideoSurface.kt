@@ -91,7 +91,7 @@ internal fun PlayerVideoSurface(
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
     val eyes = request.applied(matchingEyeOutput)
-    val aspect = stereoRuntime.media.eyeAspect(request.mode)
+    val aspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
     androidx.compose.runtime.LaunchedEffect(request, aspect, eyes, display.wideDetected, display.enabled) {
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect
@@ -180,7 +180,7 @@ internal fun PlayerVideoSurface(
             // The GPU output already has the combined aspect ratio of both eyes.
             // Fit rather than stretch or crop across the eye boundary.
             AspectRatioFrameLayout.RESIZE_MODE_FIT
-        } else if (isZoomMode) {
+        } else if (isZoomMode && !externalOwner) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         } else {
             AspectRatioFrameLayout.RESIZE_MODE_FIT

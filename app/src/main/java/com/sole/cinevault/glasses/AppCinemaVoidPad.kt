@@ -38,15 +38,17 @@ import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import com.sole.cinevault.glasses.display.ExternalViewportSessionState
 import com.sole.cinevault.glasses.display.GlassesDisplay3d
 import com.sole.cinevault.ui.theme.AmberCore
+import com.sole.cinevault.glasses.stereo.PackingChoice
+import com.sole.cinevault.glasses.stereo.StereoModePrefs
 
 private const val FIVE_FINGER_SPREAD = 1.35f
 
 @Composable
 private fun GlassesDisplayModePill(context: android.content.Context) {
     val label = when {
-        GlassesDisplay3d.enabled -> "3D: forced"
-        GlassesDisplay3d.autoDetect -> if (GlassesDisplay3d.active) "3D: auto (on)" else "3D: auto (off)"
-        else -> "3D: off"
+        GlassesDisplay3d.enabled -> "Display: forced"
+        GlassesDisplay3d.autoDetect -> if (GlassesDisplay3d.active) "Display: auto (on)" else "Display: auto (off)"
+        else -> "Display: off"
     }
     GlassPill(label) {
         when {
@@ -79,6 +81,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
     val canTransformVideo = externalFilmPlaying && (!nativeStereo || ExternalPlayerHudState.swapAvailable)
     // Resets whenever a different pair of glasses is connected.
     val padOn = tablet.showPad
+    var formats by remember { mutableStateOf(false) }
     var adjust by remember { mutableStateOf(false) }
     var holdRate by remember { mutableIntStateOf(2) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
@@ -125,9 +128,19 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 }
                 if (!com.sole.cinevault.profiles.ParentalPolicy.isKids)
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
+                if (externalFilmPlaying) {
+                    GlassPill("Movie · ${StereoModePrefs.packing.label}") { formats = !formats; adjust = false }
+                    if (formats) PackingChoice.entries.forEach { choice ->
+                        GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
+                            StereoModePrefs.selectPacking(traceContext, choice)
+                            ExternalViewportSessionState.reset()
+                            formats = false
+                        }
+                    }
+                }
                 if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
-                    GlassPill("Screen $zoomPercent%") { adjust = !adjust }
+                    GlassPill("Screen $zoomPercent%") { adjust = !adjust; formats = false }
                     if (adjust) {
                         val view = ExternalViewportSessionState
                         GlassPill("Auto Fit") { view.reset() }

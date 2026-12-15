@@ -1,5 +1,13 @@
 package com.sole.cinevault.glasses.stereo
 
+internal enum class PackingChoice(val label: String, val mode: StereoPlaybackMode?, val full: Boolean? = null) {
+    AUTO("Auto", null), MONO("2D", StereoPlaybackMode.NORMAL_2D),
+    HALF_SBS("Half SBS", StereoPlaybackMode.SIDE_BY_SIDE, false),
+    FULL_SBS("Full SBS", StereoPlaybackMode.SIDE_BY_SIDE, true),
+    HALF_TB("Half T/B", StereoPlaybackMode.TOP_BOTTOM, false),
+    FULL_TB("Full T/B", StereoPlaybackMode.TOP_BOTTOM, true)
+}
+
 /** Decoded orientation and pixel ratio from VideoSize. No URI or provider credentials. */
 internal data class TechnicalMedia(
     val width: Int, val height: Int, val pixelRatio: Float,
@@ -13,12 +21,12 @@ internal data class TechnicalMedia(
         return StereoPlaybackPolicy.resolve(evidence, external, override)
     }
 
-    fun eyeAspect(mode: StereoPlaybackMode): Float {
+    fun eyeAspect(mode: StereoPlaybackMode, packing: PackingChoice = PackingChoice.AUTO): Float {
         if (width <= 0 || height <= 0) return 16f / 9
         val ratio = width.toFloat() / height * pixelRatio.takeIf { it.isFinite() && it > 0f }.orOne()
         val tokens = name.lowercase().split(Regex("[^a-z0-9]+"))
-        val full = tokens.any { it in setOf("fsbs","ftab","fou","full") }
-        val half = tokens.any { it in setOf("hsbs","htab","hou","half") }
+        val full = packing.full ?: tokens.any { it in setOf("fsbs","ftab","fou","full") }
+        val half = packing.full?.not() ?: tokens.any { it in setOf("hsbs","htab","hou","half") }
         return when (mode) {
             StereoPlaybackMode.NORMAL_2D -> ratio
             StereoPlaybackMode.SIDE_BY_SIDE -> if (full || (!half && ratio >= 3f)) ratio / 2 else ratio
