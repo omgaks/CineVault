@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 fun CinemaVoidControllerSurface(
     modifier: Modifier = Modifier,
     inPlayer: Boolean = true,
+    adjusting: Boolean = false,
     onTwoFingerTap: (() -> Unit)? = null,
     onPinchPan: ((Float, Float, Float) -> Unit)? = null,
 ) {
@@ -53,7 +54,7 @@ fun CinemaVoidControllerSurface(
                 allowScroll = PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
                 onTwoFingerTap = onTwoFingerTap,
                 onPinchPan = if (PlayerOutput.panelOpen) null else onPinchPan,
-                playerPad = inPlayer && !PlayerOutput.panelOpen,
+                playerPad = inPlayer && !adjusting && !PlayerOutput.panelOpen,
             )
     ) {
         val spec = CinemaVoidAdaptivePolicy.resolve(

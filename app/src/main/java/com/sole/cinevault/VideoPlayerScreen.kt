@@ -328,7 +328,10 @@ fun VideoPlayerScreen(
         val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
         prefs.bindTitle(context, currentVideo.path)
         com.sole.cinevault.glasses.display.ExternalViewportSessionState.beginMovie()
-        onDispose { prefs.bindTitle(context, null) }
+        onDispose {
+            com.sole.cinevault.glasses.display.ExternalViewportSessionState.endMovie()
+            prefs.bindTitle(context, null)
+        }
     }
     val pictureController = remember(exoPlayer) { PictureEnhanceController(context, exoPlayer, currentVideo.path) }
     DisposableEffect(pictureController) {

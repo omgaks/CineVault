@@ -6,6 +6,22 @@ import org.junit.Before
 import org.junit.Test
 
 class ExternalViewportSessionStateTest {
+    @Test fun newTitleStartsCenteredAndDisplayRebindKeepsOnlyItsOwnTransform() {
+        val view = ExternalViewportSessionState
+        var writes = 0
+        try {
+            view.bindProfile("A", ExternalViewportTransform(.6f)) { writes++ }
+            view.beginMovie()
+            assertEquals(ExternalViewportTransform(), view.transform)
+            view.size(.85f)
+            view.unbindProfile("A")
+            view.bindProfile("A", ExternalViewportTransform(.6f)) { writes++ }
+            assertEquals(.85f, view.transform.scale, .001f)
+            view.beginMovie()
+            assertEquals(1f, view.transform.scale, .001f)
+            assertEquals(0, writes)
+        } finally { view.endMovie() }
+    }
 
     @Before
     fun setUp() {

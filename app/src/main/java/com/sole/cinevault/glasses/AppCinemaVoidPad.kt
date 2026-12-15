@@ -81,10 +81,13 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
     val externalFilmPlaying = PlayerOutput.external != null
     val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
     val canTransformVideo = externalFilmPlaying && (!nativeStereo || ExternalPlayerHudState.swapAvailable)
+    androidx.compose.runtime.LaunchedEffect(externalFilmPlaying) {
+        if (!externalFilmPlaying) PlayerOutput.panelOpen = false
+    }
     // Resets whenever a different pair of glasses is connected.
     val padOn = tablet.showPad
-    var formats by remember { mutableStateOf(false) }
-    var adjust by remember { mutableStateOf(false) }
+    var formats by remember(externalFilmPlaying) { mutableStateOf(false) }
+    var adjust by remember(externalFilmPlaying) { mutableStateOf(false) }
     var holdRate by remember { mutableIntStateOf(2) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, externalFilmPlaying, padOn) {
@@ -109,6 +112,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
             CinemaVoidControllerSurface(
                 modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable).then(speed),
                 inPlayer = externalFilmPlaying,
+                adjusting = adjust,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.
                 // A 3D side-by-side film keeps its full frame, so it is not zoomed.
@@ -142,7 +146,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 }
                 if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
-                    GlassPill("Screen $zoomPercent%") { adjust = !adjust; formats = false }
+                    GlassPill(if (adjust) "Done · $zoomPercent%" else "Screen $zoomPercent%") { adjust = !adjust; formats = false }
                     if (adjust) {
                         val view = ExternalViewportSessionState
                         GlassPill("Auto Fit") { view.reset() }

@@ -103,7 +103,7 @@ private fun Gallery() {
     val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<File?>(null) }
-    val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active) {
+    val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active, GlassesCapture.preview) {
         value = withContext(Dispatchers.IO) {
             dir.listFiles()?.filter { it.extension in setOf("png", "mp4", "txt") }
                 ?.map { GalleryItem(it, it.lastModified(), it.length()) }
@@ -121,7 +121,7 @@ private fun Gallery() {
     val traces = remember(files) {
         files.filter { it.file.extension == "txt" }.associate { it.file.nameWithoutExtension to it.file }
     }
-    files.forEach { (file, modified, bytes) ->
+    files.sortedByDescending { it.file == preview }.forEach { (file, modified, bytes) ->
         val zip = File(dir, "${file.nameWithoutExtension}.zip")
         val trace = traces[file.nameWithoutExtension]
         Text(file.name)

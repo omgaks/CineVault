@@ -34,9 +34,12 @@ internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhan
                 mode, external && ExternalPlayerHudState.fullFrame3d, ExternalPlayerHudState.swapAvailable)
             val eye = layout.sourceEye(format?.width ?: size.width, format?.height ?: size.height)
             val frames = picture.processedFrames
+            val viewport = com.sole.cinevault.glasses.display.ExternalViewportSessionState
+            val transform = viewport.gpuTransform()
             GlassesTrace.event("external=$external state=${player.playbackState} intent=${player.playWhenReady} " +
                 "positionMs=${player.currentPosition} source=${format?.width}x${format?.height} fps=${format?.frameRate} " +
                 "bitrate=${format?.bitrate} decoded=${size.width}x${size.height} mode=$mode sourceEye=${eye.first}x${eye.second} packed=${layout.dual} " +
+                "fit=${viewport.fit} scale=${transform.scale} offset=${transform.panX},${transform.panY} targetAspect=${viewport.outputAspect} " +
                 "swap=${layout.canSwap && StereoModePrefs.swapEyesSelected} preset=${picture.settings.preset} " +
                 "shaderFramesDelta=${frames - previous} audioSession=${audio.attachedSessionId} ${audio.pathStatus()}")
             previous = frames

@@ -53,7 +53,10 @@ internal object ExternalViewportSessionState {
     @Volatile var eyeAspect = 16f / 9f
     @Volatile var outputAspect = 16f / 9f
     fun size(value: Float) = publishTransform(clampTransform(ExternalViewportTransform(value.coerceIn(MIN_SCALE, MAX_SCALE))))
+    private var movieActive = false
+    fun endMovie() { movieActive = false }
     fun beginMovie() {
+        movieActive = true
         fit = ScreenFit.AUTO
         stretch = false
         transform = ExternalViewportTransform()
@@ -113,7 +116,7 @@ internal object ExternalViewportSessionState {
 
         boundProfileName = profileName
         persistTransform = onTransformChanged
-        transform = clampTransform(restoredTransform ?: ExternalViewportTransform())
+        transform = clampTransform(if (movieActive) transform else restoredTransform ?: ExternalViewportTransform())
         publishGpuTransform()
     }
 
@@ -175,7 +178,7 @@ internal object ExternalViewportSessionState {
     private fun publishTransform(value: ExternalViewportTransform) {
         transform = value
         publishGpuTransform()
-        persistTransform?.invoke(value)
+        if (!movieActive) persistTransform?.invoke(value)
     }
 
     internal fun clampTransform(
