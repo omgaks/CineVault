@@ -56,12 +56,22 @@ internal fun BoxScope.PlayerTopControlCluster(
     onPipClick: () -> Unit,
     onConnectClick: () -> Unit,
     onClusterHeightMeasured: (Float) -> Unit,
+    ownerPhase: com.sole.cinevault.casting.CastSessionOwner.Phase = com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE,
+    receiverStatus: com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus? = null,
+    recoveryStatus: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus = com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
     leftPills: @Composable () -> Unit,
 ) {
     var rightWidthPx by remember { mutableStateOf(0) }
     val rightWidth = with(LocalDensity.current) { rightWidthPx.toDp() }
 
     TopIconCluster(
+        ownerPhase = ownerPhase,
+        receiverStatus = receiverStatus,
+        recoveryStatus = recoveryStatus,
+        dlnaPhase = dlnaPhase,
+        dlnaStatus = dlnaStatus,
         isLandscape = isLandscape,
         playbackSpeed = playbackSpeed,
         sleepTimerActive = sleepTimerActive,

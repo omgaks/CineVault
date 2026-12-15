@@ -545,6 +545,13 @@ fun CineVaultApp() {
     }
 
     val current = backStack.last()
+    val remoteLibraryStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val activeRemoteLibraryKeys = backStack.filterIsInstance<Destination.RemoteLibrary>().map { it.source.id }.toSet()
+    var previousRemoteLibraryKeys by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(activeRemoteLibraryKeys) {
+        (previousRemoteLibraryKeys - activeRemoteLibraryKeys).forEach { remoteLibraryStateHolder.removeState(it) }
+        previousRemoteLibraryKeys = activeRemoteLibraryKeys
+    }
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
 
     // Keep the composable owning playback at a stable call site, independent
@@ -1078,6 +1085,7 @@ fun CineVaultApp() {
                 }
 
                 is Destination.RemoteLibrary -> {
+                    remoteLibraryStateHolder.SaveableStateProvider(dest.source.id) {
                     NetworkRemoteLibraryDestination(
                         source = dest.source,
                         onBack = { pop() },
@@ -1097,6 +1105,7 @@ fun CineVaultApp() {
                             )
                         },
                     )
+                    }
                 }
 
                 is Destination.Tab -> {
@@ -1209,6 +1218,7 @@ fun CineVaultApp() {
                                         ?: homeVisibleVideos.firstOrNull()
                                     )?.backdropUrl,
                                 onScanRequest = { switchTab(1) },
+                                onOpenNetwork = { push(Destination.NetworkHub) },
                             )
                         } else {
                             HomeScreen(

@@ -71,8 +71,8 @@ internal fun TvFocusableSlot(
     Box(
         modifier = modifier
             .let { base -> if (focusRequester != null) base.focusRequester(focusRequester) else base }
-            .focusable()
             .onFocusChanged { focused = it.isFocused }
+            .focusable()
             .onKeyEvent { keyEvent ->
                 val isActivate = keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter
                 if (isActivate && keyEvent.type == KeyEventType.KeyUp) {
