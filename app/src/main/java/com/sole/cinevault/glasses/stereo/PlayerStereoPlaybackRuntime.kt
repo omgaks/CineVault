@@ -20,6 +20,7 @@ internal data class StereoPlaybackRuntimeSnapshot(
     val media: TechnicalMedia,
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun rememberStereoPlaybackRuntime(
     player: Player,

@@ -65,7 +65,7 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
             val viewport = ExternalViewportSessionState.gpuTransform()
             val screenScale = viewport.scale
-            val ratio = ExternalViewportSessionState.eyeAspect / ExternalViewportSessionState.outputAspect
+            val ratio = if (ExternalViewportSessionState.stretch) 1f else ExternalViewportSessionState.eyeAspect / ExternalViewportSessionState.outputAspect
             pan[0] = viewport.panX
             pan[1] = -viewport.panY
             program.setFloatUniform("uSideBySide", if (sideBySide) 1f else 0f)

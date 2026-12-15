@@ -62,7 +62,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             val layout = live.layout
             val screen = com.sole.cinevault.glasses.display.ExternalViewportSessionState
             val view = screen.gpuTransform()
-            val ratio = screen.eyeAspect / screen.outputAspect
+            val ratio = if (screen.stretch) 1f else screen.eyeAspect / screen.outputAspect
             viewport[0] = view.scale * minOf(1f, ratio)
             viewport[1] = view.scale * minOf(1f, 1f / ratio)
             viewport[2] = view.panX

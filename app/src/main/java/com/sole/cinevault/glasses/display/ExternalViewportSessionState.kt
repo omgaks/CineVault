@@ -24,11 +24,38 @@ internal data class ExternalVisibleFrame(
         get() = horizontalInsetFraction
 }
 
+internal enum class ScreenFit { AUTO, FILL, ORIGINAL, STRETCH }
+
+internal fun fittedScale(fit: ScreenFit, sourceAspect: Float, targetAspect: Float,
+                         sourceHeight: Int, targetHeight: Int): Float {
+    if (targetHeight <= 0 || sourceHeight <= 0 || sourceAspect <= 0f || targetAspect <= 0f) return 1f
+    val ratio = sourceAspect / targetAspect
+    return when (fit) {
+        ScreenFit.FILL -> maxOf(ratio, 1f / ratio)
+        ScreenFit.ORIGINAL -> sourceHeight.toFloat() / targetHeight * maxOf(1f, ratio)
+        else -> 1f
+    }
+}
+
 internal object ExternalViewportSessionState {
+    var fit by mutableStateOf(ScreenFit.AUTO)
+        private set
+    @Volatile var stretch = false
+        private set
+    var sourceHeight = 0
+    fun select(value: ScreenFit, dual: Boolean) {
+        fit = value
+        stretch = value == ScreenFit.STRETCH
+        val target = outputAspect * if (dual) 1f else 2f
+        val scale = fittedScale(value, eyeAspect, target, sourceHeight, viewportHeightPx)
+        publishTransform(ExternalViewportTransform(scale.coerceIn(.1f, 5f)))
+    }
     @Volatile var eyeAspect = 16f / 9f
     @Volatile var outputAspect = 16f / 9f
     fun size(value: Float) = publishTransform(clampTransform(ExternalViewportTransform(value.coerceIn(MIN_SCALE, MAX_SCALE))))
     fun beginMovie() {
+        fit = ScreenFit.AUTO
+        stretch = false
         transform = ExternalViewportTransform()
         publishGpuTransform()
     }
@@ -140,6 +167,8 @@ internal object ExternalViewportSessionState {
     }
 
     fun reset() {
+        fit = ScreenFit.AUTO
+        stretch = false
         publishTransform(ExternalViewportTransform())
     }
 

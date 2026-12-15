@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +31,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.glasses.display.ScreenFit
 import com.sole.cinevault.glasses.display.GlassesScreenSize
 import com.sole.cinevault.glasses.display.GlassPill
 import com.sole.cinevault.glasses.display.GlassesBackBridge
@@ -144,6 +146,14 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     if (adjust) {
                         val view = ExternalViewportSessionState
                         GlassPill("Auto Fit") { view.reset() }
+                        GlassPill("Fill") { view.select(ScreenFit.FILL, GlassesDisplay3d.active) }
+                        GlassPill("Original") { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
+                        GlassPill("Stretch") { view.select(ScreenFit.STRETCH, GlassesDisplay3d.active) }
+                        androidx.compose.material3.Slider(
+                            value = view.transform.scale.coerceIn(.5f, 2f),
+                            onValueChange = { view.size(it) }, valueRange = .5f..2f,
+                            modifier = Modifier.width(160.dp)
+                        )
                         GlassPill("Back row") { view.size(.70f) }
                         GlassPill("Middle row") { view.size(.85f) }
                         GlassPill("Front row") { view.size(1f) }
