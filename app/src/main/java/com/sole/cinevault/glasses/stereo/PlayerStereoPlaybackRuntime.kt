@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
@@ -26,7 +26,7 @@ internal fun rememberStereoPlaybackRuntime(
     player: Player,
     externalDisplayDestination: Boolean,
 ): StereoPlaybackRuntimeSnapshot {
-    var revision by remember(player) { mutableStateOf(0L) }
+    var revision by remember(player) { mutableLongStateOf(0L) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {

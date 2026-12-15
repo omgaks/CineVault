@@ -1,6 +1,7 @@
 package com.sole.cinevault.glasses.stereo
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,8 +27,9 @@ internal object StereoModePrefs {
     fun selectPacking(context: Context, selection: PackingChoice) {
         packing = selection
         val key = titleKey ?: return
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("packing_$key", selection.name).apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("packing_$key", selection.name)
+        }
     }
 
     private var titleKey: String? = null

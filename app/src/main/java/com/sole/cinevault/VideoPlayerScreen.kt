@@ -1501,7 +1501,7 @@ fun VideoPlayerScreen(
                 playerMenuCloseCoordinator.closeAll()
                 showAudioFxDashboard = !wasOpen
                 if (showAudioFxDashboard) {
-                    chromeUi.showControls = glasses.isActive
+                    chromeUi.showControls = com.sole.cinevault.glasses.PlayerOutput.external != null
                     chromeUi.showTopBar = false
                 } else {
                     chromeUi.showControls = true
