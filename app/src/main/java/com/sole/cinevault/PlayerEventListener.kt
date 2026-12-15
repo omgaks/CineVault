@@ -203,7 +203,10 @@ internal fun PlayerEventListener(
                     engineMode = playbackEngineMode,
                     softwareFallbackAvailable = softwareFallbackAvailable,
                 )
-                val recovery = routeRecoveryForFailure(
+                val recovery = if (invalidVarint(error)) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("extractor invalid varint · manual retry only")
+                    PlaybackRecoveryDecision(PlaybackRecoveryAction.FAIL, errorRetryCount)
+                } else routeRecoveryForFailure(
                     attribution = attribution,
                     recovery = baseRecovery,
                 )
@@ -221,7 +224,7 @@ internal fun PlayerEventListener(
                         onErrorRetryCountChanged(recovery.nextRetryCount)
                         scope.launch {
                             delay(1000L * recovery.nextRetryCount)
-                            onRetryPlayback(trackUi.originalUri, positionAtError)
+                            if (player.playerError === error) onRetryPlayback(trackUi.originalUri, positionAtError)
                         }
                     }
                     PlaybackRecoveryAction.SWITCH_TO_SOFTWARE -> {
@@ -233,7 +236,9 @@ internal fun PlayerEventListener(
                         val streamPrefix = if (attribution.rendererFailure) {
                             "${playbackFailureStreamLabel(attribution)}: "
                         } else ""
-                        onPlayerErrorMessageChanged(streamPrefix + friendlyPlaybackError(error))
+                        onPlayerErrorMessageChanged(if (invalidVarint(error))
+                            "Could not read a container element. Retry starts up to 30 seconds earlier. Progress retained."
+                            else streamPrefix + friendlyPlaybackError(error))
                         onPlayingChanged(false)
                     }
                 }

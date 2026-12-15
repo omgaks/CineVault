@@ -1276,7 +1276,7 @@ fun VideoPlayerScreen(
             onBack = onBack,
             onRetry = {
                 playbackHealth.errorRetryCount = 0
-                replaySubtitlePreservingTiming(position)
+                replaySubtitlePreservingTiming(retryCheckpoint(position, exoPlayer.playerError))
             },
             onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
             onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },
