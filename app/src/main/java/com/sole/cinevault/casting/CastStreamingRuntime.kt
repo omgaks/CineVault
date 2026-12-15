@@ -27,7 +27,7 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
     ): Endpoint {
         close()
         val current = ++generation
-        val auth = CastMediaAuthorization()
+        val auth = CastMediaAuthorization { android.os.SystemClock.elapsedRealtime() }
         val token = auth.issue(selection)
         val candidate = CastMediaServer(auth, resolve) {
             synchronized(this) {

@@ -50,4 +50,17 @@ class CastMediaAuthorizationTest {
         ids.add("b")
         assertFalse(auth.permits(token, other))
     }
+    @Test fun replacementAndExactDeadlineInvalidateEarlierGrants() {
+        var now = 30L
+        val auth = CastMediaAuthorization { now }
+        val old = auth.issue(all, 20)
+        val current = auth.issue(all, 10)
+        assertFalse(auth.permits(old, movie))
+        now = 39
+        assertTrue(auth.permits(current, movie))
+        now = 40
+        assertFalse(auth.permits(current, movie))
+        now = 30
+        assertFalse(auth.permits(current, movie))
+    }
 }
