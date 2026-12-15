@@ -72,22 +72,14 @@ internal fun PlayerVideoSurface(
     )
 
     // Native stereo output is valid only when the physical display is in dual-eye mode.
-    val nativeStereoOutput = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-        stereoRenderPlan.forceFillExternalFrame &&
-        stereoRenderPlan.supportedByNativeSbsOutput &&
-        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
-
-    // Only the canonical external surface may request a GPU eye-layout change.
-    val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current
-        ?.takeIf { it.ownsPlayer(player) }
     val externalOwner = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY
-    val topBottomRequested = externalOwner &&
-        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-        stereoRenderPlan.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM
-    val nativeSbsRequested = nativeStereoOutput
-    val monoEyeRequested = externalOwner &&
-        com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-        (!stereoRenderPlan.requiresHardware3dMode || topBottomRequested || nativeSbsRequested)
+    val display = com.sole.cinevault.glasses.display.GlassesDisplay3d
+    val request = com.sole.cinevault.glasses.stereo.OutputRequest(stereoRenderPlan.mode, externalOwner && display.active)
+    val nativeStereoOutput = request.native
+    val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
+    val topBottomRequested = request.vertical
+    val nativeSbsRequested = request.native
+    val monoEyeRequested = request.dual
     if (externalOwner && pictureOwner != null) {
         val token = androidx.compose.runtime.remember(pictureOwner) { Any() }
         androidx.compose.runtime.DisposableEffect(token) {
@@ -98,10 +90,14 @@ internal fun PlayerVideoSurface(
         }
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
-    val eyes = com.sole.cinevault.glasses.stereo.EyePresentation(
-        stereoRenderPlan.mode, externalOwner && com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
-        matchingEyeOutput,
-    )
+    val eyes = request.applied(matchingEyeOutput)
+    val aspect = stereoRuntime.media.eyeAspect(request.mode)
+    androidx.compose.runtime.LaunchedEffect(request, aspect, eyes, display.wideDetected, display.enabled) {
+        if (externalOwner) {
+            ExternalViewportSessionState.eyeAspect = aspect
+            com.sole.cinevault.glasses.GlassesTrace.event("wide=${display.wideDetected} forced=${display.enabled} request=$request aspect=$aspect installed=$matchingEyeOutput mask=${eyes.maskSingleEye}")
+        }
+    }
     val dualEyeVideo = eyes.packed
 
     val convertedStereo = topBottomRequested && matchingEyeOutput
