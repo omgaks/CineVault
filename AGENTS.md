@@ -83,3 +83,9 @@ Physical matrix: Xiaomi Pad 7 (736dp smallest width), Vivo X300 Pro, Samsung TV,
 - Security/privacy and regression checks; physical tests outstanding.
 - Remaining blockers and next coherent milestone.
 - Explicit confirmation of main/release/APK status. Never claim a feature shipped unless verified.
+
+## Physical-device test delivery
+- Require explicit owner approval for signing and delivery. Keep production publishing separate. For delivery retries reuse the approved signed APK byte for byte without rebuilding or re-signing.
+- Check repository visibility and actual download access first. Public repository Actions artifacts are accessible to signed-in users. Never upload plaintext test APKs there. Use Actions only when access is restricted to approved testers. Otherwise obtain approval for a private destination such as the owner's My Drive root and verify owner-only permissions. Never enable public or link sharing.
+- Deliver one standard ZIP with a single APK at its root, stored or deflated, without passwords or nested archives. Use a separate standard ZIP for synthetic movies. Keep R8 mappings separately encrypted with their matching commit and APK digest. Never include keys or mapping passwords in artifacts or logs.
+- Verify archive integrity, extracted APK SHA-256, signing certificate, version code and embedded source commit against the signed build record. Check remote integrity and permissions before providing the authenticated download link. Distinguish archive checks from physical Android testing.
