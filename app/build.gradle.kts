@@ -33,6 +33,13 @@ android {
             ?: providers.exec { commandLine("git", "rev-parse", "HEAD"); isIgnoreExitValue = true }
                 .standardOutput.asText.get().trim().ifEmpty { "local" }
         buildConfigField("String", "BUILD_SHA", "\"$sourceSha\"")
+        val channel = when {
+            System.getenv("GITHUB_REF_NAME")?.startsWith("test/") == true -> "Private test"
+            System.getenv("GITHUB_WORKFLOW") == "Build & Release CineVault APK" -> "Production"
+            System.getenv("GITHUB_ACTIONS") == "true" -> "CI"
+            else -> "Local"
+        }
+        buildConfigField("String", "BUILD_CHANNEL", "\"$channel\"")
 
         buildConfigField("String", "TMDB_TOKEN", "\"${localProperties.getProperty("TMDB_TOKEN", "")}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${localProperties.getProperty("OMDB_API_KEY", "")}\"")

@@ -857,6 +857,13 @@ fun SettingsScreen(
 
     val aboutSection: @Composable () -> Unit = {
         GlassSectionCard(title = "About", subtitle = "Premium local cinema experience.", icon = Icons.Filled.Info, accent = AccentAbout) {
+            val details = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} · ${BuildConfig.BUILD_TYPE} · ${BuildConfig.BUILD_CHANNEL}\n${BuildConfig.BUILD_SHA}\n${android.os.Build.SUPPORTED_ABIS.firstOrNull()} · Android ${android.os.Build.VERSION.RELEASE} API ${android.os.Build.VERSION.SDK_INT}"
+            Text(details, color = TextBright, fontSize = CineType.Label)
+            androidx.compose.material3.TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                    android.content.ClipData.newPlainText("CineVault build", details))
+            }) { Text("Copy build diagnostics") }
+            Text("AndroidX Media3 · Apache 2.0 · See the project for FFmpeg build and licence information", color = TextMuted)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = AccentAbout, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
