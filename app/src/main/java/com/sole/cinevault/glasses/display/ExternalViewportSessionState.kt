@@ -25,6 +25,14 @@ internal data class ExternalVisibleFrame(
 }
 
 internal object ExternalViewportSessionState {
+    @Volatile var eyeAspect = 16f / 9f
+    @Volatile var outputAspect = 16f / 9f
+    fun size(value: Float) = publishTransform(clampTransform(ExternalViewportTransform(value.coerceIn(MIN_SCALE, MAX_SCALE))))
+    fun beginMovie() {
+        transform = ExternalViewportTransform()
+        publishGpuTransform()
+    }
+
     internal const val MIN_SCALE = 0.5f
     internal const val MAX_SCALE = 2f
 

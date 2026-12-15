@@ -204,6 +204,8 @@ internal fun PlayerVideoSurface(
                         renderDestination ==
                             CineVaultRenderDestination.EXTERNAL_DISPLAY
                     ) {
+                        if (size.width > 0 && size.height > 0)
+                            ExternalViewportSessionState.outputAspect = size.width.toFloat() / size.height / 2f
                         ExternalViewportSessionState.updateViewportSize(
                             widthPx = size.width,
                             heightPx = size.height,

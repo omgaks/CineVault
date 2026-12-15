@@ -76,9 +76,10 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
     val filmPlaying = GlassesFilmOwner.hostShowsPlayer
     val externalFilmPlaying = PlayerOutput.external != null
     val nativeStereo = GlassesDisplay3d.active && ExternalPlayerHudState.nativeStereoFilm
-    val canTransformVideo = externalFilmPlaying && !nativeStereo
+    val canTransformVideo = externalFilmPlaying && (!nativeStereo || ExternalPlayerHudState.swapAvailable)
     // Resets whenever a different pair of glasses is connected.
     val padOn = tablet.showPad
+    var adjust by remember { mutableStateOf(false) }
     var holdRate by remember { mutableIntStateOf(2) }
     val traceContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(session.active, filmPlaying, externalFilmPlaying, padOn) {
@@ -126,8 +127,19 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
                 if (canTransformVideo) {
                     val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
-                    GlassPill(if (zoomPercent == 100) "Zoom: fit" else "Zoom $zoomPercent% (tap to fit)") {
-                        ExternalViewportSessionState.reset()
+                    GlassPill("Screen $zoomPercent%") { adjust = !adjust }
+                    if (adjust) {
+                        val view = ExternalViewportSessionState
+                        GlassPill("Auto Fit") { view.reset() }
+                        GlassPill("Back row") { view.size(.70f) }
+                        GlassPill("Middle row") { view.size(.85f) }
+                        GlassPill("Front row") { view.size(1f) }
+                        GlassPill("−") { view.size(view.transform.scale - .05f) }
+                        GlassPill("+") { view.size(view.transform.scale + .05f) }
+                        GlassPill("←") { view.applyPadGesture(1f,-.03f,0f) }
+                        GlassPill("→") { view.applyPadGesture(1f,.03f,0f) }
+                        GlassPill("↑") { view.applyPadGesture(1f,0f,-.03f) }
+                        GlassPill("↓") { view.applyPadGesture(1f,0f,.03f) }
                     }
                 }
                 GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }

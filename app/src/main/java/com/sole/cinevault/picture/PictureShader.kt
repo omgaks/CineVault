@@ -37,6 +37,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
     private val glProgram = try { GlProgram(VERTEX_SHADER, FRAGMENT_SHADER) }
     catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
 
+    private val viewport = FloatArray(4)
     private var texel = floatArrayOf(1f/1280f,1f/720f)
     private var sourceHeight = 720
 
@@ -59,6 +60,14 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setSamplerTexIdUniform("uTexSampler",inputTexId,0)
             glProgram.setFloatsUniform("uTexel",texel)
             val layout = live.layout
+            val screen = com.sole.cinevault.glasses.display.ExternalViewportSessionState
+            val view = screen.gpuTransform()
+            val ratio = screen.eyeAspect / screen.outputAspect
+            viewport[0] = view.scale * minOf(1f, ratio)
+            viewport[1] = view.scale * minOf(1f, 1f / ratio)
+            viewport[2] = view.panX
+            viewport[3] = -view.panY
+            glProgram.setFloatsUniform("uViewport", viewport)
             glProgram.setFloatUniform("uLayout", layout.toFloat())
             glProgram.setFloatUniform("uSwap", if (layout == 1 &&
                 com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
@@ -116,6 +125,7 @@ precision highp float;
 uniform sampler2D uTexSampler;
 uniform vec2 uTexel;
 uniform float uLayout,uSwap;
+uniform vec4 uViewport;
 uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uSeed;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
 uniform float uAnimeEnabled,uAnimeLine,uAnimeFlat,uAnimeHalo;
@@ -151,6 +161,12 @@ void main(){
  eyeSize = uLayout<0.5 ? vec2(1.0) : (uLayout<1.5 ? vec2(0.5,1.0) : vec2(1.0,0.5));
  vec2 eyeUv=fract(vTexSamplingCoord/eyeSize);
  eyeOrigin=floor(vTexSamplingCoord/eyeSize)*eyeSize;
+ if(uLayout>0.5 && uLayout<1.5 && uViewport.x>0.0){
+   eyeUv=(eyeUv-0.5-uViewport.zw)/uViewport.xy+0.5;
+   if(any(lessThan(eyeUv,vec2(0.0))) || any(greaterThan(eyeUv,vec2(1.0)))){
+     gl_FragColor=vec4(0.,0.,0.,1.); return;
+   }
+ }
  if(uSwap>0.5) eyeOrigin.x=0.5-eyeOrigin.x;
  vec2 eyePixel=floor(eyeUv*eyeSize/uTexel)+0.5;
  if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize;

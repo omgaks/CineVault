@@ -34,9 +34,9 @@ for width in (1920, 3840):
     tex.use()
     program['uTexel'].value = (1 / width, 1 / height)
 
-    def render(swap, amount, sharp=.90):
+    def render(swap, amount, sharp=.90, viewport=(1.,1.,0.,0.)):
         tex.write(frame.tobytes())
-        for key, val in dict(uLayout=1., uSwap=float(swap), uAmount=amount, uSharpen=sharp,
+        for key, val in dict(uViewport=viewport, uLayout=1., uSwap=float(swap), uAmount=amount, uSharpen=sharp,
                              uSharpenGuard=.6, uColour=.15, uDeband=.4, uRepairScale=.82,
                              uChromaScale=.8).items():
             program[key].value = val
@@ -44,6 +44,10 @@ for width in (1920, 3840):
         return np.frombuffer(target.read(components=3), dtype='u1').reshape(frame.shape)
 
     assert np.array_equal(render(False, 0.), frame)
+    for view in ((.7,.7,.06,-.1),(1.5,1.5,.15,.05)):
+        zoom = render(False, 0., viewport=view)
+        assert np.array_equal(render(True, 0., viewport=view), np.roll(zoom, mid, axis=1))
+        assert not zoom[:,:mid,2].max() > 52 and not zoom[:,mid:,0].max() > 6
     assert np.array_equal(render(True, 0.), np.roll(frame, mid, axis=1))
     enhanced = render(False, 1.)
     difference = np.count_nonzero(enhanced != render(False, 1., 0.))
