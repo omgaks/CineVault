@@ -1080,6 +1080,9 @@ fun VideoPlayerScreen(
             srtBrowser = chromeUi.showSrtBrowser,
         )
         SideEffect { remoteKeysMenuOpen = transientUiSnapshot.needsDismissLayer }
+        if (glasses.isActive) SideEffect {
+            com.sole.cinevault.glasses.PlayerOutput.panelOpen = transientUiSnapshot.needsDismissLayer || hwInfoOpen
+        }
 
         // G6B-4: head gestures are deliberately active only during an
         // external-display glasses session. The detector itself refuses to

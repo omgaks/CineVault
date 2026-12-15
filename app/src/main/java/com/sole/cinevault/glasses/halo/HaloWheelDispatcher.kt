@@ -22,7 +22,10 @@ class HaloWheelDispatcher(
     /** Positive [vScroll] = wheel up (shows content above); positive [hScroll] = wheel right. */
     fun scroll(position: HaloVector, vScroll: Float, hScroll: Float): Boolean {
         if (vScroll == 0f && hScroll == 0f) return false
-        return send(MotionEvent.ACTION_SCROLL, position, vScroll, hScroll)
+        if (send(MotionEvent.ACTION_SCROLL, position, vScroll, hScroll)) return true
+        // A wheel over an empty margin can fall back to the central content without moving Halo.
+        val centre = HaloVector(.5f, .5f)
+        return position != centre && send(MotionEvent.ACTION_SCROLL, centre, vScroll, hScroll)
     }
 
     private fun send(action: Int, position: HaloVector, vScroll: Float, hScroll: Float): Boolean {

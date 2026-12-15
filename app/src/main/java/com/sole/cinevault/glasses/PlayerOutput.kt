@@ -11,6 +11,7 @@ import com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination
 /** Only the view tree moves. PlayerSessionLifecycle, the playlist and the effect engines
  * stay in the Activity composition even if Android destroys the Presentation. */
 internal object PlayerOutput {
+    var panelOpen by mutableStateOf(false)
     var level: ((PadAction, Float) -> Unit)? = null
     var beginLevel: (PadAction) -> Unit = {}
     var light by mutableFloatStateOf(1f)
@@ -32,7 +33,7 @@ internal object PlayerOutput {
             val output: @Composable () -> Unit = { BoxWithConstraints(layout, content = latest) }
             external = output
             onDispose {
-                if (external === output) external = null
+                if (external === output) { external = null; panelOpen = false }
             }
         }
         // AppCinemaVoidPad is drawn once above the navigation stack.

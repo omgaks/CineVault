@@ -47,6 +47,7 @@ internal fun NightCitySkyline(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val levels = remember { FloatArray(32) }
     val prefs = remember(context) {
         context.getSharedPreferences("cinevault_audio_night_city", android.content.Context.MODE_PRIVATE)
     }
@@ -216,13 +217,16 @@ internal fun NightCitySkyline(
             val spectrumBase = h * 0.965f
             for (bar in 0 until 32) {
                 val energy = NightCityFftEnergy.at(fft, bar, 32)
-                val barHeight = 2f + energy * h * 0.14f
+                val target = kotlin.math.sqrt(energy.coerceIn(0f, 1f))
+                val gain = if (target > levels[bar]) .7f else .22f
+                levels[bar] = if (motionEnabled) levels[bar] + gain * (target - levels[bar]) else target
+                val barHeight = levels[bar] * h * .34f
                 val bx = w * (bar + 0.5f) / 32f
                 drawLine(
-                    color = environment.neonPrimary.copy(alpha = 0.32f + energy * 0.55f),
+                    color = environment.neonPrimary.copy(alpha = 0.55f + levels[bar] * 0.44f),
                     start = Offset(bx, spectrumBase),
                     end = Offset(bx, spectrumBase - barHeight),
-                    strokeWidth = (w / 32f * 0.42f).coerceAtLeast(1f),
+                    strokeWidth = (w / 32f * 0.68f).coerceAtLeast(1f),
                 )
             }
             drawLine(
