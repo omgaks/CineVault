@@ -154,7 +154,22 @@ internal class AudioFxController(private val context: Context) {
     // Real-time waveform/FFT capture from the actual audio stream — not
     // simulated bars. API 9+, so no version gate needed here.
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var attachedSessionId: Int = 0
+    internal var attachedSessionId by mutableStateOf(0)
+        private set
+    private var lastPcmMs = 0L
+    private var tap: ((ByteArray, ByteArray, Int) -> Unit)? = null
+
+    internal fun pathStatus(): String {
+        val effects = listOfNotNull<android.media.audiofx.AudioEffect>(
+            equalizer, bassBoost, virtualizer, presetReverb, loudnessEnhancer,
+        ).toMutableList()
+        if (Build.VERSION.SDK_INT >= 28) dynamicsProcessing?.let(effects::add)
+        val count = effects.count {
+            try { it.hasControl() && it.enabled } catch (_: IllegalStateException) { false }
+        }
+        return audioPath(enabled, attachedSessionId, count,
+            lastPcmMs > 0 && android.os.SystemClock.elapsedRealtime() - lastPcmMs < 1500)
+    }
 
     // App-wide: named presets and per-output-device assignments only.
     private val prefs: SharedPreferences =
@@ -350,16 +365,17 @@ internal class AudioFxController(private val context: Context) {
 
     val playerListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            attach(audioSessionId)
+            if (currentPlayer?.audioSessionId == audioSessionId) attach(audioSessionId)
         }
     }
 
     fun attachToPlayer(player: ExoPlayer) {
-        currentPlayer = player
-        player.addListener(playerListener)
-        if (player.audioSessionId != 0) {
-            attach(player.audioSessionId)
+        if (currentPlayer !== player) {
+            currentPlayer?.let { detachFromPlayer(it) }
+            currentPlayer = player
+            player.addListener(playerListener)
         }
+        attach(player.audioSessionId)
     }
 
     fun detachFromPlayer(player: ExoPlayer) {
@@ -372,6 +388,7 @@ internal class AudioFxController(private val context: Context) {
         if (currentPlayer === player) {
             player.volume = 1f
             currentPlayer = null
+            release()
         }
     }
 
@@ -487,8 +504,11 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private fun attach(audioSessionId: Int) {
-        if (audioSessionId == attachedSessionId && equalizer != null) return
-        release()
+        when (sessionAction(attachedSessionId, audioSessionId)) {
+            SessionAction.KEEP -> return
+            SessionAction.RELEASE -> return release()
+            SessionAction.BIND -> release()
+        }
         attachedSessionId = audioSessionId
 
         // Captured into a local BEFORE any .apply{} below: every one of
@@ -517,29 +537,29 @@ internal class AudioFxController(private val context: Context) {
             // silently drop bands; pad/truncate to what's real here.
             val reconciled = (0 until numberOfBands).map { i -> bandLevelsDb.getOrElse(i) { 0 } }
             bandLevelsDb = reconciled
-            updateEnabled(shouldEnable)
+            setEnabled(shouldEnable)
             reconciled.forEachIndexed { index, db ->
                 runCatching { setBandLevel(index.toShort(), (db * 100).toShort()) }
             }
         }
 
         bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()?.apply {
-            updateEnabled(shouldEnable)
+            setEnabled(shouldEnable)
             runCatching { setStrength(bassBoostStrength.toShort()) }
         }
 
         virtualizer = runCatching { Virtualizer(0, audioSessionId) }.getOrNull()?.apply {
-            updateEnabled(shouldEnable)
+            setEnabled(shouldEnable)
             runCatching { setStrength(virtualizerStrength.toShort()) }
         }
 
         presetReverb = runCatching { PresetReverb(0, audioSessionId) }.getOrNull()?.apply {
-            updateEnabled(shouldEnable)
+            setEnabled(shouldEnable)
             runCatching { preset = reverbPreset }
         }
 
         loudnessEnhancer = runCatching { LoudnessEnhancer(audioSessionId) }.getOrNull()?.apply {
-            updateEnabled(shouldEnable)
+            setEnabled(shouldEnable)
             runCatching { setTargetGain(loudnessGainMillibels) }
         }
 
@@ -685,12 +705,17 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private fun setTapListening(on: Boolean) {
-        if (!on) {
-            PcmTap.listener = null
+        if (!on || attachedSessionId <= 0) {
+            if (PcmTap.listener === tap) PcmTap.listener = null
+            tap = null
+            lastPcmMs = 0L
             return
         }
-        PcmTap.listener = { wave, fftBytes, sampleRateHz ->
+        val session = attachedSessionId
+        tap = { wave, fftBytes, sampleRateHz ->
             mainHandler.post {
+                if (attachedSessionId != session || !enabled) return@post
+                lastPcmMs = android.os.SystemClock.elapsedRealtime()
                 waveform = wave
                 fft = fftBytes
                 sceneAnalyzer.analyzeWaveform(wave)
@@ -698,9 +723,11 @@ internal class AudioFxController(private val context: Context) {
                 onSceneAnalysisUpdated()
             }
         }
+        PcmTap.listener = tap
     }
 
     fun release() {
+        attachedSessionId = 0
         equalizer?.release(); equalizer = null
         bassBoost?.release(); bassBoost = null
         virtualizer?.release(); virtualizer = null

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
@@ -17,66 +17,46 @@ import androidx.media3.common.VideoSize
 internal data class StereoPlaybackRuntimeSnapshot(
     val decision: StereoPlaybackDecision,
     val sourcePath: String,
+    val media: TechnicalMedia,
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun rememberStereoPlaybackRuntime(
     player: Player,
     externalDisplayDestination: Boolean,
 ): StereoPlaybackRuntimeSnapshot {
-    val initialPath = player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
-    val session = remember(player) {
-        StereoPlaybackSession(
-            fileName = initialPath.substringAfterLast('/'),
-            path = initialPath,
-        )
-    }
-
-    var sourcePath by remember(player) { mutableStateOf(initialPath) }
-    var revision by remember(player) { mutableStateOf(0) }
-
+    var revision by remember(player) { mutableLongStateOf(0L) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                val path = mediaItem?.localConfiguration?.uri?.toString().orEmpty()
-                sourcePath = path
-                session.onVideoChanged(path.substringAfterLast('/'), path)
-                val size = player.videoSize
-                if (size.width > 0 && size.height > 0) {
-                    session.updateVideoDimensions(size.width, size.height)
-                }
-                revision++
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    session.updateVideoDimensions(videoSize.width, videoSize.height)
-                    revision++
-                }
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TRACKS_CHANGED,
+                        Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_RENDERED_FIRST_FRAME)) revision++
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-
-    LaunchedEffect(initialPath) {
-        if (initialPath != sourcePath) {
-            sourcePath = initialPath
-            session.onVideoChanged(initialPath.substringAfterLast('/'), initialPath)
-            revision++
-        }
+    // Re-read one current snapshot. Never restore an earlier URI from a delayed effect.
+    val item = player.currentMediaItem
+    val uri = item?.localConfiguration?.uri
+    val size = player.videoSize
+    val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
+    val declared = when (format?.stereoMode) {
+        androidx.media3.common.C.STEREO_MODE_LEFT_RIGHT -> StereoPlaybackMode.SIDE_BY_SIDE
+        androidx.media3.common.C.STEREO_MODE_TOP_BOTTOM -> StereoPlaybackMode.TOP_BOTTOM
+        else -> null
     }
-
-    @Suppress("UNUSED_VARIABLE")
-    val observedRevision = revision
-
-    // The person's own 3D choice from Settings (Auto leaves detection alone).
-    val context = androidx.compose.ui.platform.LocalContext.current
-    StereoModePrefs.load(context)
-    session.setUserOverride(StereoModePrefs.choice.toOverride())
-
-    return StereoPlaybackRuntimeSnapshot(
-        decision = session.resolve(externalDisplayActive = externalDisplayDestination),
-        sourcePath = sourcePath,
-    )
+    val media = remember(revision, item, format, size) {
+        TechnicalMedia(size.width, size.height, size.pixelWidthHeightRatio,
+            format?.sampleMimeType, format?.colorInfo?.colorTransfer, declared,
+            listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "))
+    }
+    StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
+    val decision = media.decision(StereoModePrefs.packing.mode ?: StereoModePrefs.choice.toOverride(), externalDisplayDestination)
+    LaunchedEffect(media, decision, externalDisplayDestination) {
+        if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
+            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
+    }
+    return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
 }

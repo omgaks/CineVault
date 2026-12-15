@@ -3,6 +3,7 @@ package com.sole.cinevault.network
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 data class RemoteLibraryState(
     val sourceName: String = "",
@@ -31,7 +32,7 @@ class RemoteLibraryController(
         )
         onState(state)
         job = scope.launch {
-            state = try {
+            val resultState = try {
                 when (val result = networkSource.testConnection()) {
                     NetworkConnectionResult.Connected -> {
                         val videos = networkSource.scan()
@@ -43,6 +44,8 @@ class RemoteLibraryController(
                     is NetworkConnectionResult.Failed ->
                         state.copy(loading = false, connected = false, errorMessage = result.userMessage)
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 state.copy(
                     loading = false,
@@ -50,6 +53,9 @@ class RemoteLibraryController(
                     errorMessage = friendlyNetworkError(t),
                 )
             }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (source !== networkSource) return@launch
+            state = resultState
             onState(state)
         }
     }

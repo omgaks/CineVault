@@ -31,6 +31,17 @@ class HaloInteractionCoordinatorTest {
         assertTrue(HaloActivityReason.CLICK in frame.activity!!.reasons)
     }
 
+    @Test fun releaseMarkedAsMoveOnlyStillEndsAnExistingSeek() {
+        val coordinator = HaloInteractionCoordinator()
+        coordinator.update(sample(.2f, .2f, true), 1000L, 16L)
+        coordinator.update(sample(.4f, .2f, true), 1050L, 16L)
+        val up = coordinator.update(sample(.4f, .2f, false).copy(moveOnly = true), 1100L, 16L)
+        assertTrue(up.dragEvents.any { it.type == HaloDragEventType.DRAG_END })
+        assertTrue(up.clickEvents.isEmpty())
+        val moved = coordinator.update(sample(.9f, .9f, true).copy(moveOnly = true), 1200L, 16L)
+        assertTrue(moved.dragEvents.isEmpty())
+    }
+
     @Test fun dragWinsAndPreventsAccidentalClick() {
         val coordinator = HaloInteractionCoordinator()
         coordinator.update(sample(0.2f, 0.2f, true), 1000L, 16L)

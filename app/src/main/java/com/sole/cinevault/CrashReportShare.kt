@@ -37,14 +37,13 @@ internal fun appVersionName(context: Context): String = try {
  */
 internal fun shareCrashReport(context: Context, log: String) {
     val text = buildCrashReportText(
-        appVersion = appVersionName(context),
+        appVersion = com.sole.cinevault.glasses.GlassesTrace.build,
         deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
         androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         log = log
     )
     val ok = runCatching {
         val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
         val file = java.io.File(dir, "cinevault-crash-report.txt")
         file.writeText(text)
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.shareprovider", file)

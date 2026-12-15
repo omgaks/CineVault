@@ -6,6 +6,7 @@ import com.sole.cinevault.glasses.GlassesFilmOwner
 import com.sole.cinevault.glasses.keyboard.GlassesKeyboardOverlay
 import com.sole.cinevault.glasses.keyboard.GlassesKeyboardState
 import com.sole.cinevault.glasses.keyboard.GlassesTextInputHost
+import com.sole.cinevault.glasses.GlassesTrace
 import android.app.Activity
 import android.app.Presentation
 import android.hardware.display.DisplayManager
@@ -60,17 +61,42 @@ class CineVaultExternalComposeRenderer(
 ) : ExternalCineVaultRenderer {
 
     private var presentation: CineVaultExternalPresentation? = null
-    private var attachedDisplayId: Int? = null
+    private var attachedDisplayId by mutableStateOf<Int?>(null)
+
+    internal var lostWindow by mutableStateOf(0)
+        private set
 
     override fun attach(displayId: Int) {
         if (attachedDisplayId == displayId && presentation?.isShowing == true) return
         detach()
         val display = findDisplay(displayId) ?: return
-        presentation = CineVaultExternalPresentation(activity, display).also { it.show() }
+        if (!display.isValid || activity.isFinishing || activity.isDestroyed) return
+        val window = CineVaultExternalPresentation(activity, display)
+        window.setOnDismissListener {
+            // A queued dismissal from the previous display must not clear its successor.
+            if (presentation === window) {
+                presentation = null
+                attachedDisplayId = null
+                lostWindow++
+            }
+        }
+        try {
+            window.show()
+        } catch (removed: android.view.WindowManager.InvalidDisplayException) {
+            // The display vanished between enumeration and WindowManager.addView.
+            window.dismiss()
+            android.util.Log.w("CineVaultDisplay", "External display removed during attach")
+            return
+        }
+        com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
+        GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        GlassesTrace.log(activity, "presentation shown display=$displayId")
+        presentation = window
         attachedDisplayId = displayId
     }
 
     override fun detach() {
+        if (presentation != null) GlassesTrace.log(activity, "app detach display=$attachedDisplayId")
         presentation?.dismiss()
         presentation = null
         attachedDisplayId = null
@@ -244,7 +270,11 @@ private class CineVaultExternalPresentation(
                                         GlassesTextInputHost { CineVaultRoot() }
                                     }
 
-                                    ExternalCanonicalVideoLayer()
+                                    // Project the host-owned UI only, never a second player.
+                                    com.sole.cinevault.glasses.PlayerOutput.external?.let { film ->
+                                        // The movie owns its viewport. The app-size preference applies to navigation.
+                                        Box(Modifier.fillMaxSize()) { film() }
+                                    }
 
                                     if (filmActive) {
                                         if (fullFrameFilm) {
@@ -306,29 +336,45 @@ private class CineVaultExternalPresentation(
 
     override fun onStart() {
         super.onStart()
-        lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        if (lifetime.canStart(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
+            lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        }
+    }
+
+    private fun detachCapture() {
+        val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+        if (capture.window === window) {
+            capture.stop("window stopped")
+            capture.window = null
+        }
     }
 
     override fun onStop() {
-        // Dismissing marks the lifecycle DESTROYED first; Android then calls onStop and a
-        // DESTROYED lifecycle can never go back to CREATED (that crashed on unplug and on
-        // closing the app). Only step down when we are not already finished.
-        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+        detachCapture()
+        // A late onStop after teardown must never resurrect a destroyed lifecycle.
+        if (lifetime.canStop(lifecycleRegistry.currentState == Lifecycle.State.DESTROYED)) {
             lifecycleRegistry.currentState = Lifecycle.State.CREATED
         }
         super.onStop()
     }
 
-    private var finished = false
+    private val lifetime = PresentationLifetime()
 
     override fun dismiss() {
-        if (finished) return
-        finished = true
+        if (!lifetime.beginDismiss()) return
+        detachCapture()
+        GlassesTrace.log(context, "dismiss display=${display.displayId} valid=${display.isValid}")
+        GlassesTrace.presentation = "-"
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)
         GlassesDisplay3d.wideDetected = false
-        super.dismiss() // runs onStop while the lifecycle is still alive
-        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
-        viewModelStore.clear()
+        try {
+            super.dismiss() // Android calls onStop while the lifecycle is still alive.
+        } finally {
+            if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+                lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+            }
+            viewModelStore.clear()
+        }
     }
 }

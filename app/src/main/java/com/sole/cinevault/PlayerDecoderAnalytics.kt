@@ -28,6 +28,7 @@ internal fun PlayerDecoderAnalytics(
                 output: Any,
                 renderTimeMs: Long,
             ) {
+                com.sole.cinevault.glasses.GlassesTrace.event("first frame output=${System.identityHashCode(output)} time=$renderTimeMs")
                 onFirstVideoFrameRendered()
             }
 
@@ -45,6 +46,7 @@ internal fun PlayerDecoderAnalytics(
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
+                com.sole.cinevault.glasses.GlassesTrace.event("video decoder=$decoderName initMs=$initializationDurationMs")
                 onDecoderStatusChanged(
                     ActiveVideoDecoderStatus(
                         kind = classifyActiveVideoDecoder(

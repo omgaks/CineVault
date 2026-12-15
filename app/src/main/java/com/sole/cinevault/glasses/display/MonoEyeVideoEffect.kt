@@ -37,7 +37,6 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
         )
     }
 
-    private var contentScale = floatArrayOf(1f, 1f)
     private val scaledContent = FloatArray(2)
     private val pan = FloatArray(2)
     private var sourceHalfTexelY = 0f
@@ -53,12 +52,7 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
             return Size(inputWidth, inputHeight)
         }
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
-        val aspect = if (topBottom) 16f / 9f else inputWidth.toFloat() / inputHeight
-        val eyeAspect = 16f / 9f
-        contentScale = floatArrayOf(
-            minOf(1f, aspect / eyeAspect),
-            minOf(1f, eyeAspect / aspect),
-        )
+        val eyeAspect = ExternalViewportSessionState.outputAspect.coerceIn(1f, 3f)
         sourceHalfTexelY = 0.5f / inputHeight
         val height = (if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight).coerceIn(2, 1080)
         val eyeWidth = ((height * eyeAspect).toInt() / 2 * 2).coerceAtLeast(2)
@@ -70,17 +64,18 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
             program.use()
             program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
             val viewport = ExternalViewportSessionState.gpuTransform()
-            val screenScale = if (topBottom) 1f else GlassesScreenSize.renderScale * viewport.scale
-            pan[0] = if (topBottom) 0f else viewport.panX
-            pan[1] = if (topBottom) 0f else -viewport.panY
+            val screenScale = viewport.scale
+            val ratio = if (ExternalViewportSessionState.stretch) 1f else ExternalViewportSessionState.eyeAspect / ExternalViewportSessionState.outputAspect
+            pan[0] = viewport.panX
+            pan[1] = -viewport.panY
             program.setFloatUniform("uSideBySide", if (sideBySide) 1f else 0f)
             program.setFloatUniform("uHalfTexelX", sourceHalfTexelX)
             program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
             program.setFloatUniform("uSwapEyes", if ((topBottom || sideBySide) && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             program.setFloatUniform("uHalfTexelY", sourceHalfTexelY)
             program.setFloatsUniform("uPan", pan)
-            scaledContent[0] = contentScale[0] * screenScale
-            scaledContent[1] = contentScale[1] * screenScale
+            scaledContent[0] = minOf(1f, ratio) * screenScale
+            scaledContent[1] = minOf(1f, 1f / ratio) * screenScale
             program.setFloatsUniform("uContentScale", scaledContent)
             program.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)

@@ -269,8 +269,8 @@ class CineVaultNearbyRuntime(context: Context) {
                     else -> error("CineVault Nearby connection could not be verified.")
                 }
                 val connection = CineVaultRemoteConnection(device, endpoint, session)
+                val sharedCount = source.scan().size
                 reconnectStore.remember(connection)
-                val sharedCount = runCatching { source.scan().size }.getOrNull()
                 update {
                     it.copy(
                         enabled = true,
@@ -286,6 +286,18 @@ class CineVaultNearbyRuntime(context: Context) {
             } catch (t: Throwable) {
                 update { it.withError(t.message ?: "Could not connect to this CineVault device.") }
             }
+        }
+    }
+
+    internal fun libraryResult(source: CineVaultDirectNetworkSource, result: RemoteLibraryState) {
+        if (result.loading) return
+        update { old ->
+            val connection = old.remoteConnection
+            if (connection == null || !source.matches(connection)) old
+            else if (result.connected) old.copy(phase = CineVaultConnectPhase.CONNECTED,
+                remoteVideoCount = result.videos.size, message = null)
+            else old.copy(remoteConnection = null, remoteVideoCount = null)
+                .withError(result.errorMessage ?: "Library unavailable. Reconnect to the host.")
         }
     }
 

@@ -50,7 +50,7 @@ class PlaybackNavigationCoordinator(
     fun playNext() {
         val episodeList = getEpisodeList()
         val idx = episodeList.indexOfFirst { it.video.path == getCurrentVideo().path }
-        val next = episodeList.getOrNull(idx + 1)
+        val next = nextPlaylistIndex(idx, episodeList.size)?.let { episodeList[it] }
         if (next != null) {
             setCurrentMediaType(next.type); setCurrentVideo(next.video); onPlayNext(next); setEdgeSwipeHint("Next ▶")
         } else setEdgeSwipeHint("No next video")
@@ -141,7 +141,10 @@ class PlaybackNavigationCoordinator(
             trackUi.primaryLanguage,
             subtitleId ?: "cinevault-external",
         )
-        exoPlayer.setMediaItem(mediaItem, resumeAt)
+        val titled = mediaItem.buildUpon().setMediaMetadata(
+            mediaItem.mediaMetadata.buildUpon().setTitle(getCurrentVideo().name).build()
+        ).build()
+        exoPlayer.setMediaItem(titled, resumeAt)
         exoPlayer.prepare()
         playerItemHasSubtitle = subtitleUri != null
 

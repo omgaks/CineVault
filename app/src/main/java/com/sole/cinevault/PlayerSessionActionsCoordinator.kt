@@ -1,7 +1,6 @@
 package com.sole.cinevault
 
 import android.content.Context
-import android.widget.Toast
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 
@@ -71,11 +70,7 @@ class PlayerSessionActionsCoordinator(
             setSleepTimerActive(false)
             setSleepTimerRemainingMs(0L)
             exoPlayer.pause()
-            Toast.makeText(
-                context,
-                "Sleep timer — playback paused",
-                Toast.LENGTH_SHORT,
-            ).show()
+            CineVaultToast.show(context, "Sleep timer — playback paused")
         }
     }
 }

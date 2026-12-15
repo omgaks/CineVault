@@ -35,7 +35,7 @@ class HaloInteractionCoordinator(
         val pressStarted = sample.pressed && !lastPressed
         val precisionAtPressDown = pressStarted && lastStability.isStable
 
-        val dragEvents = if (sample.moveOnly) {
+        val dragEvents = if (sample.moveOnly && sample.pressed) {
             emptyList()
         } else {
             dragController.update(

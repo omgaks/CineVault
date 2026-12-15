@@ -250,18 +250,24 @@ class CineVaultDirectNetworkSource(
             )
         }
 
+    internal fun matches(connection: CineVaultRemoteConnection) =
+        endpoint == connection.endpoint && session == connection.session
+
     override suspend fun testConnection(): NetworkConnectionResult = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val request = Request.Builder()
                 .url(CineVaultLanProtocol.libraryUrl(endpoint))
                 .header("Authorization", CineVaultLanProtocol.bearerHeader(session))
-                .get()
-                .build()
+                .get().build()
             http.newCall(request).execute().use {
                 if (it.isSuccessful) NetworkConnectionResult.Connected
-                else NetworkConnectionResult.Failed("CineVault Nearby access is no longer authorized.")
+                else NetworkConnectionResult.Failed(nearbyFailure(it.code))
             }
-        }.getOrElse { NetworkConnectionResult.Failed("CineVault Nearby device is unavailable.") }
+        } catch (_: java.net.SocketTimeoutException) {
+            NetworkConnectionResult.Failed("Library timed out. Check Wi-Fi and host sharing.")
+        } catch (_: java.io.IOException) {
+            NetworkConnectionResult.Failed("Cannot reach library. Reconnect on the same network and check host sharing.")
+        }
     }
 
     override suspend fun scan(): List<NetworkVideo> = withContext(Dispatchers.IO) {
@@ -272,7 +278,7 @@ class CineVaultDirectNetworkSource(
             .build()
 
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("CineVault Nearby returned ${response.code}")
+            if (!response.isSuccessful) error(nearbyFailure(response.code))
             val raw = response.body?.string().orEmpty()
             val catalogue = parseDirectCatalogue(raw)
 
@@ -303,4 +309,10 @@ class CineVaultDirectNetworkSource(
     }
 
     override suspend fun getMetadata(video: NetworkVideo): VideoWithMetadata? = null
+}
+
+internal fun nearbyFailure(code: Int) = when (code) {
+    401, 403 -> "Access expired or revoked. Request approval again."
+    404, 410 -> "Library no longer published. Restart sharing on the host."
+    else -> "Host could not serve the library (HTTP $code). Retry."
 }

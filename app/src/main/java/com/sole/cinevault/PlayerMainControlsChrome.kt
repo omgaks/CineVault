@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Rational
-import android.widget.Toast
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -16,7 +15,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.sole.cinevault.library.VideoThumbnailHelper
 import com.sole.cinevault.segments.SmartSegment
 import com.sole.cinevault.segments.SmartSegmentResult
-import kotlinx.coroutines.CoroutineScope
 
 /**
  * Slice 59: main player chrome host.
@@ -29,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 internal fun BoxScope.PlayerMainControlsChrome(
     context: Context,
     activity: Activity?,
-    scope: CoroutineScope,
     player: ExoPlayer,
     haptics: HapticFeedback,
     currentMeta: VideoWithMetadata?,
@@ -224,11 +221,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
                         val enabled = !autoPlayEnabled
                         onAutoPlayEnabledChanged(enabled)
                         onShowControlsChanged(true)
-                        Toast.makeText(
-                            context,
-                            if (enabled) "Autoplay on" else "Autoplay off",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        CineVaultToast.show(context, if (enabled) "Autoplay on" else "Autoplay off")
                     },
                     audioActive = showAudioSelector,
                     onAudioClick = {
@@ -263,7 +256,6 @@ internal fun BoxScope.PlayerMainControlsChrome(
 
         PlayerTransportAndSmartControls(
             context = context,
-            scope = scope,
             player = player,
             haptics = haptics,
             currentVideoPath = currentVideoPath,

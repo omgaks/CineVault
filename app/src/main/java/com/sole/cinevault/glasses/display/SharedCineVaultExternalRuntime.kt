@@ -47,7 +47,23 @@ fun rememberSharedCineVaultExternalRuntime(
             enabled = enabled && appInForeground,
         )
 
-    runtime.apply(modeState)
+    // Window operations belong to committed compositions. A failed or lost
+    // Presentation must never leave the host surface hidden.
+    val lost = renderer.lostWindow
+    val initialLossCount = remember(runtime, modeState) { lost }
+    androidx.compose.runtime.LaunchedEffect(runtime, modeState, lost) {
+        if (modeState.active && lost != initialLossCount) {
+            runtime.release()
+            // At most one repair for an unsolicited dismissal on an unchanged display.
+            if (lost - initialLossCount > 1) return@LaunchedEffect
+            kotlinx.coroutines.delay(250)
+        }
+        val change = runtime.apply(modeState)
+        com.sole.cinevault.glasses.GlassesTrace.log(activity,
+            "route=${change.action} display=${modeState.externalDisplayId} connected=${modeState.externalDisplayConnected} foreground=$appInForeground enabled=$enabled lost=$lost")
+        val id = runtime.snapshot.externalDisplayId
+        if (id != null && !renderer.isAttachedTo(id)) runtime.release()
+    }
 
     DisposableEffect(runtime) {
         onDispose {
@@ -55,12 +71,15 @@ fun rememberSharedCineVaultExternalRuntime(
         }
     }
 
-    val snapshot = runtime.snapshot
+    return confirmedExternalSession(modeState, renderer::isAttachedTo)
+}
 
-    return SharedCineVaultExternalRuntimeState(
-        active = snapshot.externalCineVaultActive,
-        displayId = snapshot.externalDisplayId,
-    )
+internal fun confirmedExternalSession(
+    requested: GlassesDisplayModeState,
+    isShowing: (Int) -> Boolean,
+): SharedCineVaultExternalRuntimeState {
+    val id = requested.externalDisplayId?.takeIf { requested.active && isShowing(it) }
+    return SharedCineVaultExternalRuntimeState(active = id != null, displayId = id)
 }
 
 data class SharedCineVaultExternalRuntimeState(

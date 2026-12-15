@@ -408,6 +408,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             val settingsContext = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { StereoModePrefs.load(settingsContext) }
+            com.sole.cinevault.glasses.capture.CaptureButton()
             Text(text = "Glasses screen size", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -856,6 +857,13 @@ fun SettingsScreen(
 
     val aboutSection: @Composable () -> Unit = {
         GlassSectionCard(title = "About", subtitle = "Premium local cinema experience.", icon = Icons.Filled.Info, accent = AccentAbout) {
+            val details = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} · ${BuildConfig.BUILD_TYPE} · ${BuildConfig.BUILD_CHANNEL}\n${BuildConfig.BUILD_SHA}\n${android.os.Build.SUPPORTED_ABIS.firstOrNull()} · Android ${android.os.Build.VERSION.RELEASE} API ${android.os.Build.VERSION.SDK_INT}"
+            Text(details, color = TextBright, fontSize = CineType.Label)
+            androidx.compose.material3.TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                    android.content.ClipData.newPlainText("CineVault build", details))
+            }) { Text("Copy build diagnostics") }
+            Text("AndroidX Media3 · Apache 2.0 · See the project for FFmpeg build and licence information", color = TextMuted)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = AccentAbout, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
@@ -867,6 +875,7 @@ fun SettingsScreen(
                 color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
+            com.sole.cinevault.glasses.capture.CaptureButton()
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
                 GlassActionRow(
                     icon = Icons.Filled.Info, iconTint = AccentAbout,
@@ -970,7 +979,17 @@ fun SettingsScreen(
 
         // Crash log: Copy and Share keep it open. Clear asks twice.
         if (showCrashLog) {
-            val logText = remember(showCrashLog) { readCrashLog(context) }
+            var section by remember { mutableStateOf("Crashes") }
+            val trace = com.sole.cinevault.glasses.GlassesTrace
+            val logText by androidx.compose.runtime.produceState("", section) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    when (section) {
+                        "Session" -> trace.currentText()
+                        "History" -> trace.history(context)
+                        else -> readCrashLog(context)
+                    }
+                }
+            }
             var confirmClear by remember(showCrashLog) { mutableStateOf(false) }
             val closeLogFocusRequester = remember { FocusRequester() }
             if (isTelevision) {
@@ -996,6 +1015,14 @@ fun SettingsScreen(
                         CineCloseButton(onClick = { showCrashLog = false })
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Crashes", "Session", "History").forEach { label ->
+                            CineChip(text = label, selected = section == label, onClick = {
+                                confirmClear = false
+                                section = label
+                            })
+                        }
+                    }
                     Box(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         Text(
                             text = logText.ifBlank { "No crashes logged yet." },
@@ -1012,7 +1039,12 @@ fun SettingsScreen(
                     val onShareClick = { shareCrashReport(context, logText) }
                     val onClearLogClick = {
                         if (confirmClear) {
-                            clearCrashLog(context)
+                            when (section) {
+                                "Session" -> trace.clear()
+                                "History" -> java.io.File(context.noBackupFilesDir, "display-events")
+                                    .listFiles()?.filter { it.name != "${trace.session}.txt" }?.forEach { it.delete() }
+                                else -> clearCrashLog(context)
+                            }
                             showCrashLog = false
                         } else {
                             confirmClear = true

@@ -25,9 +25,21 @@ android {
         applicationId = "com.sole.cinevault"
         minSdk = 24
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // CI passes its run number so every release build is a newer version for Android.
         versionCode = System.getenv("CINEVAULT_BUILD_NUMBER")?.toIntOrNull() ?: 2
         versionName = "2.0"
+        val sourceSha = System.getenv("GITHUB_SHA")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+            ?: providers.exec { commandLine("git", "rev-parse", "HEAD"); isIgnoreExitValue = true }
+                .standardOutput.asText.get().trim().ifEmpty { "local" }
+        buildConfigField("String", "BUILD_SHA", "\"$sourceSha\"")
+        val channel = when {
+            System.getenv("GITHUB_REF_NAME")?.startsWith("test/") == true -> "Private test"
+            System.getenv("GITHUB_WORKFLOW") == "Build & Release CineVault APK" -> "Production"
+            System.getenv("GITHUB_ACTIONS") == "true" -> "CI"
+            else -> "Local"
+        }
+        buildConfigField("String", "BUILD_CHANNEL", "\"$channel\"")
 
         buildConfigField("String", "TMDB_TOKEN", "\"${localProperties.getProperty("TMDB_TOKEN", "")}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${localProperties.getProperty("OMDB_API_KEY", "")}\"")
@@ -207,12 +219,8 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-val debugUnitTestTasks = tasks.withType<Test>().matching {
-    name.contains("debug", ignoreCase = true)
-}
-
 val jacocoTestReport by tasks.registering(JacocoReport::class) {
-    dependsOn(debugUnitTestTasks)
+    dependsOn("testDebugUnitTest")
 
     reports {
         xml.required.set(true)
@@ -234,6 +242,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
 
     classDirectories.setFrom(
         files(
+            // AGP 9 built-in Kotlin and Java compiler outputs.
+            fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
+                exclude(coverageExclusions)
+            },
+            fileTree(layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes")) {
+                exclude(coverageExclusions)
+            },
             fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
                 exclude(coverageExclusions)
             },
@@ -243,6 +258,13 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
         ),
     )
     sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    doLast {
+        val xml = reports.xml.outputLocation.get().asFile.readText()
+        val lines = Regex("""<counter type="LINE" missed="(\d+)" covered="(\d+)"/>""")
+            .findAll(xml).lastOrNull() ?: error("JaCoCo report contains no line counters")
+        val (missed, covered) = lines.destructured
+        logger.lifecycle("JaCoCo line coverage: $covered of ${missed.toLong() + covered.toLong()}")
+    }
     executionData.setFrom(
         fileTree(layout.buildDirectory) {
             include("jacoco/testDebugUnitTest.exec")
@@ -251,6 +273,6 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
     )
 }
 
-debugUnitTestTasks.configureEach {
-    finalizedBy(jacocoTestReport)
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") finalizedBy(jacocoTestReport)
 }

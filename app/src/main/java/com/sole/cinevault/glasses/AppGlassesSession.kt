@@ -63,7 +63,7 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         enabled = lifecycle.isSessionEnabled,
     )
 
-    LaunchedEffect(externalDisplay.displayId, shared.active) {
+    LaunchedEffect(externalDisplay.displayId, shared.active, lifecycle.isSessionEnabled) {
         GlassesTrace.log(
             context,
             "session: display=${externalDisplay.displayId} connected=${externalDisplay.isConnected} " +
@@ -82,4 +82,5 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
+    com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
 }

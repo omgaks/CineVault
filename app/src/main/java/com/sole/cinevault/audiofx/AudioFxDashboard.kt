@@ -85,6 +85,15 @@ internal fun AudioFxDashboard(
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(10.dp))
         AudioStudioAmberHeader(enabled = controller.enabled)
+        val path = androidx.compose.runtime.produceState(
+            controller.pathStatus(), controller, controller.attachedSessionId, controller.enabled
+        ) {
+            while (true) {
+                value = controller.pathStatus()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        Text(path.value, color = TextBright, fontSize = 12.sp)
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(

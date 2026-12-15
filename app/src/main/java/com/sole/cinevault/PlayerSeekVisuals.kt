@@ -50,7 +50,7 @@ import com.sole.cinevault.ui.theme.*
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolean, seed: Int, onPreviewPositionChanged: (Long) -> Unit, onSeekFinished: (Long) -> Unit, markers: List<SeekMarker> = emptyList(), bufferedMs: Long = 0L, indexedFraction: Float = 1f, onScrub: (Long, Float) -> Unit = { _, _ -> }) {
+internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolean, seed: Int, onPreviewPositionChanged: (Long) -> Unit, onSeekFinished: (Long) -> Unit, onSeekCancelled: () -> Unit, markers: List<SeekMarker> = emptyList(), bufferedMs: Long = 0L, indexedFraction: Float = 1f, onScrub: (Long, Float) -> Unit = { _, _ -> }) {
     var localPosition by remember { mutableLongStateOf(position) }
     LaunchedEffect(position, isDragging) { if (!isDragging) localPosition = position }
     val haptic = LocalHapticFeedback.current
@@ -109,7 +109,7 @@ internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolea
                     onPreviewPositionChanged(localPosition)
                 },
                 onDragEnd = { onSeekFinished(localPosition) },
-                onDragCancel = { onSeekFinished(localPosition) }) }
+                onDragCancel = { localPosition = originMs; onSeekCancelled() }) }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cy = size.height / 2f

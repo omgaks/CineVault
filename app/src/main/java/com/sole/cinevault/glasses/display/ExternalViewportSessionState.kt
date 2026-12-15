@@ -24,7 +24,45 @@ internal data class ExternalVisibleFrame(
         get() = horizontalInsetFraction
 }
 
+internal enum class ScreenFit { AUTO, FILL, ORIGINAL, STRETCH }
+
+internal fun fittedScale(fit: ScreenFit, sourceAspect: Float, targetAspect: Float,
+                         sourceHeight: Int, targetHeight: Int): Float {
+    if (targetHeight <= 0 || sourceHeight <= 0 || sourceAspect <= 0f || targetAspect <= 0f) return 1f
+    val ratio = sourceAspect / targetAspect
+    return when (fit) {
+        ScreenFit.FILL -> maxOf(ratio, 1f / ratio)
+        ScreenFit.ORIGINAL -> sourceHeight.toFloat() / targetHeight * maxOf(1f, ratio)
+        else -> 1f
+    }
+}
+
 internal object ExternalViewportSessionState {
+    var fit by mutableStateOf(ScreenFit.AUTO)
+        private set
+    @Volatile var stretch = false
+        private set
+    var sourceHeight = 0
+    fun select(value: ScreenFit, dual: Boolean) {
+        fit = value
+        stretch = value == ScreenFit.STRETCH
+        val target = outputAspect * if (dual) 1f else 2f
+        val scale = fittedScale(value, eyeAspect, target, sourceHeight, viewportHeightPx)
+        publishTransform(ExternalViewportTransform(scale.coerceIn(.1f, 5f)))
+    }
+    @Volatile var eyeAspect = 16f / 9f
+    @Volatile var outputAspect = 16f / 9f
+    fun size(value: Float) = publishTransform(clampTransform(ExternalViewportTransform(value.coerceIn(MIN_SCALE, MAX_SCALE))))
+    private var movieActive = false
+    fun endMovie() { movieActive = false }
+    fun beginMovie() {
+        movieActive = true
+        fit = ScreenFit.AUTO
+        stretch = false
+        transform = ExternalViewportTransform()
+        publishGpuTransform()
+    }
+
     internal const val MIN_SCALE = 0.5f
     internal const val MAX_SCALE = 2f
 
@@ -78,7 +116,7 @@ internal object ExternalViewportSessionState {
 
         boundProfileName = profileName
         persistTransform = onTransformChanged
-        transform = clampTransform(restoredTransform ?: ExternalViewportTransform())
+        transform = clampTransform(if (movieActive) transform else restoredTransform ?: ExternalViewportTransform())
         publishGpuTransform()
     }
 
@@ -132,13 +170,15 @@ internal object ExternalViewportSessionState {
     }
 
     fun reset() {
+        fit = ScreenFit.AUTO
+        stretch = false
         publishTransform(ExternalViewportTransform())
     }
 
     private fun publishTransform(value: ExternalViewportTransform) {
         transform = value
         publishGpuTransform()
-        persistTransform?.invoke(value)
+        if (!movieActive) persistTransform?.invoke(value)
     }
 
     internal fun clampTransform(

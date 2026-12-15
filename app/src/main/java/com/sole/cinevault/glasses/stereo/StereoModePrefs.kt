@@ -1,6 +1,7 @@
 package com.sole.cinevault.glasses.stereo
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,17 +11,46 @@ internal object StereoModePrefs {
     private const val PREFS = "cinevault_glasses_stereo"
     private const val KEY = "mode"
     private const val SWAP_KEY = "swap_tab_eyes"
+    private val order = EyeOrder()
+    val swapRevision get() = order.revision
     @Volatile var swapTopBottomEyes = false
-        private set
+        private set(value) {
+            order.update(value)
+            field = value
+        }
     var swapEyesSelected by mutableStateOf(false)
         private set
+
+    var packing by mutableStateOf(PackingChoice.AUTO)
+        private set
+
+    fun selectPacking(context: Context, selection: PackingChoice) {
+        packing = selection
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("packing_$key", selection.name)
+        }
+    }
+
+    private var titleKey: String? = null
+
+    fun bindTitle(context: Context, path: String?) {
+        load(context)
+        titleKey = swapPreferenceKey(path)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = titleKey?.let { prefs.getString("packing_$it", null) }
+        packing = PackingChoice.entries.firstOrNull { it.name == saved } ?: PackingChoice.AUTO
+        val default = prefs.getBoolean(SWAP_KEY, false)
+        swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
+        swapEyesSelected = swapTopBottomEyes
+    }
 
     fun setSwapEyes(context: Context, enabled: Boolean) {
         load(context)
         swapTopBottomEyes = enabled
         swapEyesSelected = enabled
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(SWAP_KEY, enabled).apply()
+            .edit().putBoolean(titleKey ?: SWAP_KEY, enabled).apply()
     }
 
     private var loaded = false

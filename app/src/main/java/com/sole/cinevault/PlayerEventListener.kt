@@ -90,10 +90,15 @@ internal fun PlayerEventListener(
                     }
                 }
                 if (state == Player.STATE_ENDED) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
+                    if (!isStreamMedia) {
+                        com.sole.cinevault.library.clearPlaybackPosition(context, currentVideoPath)
+                        recordWatchHistory(context, currentVideoPath, cleanVideoTitle(currentVideoPath))
+                    }
                     onVideoEndedChanged(true)
                     if (autoPlayEnabled && episodeList.isNotEmpty()) {
                         val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
-                        val next = episodeList.getOrNull(index + 1)
+                        val next = nextPlaylistIndex(index, episodeList.size)?.let { episodeList[it] }
                         if (next != null) {
                             // A collection-page marathon gets the same "Up next" countdown TV episodes
                             // do (Cancel / Play now), instead of jumping straight to the next film.
@@ -126,6 +131,7 @@ internal fun PlayerEventListener(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the
                 // normal retry / software-fallback / error-screen logic must not run.
@@ -197,7 +203,10 @@ internal fun PlayerEventListener(
                     engineMode = playbackEngineMode,
                     softwareFallbackAvailable = softwareFallbackAvailable,
                 )
-                val recovery = routeRecoveryForFailure(
+                val recovery = if (invalidVarint(error)) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("extractor invalid varint · manual retry only")
+                    PlaybackRecoveryDecision(PlaybackRecoveryAction.FAIL, errorRetryCount)
+                } else routeRecoveryForFailure(
                     attribution = attribution,
                     recovery = baseRecovery,
                 )
@@ -215,7 +224,7 @@ internal fun PlayerEventListener(
                         onErrorRetryCountChanged(recovery.nextRetryCount)
                         scope.launch {
                             delay(1000L * recovery.nextRetryCount)
-                            onRetryPlayback(trackUi.originalUri, positionAtError)
+                            if (player.playerError === error) onRetryPlayback(trackUi.originalUri, positionAtError)
                         }
                     }
                     PlaybackRecoveryAction.SWITCH_TO_SOFTWARE -> {
@@ -227,7 +236,9 @@ internal fun PlayerEventListener(
                         val streamPrefix = if (attribution.rendererFailure) {
                             "${playbackFailureStreamLabel(attribution)}: "
                         } else ""
-                        onPlayerErrorMessageChanged(streamPrefix + friendlyPlaybackError(error))
+                        onPlayerErrorMessageChanged(if (invalidVarint(error))
+                            "Could not read a container element. Retry starts up to 30 seconds earlier. Progress retained."
+                            else streamPrefix + friendlyPlaybackError(error))
                         onPlayingChanged(false)
                     }
                 }

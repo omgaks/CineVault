@@ -127,6 +127,7 @@ internal fun PlayerTimelineEffects(
 
             if (
                 !isStreamMedia &&
+                player.playbackState == androidx.media3.common.Player.STATE_READY &&
                 current > 5000L &&
                 current < total - 5000L
             ) {

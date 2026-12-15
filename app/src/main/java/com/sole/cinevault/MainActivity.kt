@@ -17,13 +17,10 @@ import com.sole.cinevault.tvmode.TvShelfItem
 import com.sole.cinevault.glasses.AppCinemaVoidPad
 import com.sole.cinevault.glasses.ExternalPlayRequest
 import com.sole.cinevault.glasses.GlassesFilmOwner
-import com.sole.cinevault.glasses.LocalAppGlassesSession
-import com.sole.cinevault.glasses.shouldOpenFilmOnGlasses
 import com.sole.cinevault.glasses.BrowseRoute
 import com.sole.cinevault.glasses.ProvideAppGlassesSession
 import com.sole.cinevault.glasses.browseRouteFromSession
 import com.sole.cinevault.glasses.shouldFollowMirror
-import com.sole.cinevault.glasses.rememberExternalDisplayState
 import com.sole.cinevault.glasses.tutorial.GlassesFirstRunTutorial
 import com.sole.cinevault.glasses.tutorial.GlassesGestureTutorialScreen
 import com.sole.cinevault.glasses.tutorial.hasSeenGlassesFirstRunTutorial
@@ -199,7 +196,17 @@ class MainActivity : FragmentActivity() {
     // screen pauses normal playback so audio never continues unexpectedly
     // in the background. Explicit Picture-in-Picture is the exception —
     // PiP remains a visible playback mode and is allowed to continue.
+    private var stallProbe: kotlinx.coroutines.Job? = null
+
+    override fun onStart() {
+        super.onStart()
+        stallProbe = com.sole.cinevault.glasses.monitorForeground()
+    }
+
     override fun onStop() {
+        stallProbe?.cancel()
+        stallProbe = null
+        com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
             CineVaultPlayerHolder.currentPlayer?.pause()
         }
@@ -467,7 +474,7 @@ fun CineVaultApp() {
 
     // G6B-3: app-wide first-run glasses onboarding. This watches the same
     // external-display state as playback, but does not alter player behavior.
-    val glassesDisplay by rememberExternalDisplayState()
+    val glassesDisplay = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.display
     var showGlassesFirstRunTutorial by remember {
         mutableStateOf(false)
     }
@@ -497,8 +504,8 @@ fun CineVaultApp() {
         if (introReplayStamp != 0L && isHostCopy) showGlassesFirstRunTutorial = true
     }
 
-    LaunchedEffect(glassesDisplay.isConnected) {
-        if (glassesDisplay.isConnected && !hasSeenGlassesFirstRunTutorial(context)) {
+    LaunchedEffect(glassesDisplay?.isConnected == true) {
+        if (glassesDisplay?.isConnected == true && !hasSeenGlassesFirstRunTutorial(context)) {
             showGlassesFirstRunTutorial = true
         }
     }
@@ -525,7 +532,7 @@ fun CineVaultApp() {
     }
     // Folder or NAS sync runs quietly once the library is known, when it is set up.
     LaunchedEffect(allLibraryVideos.isNotEmpty()) {
-        if (allLibraryVideos.isNotEmpty()) {
+        if (isHostCopy && allLibraryVideos.isNotEmpty()) {
             kotlinx.coroutines.delay(5_000)
             com.sole.cinevault.sync.FolderSync.autoRun(context)
             com.sole.cinevault.sync.WifiSync.autoRun(context)
@@ -540,20 +547,30 @@ fun CineVaultApp() {
     val current = backStack.last()
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
 
-    // With glasses connected, a film opens in the glasses copy of the app (the real player
-    // screen, on the glasses) and this tablet stays the touchpad. The glasses copy itself
-    // has no session of its own, so it keeps pushing the player onto its own stack.
-    val filmOnGlassesSession = LocalAppGlassesSession.current
+    // Keep the composable owning playback at a stable call site, independent
+    // of browse navigation while the tablet is used beside a projected film.
+    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    var movie by remember { mutableStateOf<Destination.Player?>(null) }
+    var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
+        mutableStateOf(false)
+    }
+    val tablet = com.sole.cinevault.glasses.TabletNavigation(movie != null, externalSession?.active == true, useTablet)
+    val visibleRoute = movie?.takeIf { tablet.showPlayerRoute } ?: current
+
+    // A Presentation may disappear at any time. Only the host owns a player route.
     fun push(dest: Destination) {
         // Areas a Kids profile can never open.
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids &&
             (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
                 dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
         ) return
-        if (dest is Destination.Player &&
-            shouldOpenFilmOnGlasses(isHostCopy, filmOnGlassesSession?.active == true)
-        ) {
-            GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+        if (dest is Destination.Player) {
+            if (isHostCopy) {
+                movie = dest
+                useTablet = false
+            } else {
+                GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+            }
         } else {
             backStack = backStack + dest
         }
@@ -572,13 +589,26 @@ fun CineVaultApp() {
         sessionAppState.onTabSelected(index)
         backStack = listOf(Destination.Tab(index))
     }
-    fun replaceTop(dest: Destination) { backStack = backStack.dropLast(1) + dest }
+    fun replaceTop(dest: Destination) {
+        when {
+            dest is Destination.Player -> push(dest)
+            tablet.showPlayerRoute -> {
+                // Voice "open" replaces the visible player, preserving the browse stack.
+                if (tablet.connected) useTablet = true else movie = null
+                push(dest)
+            }
+            else -> backStack = backStack.dropLast(1) + dest
+        }
+    }
 
-    // Glasses copy: open the film the tablet asked for.
+    // Consume an external selection even if the display unplugged in the meantime.
     val pendingFilm = GlassesFilmOwner.request
     LaunchedEffect(pendingFilm) {
-        if (!isHostCopy && pendingFilm != null) {
-            GlassesFilmOwner.take()?.let { push(Destination.Player(it.video, it.mediaType, it.episodeList)) }
+        if (isHostCopy && pendingFilm != null) {
+            GlassesFilmOwner.take()?.let {
+                val next = Destination.Player(it.video, it.mediaType, it.episodeList)
+                if (visibleRoute is Destination.Player) replaceTop(next) else push(next)
+            }
         }
     }
 
@@ -586,7 +616,7 @@ fun CineVaultApp() {
     // composition to the same top-level tab. Do not touch deeper destinations
     // unless the shared tab identity actually changed.
     LaunchedEffect(sessionSnapshot.selectedTab) {
-        if (activeTabIndex != sessionSnapshot.selectedTab) {
+        if (visibleRoute !is Destination.Player && activeTabIndex != sessionSnapshot.selectedTab) {
             backStack = listOf(Destination.Tab(sessionSnapshot.selectedTab))
         }
     }
@@ -596,8 +626,8 @@ fun CineVaultApp() {
     // the existing backStack remains the source of truth while the display
     // session learns what CineVault is showing. We do not reconstruct model
     // objects from keys or create a second navigation stack for glasses.
-    LaunchedEffect(current) {
-        when (val destination = current) {
+    LaunchedEffect(visibleRoute) {
+        when (val destination = visibleRoute) {
             is Destination.Detail ->
                 sessionAppState.onDetailSelected(
                     sessionKeys.detail(destination.item.video.path)
@@ -632,13 +662,14 @@ fun CineVaultApp() {
         sessionSnapshot.selectedVideoKey,
         libraryVideos.size,
     ) {
+        if (visibleRoute is Destination.Player) return@LaunchedEffect
         val target = browseRouteFromSession(
             selectedTab = sessionSnapshot.selectedTab,
             videoKey = sessionSnapshot.selectedVideoKey,
             detailKey = sessionSnapshot.selectedDetailKey,
             tvGroupKey = sessionSnapshot.selectedTvGroupKey,
         )
-        val local = when (val top = current) {
+        val local = when (val top = visibleRoute) {
             is Destination.Tab -> BrowseRoute.Tab(top.index)
             is Destination.Detail -> BrowseRoute.Detail(top.item.video.path)
             is Destination.TvShow -> BrowseRoute.TvGroup(top.group.showName)
@@ -735,14 +766,19 @@ fun CineVaultApp() {
     // Settings) exited the app immediately. Now: pop any pushed screen first
     // (unchanged), then if sitting at a tab's root and it's not Home, fall
     // back to Home instead of exiting — only Home's own root actually exits.
-    BackHandler(enabled = backStack.size > 1 || activeTabIndex != 0) {
-        if (backStack.size > 1) pop() else switchTab(0)
+    BackHandler(enabled = movie != null || backStack.size > 1 || activeTabIndex != 0) {
+        when {
+            tablet.showPlayerRoute -> movie = null
+            backStack.size > 1 -> pop()
+            activeTabIndex != 0 -> switchTab(0)
+            else -> useTablet = false
+        }
     }
 
     // FIX: Only the player screen should be immersive (nav bar hidden).
     // Every other screen (Home/Library/Search/Settings) must show normal system bars.
     val activity = context.findCineActivity()
-    val isPlayerActive = current is Destination.Player
+    val isPlayerActive = visibleRoute is Destination.Player
 
     LaunchedEffect(isPlayerActive) {
         // The glasses copy shares the tablet's activity; its film must not hide the tablet's bars.
@@ -777,24 +813,19 @@ fun CineVaultApp() {
                 .weight(1f)
                 .fillMaxHeight()
         ) {
-            when (val dest = current) {
-                is Destination.Player -> {
-                    VideoPlayerScreen(
-                        video = dest.video,
-                        episodeList = dest.episodeList,
-                        mediaType = dest.mediaType,
-                        onBack = { pop() },
-                        onPlayNext = { nextVideo ->
-                            // Advancing to the next episode/video REPLACES the
-                            // current Player entry rather than pushing a new
-                            // one — otherwise Back during a long autoplay
-                            // binge would have to step through every
-                            // previously auto-played episode one at a time.
-                            replaceTop(Destination.Player(nextVideo.video, nextVideo.type, dest.episodeList))
-                        }
-                    )
-                }
-
+            movie?.let { playing ->
+                VideoPlayerScreen(
+                    video = playing.video,
+                    episodeList = playing.episodeList,
+                    mediaType = playing.mediaType,
+                    onBack = { movie = null },
+                    onPlayNext = { nextVideo ->
+                        movie = Destination.Player(nextVideo.video, nextVideo.type, playing.episodeList)
+                    },
+                )
+            }
+            when (val dest = visibleRoute) {
+                is Destination.Player -> Unit
                 is Destination.TvShow -> {
                     TvShowDetailScreen(
                         group = dest.group,
@@ -1205,7 +1236,7 @@ fun CineVaultApp() {
             NetworkLibraryRootOverlay(
                 connection = remoteConnection,
                 isPlayerActive = isPlayerActive,
-                isRemoteLibraryActive = current is Destination.RemoteLibrary,
+                isRemoteLibraryActive = visibleRoute is Destination.RemoteLibrary,
                 onOpenLibrary = { connection ->
                     val source = CineVaultDirectNetworkSource(
                         displayName = connection.device.displayName,
@@ -1228,7 +1259,7 @@ fun CineVaultApp() {
                 films = talkFilms,
                 buttonVisible = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY &&
                     ((isPlayerActive && !isTelevision && VoicePlayerRegistry.current != null) ||
-                    (!isPlayerActive && !isTelevision && current is Destination.Tab &&
+                    (!isPlayerActive && !isTelevision && visibleRoute is Destination.Tab &&
                         (activeTabIndex == 0 || activeTabIndex == 1))),
                 onPlay = { key ->
                     homeVisibleVideos.firstOrNull { it.video.path == key }?.let { item ->
@@ -1280,6 +1311,6 @@ fun CineVaultApp() {
     if (!showGlassesFirstRunTutorial &&
         LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     ) {
-        AppCinemaVoidPad()
+        AppCinemaVoidPad(tablet) { useTablet = it }
     }
 }

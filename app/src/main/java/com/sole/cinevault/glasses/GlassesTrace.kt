@@ -1,30 +1,107 @@
 package com.sole.cinevault.glasses
 
 import android.content.Context
-import com.sole.cinevault.CRASH_LOG_FILE_NAME
+import android.os.Build
+import com.sole.cinevault.BuildConfig
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.*
 
-/**
- * Small breadcrumb trail for glasses mode. Lines go into the same in-app log that Settings
- * shows ("View Crash Log"), so a glasses problem can be diagnosed without Logcat.
- * Never throws and never blocks playback.
- */
+internal class DiagnosticBuffer(private val limit: Int = 250) {
+    private val entries = ArrayDeque<String>()
+    @Synchronized fun append(line: String) {
+        if (entries.size == limit) entries.removeFirst()
+        entries.addLast(line.take(512))
+    }
+    @Synchronized fun text() = entries.joinToString("\n")
+    @Synchronized fun clear() = entries.clear()
+}
+
+/** Only fixed event vocabulary, opaque IDs, dimensions and counters. Never pass media names,
+ * URLs, exception messages, device display names, pairing payloads or subtitle text here. */
 internal object GlassesTrace {
-    private const val MAX_BYTES = 50_000
-    private val lock = Any()
+    val session = UUID.randomUUID().toString().take(8)
+    val build get() = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} ${BuildConfig.BUILD_SHA} " +
+        "${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT} session=$session"
+    private val buffer = DiagnosticBuffer()
+    private val updates = Channel<File>(Channel.CONFLATED)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var directory: File? = null
+    @Volatile var playback = "-"
+    @Volatile var presentation = "-"
+    @Volatile private var recording: DiagnosticBuffer? = null
+    @Volatile private var started = 0L
 
-    fun log(context: Context, message: String) {
-        runCatching {
-            synchronized(lock) {
-                val file = File(context.applicationContext.filesDir, CRASH_LOG_FILE_NAME)
-                val stamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                val existing = if (file.exists()) file.readText() else ""
-                val trimmed = if (existing.length > MAX_BYTES) existing.takeLast(MAX_BYTES) else existing
-                file.writeText(trimmed + "\n[glasses $stamp] $message")
+    init {
+        scope.launch {
+            for (dir in updates) {
+                try {
+                    dir.mkdirs()
+                    val current = File(dir, "$session.txt")
+                    dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)
+                        ?.filter { it != current }?.forEach { it.delete() }
+                    current.writeText(currentText())
+                } catch (_: java.io.IOException) {
+                    android.util.Log.w("GlassesTrace", "Could not persist diagnostics")
+                }
+                delay(750)
             }
         }
+    }
+
+    fun currentText() = "$build\n${buffer.text()}"
+    fun history(context: Context): String = File(context.noBackupFilesDir, "display-events").listFiles()
+        ?.filter { it.name != "$session.txt" }?.sortedByDescending { it.lastModified() }
+        ?.take(3)?.joinToString("\n") {
+            try { it.readText() } catch (_: java.io.IOException) { "Session unavailable" }
+        }.orEmpty()
+
+    fun clear() {
+        buffer.clear()
+        directory?.let { updates.trySend(it) }
+    }
+
+    @Volatile private var paused = false
+    val collecting get() = recording != null && !paused
+    private var lastPoint = 0L
+    fun pointer(x: Float, y: Float, pressed: Boolean, move: Boolean) {
+        if (recording == null || paused) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (pressed && now - lastPoint < 150) return
+        lastPoint = now
+        recording?.append("+${now-started}ms halo x=${(x*1000).toInt()} y=${(y*1000).toInt()} pressed=$pressed move=$move")
+    }
+    fun pauseRecording(value: Boolean) {
+        if (value) event("capture paused")
+        paused = value
+        if (!value) event("capture resumed")
+    }
+    fun startRecording() {
+        paused = false
+        started = android.os.SystemClock.elapsedRealtime()
+        recording = DiagnosticBuffer(1200)
+        event("trace started")
+    }
+    fun finishRecording(): String {
+        paused = false
+        event("trace stopped")
+        val result = "$build\n${recording?.text().orEmpty()}"
+        recording = null
+        return result
+    }
+
+    fun log(context: Context, message: String) {
+        directory = File(context.applicationContext.noBackupFilesDir, "display-events")
+        event(message)
+    }
+
+    fun event(message: String) {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT).format(Date())
+        val line = "$stamp player=$playback window=$presentation $message"
+        buffer.append(line)
+        if (!paused) recording?.append("+${android.os.SystemClock.elapsedRealtime() - started}ms $line")
+        directory?.let { updates.trySend(it) }
     }
 }
