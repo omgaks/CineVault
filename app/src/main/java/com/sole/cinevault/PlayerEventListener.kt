@@ -126,6 +126,7 @@ internal fun PlayerEventListener(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the
                 // normal retry / software-fallback / error-screen logic must not run.

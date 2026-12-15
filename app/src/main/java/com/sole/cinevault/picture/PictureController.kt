@@ -653,6 +653,7 @@ class PictureEnhanceController(
      * is already prepared, because the renderer builds its effect pipeline when it is enabled.
      */
     private fun installPipeline(restart: Boolean) {
+        com.sole.cinevault.glasses.GlassesTrace.event("install restart=$restart dual=$monoEyeRequested sbs=$nativeSbsRequested tb=$topBottomRequested")
         try {
             val needsRestart = restart && player.playbackState != Player.STATE_IDLE
             val resumeAt = player.currentPosition.coerceAtLeast(0L)
