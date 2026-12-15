@@ -933,14 +933,9 @@ fun VideoPlayerScreen(
     val showPrevNextButtons = episodeRuntime.showPrevNextButtons
     val hasNextVideo = episodeRuntime.hasNextVideo
 
-    // When a film or episode finishes and nothing is queued to play next, leave the player
-    // for the page it was opened from (the episode list, or the library for a film) so the
-    // next thing can be picked there, instead of parking on a replay button.
-    LaunchedEffect(isVideoEnded, autoPlayEnabled, hasNextVideo) {
-        if (isVideoEnded && !(autoPlayEnabled && hasNextVideo)) {
-            kotlinx.coroutines.delay(900)
-            if (isVideoEnded) latestOnBack()
-        }
+    // Ended playback stays actionable until replay, navigation or autoplay.
+    LaunchedEffect(isVideoEnded, chromeUi.showControls) {
+        if (isVideoEnded) chromeUi.showControls = true
     }
 
     // A film flagged as having a scene after the credits but with no exact time: work out
@@ -1483,7 +1478,13 @@ fun VideoPlayerScreen(
             },
             onPositionChanged = { position = it },
             onShowTopBarChanged = { chromeUi.showTopBar = it },
-            onVideoEndedChanged = { isVideoEnded = it },
+            onVideoEndedChanged = { ended ->
+                if (!ended && isVideoEnded) {
+                    pendingNextEpisode = null
+                    showNextEpisodeOverlay = false
+                }
+                isVideoEnded = ended
+            },
             onAutoPlayEnabledChanged = { autoPlayEnabled = it },
             onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
             onMenuTouch = { menuTouchKey++ },

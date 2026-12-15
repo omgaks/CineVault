@@ -90,10 +90,15 @@ internal fun PlayerEventListener(
                     }
                 }
                 if (state == Player.STATE_ENDED) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
+                    if (!isStreamMedia) {
+                        com.sole.cinevault.library.clearPlaybackPosition(context, currentVideoPath)
+                        recordWatchHistory(context, currentVideoPath, cleanVideoTitle(currentVideoPath))
+                    }
                     onVideoEndedChanged(true)
                     if (autoPlayEnabled && episodeList.isNotEmpty()) {
                         val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
-                        val next = episodeList.getOrNull(index + 1)
+                        val next = nextPlaylistIndex(index, episodeList.size)?.let { episodeList[it] }
                         if (next != null) {
                             // A collection-page marathon gets the same "Up next" countdown TV episodes
                             // do (Cancel / Play now), instead of jumping straight to the next film.
