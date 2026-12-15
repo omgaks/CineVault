@@ -27,6 +27,7 @@ internal data class PlayerEpisodeRuntime(
  */
 @Composable
 internal fun rememberPlayerEpisodeRuntime(
+    allowAutoplay: Boolean,
     smartSegmentRepository: SmartSegmentRepository,
     currentVideo: VideoFile,
     episodeList: List<VideoWithMetadata>,
@@ -82,7 +83,7 @@ internal fun rememberPlayerEpisodeRuntime(
         duration = duration,
         currentVideoPath = currentVideo.path,
         episodeList = episodeList,
-        isCurrentTvShow = isCurrentTvShow,
+        isCurrentTvShow = isCurrentTvShow && allowAutoplay,
         showNextEpisodeOverlay = showNextEpisodeOverlay,
         nextEpisodeDismissed = nextEpisodeDismissed,
         creditsStartMs = smartPlaybackSegments.creditsSegment?.startMs,
@@ -112,7 +113,15 @@ internal fun rememberPlayerEpisodeRuntime(
         )
     }
 
-    LaunchedEffect(showNextEpisodeOverlay, pendingNextEpisode) {
+    LaunchedEffect(showNextEpisodeOverlay, pendingNextEpisode, currentVideo.path, allowAutoplay) {
+        if (!allowAutoplay) {
+            if (showNextEpisodeOverlay) {
+                onShowNextEpisodeOverlayChanged(false)
+                onPendingNextEpisodeChanged(null)
+                onNextEpisodeCountdownChanged(0)
+            }
+            return@LaunchedEffect
+        }
         if (nextEpisodeCoordinator.shouldRunCountdown()) {
             var count = 15
             while (count > 0) {

@@ -157,7 +157,6 @@ class PlaybackNavigationCoordinator(
             externalSubtitleSelector?.disarm()
         }
 
-        exoPlayer.playWhenReady = autoplay
     }
 
     /** Gives subtitle rendering back to ExoPlayer after the overlay could not read a file. */

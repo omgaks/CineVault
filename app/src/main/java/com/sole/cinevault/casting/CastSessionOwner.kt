@@ -116,7 +116,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                     val movie = mutableMovie.value
                     val snapshot = mutableReceiverState.value
                     if (active != null && movie != null && snapshot != null &&
-                        snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
+                        snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED)) {
                         if (recoveryAttempts >= 2) {
                             stop(Phase.FAILED)
                             break
@@ -245,6 +245,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                 if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE &&
                     status.idleReason == com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED) {
                     mutableFinishedMovie.value = mutableMovie.value
+                    lastConfirmedCheckpoint = null
                 } else if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING) {
                     mutableFinishedMovie.value = null
                     consumedCompletion = null
@@ -268,7 +269,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         }.getOrNull()
         val snapshot = mutableReceiverState.value
         val movie = mutableMovie.value
-        if (movie != null && snapshot != null && snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED, ReceiverStatus.BUFFERING)) {
+        if (movie != null && snapshot != null && snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED)) {
             lastConfirmedCheckpoint = RecoveryCheckpoint(movie, snapshot.positionMs, snapshot.status != ReceiverStatus.PAUSED)
         }
     }
@@ -290,6 +291,13 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         val duration = client.streamDuration
         val target = positionMs.coerceAtLeast(0L).let { if (duration > 0) it.coerceAtMost(duration) else it }
         client.seek(com.google.android.gms.cast.MediaSeekOptions.Builder().setPosition(target).build())
+        true
+    }.getOrDefault(false)
+
+    fun remoteMute(muted: Boolean): Boolean = runCatching {
+        if (controlledClient() == null) return false
+        val session = receiverSession ?: return false
+        session.setMute(muted)
         true
     }.getOrDefault(false)
 

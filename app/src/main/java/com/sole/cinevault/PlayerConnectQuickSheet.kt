@@ -82,6 +82,8 @@ internal fun BoxScope.PlayerConnectWindow(
     val activeMediaId by owner.activeMediaId.collectAsState()
     var switchingMovie by remember(owner) { mutableStateOf(false) }
     val activationScope = rememberCoroutineScope()
+    val dlnaBusy by rememberUpdatedState(dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
+        dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
     val latestPlayback by rememberUpdatedState(currentPlayback)
     val latestConfirmation by rememberUpdatedState(onCastConfirmed)
     val latestReturn by rememberUpdatedState(onReturnToLocal)
@@ -150,7 +152,7 @@ internal fun BoxScope.PlayerConnectWindow(
             onStartCast = { selectedScope, movies, folders ->
                 val session = castRuntime.connectedSession()
                 val snapshot = currentPlayback?.invoke()
-                if (!preparing && session != null && snapshot != null) {
+                if (!dlnaBusy && !preparing && session != null && snapshot != null) {
                     preparing = true
                     activationError = null
                     activationScope.launch {
@@ -164,7 +166,7 @@ internal fun BoxScope.PlayerConnectWindow(
                             }
                             if (request == null) {
                                 activationError = "Current movie is unavailable or outside the selected scope."
-                            } else if (castRuntime.connectedSession() !== session || latestPlayback?.invoke()?.path != snapshot.path) {
+                            } else if (dlnaBusy || castRuntime.connectedSession() !== session || latestPlayback?.invoke()?.path != snapshot.path) {
                                 activationError = "Movie or receiver changed. Try again."
                             } else {
                                 val latest = latestPlayback?.invoke() ?: error("Playback unavailable")
@@ -180,7 +182,7 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStartDlna = onStartDlna, dlnaPhase = dlnaPhase, dlnaReceiverStatus = dlnaReceiverStatus, onStopDlna = onStopDlna, onStopCast = {
+            }, onStartDlna = if (preparing || ownerPhase !in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.DISCONNECTED, CastSessionOwner.Phase.FAILED)) null else onStartDlna, dlnaPhase = dlnaPhase, dlnaReceiverStatus = dlnaReceiverStatus, onStopDlna = onStopDlna, onStopCast = {
                 pendingHandoverPath = null
                 val path = handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {

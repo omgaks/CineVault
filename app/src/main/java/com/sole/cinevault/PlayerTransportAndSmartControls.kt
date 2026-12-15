@@ -241,7 +241,9 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 onDlnaPlayPause()
                 onShowControlsChanged(true)
             } else if (castActive) {
-                if (isPlaying) castOwner?.remotePause() else castOwner?.remotePlay()
+                val finished = castOwner?.finishedMovie?.value
+                if (finished != null) castOwner?.switchMovie(finished.id, 0L, true) {}
+                else if (isPlaying) castOwner?.remotePause() else castOwner?.remotePlay()
                 onShowControlsChanged(true)
             } else if (isVideoEnded) {
                 player.seekTo(0)

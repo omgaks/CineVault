@@ -89,16 +89,20 @@ internal fun PlayerEventListener(
                         }
                     }
                 }
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && player.receiverTransport()?.remote != true &&
+                    player.playerError == null && player.currentMediaItem != null && player.duration > 0L) {
                     com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
                     if (!isStreamMedia) {
-                        com.sole.cinevault.library.clearPlaybackPosition(context, currentVideoPath)
-                        recordWatchHistory(context, currentVideoPath, cleanVideoTitle(currentVideoPath))
+                        recordCompletion(context, currentVideoPath)
                     }
                     onVideoEndedChanged(true)
-                    if (autoPlayEnabled && episodeList.isNotEmpty()) {
-                        val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
-                        val next = nextPlaylistIndex(index, episodeList.size)?.let { episodeList[it] }
+                    val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
+                    val nextIndex = completedNextIndex(autoPlayEnabled, index, episodeList.size)
+                    if (nextIndex == null) {
+                        player.pause()
+                        player.seekTo(0L)
+                    } else {
+                        val next = episodeList.getOrNull(nextIndex)
                         if (next != null) {
                             // A collection-page marathon gets the same "Up next" countdown TV episodes
                             // do (Cancel / Play now), instead of jumping straight to the next film.
@@ -127,6 +131,11 @@ internal fun PlayerEventListener(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && player.receiverTransport()?.remote == true) {
+                    player.pause()
+                    return
+                }
+                if (isPlaying) onVideoEndedChanged(false)
                 onPlayingChanged(isPlaying)
             }
 

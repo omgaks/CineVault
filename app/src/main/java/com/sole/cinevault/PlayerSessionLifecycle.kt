@@ -77,7 +77,7 @@ internal fun PlayerSessionLifecycle(
 
     DisposableEffect(player) {
         onDispose {
-            resumeCheckpoint(player.currentPosition, player.playbackState == androidx.media3.common.Player.STATE_ENDED, currentIsStreamMedia)?.let {
+            if (canWriteLocalCheckpoint(player.receiverTransport()?.remote == true, player.playbackState == androidx.media3.common.Player.STATE_ENDED, currentIsStreamMedia) && player.currentPosition > 0L) player.currentPosition.let {
                 savePlaybackPosition(context, currentVideoPath, it)
             }
             audioFxController.stopAutoSwitching()

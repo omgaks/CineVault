@@ -35,7 +35,20 @@ import androidx.media3.common.Player
  * them still safely falls through to the app's existing "No next video" /
  * "No previous video" handling rather than doing anything wrong.
  */
-class CineVaultForwardingPlayer(player: Player) : ForwardingPlayer(player) {
+class CineVaultForwardingPlayer(private val delegatePlayer: Player) : ForwardingPlayer(delegatePlayer) {
+    private val remote get() = delegatePlayer.receiverTransport()
+    override fun play() { if (remote?.play() != true) super.play() }
+    override fun pause() { if (remote?.pause() != true) super.pause() }
+    override fun setPlayWhenReady(value: Boolean) {
+        if (value) play() else pause()
+    }
+    override fun seekTo(positionMs: Long) { if (remote?.seek(positionMs) != true) super.seekTo(positionMs) }
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (remote?.seek(positionMs) != true) super.seekTo(mediaItemIndex, positionMs)
+    }
+    override fun seekBack() { if (remote?.skip(-seekBackIncrement) != true) super.seekBack() }
+    override fun seekForward() { if (remote?.skip(seekForwardIncrement) != true) super.seekForward() }
+
 
     override fun getAvailableCommands(): Player.Commands {
         return super.getAvailableCommands().buildUpon()
@@ -60,18 +73,18 @@ class CineVaultForwardingPlayer(player: Player) : ForwardingPlayer(player) {
     override fun hasPreviousMediaItem(): Boolean = true
 
     override fun seekToNext() {
-        CineVaultPlayerHolder.onNextRequested?.invoke()
+        if (remote?.episode(1) != true) CineVaultPlayerHolder.onNextRequested?.invoke()
     }
 
     override fun seekToNextMediaItem() {
-        CineVaultPlayerHolder.onNextRequested?.invoke()
+        if (remote?.episode(1) != true) CineVaultPlayerHolder.onNextRequested?.invoke()
     }
 
     override fun seekToPrevious() {
-        CineVaultPlayerHolder.onPreviousRequested?.invoke()
+        if (remote?.episode(-1) != true) CineVaultPlayerHolder.onPreviousRequested?.invoke()
     }
 
     override fun seekToPreviousMediaItem() {
-        CineVaultPlayerHolder.onPreviousRequested?.invoke()
+        if (remote?.episode(-1) != true) CineVaultPlayerHolder.onPreviousRequested?.invoke()
     }
 }

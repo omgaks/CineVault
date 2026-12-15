@@ -6,7 +6,7 @@ import java.security.SecureRandom
 
 /** In-memory capability for one selected receiver session; never persisted or logged. */
 class CastMediaAuthorization(
-    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     private data class Grant(
         val digest: ByteArray,

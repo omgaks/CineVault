@@ -79,3 +79,9 @@ fun loadWatchHistoryItems(
     val videoMap = videos.associateBy { it.video.path }
     return loadWatchHistory(context).mapNotNull { entry -> videoMap[entry.videoPath] }
 }
+
+/** Only call on authoritative decoder EOS or a confirmed Cast FINISHED event. */
+internal fun recordCompletion(context: Context, path: String) {
+    com.sole.cinevault.library.clearPlaybackPosition(context, path)
+    recordWatchHistory(context, path, cleanVideoTitle(path))
+}

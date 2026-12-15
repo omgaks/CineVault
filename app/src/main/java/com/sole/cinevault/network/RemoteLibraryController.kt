@@ -77,7 +77,7 @@ class RemoteLibraryController(
                 "The source took too long to respond. Check that it is online and on the same network."
             message.contains("host", ignoreCase = true) && message.contains("resolve", ignoreCase = true) ->
                 "CineVault couldn't find that device on the network."
-            else -> message.takeIf { it.isNotBlank() } ?: "CineVault couldn't open this network library."
+            else -> "CineVault couldn't open this network library."
         }
     }
 }
