@@ -34,9 +34,15 @@ fun RemoteLibraryScreen(
 ) {
     val scope = rememberCoroutineScope()
     var state by remember(source.id) { mutableStateOf(RemoteLibraryState()) }
-    val controller = remember(source.id, scope) { RemoteLibraryController(scope) { state = it } }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val controller = remember(source, scope) {
+        RemoteLibraryController(scope) {
+            state = it
+            if (source is CineVaultDirectNetworkSource) CineVaultNearbyRuntime.get(app).libraryResult(source, it)
+        }
+    }
 
-    LaunchedEffect(source.id) { controller.open(source) }
+    LaunchedEffect(controller) { controller.open(source) }
     DisposableEffect(controller) { onDispose { controller.close() } }
     BackHandler(onBack = onBack)
 
