@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CaptureResourcesTest {
+    @Test fun renameKeepsTraceAndRejectsTraversalAndCollisions() {
+        assertNull(captureBase("../secret"))
+        val dir = java.nio.file.Files.createTempDirectory("capture").toFile()
+        try {
+            val clip = File(dir, "a.mp4").apply { writeText("video") }
+            File(dir, "a.txt").writeText("trace")
+            File(dir, "a.zip").writeText("stale")
+            File(dir, "taken.png").writeText("other")
+            assertThrows(java.io.IOException::class.java) { renameCapture(clip, "taken") }
+            assertEquals("video", renameCapture(clip, "Movie 1").readText())
+            assertEquals("trace", File(dir,"Movie 1.txt").readText())
+            assertFalse(File(dir,"a.zip").exists())
+        } finally { dir.deleteRecursively() }
+    }
     @Test fun onlyInitializedDisplayIsTerminatedEvenWhenRecorderFails() {
         for (initialized in listOf(false, true)) {
             val lifetime = EncoderLifetime()

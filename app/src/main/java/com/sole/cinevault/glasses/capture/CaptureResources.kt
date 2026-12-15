@@ -51,3 +51,29 @@ internal class EncoderLifetime {
         }
     }
 }
+
+internal fun captureBase(input: String): String? = input.trim().takeIf {
+    it.length in 1..64 && it.all { c -> c.isLetterOrDigit() || c in " _-()" }
+}
+
+/** Caller holds the original archive claim. Never overwrite a sibling or its trace. */
+internal fun renameCapture(file: File, input: String): File {
+    val base = captureBase(input) ?: throw IOException("Use 1–64 letters, numbers, spaces, _ or -")
+    val dir = file.parentFile ?: throw IOException("Missing library")
+    val destination = File(dir, "$base.${file.extension}")
+    val archive = File(dir, "$base.zip")
+    if (!CaptureArchives.claim(archive)) throw IOException("Name in use")
+    try {
+        if (listOf("png","mp4","txt","zip","part").any { File(dir,"$base.$it").exists() })
+            throw IOException("Name in use")
+        val trace = File(dir, "${file.nameWithoutExtension}.txt")
+        val stale = File(dir, "${file.nameWithoutExtension}.zip")
+        if (stale.exists() && !stale.delete()) throw IOException("Archive in use")
+        if (!file.renameTo(destination)) throw IOException("Unable to rename")
+        if (trace.exists() && !trace.renameTo(File(dir,"$base.txt"))) {
+            if (!destination.renameTo(file)) throw IOException("Trace retained under original name")
+            throw IOException("Unable to rename trace")
+        }
+        return destination
+    } finally { CaptureArchives.done(archive) }
+}

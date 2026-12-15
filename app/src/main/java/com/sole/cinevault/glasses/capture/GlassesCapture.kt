@@ -121,6 +121,7 @@ internal object GlassesCapture {
         private set
     var paused by mutableStateOf(false)
     var seconds by mutableIntStateOf(0)
+    var preview by mutableStateOf<File?>(null)
     var status by mutableStateOf("")
     private var stopping = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -258,6 +259,7 @@ internal object GlassesCapture {
                         profile == ProfileStore.activeProfileId() && secretVisibilityRevision.get() == privacyRevision)
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
+                if (target != null) preview = file
                 status = "Saved ${file.name}"
             } catch (_: OutOfMemoryError) {
                 GlassesTrace.event("capture allocation failed")

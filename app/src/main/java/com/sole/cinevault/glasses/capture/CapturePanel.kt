@@ -1,6 +1,7 @@
 package com.sole.cinevault.glasses.capture
 
 import android.content.*
+import androidx.compose.ui.graphics.asImageBitmap
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -74,7 +75,7 @@ internal fun CapturePanel(connected: Boolean) {
                     Text("Up to 90 seconds. Stops on display loss or backgrounding.")
                     if (ready && source != null) {
                         CineChip("Attach diagnostic trace", logs, { logs = !logs })
-                        CineChip("Save external frame", false, { state.start(context, CaptureKind.Frame, logs = logs) })
+                        CineChip("Screenshot", false, { state.start(context, CaptureKind.Frame, logs = logs) })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             sizes.forEach { size ->
                                 CineChip("${size.width} × ${size.height}", selected == size, { selected = size })
@@ -109,7 +110,13 @@ private fun Gallery() {
                 ?.sortedByDescending { it.modified }.orEmpty()
         }
     }
-    Text("Private cache · Android may reclaim space", color = AmberCore)
+    Text("Capture library · private cache · Android may reclaim space", color = AmberCore)
+    var rename by remember(dir) { mutableStateOf<File?>(null) }
+    var input by remember(dir) { mutableStateOf("") }
+    val preview = GlassesCapture.preview
+    if (preview != null && preview.parentFile == dir && GlassesCapture.active == null) {
+        CapturePreview(preview)
+    }
     val busy = remember { mutableStateMapOf<File, Boolean>() }
     val traces = remember(files) {
         files.filter { it.file.extension == "txt" }.associate { it.file.nameWithoutExtension to it.file }
@@ -117,7 +124,48 @@ private fun Gallery() {
     files.forEach { (file, modified, bytes) ->
         val zip = File(dir, "${file.nameWithoutExtension}.zip")
         val trace = traces[file.nameWithoutExtension]
+        Text(file.name)
         Text("${Date(modified)} · ${file.extension} · ${bytes / 1024} KB")
+        if (file.extension != "txt") {
+            fun change(save: Boolean) {
+                if (!CaptureArchives.claim(zip)) return
+                busy[zip] = true
+                val requested = input
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        if (ParentalPolicy.isKids || dir != GlassesCapture.directory(context)) return@launch
+                        if (save && Build.VERSION.SDK_INT >= 29) {
+                            withContext(Dispatchers.IO) { publishCapture(context, file) }
+                            GlassesCapture.status = "Saved to Gallery"
+                        } else if (!save) {
+                            GlassesCapture.preview = withContext(Dispatchers.IO) { renameCapture(file, requested) }
+                            rename = null
+                            revision++
+                            GlassesCapture.status = "Renamed"
+                        }
+                    } catch (e: java.io.IOException) {
+                        GlassesCapture.status = if (save) "Save failed. Check available storage." else "Check name and available storage."
+                    } catch (_: SecurityException) {
+                        GlassesCapture.status = "Storage access unavailable"
+                    } finally {
+                        busy.remove(zip)
+                        CaptureArchives.done(zip)
+                    }
+                }
+            }
+            Row {
+                TextButton(onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
+                if (Build.VERSION.SDK_INT >= 29)
+                    TextButton(enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
+            }
+            if (rename == file) {
+                OutlinedTextField(value = input, onValueChange = { input = it.take(64) }, singleLine = true)
+                Row {
+                    TextButton(enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
+                    TextButton(onClick = { rename = null }) { Text("Cancel") }
+                }
+            }
+        }
         Row {
             TextButton(onClick = { openFile(context, file, false) }) { Text("View") }
             TextButton(onClick = { openFile(context, file, true) }) { Text("Share") }
@@ -142,13 +190,31 @@ private fun Gallery() {
                     try {
                         zip.delete()
                         if (!file.delete()) GlassesCapture.status = "Delete failed"
+                        else if (GlassesCapture.preview == file) GlassesCapture.preview = null
                     } finally { CaptureArchives.done(zip) }
                     confirm = null
                     revision++
                 } else confirm = file
-            }) { Text(if (confirm == file) "Confirm" else "Delete") }
+            }) { Text(if (confirm == file) "Confirm" else if (preview == file) "Discard" else "Delete") }
         }
     }
+}
+
+@Composable
+private fun CapturePreview(file: File) {
+    val image by produceState<android.graphics.Bitmap?>(null, file) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            if (file.extension == "png") android.graphics.BitmapFactory.decodeFile(file.path,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+            else if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    android.media.ThumbnailUtils.createVideoThumbnail(file, android.util.Size(640,360), null)
+                } catch (_: java.io.IOException) { null }
+            } else null
+        }
+    }
+    image?.let { androidx.compose.foundation.Image(it.asImageBitmap(), "Latest capture", Modifier.fillMaxWidth().heightIn(max = 180.dp)) }
 }
 
 private fun openFile(context: Context, file: File, share: Boolean) {
