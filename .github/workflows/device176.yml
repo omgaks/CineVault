@@ -1,0 +1,143 @@
+name: PR 176 signed device check
+on:
+  push:
+    branches: [test/pr176-signed-41868ace]
+permissions:
+  contents: read
+jobs:
+  test-apk:
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_COMMIT: "41868ace585d3e63d591ced4541bbf2d62f4f240"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 41868ace585d3e63d591ced4541bbf2d62f4f240
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Verify candidate and prepare ephemeral signing files
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUB_API_KEY: ${{ secrets.OPENSUB_API_KEY }}
+          SUBDL_API_KEY: ${{ secrets.SUBDL_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > cinevault-release.jks
+          for k in TMDB_TOKEN OMDB_API_KEY FANART_API_KEY OPENSUB_API_KEY SUBDL_API_KEY; do
+            printf '%s=%s\n' "$k" "${!k}" >> local.properties
+          done
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          CINEVAULT_BUILD_NUMBER: "1986"
+        run: |
+          GITHUB_SHA="$SOURCE_COMMIT" ./gradlew test lintRelease assembleRelease --no-daemon
+          test -s app/build/outputs/mapping/release/mapping.txt
+          grep -R -q --include=BuildConfig.java "$SOURCE_COMMIT" app/build/generated
+
+      - name: Verify signed update and protect delivery
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/apksigner" verify --print-certs-pem "$apk" > "$RUNNER_TEMP/certs"
+          openssl x509 -in "$RUNNER_TEMP/certs" -outform DER -out "$RUNNER_TEMP/signer.der"
+          echo "20de560752ed58c716ce4012f422921eec7a8617ba264be327bf644f99066fa4  $RUNNER_TEMP/signer.der" | sha256sum -c -
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep "^package: name='com.sole.cinevault' versionCode='1986'" "$RUNNER_TEMP/badging"
+          unzip -q "$apk" 'classes*.dex' -d "$RUNNER_TEMP/checkdex"
+          python3 .github/scripts/check_pairing_dex.py "$RUNNER_TEMP/checkdex"
+          grep "versionName='2.0'" "$RUNNER_TEMP/badging"
+          python3 - "$apk" <<'PY'
+          import os,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert any(os.environ['SOURCE_COMMIT'].encode() in z.read(n) for n in z.namelist() if n.endswith('.dex'))
+              libs=[n for n in z.namelist() if n.startswith('lib/arm64-v8a/') and n.endswith('.so')]
+              assert libs and not any('CineVault-' in n and n.endswith('.mp4') for n in z.namelist())
+              for n in libs:
+                  b=z.read(n)
+                  assert b[:5]==bytes.fromhex('7f454c4602') and int.from_bytes(b[18:20],'little')==183
+                  print(n)
+              print('DEX source verified',os.environ['SOURCE_COMMIT'])
+          PY
+          name=CineVault-1986-PR176.apk
+          cp "$apk" "$name"
+          sha256sum "$name"
+          cat > "$RUNNER_TEMP/delivery.pub" <<'PUB'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAn4A6mrxo9UJWFHHprP1F
+          NFG0ebd/iNsY0hg+EbT01IVMioEAyI2gVdo1EcmFh2uCFG8N0Exq6Uj54K9F11lF
+          PvZpRCormfPTGAsYxUy2ASgPJLWYs6sXPkwDlCqmJdL+LHrN6XFzXtujjOoF16oP
+          N125ZE3b1f8lUnlGXzRgRO2e1CGZYsxp04Ew7GxhP1Zkplvg8cKPLN078ES0eaaK
+          3tFyTYKC4PeRluL7d5lgV7nnDl7vFdXAYINPaUEv+EC0LWxWq3mwdOob68jWL2d3
+          rzydVMo2ovD0lVd768maPqi5+fQv/7C0RC0s39etCWd3YeAG+yLQaFTpwZmRt1xJ
+          4r6P6GdKJ6t45l8Jf0sxGkyUhmgkUhW6O0MtAg+S0H183EusRttRWbgi7DPW5GBY
+          d/x//BH4MRGSDnKO6aLFOVC3pLCr9YqpRQwJg4OKwQljzvhRkzQqmrAD8roE8UTu
+          6JtQY68duUruEVdH0hejBpNRMrZO4jwkKSywUBhADZeRAgMBAAE=
+          -----END PUBLIC KEY-----
+          PUB
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          sealed=$(printf %s "$password" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/delivery.pub" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)
+          echo "DeliveryEnvelope=$sealed"
+          7z a -tzip -mem=AES256 -mx=0 -p"$password" CineVault-1986-protected.zip "$name"
+          7z t -p"$password" CineVault-1986-protected.zip
+          # A separate delivery key protects the matching mapping. Never include
+          # its plaintext or password in the test artifact or job log.
+          printf '%s\n' "$SOURCE_COMMIT" > source-commit.txt
+          sha256sum "$name" > apk.sha256
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          sealed=$(printf %s "$password" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/delivery.pub" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)
+          echo "MappingEnvelope=$sealed"
+          7z a -t7z -mhe=on -mx=0 -p"$password" CineVault-1986-mapping.7z app/build/outputs/mapping/release/mapping.txt apk.sha256 source-commit.txt
+          7z t -p"$password" CineVault-1986-mapping.7z
+      - name: Retain encrypted R8 mapping
+        uses: actions/upload-artifact@v6
+        with:
+          name: CineVault-1986-PR176-encrypted-mapping
+          path: CineVault-1986-mapping.7z
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload protected test build
+        uses: actions/upload-artifact@v6
+        with:
+          name: CineVault-1986-PR176
+          path: CineVault-1986-protected.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload three separate reference movies
+        uses: actions/upload-artifact@v6
+        with:
+          name: CineVault-1986-eye-reference
+          path: tools/eye-reference/*.mp4
+          if-no-files-found: error
+          retention-days: 14
