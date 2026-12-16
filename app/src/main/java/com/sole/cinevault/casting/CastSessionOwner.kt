@@ -12,6 +12,7 @@ import java.net.InetAddress
 /** Retain outside transient Connect UI. Enforces live privacy independently of caller policy. */
 class CastSessionOwner(context: Context) : AutoCloseable {
     enum class Phase { IDLE, PREPARING, LOADING, CONFIRMING, PLAYING, PAUSED, FAILED, DISCONNECTED }
+    internal val sessionRevision get() = generation
     private val privacy = CastLivePrivacy(context)
     private val service = CastServiceController(context)
     private val playback = CastPlaybackCoordinator()
@@ -82,6 +83,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         connectionWatch = scope.launch {
             var suspendedAt: Long? = null
             var lastRouteCheck = 0L
+            var unavailableSince: Long? = null
             var recoveryAttempts = 0
             var stableSince: Long? = null
             while (attempt == generation) {
@@ -90,9 +92,27 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                 val activeRoute = local
                 if (activeRoute != null && nowForRoute - lastRouteCheck >= 2_000L) {
                     lastRouteCheck = nowForRoute
-                    val health = withContext(Dispatchers.IO) { activeRoute.routeHealth(receiver) }
+                    val expected = mutableMovie.value
+                    val (health, permitted) = withContext(Dispatchers.IO) {
+                        activeRoute.routeHealth(receiver) to
+                            (expected == null || activeRoute.media(expected.id) != null)
+                    }
                     if (attempt != generation) break
-                    if (local === activeRoute) mutableRouteHealth.value = health
+                    if (local === activeRoute && mutableMovie.value == expected && !switching && !returning) {
+                        if (!permitted) {
+                            stop(Phase.FAILED)
+                            break
+                        }
+                        mutableRouteHealth.value = health
+                        if (health == CastLocalSession.RouteHealth.UNAVAILABLE) {
+                            val since = unavailableSince ?: nowForRoute
+                            unavailableSince = since
+                            if (nowForRoute - since >= 30_000L) {
+                                stop(Phase.DISCONNECTED)
+                                break
+                            }
+                        } else unavailableSince = null
+                    }
                 }
                 if (!session.isConnected) {
                     // Only preserve an established, suspended session, not an explicit disconnect.

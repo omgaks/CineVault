@@ -1,6 +1,11 @@
 package com.sole.cinevault.network
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
+import java.net.NetworkInterface
+import java.net.MulticastSocket
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -11,13 +16,36 @@ class SsdpDiscovery(
 ) {
     suspend fun discoverMediaServers(): List<DlnaDevice> = discover(SSDP_MEDIA_SERVER)
 
-    suspend fun discoverMediaRenderers(): List<DlnaDevice> = discover(SSDP_MEDIA_RENDERER)
+    // Tethering may leave the default route on cellular. Also search the local AP interface,
+    // without broadcasting the device catalogue or changing the process network binding.
+    suspend fun discoverMediaRenderers(): List<DlnaDevice> = withContext(Dispatchers.IO) {
+        val accessPoints = try {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { nic ->
+                isHotspotInterface(nic.name) && nic.isUp && !nic.isLoopback &&
+                    nic.inetAddresses.toList().any { it is java.net.Inet4Address && it.isSiteLocalAddress }
+            }.take(2)
+        } catch (_: java.net.SocketException) {
+            emptyList()
+        }
+        (listOf<NetworkInterface?>(null) + accessPoints).map { nic ->
+            async {
+                try { discover(SSDP_MEDIA_RENDERER, nic) }
+                catch (_: java.io.IOException) { emptyList() }
+                catch (_: SecurityException) { emptyList() }
+            }
+        }.awaitAll().flatten().distinctBy { it.usn }
+    }
 
-    private suspend fun discover(target: String): List<DlnaDevice> = withContext(Dispatchers.IO) {
+    private suspend fun discover(target: String, nic: NetworkInterface? = null): List<DlnaDevice> = withContext(Dispatchers.IO) {
         val request = buildSsdpSearch(target).toByteArray(Charsets.US_ASCII)
         val found = linkedMapOf<String, DlnaDevice>()
 
-        DatagramSocket().use { socket ->
+        val sender = if (nic == null) DatagramSocket() else MulticastSocket()
+        sender.use { socket ->
+            if (socket is MulticastSocket && nic != null) {
+                socket.networkInterface = nic
+                socket.timeToLive = 1
+            }
             socket.soTimeout = timeoutMs
             socket.send(
                 DatagramPacket(
@@ -28,9 +56,13 @@ class SsdpDiscovery(
                 )
             )
 
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                val buffer = ByteArray(16 * 1024)
+            val start = System.nanoTime()
+            val buffer = ByteArray(16 * 1024)
+            while (found.size < 64) {
+                coroutineContext.ensureActive()
+                val remaining = timeoutMs - (System.nanoTime() - start) / 1_000_000L
+                if (remaining <= 0L) break
+                socket.soTimeout = remaining.toInt()
                 val packet = DatagramPacket(buffer, buffer.size)
                 try {
                     socket.receive(packet)
@@ -73,3 +105,7 @@ internal fun parseSsdpResponse(response: String, expectedTarget: String? = null)
     val usn = headers["usn"]?.takeIf(String::isNotBlank) ?: return null
     return DlnaDevice(usn = usn, location = location, server = headers["server"])
 }
+
+
+internal fun isHotspotInterface(name: String): Boolean =
+    name.matches(Regex("(?:ap|wlan|swlan|softap)[0-9]{1,2}"))
