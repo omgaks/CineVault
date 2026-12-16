@@ -71,13 +71,13 @@ internal class DlnaSessionOwner(private val runtime: CastStreamingRuntime) {
         session?.pause() ?: false
     }
 
-    suspend fun stop() = withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun stop(confirm: Boolean = false): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         mutex.withLock {
             val previous = session
             session = null
             try {
                 try {
-                    previous?.stopPlayback()
+                    if (confirm) previous?.stopAndConfirm() == true else previous?.stopPlayback() == true
                 } finally {
                     previous?.close()
                 }

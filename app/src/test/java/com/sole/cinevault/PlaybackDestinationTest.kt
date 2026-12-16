@@ -38,4 +38,20 @@ class PlaybackDestinationTest {
         assertNull(completedNextIndex(true, 1, 2))
         assertEquals(1, completedNextIndex(true, 0, 2))
     }
+
+    @Test fun returnRequiresConfirmedStopAndForegroundPlayIntent() {
+        assertTrue(mayResumeAfterStop(true, true, 0, true))
+        assertFalse(mayResumeAfterStop(false, true, 12000, true))
+        assertFalse(mayResumeAfterStop(true, false, 12000, true))
+        assertFalse(mayResumeAfterStop(true, true, 12000, false))
+        assertFalse(mayResumeAfterStop(true, true, null, true))
+    }
+
+    @Test fun lateCatalogueLookupCannotTakeOverAnotherSession() {
+        assertTrue(sameReturnTarget(1,1,"a","a","p","p",false))
+        assertFalse(sameReturnTarget(1,2,"a","a","p","p",false))
+        assertFalse(sameReturnTarget(1,1,"a","b","p","p",false))
+        assertFalse(sameReturnTarget(1,1,"a","a","p","kids",false))
+        assertFalse(sameReturnTarget(1,1,"a","a","p","p",true))
+    }
 }

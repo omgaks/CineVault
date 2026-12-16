@@ -639,7 +639,7 @@ private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredD
                 com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED -> "TV playback stopped"
                 com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> "TV status unavailable"
             })
-        TextButton(onClick = onStop) { Text(if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Cancel handover" else "End sharing") }
+        TextButton(onClick = onStop) { Text(if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Cancel handover" else "Return to device") }
         return
     }
     if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED) Text("DLNA playback failed. Select a TV to retry.", color = AmberCore, fontSize = 11.sp)

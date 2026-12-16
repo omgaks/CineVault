@@ -27,7 +27,25 @@ internal class ReceiverTransport(
         return true
     }
 
-    fun play() = dispatch({ cast.remotePlay() }, { dlna.play {} })
+    val playing get() = when (destination) {
+        PlaybackDestination.CAST -> cast.receiverState.value?.status == CastSessionOwner.ReceiverStatus.PLAYING
+        PlaybackDestination.DLNA -> dlna.receiverStatus.value == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+        else -> false
+    }
+    val positionMs get() = when (destination) {
+        PlaybackDestination.CAST -> cast.receiverState.value?.positionMs
+        PlaybackDestination.DLNA -> dlna.receiverPosition.value?.positionMs
+        else -> null
+    }
+    val durationMs get() = when (destination) {
+        PlaybackDestination.CAST -> cast.receiverState.value?.durationMs
+        PlaybackDestination.DLNA -> dlna.receiverPosition.value?.durationMs
+        else -> null
+    }
+    fun play() = dispatch({
+        val finished = cast.finishedMovie.value
+        if (finished != null) cast.switchMovie(finished.id, 0L, true) {} else cast.remotePlay()
+    }, { dlna.play {} })
     fun pause() = dispatch({ cast.remotePause() }, { dlna.pause {} })
     fun seek(position: Long) = dispatch({ cast.remoteSeek(position) }, { dlna.seek(position) {} })
     fun episode(step: Int) = dispatch({ cast.navigateEpisode(playlist(), step) {} }, {})

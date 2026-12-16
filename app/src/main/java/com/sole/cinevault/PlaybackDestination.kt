@@ -36,3 +36,19 @@ internal fun completedNextIndex(autoplay: Boolean, index: Int, count: Int): Int?
 /** A near-end checkpoint is insufficient evidence, even if this title was watched in the past. */
 internal fun canWriteLocalCheckpoint(remote: Boolean, completed: Boolean, stream: Boolean) =
     !remote && !completed && !stream
+
+/** A stale stop acknowledgement, background return or unknown position cannot authorize autoplay. */
+internal fun mayResumeAfterStop(
+    confirmed: Boolean,
+    wasPlaying: Boolean,
+    position: Long?,
+    foreground: Boolean,
+): Boolean = confirmed && wasPlaying && position != null && position >= 0 && foreground
+
+internal fun sameReturnTarget(
+    expectedRevision: Long, actualRevision: Long,
+    expectedPath: String, actualPath: String,
+    expectedProfile: String, actualProfile: String,
+    stillRemote: Boolean,
+): Boolean = !stillRemote && expectedRevision == actualRevision &&
+    expectedPath == actualPath && expectedProfile == actualProfile

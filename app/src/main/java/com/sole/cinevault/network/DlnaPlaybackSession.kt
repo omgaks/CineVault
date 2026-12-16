@@ -29,6 +29,14 @@ internal class DlnaPlaybackSession private constructor(
     suspend fun pause(): Boolean = commandForCurrentMovie { commands.pause() }
     suspend fun stopPlayback(): Boolean = commandForCurrentMovie { commands.stop() }
 
+    suspend fun stopAndConfirm(): Boolean {
+        if (!stopPlayback()) return false
+        return kotlinx.coroutines.withTimeoutOrNull(6000L) {
+            while (receiverStatus() != ReceiverStatus.STOPPED) kotlinx.coroutines.delay(300L)
+            true
+        } == true
+    }
+
     enum class ReceiverStatus { PLAYING, PAUSED, BUFFERING, STOPPED, UNKNOWN }
 
     suspend fun receiverStatus(): ReceiverStatus {

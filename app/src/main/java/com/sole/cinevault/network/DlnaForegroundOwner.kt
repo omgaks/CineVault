@@ -206,7 +206,13 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         stopInternal(DlnaSessionOwner.Phase.IDLE)
     }
 
-    private fun stopInternal(finalPhase: DlnaSessionOwner.Phase) {
+    fun returnToDevice(onStopped: (Boolean) -> Unit) {
+        mainThread()
+        if (cleanup != null || disposed || mutablePhase.value != DlnaSessionOwner.Phase.PLAYING) return
+        stopInternal(DlnaSessionOwner.Phase.IDLE, onStopped)
+    }
+
+    private fun stopInternal(finalPhase: DlnaSessionOwner.Phase, onStopped: ((Boolean) -> Unit)? = null) {
         if (cleanup != null) return
         ++generation
         val monitoring = monitoringJob
@@ -221,16 +227,21 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         val active = owner
         owner = null
         cleanup = scope.launch(start = CoroutineStart.LAZY) {
+            var confirmed = false
             try {
                 monitoring?.cancelAndJoin()
                 transport?.cancelAndJoin()
                 pending?.cancelAndJoin()
-                active?.stop()
+                confirmed = active?.stop(confirm = onStopped != null) == true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                confirmed = false
             } finally {
                 controller.close()
                 mutablePhase.value = finalPhase
                 cleanup = null
-                if (disposed) scope.cancel()
+                if (disposed) scope.cancel() else onStopped?.invoke(confirmed)
             }
         }
         cleanup?.start()

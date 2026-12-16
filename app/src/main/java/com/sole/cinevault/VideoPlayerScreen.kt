@@ -1832,12 +1832,25 @@ fun VideoPlayerScreen(
                 dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
                     com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
                 onStopDlna = {
-                    (dlnaOwner.receiverPosition.value?.positionMs ?: lastDlnaPosition)?.let {
-                        exoPlayer.pause()
-                        exoPlayer.seekTo(it.coerceAtLeast(0))
+                    if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                        val checkpoint = dlnaOwner.receiverPosition.value?.positionMs ?: lastDlnaPosition
+                        val resume = dlnaOwner.receiverStatus.value ==
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+                        dlnaOwner.returnToDevice { confirmed ->
+                            if (CineVaultPlayerHolder.currentPlayer === exoPlayer && !transport.remote) {
+                                exoPlayer.pause()
+                                checkpoint?.let { exoPlayer.seekTo(it.coerceAtLeast(0)) }
+                                if (mayResumeAfterStop(confirmed, resume, checkpoint, activity?.hasWindowFocus() == true)) {
+                                    exoPlayer.play()
+                                }
+                                if (!confirmed) android.widget.Toast.makeText(context,
+                                    "Sharing ended. Confirm TV playback stopped before resuming.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        dlnaActivation?.cancel()
+                        dlnaOwner.stop()
                     }
-                    dlnaActivation?.cancel()
-                    dlnaOwner.stop()
                 },
                 onStartDlna = { renderer ->
                     if (!castBusy && !dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
@@ -1902,8 +1915,8 @@ fun VideoPlayerScreen(
                                         !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
                                 }
                             }
-                            if (generation != castOwner.sessionRevision || currentVideo.path != sourcePath ||
-                                transport.remote || profile != com.sole.cinevault.profiles.ProfileStore.activeProfileId() ||
+                            if (!sameReturnTarget(generation, castOwner.sessionRevision, sourcePath, currentVideo.path,
+                                    profile, com.sole.cinevault.profiles.ProfileStore.activeProfileId(), transport.remote) ||
                                 CineVaultPlayerHolder.currentPlayer !== exoPlayer) return@launch
                             if (target != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                                 if (snapshot.positionMs > 0L) savePlaybackPosition(context, target.video.path, snapshot.positionMs)
@@ -1911,7 +1924,9 @@ fun VideoPlayerScreen(
                                 exoPlayer.pause()
                                 playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
                                 playbackRecovery.resetForNewVideo()
-                                castReturnPausedPath = if (snapshot.status != com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING) target.video.path else null
+                                castReturnPausedPath = if (mayResumeAfterStop(true,
+                                    snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING,
+                                    snapshot.positionMs, activity?.hasWindowFocus() == true)) null else target.video.path
                                 currentMediaType = target.type
                                 currentVideo = target.video
                                 onPlayNext(target)
@@ -1921,7 +1936,9 @@ fun VideoPlayerScreen(
                         }
                     } else {
                         exoPlayer.seekTo(snapshot.positionMs)
-                        if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING) {
+                        if (mayResumeAfterStop(true,
+                                snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING,
+                                snapshot.positionMs, activity?.hasWindowFocus() == true)) {
                             exoPlayer.play()
                         } else exoPlayer.pause()
                     }

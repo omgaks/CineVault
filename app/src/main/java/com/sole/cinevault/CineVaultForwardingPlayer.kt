@@ -37,6 +37,12 @@ import androidx.media3.common.Player
  */
 class CineVaultForwardingPlayer(private val delegatePlayer: Player) : ForwardingPlayer(delegatePlayer) {
     private val remote get() = delegatePlayer.receiverTransport()
+    override fun isPlaying(): Boolean = remote?.takeIf { it.remote }?.playing ?: super.isPlaying()
+    override fun getPlayWhenReady(): Boolean = remote?.takeIf { it.remote }?.playing ?: super.getPlayWhenReady()
+    override fun getCurrentPosition(): Long = remote?.takeIf { it.remote }?.let { it.positionMs ?: 0L }
+        ?: super.getCurrentPosition()
+    override fun getDuration(): Long = remote?.takeIf { it.remote }?.let { it.durationMs ?: androidx.media3.common.C.TIME_UNSET }
+        ?: super.getDuration()
     override fun play() { if (remote?.play() != true) super.play() }
     override fun pause() { if (remote?.pause() != true) super.pause() }
     override fun setPlayWhenReady(value: Boolean) {
