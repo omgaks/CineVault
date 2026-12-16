@@ -26,6 +26,8 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
         catalogue: List<CineVaultDirectMedia>,
         currentPath: String,
         title: String,
+        positionMs: Long,
+        playWhenReady: Boolean,
         stillShareable: (CineVaultDirectMedia) -> Boolean,
     ): Boolean {
         mainThread()
@@ -49,8 +51,16 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
                 val active = DlnaSessionOwner(runtime)
                 owner = active
                 val confirmed = active.start(renderer, catalogue, currentPath, title, stillShareable)
+                if (ticket != generation) return@launch
+                // Transport acceptance alone is insufficient for a resume handoff.
+                val aligned = confirmed && (playWhenReady || active.pause()) &&
+                    (positionMs < 1000L || active.seek(positionMs)) &&
+                    (playWhenReady || withTimeoutOrNull(6000L) {
+                        while (active.receiverStatus() != DlnaPlaybackSession.ReceiverStatus.PAUSED) delay(250L)
+                        true
+                    } == true)
                 if (ticket == generation) {
-                    if (confirmed) {
+                    if (aligned) {
                         mutablePhase.value = DlnaSessionOwner.Phase.PLAYING
                         monitorReceiver(active, ticket)
                     }
@@ -84,6 +94,7 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
     private fun monitorReceiver(active: DlnaSessionOwner, ticket: Long) {
         monitoringJob?.cancel()
         monitoringJob = scope.launch {
+            var unavailableSince: Long? = null
             while (isActive && ticket == generation && owner === active) {
                 if (transportJob?.isActive != true) {
                     val revision = transportRevision
@@ -96,6 +107,15 @@ internal class DlnaForegroundOwner(context: Context) : AutoCloseable {
                     }
                     if (ticket == generation && owner === active && !disposed && revision == transportRevision) {
                         mutableReceiverStatus.value = status
+                        if (status == DlnaPlaybackSession.ReceiverStatus.UNKNOWN) {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val since = unavailableSince ?: now
+                            unavailableSince = since
+                            if (now - since >= 30_000L) {
+                                stopInternal(DlnaSessionOwner.Phase.FAILED)
+                                return@launch
+                            }
+                        } else unavailableSince = null
                     }
                     if (ticket == generation && owner === active && !disposed && revision == transportRevision && transportJob?.isActive != true) {
                         val position = if (status == DlnaPlaybackSession.ReceiverStatus.PLAYING ||

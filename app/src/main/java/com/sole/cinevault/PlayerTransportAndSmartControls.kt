@@ -308,6 +308,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         seed = currentVideoPath.hashCode(),
         bufferedProvider = { 0L },
         onPreviewPositionChanged = { remotePreview = it.coerceIn(0L, duration); onShowControlsChanged(true) },
+        onSeekCancelled = { remotePreview = null },
         onSeekFinished = { target -> remotePreview = null; onDlnaSeek?.invoke(target.coerceIn(0L, duration)); onShowControlsChanged(true) },
     )
     LaunchedEffect(remoteSeekAvailable) { if (!remoteSeekAvailable) remotePreview = null }

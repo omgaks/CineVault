@@ -561,8 +561,13 @@ fun CineVaultApp() {
     var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
         mutableStateOf(false)
     }
+    var receiverActive by remember { mutableStateOf(false) }
+    var browsingWhileCasting by remember { mutableStateOf(false) }
+    fun leaveTransport() {
+        if (receiverActive) browsingWhileCasting = true else movie = null
+    }
     val tablet = com.sole.cinevault.glasses.TabletNavigation(movie != null, externalSession?.active == true, useTablet)
-    val visibleRoute = movie?.takeIf { tablet.showPlayerRoute } ?: current
+    val visibleRoute = movie?.takeIf { tablet.showPlayerRoute && !browsingWhileCasting } ?: current
 
     // A Presentation may disappear at any time. Only the host owns a player route.
     fun push(dest: Destination) {
@@ -573,6 +578,12 @@ fun CineVaultApp() {
         ) return
         if (dest is Destination.Player) {
             if (isHostCopy) {
+                if (receiverActive) {
+                    browsingWhileCasting = false
+                    useTablet = false
+                    PlayerConnectUi.visible = true
+                    return
+                }
                 movie = dest
                 useTablet = false
             } else {
@@ -599,9 +610,9 @@ fun CineVaultApp() {
     fun replaceTop(dest: Destination) {
         when {
             dest is Destination.Player -> push(dest)
-            tablet.showPlayerRoute -> {
+            visibleRoute is Destination.Player -> {
                 // Voice "open" replaces the visible player, preserving the browse stack.
-                if (tablet.connected) useTablet = true else movie = null
+                if (tablet.connected) useTablet = true else leaveTransport()
                 push(dest)
             }
             else -> backStack = backStack.dropLast(1) + dest
@@ -775,10 +786,10 @@ fun CineVaultApp() {
     // back to Home instead of exiting — only Home's own root actually exits.
     BackHandler(enabled = movie != null || backStack.size > 1 || activeTabIndex != 0) {
         when {
-            tablet.showPlayerRoute -> movie = null
+            visibleRoute is Destination.Player -> leaveTransport()
             backStack.size > 1 -> pop()
             activeTabIndex != 0 -> switchTab(0)
-            else -> useTablet = false
+            else -> { browsingWhileCasting = false; useTablet = false }
         }
     }
 
@@ -825,7 +836,11 @@ fun CineVaultApp() {
                     video = playing.video,
                     episodeList = playing.episodeList,
                     mediaType = playing.mediaType,
-                    onBack = { movie = null },
+                    onBack = { leaveTransport() },
+                    onReceiverChanged = { active ->
+                        receiverActive = active
+                        if (!active) browsingWhileCasting = false
+                    },
                     onPlayNext = { nextVideo ->
                         movie = Destination.Player(nextVideo.video, nextVideo.type, playing.episodeList)
                     },
@@ -1322,5 +1337,14 @@ fun CineVaultApp() {
         LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     ) {
         AppCinemaVoidPad(tablet) { useTablet = it }
+        if (browsingWhileCasting && receiverActive) {
+            Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 80.dp, end = 16.dp),
+                contentAlignment = Alignment.BottomEnd) {
+                androidx.compose.material3.Button(onClick = {
+                    browsingWhileCasting = false
+                    useTablet = false
+                }) { androidx.compose.material3.Text("TV remote") }
+            }
+        }
     }
 }

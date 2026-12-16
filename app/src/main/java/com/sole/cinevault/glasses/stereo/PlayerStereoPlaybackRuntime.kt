@@ -26,6 +26,20 @@ internal fun rememberStereoPlaybackRuntime(
     player: Player,
     externalDisplayDestination: Boolean,
 ): StereoPlaybackRuntimeSnapshot {
+    val media = rememberTechnicalMedia(player)
+    val uri = player.currentMediaItem?.localConfiguration?.uri
+    StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
+    val decision = media.decision(StereoModePrefs.packing.mode ?: StereoModePrefs.choice.toOverride(), externalDisplayDestination)
+    LaunchedEffect(media, decision, externalDisplayDestination) {
+        if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
+            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
+    }
+    return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
     var revision by remember(player) { mutableLongStateOf(0L) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -52,11 +66,5 @@ internal fun rememberStereoPlaybackRuntime(
             format?.sampleMimeType, format?.colorInfo?.colorTransfer, declared,
             listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "))
     }
-    StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
-    val decision = media.decision(StereoModePrefs.packing.mode ?: StereoModePrefs.choice.toOverride(), externalDisplayDestination)
-    LaunchedEffect(media, decision, externalDisplayDestination) {
-        if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
-            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
-    }
-    return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
+    return media
 }

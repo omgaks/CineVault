@@ -274,6 +274,36 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         }
     }
 
+    data class Track(val id: Long, val audio: Boolean, val label: String, val selected: Boolean)
+
+    fun tracks(): List<Track> {
+        val status = controlledClient()?.mediaStatus ?: return emptyList()
+        val selected = status.activeTrackIds?.toSet().orEmpty()
+        return status.mediaInfo?.mediaTracks.orEmpty().mapNotNull { track ->
+            val audio = track.type == com.google.android.gms.cast.MediaTrack.TYPE_AUDIO
+            if (!audio && track.type != com.google.android.gms.cast.MediaTrack.TYPE_TEXT) return@mapNotNull null
+            Track(track.id, audio, track.name?.takeIf { it.isNotBlank() } ?: track.language ?: "Track ${track.id}",
+                track.id in selected)
+        }
+    }
+
+    fun selectTrack(expected: MovieIdentity, choice: Track, result: (Boolean) -> Unit) {
+        val client = controlledClient()
+        val current = tracks()
+        if (client == null || switching || returning || expected != mutableMovie.value || choice !in current) {
+            result(false)
+            return
+        }
+        val ticket = generation
+        val keep = current.filter { it.selected && it.audio != choice.audio }.map { it.id }
+        val ids = if (choice.selected && !choice.audio) keep else keep + choice.id
+        client.setActiveMediaTracks(ids.toLongArray()).setResultCallback {
+            if (ticket == generation && expected == mutableMovie.value && client === controlledClient()) {
+                result(it.status.isSuccess)
+            }
+        }
+    }
+
     fun remotePlay(): Boolean = runCatching {
         val client = controlledClient() ?: return false
         client.play()
@@ -426,7 +456,9 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         val client = controlledClient()
         if (client == null) { onResult(null); return }
         refreshReceiverState()
-        val snapshot = mutableReceiverState.value
+        val snapshot = mutableReceiverState.value?.let {
+            if (mutableFinishedMovie.value != null) it.copy(positionMs = 0, status = ReceiverStatus.PAUSED) else it
+        }
         if (snapshot == null) { onResult(null); return }
         val attempt = generation
         returning = true

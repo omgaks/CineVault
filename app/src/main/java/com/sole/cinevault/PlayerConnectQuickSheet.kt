@@ -62,6 +62,9 @@ internal fun BoxScope.PlayerConnectWindow(
     currentPlayback: (() -> CastPlayerSnapshot)? = null,
     onCastConfirmed: (String) -> Unit = {},
     sessionOwner: CastSessionOwner,
+    compatibility: com.sole.cinevault.casting.ReceiverCompatibility?,
+    dlnaMuted: Boolean?,
+    onDlnaMute: (Boolean) -> Unit,
     onStartDlna: ((com.sole.cinevault.network.DiscoveredDlnaRenderer) -> Unit)? = null,
     dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
     dlnaReceiverStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
@@ -84,7 +87,8 @@ internal fun BoxScope.PlayerConnectWindow(
     val activationScope = rememberCoroutineScope()
     val dlnaBusy by rememberUpdatedState(dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
         dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
-    val latestPlayback by rememberUpdatedState(currentPlayback)
+    val eligible = compatibility?.eligible == true && !com.sole.cinevault.profiles.ParentalPolicy.isKids
+    val latestPlayback by rememberUpdatedState(currentPlayback.takeIf { eligible })
     val latestConfirmation by rememberUpdatedState(onCastConfirmed)
     val latestReturn by rememberUpdatedState(onReturnToLocal)
     var handedOverPath by remember(owner) { mutableStateOf<String?>(null) }
@@ -137,7 +141,16 @@ internal fun BoxScope.PlayerConnectWindow(
             }
         }
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
-        ConnectContent(runtime, state, castState, currentPlayback, ownerPhase, preparing, activationError, owner, activeMediaId, switchingMovie,
+        if (activeMediaId == null && !dlnaBusy) {
+            compatibility?.let { Text(it.message, color = TextMuted, fontSize = 11.sp) }
+            Text("Use the same trusted Wi-Fi or hotspot. Cast discovery may need internet. For compatible Samsung TVs try DLNA.", color = TextMuted, fontSize = 11.sp)
+        } else {
+            Text("TV decoding · Local Picture Enhancement, Audio FX and subtitle overlays stay on this device.", color = TextMuted, fontSize = 11.sp)
+            if (dlnaBusy && dlnaMuted != null) {
+                TextButton(onClick = { onDlnaMute(!dlnaMuted) }) { Text(if (dlnaMuted) "Unmute TV" else "Mute TV") }
+            }
+        }
+        ConnectContent(runtime, state, castState, currentPlayback.takeIf { eligible && !dlnaBusy }, ownerPhase, preparing, activationError, owner, activeMediaId, switchingMovie,
             onSwitchMovie = { movie ->
                 if (!switchingMovie) {
                     switchingMovie = true
@@ -151,7 +164,7 @@ internal fun BoxScope.PlayerConnectWindow(
             },
             onStartCast = { selectedScope, movies, folders ->
                 val session = castRuntime.connectedSession()
-                val snapshot = currentPlayback?.invoke()
+                val snapshot = latestPlayback?.invoke()
                 if (!dlnaBusy && !preparing && session != null && snapshot != null) {
                     preparing = true
                     activationError = null
@@ -182,9 +195,9 @@ internal fun BoxScope.PlayerConnectWindow(
                         } finally { preparing = false }
                     }
                 }
-            }, onStartDlna = if (preparing || ownerPhase !in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.DISCONNECTED, CastSessionOwner.Phase.FAILED)) null else onStartDlna, dlnaPhase = dlnaPhase, dlnaReceiverStatus = dlnaReceiverStatus, onStopDlna = onStopDlna, onStopCast = {
+            }, onStartDlna = if (!eligible || preparing || ownerPhase !in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.DISCONNECTED, CastSessionOwner.Phase.FAILED)) null else onStartDlna, dlnaPhase = dlnaPhase, dlnaReceiverStatus = dlnaReceiverStatus, onStopDlna = onStopDlna, onStopCast = {
                 pendingHandoverPath = null
-                val path = handedOverPath
+                val path = owner.activeMovie.value?.path ?: handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
                     owner.returnToLocal { snapshot ->
                         if (snapshot != null) {
@@ -249,6 +262,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
             if (ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED) || switchingMovie) {
+                CastReceiverControls(owner)
                 CastSharedMovieBrowser(owner, activeMediaId, switchingMovie, onSwitchMovie)
                 activationError?.let { Text(it, color = AmberCore, fontSize = 11.sp) }
                 OutlinedButton(onClick = onStopCast, enabled = !switchingMovie) { Text("Return to device") }
@@ -599,6 +613,7 @@ private fun CastScopePreview(
         }
         Text("Vault and Secret videos are excluded.", color = ConnectGreen, fontSize = 11.sp)
         val idle = ownerPhase in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED)
+        Text("Only this receiver can request eligible files over local HTTP. Access expires after four hours or when sharing ends. Browse the selection here on your phone.", color = TextMuted, fontSize = 11.sp)
         Text(if (preparing) "Preparing library…" else ownerPhase.name, color = TextMuted, fontSize = 11.sp)
         activationError?.let { Text(it, color = AmberCore, fontSize = 11.sp) }
         if (idle) {

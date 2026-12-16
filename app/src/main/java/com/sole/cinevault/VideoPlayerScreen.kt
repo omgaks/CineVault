@@ -159,6 +159,7 @@ fun VideoPlayerScreen(
     episodeList: List<VideoWithMetadata>,
     mediaType: String = "local",
     onBack: () -> Unit,
+    onReceiverChanged: (Boolean) -> Unit = {},
     onPlayNext: (VideoWithMetadata) -> Unit
 ) {
     val context = LocalContext.current
@@ -382,8 +383,25 @@ fun VideoPlayerScreen(
     }
     val lease = remember(transport) { DestinationLease() }
     val owner = destination(castOwnsPlayback, dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+    SideEffect { onReceiverChanged(owner != PlaybackDestination.LOCAL) }
     val remotePath = castMovie?.path ?: currentVideo.path
     val ticket = lease.bind(owner, remotePath)
+    var lastDlnaPosition by remember(currentVideo.path) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(dlnaReceiverPosition, dlnaPhase) {
+        when (dlnaPhase) {
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING -> lastDlnaPosition = null
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING ->
+                dlnaReceiverPosition?.let { lastDlnaPosition = it.positionMs }
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED ->
+                if (!transport.remote) lastDlnaPosition?.let {
+                    exoPlayer.pause()
+                    exoPlayer.seekTo(it)
+                    com.sole.cinevault.library.savePlaybackPosition(context, currentVideo.path, it)
+                    lastDlnaPosition = null
+                }
+            else -> Unit
+        }
+    }
     val recovery by castOwner.recoveryCheckpoint.collectAsState()
     LaunchedEffect(recovery) {
         val lost = recovery ?: return@LaunchedEffect
@@ -1771,13 +1789,17 @@ fun VideoPlayerScreen(
 
             PlayerConnectWindow(
                 sessionOwner = castOwner,
+                compatibility = if (PlayerConnectUi.visible) receiverDetails(exoPlayer, currentVideo.path,
+                    !isStreamMedia && !isRestrictedFolderMedia && !com.sole.cinevault.profiles.ParentalPolicy.isKids) else null,
+                dlnaMuted = dlnaReceiverAudio?.muted,
+                onDlnaMute = { dlnaOwner.setMute(it) {} },
                 dlnaReceiverStatus = dlnaReceiverStatus,
                 dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
                     com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
                 onStopDlna = {
-                    dlnaOwner.receiverPosition.value?.let {
+                    (dlnaOwner.receiverPosition.value?.positionMs ?: lastDlnaPosition)?.let {
                         exoPlayer.pause()
-                        exoPlayer.seekTo(it.positionMs.coerceAtLeast(0))
+                        exoPlayer.seekTo(it.coerceAtLeast(0))
                     }
                     dlnaActivation?.cancel()
                     dlnaOwner.stop()
@@ -1794,7 +1816,8 @@ fun VideoPlayerScreen(
                             val catalogue = nearby.availableCastMedia()
                             val privacy = nearby.castPrivacyPredicate()
                             if (currentVideo.path == path && castOwner.state.value in setOf(com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE, com.sole.cinevault.casting.CastSessionOwner.Phase.FAILED, com.sole.cinevault.casting.CastSessionOwner.Phase.DISCONNECTED) &&
-                                dlnaOwner.start(renderer, catalogue, path, title, privacy)) {
+                                dlnaOwner.start(renderer, catalogue, path, title, exoPlayer.currentPosition.coerceAtLeast(0),
+                                    exoPlayer.playWhenReady, privacy)) {
                                 val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {
                                     dlnaOwner.phase.first {
                                         it != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
