@@ -48,7 +48,9 @@ class CastLocalSession private constructor(
         if (!item.file.isFile || !stillShareable(item)) return null
         val nextAddress = castLocalAddress(receiver) ?: return null
         if (nextAddress == address && runtime.isActive()) return media(mediaId)
-        val nextEndpoint = runtime.start(nextAddress, receiver, selection) { id ->
+        val remaining = runtime.remainingMs()
+        if (remaining <= 0) return null
+        val nextEndpoint = runtime.start(nextAddress, receiver, selection, remaining) { id ->
             val candidate = allowed[id]
             if (candidate == null || !candidate.file.isFile || !stillShareable(candidate)) null
             else castMediaMimeType(candidate.file.name)?.let { mime ->

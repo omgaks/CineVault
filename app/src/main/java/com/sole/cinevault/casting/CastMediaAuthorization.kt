@@ -39,6 +39,14 @@ class CastMediaAuthorization(
     }
 
     @Synchronized
+    fun remainingMs(): Long {
+        val active = grant ?: return 0
+        val remaining = (active.expiresAt - nowMs()).coerceAtLeast(0)
+        if (remaining == 0L) grant = null
+        return remaining
+    }
+
+    @Synchronized
     fun revoke() { grant = null }
 
     private fun digest(token: String): ByteArray =

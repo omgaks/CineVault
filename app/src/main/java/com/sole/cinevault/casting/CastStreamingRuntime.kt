@@ -23,12 +23,13 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
         bindAddress: InetAddress,
         receiverAddress: InetAddress,
         selection: CastLibrarySelection,
+        lifetimeMs: Long = 4 * 60 * 60 * 1000L,
         resolve: (String) -> CastMediaServer.Media?,
     ): Endpoint {
         close()
         val current = ++generation
         val auth = CastMediaAuthorization { android.os.SystemClock.elapsedRealtime() }
-        val token = auth.issue(selection)
+        val token = auth.issue(selection, lifetimeMs)
         val candidate = CastMediaServer(auth, resolve) {
             synchronized(this) {
                 if (generation == current && server != null) locks.onActivity()
@@ -48,7 +49,10 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
     }
 
     @Synchronized
-    fun isActive(): Boolean = server != null
+    fun isActive(): Boolean = server != null && remainingMs() > 0
+
+    @Synchronized
+    fun remainingMs(): Long = authorization?.remainingMs() ?: 0L
 
     @Synchronized
     override fun close() {
