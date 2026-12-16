@@ -62,7 +62,7 @@ class SsdpDiscovery(
                 coroutineContext.ensureActive()
                 val remaining = timeoutMs - (System.nanoTime() - start) / 1_000_000L
                 if (remaining <= 0L) break
-                socket.soTimeout = remaining.toInt()
+                socket.soTimeout = minOf(remaining, 250L).toInt()
                 val packet = DatagramPacket(buffer, buffer.size)
                 try {
                     socket.receive(packet)
@@ -73,7 +73,8 @@ class SsdpDiscovery(
                         }
                     }
                 } catch (_: java.net.SocketTimeoutException) {
-                    break
+                    // Poll for cancellation without shortening the discovery window.
+                    continue
                 }
             }
         }

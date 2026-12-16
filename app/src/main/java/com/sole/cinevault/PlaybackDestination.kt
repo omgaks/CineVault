@@ -52,3 +52,6 @@ internal fun sameReturnTarget(
     stillRemote: Boolean,
 ): Boolean = !stillRemote && expectedRevision == actualRevision &&
     expectedPath == actualPath && expectedProfile == actualProfile
+
+internal fun allowHostStart(pausedReturn: Boolean, restoredReceiver: Boolean, remote: Boolean) =
+    !pausedReturn && !restoredReceiver && !remote

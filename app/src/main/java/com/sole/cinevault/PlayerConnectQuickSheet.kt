@@ -644,6 +644,8 @@ private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredD
                 com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED -> "TV playback stopped"
                 com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> "TV status unavailable"
             })
+        Text("Current movie only. Seek, volume and mute depend on the TV. Select tracks on the TV if available.",
+            color = TextMuted, fontSize = 11.sp)
         TextButton(onClick = onStop) { Text(if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) "Cancel handover" else "Return to device") }
         return
     }
@@ -666,6 +668,8 @@ private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredD
         }
         if (scan == 0) return@LaunchedEffect
         scanning = true
+        devices = emptyList()
+        selected = null
         failed = false
         try {
             val refreshed = discovery.discover().sortedWith(compareByDescending<com.sole.cinevault.network.DiscoveredDlnaRenderer> { it.transportState != null }.thenBy { it.description.friendlyName.lowercase() })

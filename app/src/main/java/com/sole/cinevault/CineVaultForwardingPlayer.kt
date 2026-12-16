@@ -57,27 +57,28 @@ class CineVaultForwardingPlayer(private val delegatePlayer: Player) : Forwarding
     override fun seekForward() { if (remote?.skip(seekForwardIncrement) != true) super.seekForward() }
 
 
+    private val supportsEpisodes get() = when (remote?.destination) {
+        PlaybackDestination.DLNA, PlaybackDestination.CONFLICT -> false
+        else -> true
+    }
+
     override fun getAvailableCommands(): Player.Commands {
-        return super.getAvailableCommands().buildUpon()
-            .add(Player.COMMAND_SEEK_TO_NEXT)
-            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            .build()
-    }
-
-    override fun isCommandAvailable(command: Int): Boolean {
-        return when (command) {
-            Player.COMMAND_SEEK_TO_NEXT,
-            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_PREVIOUS,
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
-            else -> super.isCommandAvailable(command)
+        val commands = super.getAvailableCommands().buildUpon()
+        for (command in intArrayOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) {
+            if (supportsEpisodes) commands.add(command) else commands.remove(command)
         }
+        return commands.build()
     }
 
-    override fun hasNextMediaItem(): Boolean = true
-    override fun hasPreviousMediaItem(): Boolean = true
+    override fun isCommandAvailable(command: Int): Boolean = when (command) {
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> supportsEpisodes
+        else -> super.isCommandAvailable(command)
+    }
+
+    override fun hasNextMediaItem(): Boolean = supportsEpisodes
+    override fun hasPreviousMediaItem(): Boolean = supportsEpisodes
 
     override fun seekToNext() {
         if (remote?.episode(1) != true) CineVaultPlayerHolder.onNextRequested?.invoke()

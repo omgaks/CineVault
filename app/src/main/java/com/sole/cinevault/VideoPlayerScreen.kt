@@ -298,7 +298,7 @@ fun VideoPlayerScreen(
     var pendingNextEpisode by remember { mutableStateOf<VideoWithMetadata?>(null) }
     var nextEpisodeCountdown by remember { mutableIntStateOf(0) }
     var showNextEpisodeOverlay by remember { mutableStateOf(false) }
-    var nextEpisodeDismissed by remember { mutableStateOf(false) }
+    var nextEpisodeDismissed by remember(currentVideo.path) { mutableStateOf(false) }
     val behavior = remember { com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "receiver_playback") }
     var autoPlayEnabled by remember { mutableStateOf(behavior.getBoolean("autoplay", false)) }
     val castFinishedMovie by castOwner.finishedMovie.collectAsState()
@@ -384,7 +384,13 @@ fun VideoPlayerScreen(
     }
     val lease = remember(transport) { DestinationLease() }
     val owner = destination(castOwnsPlayback, dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
-    SideEffect { onReceiverChanged(owner != PlaybackDestination.LOCAL) }
+    // Save only a pause fence. A recreated Activity has no proof the old receiver stopped.
+    var receiverAtSave by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var restoredReceiver by remember { mutableStateOf(receiverAtSave) }
+    SideEffect {
+        receiverAtSave = owner != PlaybackDestination.LOCAL || restoredReceiver
+        onReceiverChanged(owner != PlaybackDestination.LOCAL)
+    }
     val remotePath = castMovie?.path ?: currentVideo.path
     val ticket = lease.bind(owner, remotePath)
     var lastDlnaPosition by remember(currentVideo.path) { mutableStateOf<Long?>(null) }
@@ -730,8 +736,9 @@ fun VideoPlayerScreen(
                 resumePosition = resumePosition,
                 isOriginalSubtitle = isOriginalSubtitle,
                 resetSubtitleTiming = resetSubtitleTiming,
-                autoplay = if (pauseOnReturn) false else true,
+                autoplay = allowHostStart(pauseOnReturn, restoredReceiver, transport.remote),
             )
+            restoredReceiver = false
             if (pauseOnReturn) castReturnPausedPath = null
         },
         getCurrentSafeResumePosition = {
@@ -783,7 +790,7 @@ fun VideoPlayerScreen(
         currentMediaType = currentMediaType,
         isStreamMedia = isStreamMedia,
         episodeList = episodeList,
-        autoPlayEnabled = autoPlayEnabled,
+        autoPlayEnabled = autoPlayEnabled && !nextEpisodeDismissed,
         errorRetryCount = playbackHealth.errorRetryCount,
         playbackEngineMode = playbackRecovery.engineMode,
         softwareFallbackAvailable = playbackRecovery.softwareFallbackAvailable,
@@ -1026,7 +1033,9 @@ fun VideoPlayerScreen(
     // Slice 61: playlist navigation, Smart Segment runtime, credits-driven
     // next-episode triggering, and countdown completion now live together.
     val episodeRuntime = rememberPlayerEpisodeRuntime(
-        allowAutoplay = autoPlayEnabled && !castBusy && !dlnaOwnsControls,
+        allowAutoplay = autoPlayEnabled && !nextEpisodeDismissed && !castBusy && !dlnaOwnsControls,
+        canAdvance = { !transport.remote && autoPlayEnabled && !nextEpisodeDismissed && showNextEpisodeOverlay &&
+            pendingNextEpisode != null && exoPlayer.playerError == null },
         smartSegmentRepository = smartSegmentRepository,
         currentVideo = currentVideo,
         episodeList = episodeList,
@@ -1338,11 +1347,12 @@ fun VideoPlayerScreen(
                 }) Toast.makeText(context, "TV volume unavailable or busy", Toast.LENGTH_SHORT).show()
             },
             onDlnaSeekBy = { delta ->
-                dlnaReceiverPosition?.let { remote ->
-                    remote.durationMs?.takeIf { it > 0L }?.let { total ->
-                        dlnaOwner.seek(seekTargetMs(remote.positionMs, total, delta)) { }
-                    }
-                }
+                val remote = dlnaReceiverPosition
+                val total = remote?.durationMs
+                if (remote == null || total == null || total <= 0L ||
+                    !dlnaOwner.seek(seekTargetMs(remote.positionMs, total, delta)) { success ->
+                        if (!success) Toast.makeText(context, "TV seek not confirmed", Toast.LENGTH_SHORT).show()
+                    }) Toast.makeText(context, "TV seek unavailable or busy", Toast.LENGTH_SHORT).show()
             },
             onDlnaToggle = {
                 when (dlnaReceiverStatus) {
@@ -1711,6 +1721,10 @@ fun VideoPlayerScreen(
                 pendingNextEpisode = null
                 nextEpisodeCountdown = 0
                 nextEpisodeDismissed = true
+                if (isVideoEnded && !transport.remote) {
+                    exoPlayer.pause()
+                    exoPlayer.seekTo(0L)
+                }
                 chromeUi.showControls = true
             },
             onPositionChanged = { position = it },
@@ -1724,6 +1738,7 @@ fun VideoPlayerScreen(
             },
             onAutoPlayEnabledChanged = {
                 autoPlayEnabled = it
+                if (it) nextEpisodeDismissed = false
                 behavior.edit().putBoolean("autoplay", it).apply()
                 if (!it) {
                     pendingNextEpisode = null
@@ -1827,7 +1842,11 @@ fun VideoPlayerScreen(
                 compatibility = if (PlayerConnectUi.visible) receiverDetails(exoPlayer, currentVideo.path,
                     !isStreamMedia && !isRestrictedFolderMedia && !com.sole.cinevault.profiles.ParentalPolicy.isKids) else null,
                 dlnaMuted = dlnaReceiverAudio?.muted,
-                onDlnaMute = { dlnaOwner.setMute(it) {} },
+                onDlnaMute = { muted ->
+                    if (!dlnaOwner.setMute(muted) { success ->
+                        if (!success) Toast.makeText(context, "TV mute rejected", Toast.LENGTH_SHORT).show()
+                    }) Toast.makeText(context, "TV mute unavailable or busy", Toast.LENGTH_SHORT).show()
+                },
                 dlnaReceiverStatus = dlnaReceiverStatus,
                 dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
                     com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
