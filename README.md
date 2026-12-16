@@ -414,3 +414,11 @@ References indicate interoperability, data sources, or included open-source
 components and do not imply endorsement.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+### TV playback on the integration branch
+
+Open a local library movie and choose **Connect → Quick Connect**. Select the Cast device button for a compatible Google TV or Chromecast. Choose **Current movie**, **Selected movies**, **Selected folders** or **Entire library**, include the current title, then choose **Cast current movie**. Browse and switch eligible titles from the sending device. This does not install a TV library browser.
+
+For a compatible UPnP renderer, including some Samsung TVs, choose **DLNA televisions**, select the discovered renderer, then **Play current movie on TV**. DLNA shares only this file. Press Back while connected to browse, then **TV remote** to return. **Return to device** ends sharing. If the stop cannot be confirmed, check the TV before manually resuming.
+
+Use a trusted local network. Temporary receiver URLs use unencrypted HTTP. Client isolation, blocked multicast or missing internet can prevent discovery or startup. The receiver decodes the original file, so codecs, HDR and selectable tracks depend on the receiver. Local Audio FX, subtitle overlays and Picture Enhancement do not process the TV stream. See [integration status and physical checks](INTEGRATION.md) before testing.
