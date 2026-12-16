@@ -525,18 +525,35 @@ class CastSessionOwner internal constructor(
         val client = controlledClient()
         if (client == null) { onResult(null); return }
         refreshReceiverState()
+        requestReturn(onResult) { finish ->
+            client.stop().setResultCallback { result -> finish(result.status.isSuccess) }
+        }
+    }
+
+    internal fun requestReturn(
+        onResult: (ReceiverState?) -> Unit,
+        waitForTimeout: suspend () -> Unit = { delay(10_000L) },
+        sendStop: ((Boolean) -> Unit) -> Unit,
+    ) {
+        mainThread()
+        if (disposed || returning || switching || navigationPending) { onResult(null); return }
         val snapshot = mutableReceiverState.value?.let {
-            if (mutableFinishedMovie.value != null) it.copy(positionMs = 0, status = ReceiverStatus.PAUSED) else it
+            when {
+                mutableFinishedMovie.value != null -> it.copy(positionMs = 0, status = ReceiverStatus.PAUSED)
+                it.status == ReceiverStatus.PLAYING || it.status == ReceiverStatus.PAUSED -> it
+                else -> lastConfirmedCheckpoint?.takeIf { checkpoint -> checkpoint.movie == mutableMovie.value }
+                    ?.let { checkpoint -> it.copy(positionMs = checkpoint.positionMs, status = ReceiverStatus.PAUSED) }
+            }
         }
         if (snapshot == null) { onResult(null); return }
         val attempt = generation
         returning = true
         var completed = false
-        val timeout = scope.launch {
-            delay(10_000L)
-            if (!completed) {
+        val timeout = scope.launch(start = CoroutineStart.LAZY) {
+            waitForTimeout()
+            if (!completed && attempt == generation) {
                 completed = true
-                if (attempt == generation) returning = false
+                returning = false
                 onResult(null)
             }
         }
@@ -544,17 +561,20 @@ class CastSessionOwner internal constructor(
             if (completed) return
             completed = true
             timeout.cancel()
-            if (attempt == generation) returning = false
-            if (attempt != generation || !success) {
-                onResult(null)
-            } else {
+            if (attempt != generation || disposed) return
+            returning = false
+            if (!success) onResult(null) else {
                 stop()
                 onResult(snapshot)
             }
         }
-        runCatching {
-            client.stop().setResultCallback { result -> finish(result.status.isSuccess) }
-        }.onFailure { finish(false) }
+        timeout.start()
+        try {
+            sendStop(::finish)
+        } catch (failure: RuntimeException) {
+            if (completed) throw failure
+            finish(false)
+        }
     }
 
     fun stop(finalPhase: Phase = Phase.IDLE) {

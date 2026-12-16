@@ -186,6 +186,50 @@ class ReceiverOrchestrationTest {
         assertFalse(mayResumeAfterStop(result == true, true, 15000, true))
     }
 
+    @Test fun stopTimeoutDoesNotReturnLocallyOrAcceptLateSuccess() {
+        cast.acceptInitialPhase(0, one, Phase.PAUSED)
+        cast.acceptSample(0, one, paused, false)
+        val clock = CompletableDeferred<Unit>()
+        val results = mutableListOf<CastSessionOwner.ReceiverState?>()
+        lateinit var reply: (Boolean) -> Unit
+        cast.requestReturn({ results += it }, { clock.await() }) { reply = it }
+        clock.complete(Unit)
+        reply(true)
+        assertEquals(1, results.size)
+        assertNull(results.single())
+        assertTrue(transport.remote)
+        cast.requestReturn({ results += it }) { it(false) }
+        assertTrue(transport.remote)
+        cast.requestReturn({ results += it }) { it(true); it(true) }
+        assertEquals(3, results.size)
+        assertEquals(paused, results.last())
+        assertFalse(transport.remote)
+    }
+
+    @Test fun stopFromOldReceiverCannotRestoreOverNewSession() {
+        cast.acceptInitialPhase(0, one, Phase.PLAYING)
+        cast.acceptSample(0, one, paused, false)
+        lateinit var reply: (Boolean) -> Unit
+        cast.requestReturn({ fail("stale return") }) { reply = it }
+        cast.stop(CastSessionOwner.Phase.DISCONNECTED)
+        cast.acceptInitialPhase(cast.sessionRevision, two, Phase.PLAYING)
+        reply(true)
+        assertEquals(two, cast.activeMovie.value)
+    }
+
+    @Test fun receiverErrorReturnsPausedAtLastGoodSampleButFinishedResets() {
+        for (finished in listOf(false, true)) {
+            val revision = cast.sessionRevision
+            cast.acceptInitialPhase(revision, one, Phase.PLAYING)
+            cast.acceptSample(revision, one, paused.copy(status = ReceiverStatus.PLAYING), false)
+            cast.acceptSample(revision, one, paused.copy(status = ReceiverStatus.IDLE, positionMs = 0), finished)
+            var result: CastSessionOwner.ReceiverState? = null
+            cast.requestReturn({ result = it }) { it(true) }
+            assertEquals(if (finished) 0L else 42000L, result!!.positionMs)
+            assertEquals(ReceiverStatus.PAUSED, result!!.status)
+        }
+    }
+
     private class FakeRenderer : RendererControl {
         var status = Status.PLAYING
         var position = 0L
