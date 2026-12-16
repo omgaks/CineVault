@@ -20,6 +20,7 @@ class CastStreamingService : Service() {
     inner class LocalBinder : Binder() {
         fun streamingRuntime(): CastStreamingRuntime {
             check(!stopping)
+            if (runtime.closed) runtime = CastStreamingRuntime(applicationContext)
             return runtime
         }
     }

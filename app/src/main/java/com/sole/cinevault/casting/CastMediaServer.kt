@@ -72,7 +72,11 @@ class CastMediaServer(
             if (!ended) {
                 val value = line()
                 if (value.isEmpty()) ended = true
-                else headers[value.substringBefore(':').lowercase()] = value.substringAfter(':', "").trim()
+                else {
+                    val key = value.substringBefore(':').trim().lowercase()
+                    if (key == "range" && key in headers) return
+                    headers[key] = value.substringAfter(':', "").trim()
+                }
             }
         }
         if (!ended) return
@@ -80,8 +84,8 @@ class CastMediaServer(
         val match = Regex("/cast/([A-Za-z0-9_-]{1,128})\\?token=([a-f0-9]{64})").matchEntire(request[1])
         val id = match?.groupValues?.get(1)
         val token = match?.groupValues?.get(2)
-        val media = id?.let(resolve)
-        val allowed = media != null && authorization.permits(token, media.item)
+        val media = if (id != null && authorization.authenticates(token)) resolve(id) else null
+        val allowed = media != null && media.item.id == id && authorization.permits(token, media.item)
         val response = if (!allowed || media == null) CastMediaResponse(403) else
             planCastMediaResponse(authorization, token, media.item, request[0],
                 if (media.file.isFile) media.file.length() else -1L, media.mimeType, headers["range"])

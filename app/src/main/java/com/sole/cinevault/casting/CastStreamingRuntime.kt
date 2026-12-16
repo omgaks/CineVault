@@ -4,9 +4,21 @@ import android.content.Context
 import com.sole.cinevault.network.CineVaultSharingLocks
 import java.net.InetAddress
 
-/** Owned by the future Cast foreground service, independent of Nearby runtime. */
-class CastStreamingRuntime(context: Context) : AutoCloseable {
-    private val locks = CineVaultSharingLocks(context.applicationContext)
+/** A closed service lease can never be restarted by delayed IO or network recovery. */
+class CastStreamingRuntime internal constructor(
+    private val now: () -> Long,
+    private val started: () -> Unit,
+    private val activity: () -> Unit,
+    private val release: () -> Unit,
+) : AutoCloseable {
+    private constructor(locks: CineVaultSharingLocks) : this(
+        { android.os.SystemClock.elapsedRealtime() }, locks::onSharingStarted, locks::onActivity, locks::releaseAll,
+    )
+    constructor(context: Context) : this(CineVaultSharingLocks(context.applicationContext))
+
+    @Volatile internal var closed = false
+        private set
+    private var deadline: Long? = null
     private var server: CastMediaServer? = null
     private var authorization: CastMediaAuthorization? = null
     private var generation = 0L
@@ -26,24 +38,28 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
         lifetimeMs: Long = 4 * 60 * 60 * 1000L,
         resolve: (String) -> CastMediaServer.Media?,
     ): Endpoint {
-        close()
+        check(!closed)
+        val limit = deadline ?: (now() + lifetimeMs)
+        check(now() < limit)
+        releaseEndpoint()
         val current = ++generation
-        val auth = CastMediaAuthorization { android.os.SystemClock.elapsedRealtime() }
-        val token = auth.issue(selection, lifetimeMs)
+        val auth = CastMediaAuthorization(now)
+        val token = auth.issue(selection, lifetimeMs, limit)
         val candidate = CastMediaServer(auth, resolve) {
             synchronized(this) {
-                if (generation == current && server != null) locks.onActivity()
+                if (generation == current && server != null) activity()
             }
         }
         try {
             val port = candidate.start(bindAddress, receiverAddress)
             authorization = auth
             server = candidate
-            locks.onSharingStarted()
+            deadline = limit
+            started()
             return Endpoint(port, token)
         } catch (failure: Throwable) {
             candidate.close()
-            locks.releaseAll()
+            releaseEndpoint()
             throw failure
         }
     }
@@ -56,6 +72,12 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
 
     @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
+        releaseEndpoint()
+    }
+
+    private fun releaseEndpoint() {
         generation++
         val previous = server
         server = null
@@ -64,7 +86,7 @@ class CastStreamingRuntime(context: Context) : AutoCloseable {
         try {
             previous?.close()
         } finally {
-            locks.releaseAll()
+            release()
         }
     }
 }

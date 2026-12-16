@@ -1836,8 +1836,11 @@ fun VideoPlayerScreen(
                         val checkpoint = dlnaOwner.receiverPosition.value?.positionMs ?: lastDlnaPosition
                         val resume = dlnaOwner.receiverStatus.value ==
                             com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+                        val returningPath = currentVideo.path
+                        val returningProfile = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
                         dlnaOwner.returnToDevice { confirmed ->
-                            if (CineVaultPlayerHolder.currentPlayer === exoPlayer && !transport.remote) {
+                            if (CineVaultPlayerHolder.currentPlayer === exoPlayer && !transport.remote &&
+                                returningPath == currentVideo.path && returningProfile == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision) {
                                 exoPlayer.pause()
                                 checkpoint?.let { exoPlayer.seekTo(it.coerceAtLeast(0)) }
                                 if (mayResumeAfterStop(confirmed, resume, checkpoint, activity?.hasWindowFocus() == true)) {
@@ -1858,12 +1861,13 @@ fun VideoPlayerScreen(
                     dlnaPreparing = true
                     val path = currentVideo.path
                     val title = currentVideo.name
+                    val profileRevision = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
                     dlnaActivation = scope.launch {
                         try {
                             val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
                             val catalogue = nearby.availableCastMedia()
-                            val privacy = nearby.castPrivacyPredicate()
-                            if (currentVideo.path == path && castOwner.state.value in setOf(com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE, com.sole.cinevault.casting.CastSessionOwner.Phase.FAILED, com.sole.cinevault.casting.CastSessionOwner.Phase.DISCONNECTED) &&
+                            val privacy = nearby.castPrivacyPredicate(profileRevision)
+                            if (profileRevision == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision && currentVideo.path == path && castOwner.state.value in setOf(com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE, com.sole.cinevault.casting.CastSessionOwner.Phase.FAILED, com.sole.cinevault.casting.CastSessionOwner.Phase.DISCONNECTED) &&
                                 dlnaOwner.start(renderer, catalogue, path, title, exoPlayer.currentPosition.coerceAtLeast(0),
                                     exoPlayer.playWhenReady, privacy)) {
                                 val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {

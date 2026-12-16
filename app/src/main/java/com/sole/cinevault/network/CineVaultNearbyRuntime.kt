@@ -363,8 +363,8 @@ class CineVaultNearbyRuntime(context: Context) {
 
     /** Capture eligible metadata once; re-read live Secret preferences for each authorization.
      * Invoke the returned predicate on IO/server threads. Fail closed on preference errors. */
-    suspend fun castPrivacyPredicate(): (CineVaultDirectMedia) -> Boolean = withContext(Dispatchers.IO) {
-        val sessionProfile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+    suspend fun castPrivacyPredicate(profileRevision: Long): (CineVaultDirectMedia) -> Boolean = withContext(Dispatchers.IO) {
+        val profileGrant = ReceiverProfileGrant(com.sole.cinevault.profiles.ProfileStore.activeProfileId(), profileRevision)
         val live = com.sole.cinevault.casting.CastLivePrivacy(app)
         val indexed = loadLibraryCache(app)?.videos.orEmpty().groupBy {
             File(it.video.path).absolutePath
@@ -374,8 +374,9 @@ class CineVaultNearbyRuntime(context: Context) {
                 val matches = indexed[media.file.absolutePath].orEmpty()
                 val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(app)
                 val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(app)
-                com.sole.cinevault.profiles.ProfileStore.activeProfileId() == sessionProfile &&
-                    !com.sole.cinevault.profiles.ParentalPolicy.isKids && live.permits(media) &&
+                profileGrant.permits(com.sole.cinevault.profiles.ProfileStore.activeProfileId(),
+                    com.sole.cinevault.profiles.ParentalPolicy.isKids,
+                    com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision) && live.permits(media) &&
                     !media.isVaultOrSecret && matches.isNotEmpty() && matches.none {
                     isRestrictedFolderItem(it) ||
                         com.sole.cinevault.library.isSecretItem(it, hiddenPaths, hiddenFolders)

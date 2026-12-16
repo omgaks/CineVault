@@ -88,6 +88,7 @@ internal fun BoxScope.PlayerConnectWindow(
     val dlnaBusy by rememberUpdatedState(dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
         dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
     val eligible = compatibility?.eligible == true && !com.sole.cinevault.profiles.ParentalPolicy.isKids
+    val hostPlayback by rememberUpdatedState(currentPlayback)
     val latestPlayback by rememberUpdatedState(currentPlayback.takeIf { eligible })
     val latestConfirmation by rememberUpdatedState(onCastConfirmed)
     val latestReturn by rememberUpdatedState(onReturnToLocal)
@@ -98,7 +99,7 @@ internal fun BoxScope.PlayerConnectWindow(
         when (ownerPhase) {
             CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED -> {
                 pendingHandoverPath = null
-                if (latestPlayback?.invoke()?.path == path) { handedOverPath = path; latestConfirmation(path) }
+                if (hostPlayback?.invoke()?.path == path) { handedOverPath = path; latestConfirmation(path) }
                 else owner.stop()
             }
             CastSessionOwner.Phase.FAILED, CastSessionOwner.Phase.DISCONNECTED -> pendingHandoverPath = null
@@ -168,18 +169,19 @@ internal fun BoxScope.PlayerConnectWindow(
                 if (!dlnaBusy && !preparing && session != null && snapshot != null) {
                     preparing = true
                     activationError = null
+                    val profileRevision = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
                     activationScope.launch {
                         try {
                             val receiver = session.castDevice?.inetAddress ?: error("Receiver address unavailable")
                             val catalogue = runtime.availableCastMedia()
-                            val privacy = runtime.castPrivacyPredicate()
+                            val privacy = runtime.castPrivacyPredicate(profileRevision)
                             val request = withContext(Dispatchers.IO) {
                                 prepareCastStartRequest(catalogue, snapshot.path, snapshot.positionMs,
                                     snapshot.playWhenReady, selectedScope, movies, folders)
                             }
                             if (request == null) {
                                 activationError = "Current movie is unavailable or outside the selected scope."
-                            } else if (dlnaBusy || castRuntime.connectedSession() !== session || latestPlayback?.invoke()?.path != snapshot.path) {
+                            } else if (profileRevision != com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision || dlnaBusy || castRuntime.connectedSession() !== session || latestPlayback?.invoke()?.path != snapshot.path) {
                                 activationError = "Movie or receiver changed. Try again."
                             } else {
                                 val latest = latestPlayback?.invoke() ?: error("Playback unavailable")
@@ -199,8 +201,11 @@ internal fun BoxScope.PlayerConnectWindow(
                 pendingHandoverPath = null
                 val path = owner.activeMovie.value?.path ?: handedOverPath
                 if (path != null && ownerPhase in setOf(CastSessionOwner.Phase.PLAYING, CastSessionOwner.Phase.PAUSED)) {
+                    val revision = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
+                    val localPath = hostPlayback?.invoke()?.path
                     owner.returnToLocal { snapshot ->
-                        if (snapshot != null) {
+                        if (snapshot != null && revision == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision &&
+                            localPath != null && hostPlayback?.invoke()?.path == localPath) {
                             handedOverPath = null
                             latestReturn(path, snapshot)
                         } else activationError = "TV stop not confirmed. Try again or disconnect the receiver."

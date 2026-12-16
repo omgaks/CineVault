@@ -25,9 +25,10 @@ fun planCastMediaResponse(
     if (!authorization.permits(token, item)) return CastMediaResponse(403)
     if (method != "GET" && method != "HEAD") return CastMediaResponse(405, mapOf("Allow" to "GET, HEAD"))
     if (length < 0) return CastMediaResponse(404)
-    val requested = rangeHeader?.takeIf { it.isNotBlank() }
+    val requested = rangeHeader?.trim()
     // Reject malformed explicit ends before calling the existing Nearby parser.
-    val validSyntax = requested == null || Regex("bytes=[0-9]*-[0-9]*").matches(requested.trim())
+    val validSyntax = requested == null || (Regex("bytes=[0-9]*-[0-9]*").matches(requested) &&
+        requested.substringAfter('-').let { it.isEmpty() || it.toLongOrNull() != null })
     val range = if (validSyntax) parseHttpRange(requested, length) else null
     if (requested != null && range == null) return CastMediaResponse(
         416, mapOf("Content-Range" to "bytes */$length", "Content-Length" to "0"),

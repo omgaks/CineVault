@@ -16,18 +16,20 @@ class CastMediaAuthorization(
     private var grant: Grant? = null
 
     @Synchronized
-    fun issue(selection: CastLibrarySelection, ttlMs: Long = 4 * 60 * 60 * 1000L): String {
+    fun issue(selection: CastLibrarySelection, ttlMs: Long = 4 * 60 * 60 * 1000L, deadline: Long = Long.MAX_VALUE): String {
         require(ttlMs in 1..(24 * 60 * 60 * 1000L))
         val token = ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+        val now = nowMs()
+        require(deadline > now)
         grant = Grant(
-            digest(token), nowMs() + ttlMs,
+            digest(token), minOf(now + ttlMs, deadline),
             selection.copy(mediaIds = selection.mediaIds.toSet(), folderIds = selection.folderIds.toSet()),
         )
         return token
     }
 
     @Synchronized
-    fun permits(token: String?, item: ShareableLibraryItem): Boolean {
+    internal fun authenticates(token: String?): Boolean {
         val active = grant ?: return false
         if (nowMs() >= active.expiresAt) {
             grant = null
@@ -35,7 +37,13 @@ class CastMediaAuthorization(
         }
         if (token == null || token.length != 64 ||
             !MessageDigest.isEqual(active.digest, digest(token))) return false
-        return filterCastLibrary(listOf(item), active.selection).isNotEmpty()
+        return true
+    }
+
+    @Synchronized
+    fun permits(token: String?, item: ShareableLibraryItem): Boolean {
+        if (!authenticates(token)) return false
+        return filterCastLibrary(listOf(item), grant!!.selection).isNotEmpty()
     }
 
     @Synchronized
