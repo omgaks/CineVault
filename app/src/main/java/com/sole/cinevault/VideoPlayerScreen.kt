@@ -374,7 +374,7 @@ fun VideoPlayerScreen(
     val exoPlayer = playerRuntime.player
     val latestEpisodes by rememberUpdatedState(episodeList)
     val transport = remember(exoPlayer, castOwner, dlnaOwner) {
-        ReceiverTransport(exoPlayer, castOwner, dlnaOwner) { latestEpisodes.map { it.video.path } }
+        ReceiverTransport({ exoPlayer }, castOwner, dlnaOwner) { latestEpisodes.map { it.video.path } }
     }
     DisposableEffect(transport) {
         CineVaultPlayerHolder.transport = transport

@@ -10,13 +10,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetAddress
 
 /** Retain outside transient Connect UI. Enforces live privacy independently of caller policy. */
-class CastSessionOwner(context: Context) : AutoCloseable {
+class CastSessionOwner internal constructor(
+    context: () -> Context,
+    private val mainThread: () -> Unit,
+    private val scope: CoroutineScope,
+) : AutoCloseable {
+    constructor(context: Context) : this(
+        { context.applicationContext }, { check(Looper.myLooper() == Looper.getMainLooper()) },
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    )
     enum class Phase { IDLE, PREPARING, LOADING, CONFIRMING, PLAYING, PAUSED, FAILED, DISCONNECTED }
     internal val sessionRevision get() = generation
-    private val privacy = CastLivePrivacy(context)
-    private val service = CastServiceController(context)
-    private val playback = CastPlaybackCoordinator()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val privacy by lazy { CastLivePrivacy(context()) }
+    private val binding = lazy { CastServiceController(context()) }
+    private val service by binding
+    private val coordinator = lazy { CastPlaybackCoordinator() }
+    private val playback by coordinator
+    private var bindingTimeout: Job? = null
     private val mutableState = MutableStateFlow(Phase.IDLE)
     val state = mutableState.asStateFlow()
     enum class ReceiverStatus { PLAYING, PAUSED, BUFFERING, IDLE, UNKNOWN }
@@ -48,6 +58,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     private var connectionWatch: Job? = null
     private var receiverSession: CastSession? = null
     private var receiverMediaUrl: String? = null
+    private var missingSince: Long? = null
     private var switching = false
     private var navigationPending = false
     private var consumedCompletion: MovieIdentity? = null
@@ -68,7 +79,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         autoplay: Boolean,
         stillShareable: (CineVaultDirectMedia) -> Boolean = { true },
     ) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         check(!disposed && preparation == null && local == null && mutableState.value in
             setOf(Phase.IDLE, Phase.FAILED, Phase.DISCONNECTED))
         if (!session.isConnected) {
@@ -188,10 +199,12 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         continue
                     }
                     suspendedAt = null
+                    missingSince = null
                     mutableRecovery.value = RecoveryStatus.NONE
                 }
-                if (!switching) {
+                if (!switching && !returning) {
                     refreshReceiverState()
+                    if (expireMissingMedia(attempt, android.os.SystemClock.elapsedRealtime())) break
                     val stable = mutableRouteHealth.value == CastLocalSession.RouteHealth.MATCHED &&
                         mutableReceiverState.value?.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED)
                     if (stable) {
@@ -202,9 +215,15 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                 }
             }
         }
+        bindingTimeout = scope.launch {
+            delay(10_000L)
+            if (attempt == generation && bindingTimeout != null) stop(Phase.FAILED)
+        }
         service.connect(onReady = { runtime ->
-            if (attempt == generation) {
-                preparation = scope.launch {
+            if (attempt == generation && bindingTimeout != null) {
+                bindingTimeout?.cancel()
+                bindingTimeout = null
+                preparation = scope.launch(start = CoroutineStart.LAZY) {
                     var opened: CastLocalSession? = null
                     try {
                         withContext(Dispatchers.IO) {
@@ -218,21 +237,10 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         receiverMediaUrl = media.url
                         local = active
                         opened = null
-                        val title = catalogue.firstOrNull { it.id == mediaId }?.title.orEmpty()
-                        playback.load(session, media, title, positionMs, autoplay) { phase ->
-                            if (attempt == generation) {
-                                when (phase) {
-                                    CastPlaybackCoordinator.Phase.FAILED -> stop(Phase.FAILED)
-                                    CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
-                                    else -> {
-                                        if (phase == CastPlaybackCoordinator.Phase.PLAYING || phase == CastPlaybackCoordinator.Phase.PAUSED) {
-                                            mutableMediaId.value = mediaId
-                                            mutableMovie.value = catalogue.firstOrNull { it.id == mediaId }?.let { MovieIdentity(it.id, it.title, it.file.absolutePath) }
-                                        }
-                                        mutableState.value = Phase.valueOf(phase.name)
-                                    }
-                                }
-                            }
+                        val item = catalogue.first { it.id == mediaId }
+                        val movie = MovieIdentity(item.id, item.title, item.file.absolutePath)
+                        playback.load(session, media, movie.title, positionMs, autoplay) { phase ->
+                            acceptInitialPhase(attempt, movie, phase)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -240,15 +248,43 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                         if (attempt == generation) stop(Phase.FAILED)
                     } finally {
                         opened?.close()
-                        preparation = null
+                        if (attempt == generation) preparation = null
                     }
                 }
+                preparation?.start()
             }
         }, onFailure = { if (attempt == generation) stop(Phase.FAILED) })
     }
 
+    // The Cast session can remain connected after another sender replaces the media.
+    internal fun expireMissingMedia(attempt: Long, now: Long): Boolean {
+        if (attempt != generation) return false
+        if (mutableMovie.value == null || switching || returning || mutableReceiverState.value != null) {
+            missingSince = null
+            return false
+        }
+        val since = missingSince ?: now.also { missingSince = it }
+        if (now - since < 30_000L) return false
+        stop(Phase.DISCONNECTED)
+        return true
+    }
+
+    internal fun acceptInitialPhase(attempt: Long, movie: MovieIdentity, phase: CastPlaybackCoordinator.Phase) {
+        if (disposed || attempt != generation || mutableMovie.value != null) return
+        when (phase) {
+            CastPlaybackCoordinator.Phase.FAILED -> stop(Phase.FAILED)
+            CastPlaybackCoordinator.Phase.DISCONNECTED -> stop(Phase.DISCONNECTED)
+            CastPlaybackCoordinator.Phase.PLAYING, CastPlaybackCoordinator.Phase.PAUSED -> {
+                mutableMediaId.value = movie.id
+                mutableMovie.value = movie
+                mutableState.value = Phase.valueOf(phase.name)
+            }
+            else -> mutableState.value = Phase.valueOf(phase.name)
+        }
+    }
+
     private fun controlledClient(): com.google.android.gms.cast.framework.media.RemoteMediaClient? {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         if (mutableState.value !in setOf(Phase.PLAYING, Phase.PAUSED)) return null
         val session = receiverSession?.takeIf { it.isConnected } ?: return null
         val client = session.remoteMediaClient ?: return null
@@ -257,20 +293,15 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     /** Sample only the confirmed media owned by this session; never publish its tokenized URL. */
     private fun refreshReceiverState() {
-        mutableReceiverState.value = runCatching {
+        val movie = mutableMovie.value ?: return
+        val attempt = generation
+        var finished = false
+        val sample = runCatching {
             val client = controlledClient() ?: return@runCatching null
             val session = receiverSession ?: return@runCatching null
             val status = client.mediaStatus ?: return@runCatching null
-            if (!switching && !returning) {
-                if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE &&
-                    status.idleReason == com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED) {
-                    mutableFinishedMovie.value = mutableMovie.value
-                    lastConfirmedCheckpoint = null
-                } else if (status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING) {
-                    mutableFinishedMovie.value = null
-                    consumedCompletion = null
-                }
-            }
+            finished = status.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE &&
+                status.idleReason == com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED
             val duration = client.streamDuration.takeIf { it > 0L }
             val position = client.approximateStreamPosition.coerceAtLeast(0L)
             ReceiverState(
@@ -287,10 +318,27 @@ class CastSessionOwner(context: Context) : AutoCloseable {
                 muted = runCatching { session.isMute }.getOrNull(),
             )
         }.getOrNull()
-        val snapshot = mutableReceiverState.value
-        val movie = mutableMovie.value
-        if (movie != null && snapshot != null && snapshot.status in setOf(ReceiverStatus.PLAYING, ReceiverStatus.PAUSED)) {
-            lastConfirmedCheckpoint = RecoveryCheckpoint(movie, snapshot.positionMs, snapshot.status != ReceiverStatus.PAUSED)
+        acceptSample(attempt, movie, sample, finished)
+    }
+
+    internal fun acceptSample(attempt: Long, movie: MovieIdentity, snapshot: ReceiverState?, finished: Boolean) {
+        if (attempt != generation || movie != mutableMovie.value || switching || returning || disposed) return
+        mutableReceiverState.value = snapshot
+        when (snapshot?.status) {
+            ReceiverStatus.IDLE -> if (finished) {
+                mutableFinishedMovie.value = movie
+                lastConfirmedCheckpoint = null
+            }
+            ReceiverStatus.PLAYING, ReceiverStatus.PAUSED -> {
+                if (snapshot.status == ReceiverStatus.PLAYING) {
+                    mutableFinishedMovie.value = null
+                    consumedCompletion = null
+                }
+                if (mutableFinishedMovie.value == null) {
+                    lastConfirmedCheckpoint = RecoveryCheckpoint(movie, snapshot.positionMs, snapshot.status == ReceiverStatus.PLAYING)
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -365,7 +413,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     /** Consume a natural completion once, independently of UI recomposition. */
     fun advanceFinishedEpisode(orderedPaths: List<String>, expected: MovieIdentity, onResult: (Boolean) -> Unit) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         val status = controlledClient()?.mediaStatus
         if (mutableMovie.value != expected || mutableFinishedMovie.value != expected ||
             consumedCompletion == expected || navigationPending || switching || returning ||
@@ -380,7 +428,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     /** Follow the caller's episode order, never the alphabetical shared catalogue. */
     fun navigateEpisode(orderedPaths: List<String>, direction: Int, onResult: (Boolean) -> Unit) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         val current = mutableMovie.value
         if (current == null || direction !in setOf(-1, 1) || navigationPending || switching || returning || controlledClient() == null) {
             onResult(false)
@@ -412,7 +460,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     /** Switch only inside the existing grant; publish identity after receiver confirmation. */
     fun switchMovie(mediaId: String, positionMs: Long = 0L, autoplay: Boolean = true, onResult: (Boolean) -> Unit) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         val session = receiverSession
         val active = local
         if (navigationPending || switching || returning || session == null || active == null || controlledClient() == null) {
@@ -420,6 +468,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
             return
         }
         switching = true
+        missingSince = null
         val attempt = generation
         scope.launch {
             val target = withContext(Dispatchers.IO) {
@@ -471,7 +520,7 @@ class CastSessionOwner(context: Context) : AutoCloseable {
 
     /** Explicit return: resume locally only after the owned receiver acknowledges stop. */
     fun returnToLocal(onResult: (ReceiverState?) -> Unit) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         if (navigationPending || switching || returning) { onResult(null); return }
         val client = controlledClient()
         if (client == null) { onResult(null); return }
@@ -509,12 +558,13 @@ class CastSessionOwner(context: Context) : AutoCloseable {
     }
 
     fun stop(finalPhase: Phase = Phase.IDLE) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         mutableRecoveryCheckpoint.value = if (finalPhase in setOf(Phase.FAILED, Phase.DISCONNECTED)) {
             lastConfirmedCheckpoint?.takeIf { it.movie == mutableMovie.value }
         } else null
         lastConfirmedCheckpoint = null
         generation++
+        missingSince = null
         navigationPending = false
         switching = false
         returning = false
@@ -529,16 +579,18 @@ class CastSessionOwner(context: Context) : AutoCloseable {
         mutableReceiverState.value = null
         connectionWatch?.cancel()
         connectionWatch = null
-        playback.close()
+        bindingTimeout?.cancel()
+        bindingTimeout = null
+        if (coordinator.isInitialized()) playback.close()
         preparation?.cancel()
         local?.close()
         local = null
-        service.close()
+        if (binding.isInitialized()) service.close()
         mutableState.value = finalPhase
     }
 
     override fun close() {
-        check(Looper.myLooper() == Looper.getMainLooper())
+        mainThread()
         if (disposed) return
         disposed = true
         stop()
