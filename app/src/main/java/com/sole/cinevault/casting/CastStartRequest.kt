@@ -28,6 +28,6 @@ fun prepareCastStartRequest(
     if (castMediaMimeType(current.file.name) == null) return null
     val selection = CastLibrarySelection(scope, current.id, movieIds.toSet(), folderIds.toSet())
     val plan = planCastSelection(catalogue, selection) ?: return null
-    if (plan.media.none { it.id == current.id }) return null
+    if (plan.media.none { it.id == current.id && it.file.absolutePath == path }) return null
     return CastStartRequest(plan, current.id, positionMs.coerceAtLeast(0L), autoplay)
 }

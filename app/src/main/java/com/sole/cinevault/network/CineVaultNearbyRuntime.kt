@@ -351,7 +351,7 @@ class CineVaultNearbyRuntime(context: Context) {
                 com.sole.cinevault.library.isSecretItem(item, hiddenPaths, hiddenFolders)) return@mapNotNull null
             val file = File(item.video.path)
             if (!file.isFile) null else CineVaultDirectMedia(
-                id = stableNetworkSourceId(NetworkType.CINEVAULT_GATEWAY, file.absolutePath),
+                id = com.sole.cinevault.casting.castFileId(file.absolutePath),
                 title = item.title.ifBlank { item.video.name },
                 file = file,
                 folderId = item.video.folderPath,

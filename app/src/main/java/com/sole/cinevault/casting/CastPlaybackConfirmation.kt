@@ -26,6 +26,7 @@ class CastPlaybackConfirmation : AutoCloseable {
             onResult(Result.DISCONNECTED)
             return
         }
+        val gate = CastConfirmationGate(autoplay)
         var active = true
         fun finish(result: Result) {
             if (!active) return
@@ -40,11 +41,16 @@ class CastPlaybackConfirmation : AutoCloseable {
                 return
             }
             val status = client.mediaStatus ?: return
-            if (status.mediaInfo?.contentId != expected.url) return
-            when (status.playerState) {
-                MediaStatus.PLAYER_STATE_PLAYING -> finish(Result.PLAYING)
-                MediaStatus.PLAYER_STATE_PAUSED -> if (!autoplay) finish(Result.PAUSED)
-                MediaStatus.PLAYER_STATE_IDLE -> if (status.idleReason == MediaStatus.IDLE_REASON_ERROR) finish(Result.FAILED)
+            when (gate.inspect(status.mediaInfo?.contentId == expected.url, status.playerState, status.idleReason)) {
+                CastConfirmationGate.Action.WAIT -> Unit
+                CastConfirmationGate.Action.PAUSE -> try {
+                    client.pause()
+                } catch (_: RuntimeException) {
+                    finish(Result.FAILED)
+                }
+                CastConfirmationGate.Action.PLAYING -> finish(Result.PLAYING)
+                CastConfirmationGate.Action.PAUSED -> finish(Result.PAUSED)
+                CastConfirmationGate.Action.FAIL -> finish(Result.FAILED)
             }
         }
         val callback = object : RemoteMediaClient.Callback() {
@@ -58,7 +64,7 @@ class CastPlaybackConfirmation : AutoCloseable {
         }
         try {
             client.registerCallback(callback)
-            handler.postDelayed(timeout, timeoutMs.coerceIn(1_000L, 60_000L))
+            if (active) handler.postDelayed(timeout, timeoutMs.coerceIn(1_000L, 60_000L))
             inspect()
         } catch (_: Exception) {
             if (active) finish(Result.FAILED)
@@ -70,5 +76,28 @@ class CastPlaybackConfirmation : AutoCloseable {
         val previous = cleanup
         cleanup = null
         previous?.invoke()
+    }
+}
+
+/** A receiver can transiently play despite a paused load. Require the requested state. */
+internal class CastConfirmationGate(private val autoplay: Boolean) {
+    enum class Action { WAIT, PAUSE, PLAYING, PAUSED, FAIL }
+    private var pauseSent = false
+
+    fun inspect(owned: Boolean, state: Int, reason: Int): Action {
+        if (!owned) return Action.WAIT
+        return when (state) {
+            MediaStatus.PLAYER_STATE_PLAYING -> when {
+                autoplay -> Action.PLAYING
+                pauseSent -> Action.WAIT
+                else -> {
+                    pauseSent = true
+                    Action.PAUSE
+                }
+            }
+            MediaStatus.PLAYER_STATE_PAUSED -> if (autoplay) Action.WAIT else Action.PAUSED
+            MediaStatus.PLAYER_STATE_IDLE -> if (reason == MediaStatus.IDLE_REASON_ERROR) Action.FAIL else Action.WAIT
+            else -> Action.WAIT
+        }
     }
 }
