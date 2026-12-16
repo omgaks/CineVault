@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,9 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +43,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -55,6 +61,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.casting.CastSessionOwner
+import com.sole.cinevault.casting.CastSessionRuntime
 import com.sole.cinevault.network.CineVaultNearbyRuntime
 import com.sole.cinevault.picture.PictureEnhanceRegistry
 import com.sole.cinevault.ui.theme.GlassSurface
@@ -90,17 +98,40 @@ internal fun TopIconCluster(
     onSleepClick: () -> Unit,
     onPipClick: () -> Unit,
     onConnectClick: () -> Unit = { PlayerConnectUi.visible = !PlayerConnectUi.visible },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ownerPhase: CastSessionOwner.Phase = CastSessionOwner.Phase.IDLE,
+    receiverStatus: CastSessionOwner.ReceiverStatus? = null,
+    recoveryStatus: CastSessionOwner.RecoveryStatus = CastSessionOwner.RecoveryStatus.NONE,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val motion = rememberMotionEnabled()
     val nearby = remember(context) { CineVaultNearbyRuntime.get(context) }
     val connectState by nearby.connectState.collectAsState()
+    val castRuntime = remember { CastSessionRuntime() }
+    val castState by castRuntime.state.collectAsState()
+    DisposableEffect(castRuntime, context) {
+        castRuntime.start(context)
+        onDispose { castRuntime.stop() }
+    }
 
     val gap = PlayerPillMetrics.gap(isLandscape)
     val pillHeight = PlayerPillMetrics.height(isLandscape)
     val wide = Modifier.fillMaxWidth()
+    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val connectFocus = remember { FocusRequester() }
+    val connectVisible = PlayerConnectUi.visible
+    var connectWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(connectVisible, television) {
+        if (television && connectWasOpen && !connectVisible) {
+            withFrameNanos { }
+            runCatching { connectFocus.requestFocus() }
+        }
+        connectWasOpen = connectVisible
+    }
 
     Column(
         modifier = modifier
@@ -154,37 +185,89 @@ internal fun TopIconCluster(
         )
 
         // CONNECT: idle waves, a light running round the pill while connecting, a pop when connected.
-        val connected = connectState.isConnected
-        val busy = connectState.isBusy
+        val castConnected = castState.phase == CastSessionRuntime.Phase.CONNECTED
+        val restoring = recoveryStatus == CastSessionOwner.RecoveryStatus.RESTORING
+        val reconnecting = recoveryStatus == CastSessionOwner.RecoveryStatus.RECONNECTING || castState.phase == CastSessionRuntime.Phase.SUSPENDED
+        val castBusy = castState.phase == CastSessionRuntime.Phase.CONNECTING ||
+            castState.phase == CastSessionRuntime.Phase.DISCONNECTING || reconnecting
+        val castFailed = castState.phase == CastSessionRuntime.Phase.FAILED
+        val dlnaActive = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
+        val dlnaPreparing = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+        val dlnaFailed = dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED
+        val dlnaPlaying = dlnaActive && dlnaStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+        val dlnaBuffering = dlnaActive && dlnaStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING
+        val connected = connectState.isConnected || castConnected || dlnaActive
+        val busy = connectState.isBusy || castBusy
         val sharing = connectState.isProviding
+        val playing = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PLAYING
+        val paused = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PAUSED
+        val buffering = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.BUFFERING
+        val loading = castConnected && ownerPhase in setOf(CastSessionOwner.Phase.PREPARING, CastSessionOwner.Phase.LOADING, CastSessionOwner.Phase.CONFIRMING)
+        val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED
+        val working = busy || buffering || loading || restoring || dlnaPreparing || dlnaBuffering
         val connectAccent = when {
+            dlnaPreparing || dlnaBuffering -> NeonGold
+            dlnaActive -> when (dlnaStatus) {
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> Color(0xFF5BE39D)
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> NeonViolet
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED, com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> NeonGold
+                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING -> NeonGold
+            }
+            dlnaFailed && !castConnected && !connectState.isConnected && !sharing && !busy -> NeonRose
+            restoring || reconnecting || buffering || loading -> NeonGold
+            paused -> NeonViolet
+            playbackFailed -> NeonRose
+            castBusy -> NeonGold
+            castConnected -> Color(0xFF5BE39D)
             connected -> Color(0xFF5BE39D)
             busy -> Color(0xFF39D9FF)
             sharing -> Color(0xFF9C7CFF)
+            castFailed -> NeonRose
             else -> NeonSky
         }
         val pop by rememberKick(trigger = connected, enabled = motion, durationMs = 520)
-        NeonPill(
-            icon = Icons.Rounded.CastConnected,
-            label = when {
+        val connectLabel = when {
+                dlnaPreparing -> "LOADING"
+                dlnaActive -> when (dlnaStatus) {
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> "CASTING"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> "PAUSED"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.BUFFERING -> "BUFFERING"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.STOPPED -> "STOPPED"
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN -> "TV STATUS"
+                }
+                dlnaFailed && !castConnected && !connectState.isConnected && !sharing && !busy -> "DLNA ERROR"
+                restoring -> "RESTORING"
+                reconnecting -> "RECONNECT"
+                castState.phase == CastSessionRuntime.Phase.DISCONNECTING -> "ENDING"
+                castBusy -> "CONNECTING"
+                playbackFailed -> "CAST ERROR"
+                buffering -> "BUFFERING"
+                loading -> "LOADING"
+                playing -> "CASTING"
+                paused -> "PAUSED"
                 connected -> "CONNECTED"
                 busy -> "CONNECTING"
                 sharing -> "SHARING"
-                else -> "CONNECT"
-            },
+                else -> if (castFailed) "CAST ERROR" else "CONNECT"
+        }
+        NeonPill(
+            icon = Icons.Rounded.CastConnected,
+            label = connectLabel,
             accent = connectAccent,
-            contentDescription = "Connect",
+            contentDescription = if (castConnected) "$connectLabel: ${castState.deviceName ?: "television"}" else connectLabel,
             compact = isLandscape,
-            modifier = wide,
-            highlighted = connected || busy || sharing,
+            modifier = if (television) wide.focusRequester(connectFocus) else wide,
+            highlighted = connected || busy || sharing || restoring || dlnaPreparing,
+            haloBreath = (playing || dlnaPlaying) && !working,
+            blink = playbackFailed || (castFailed && !connected && !busy && !sharing),
             iconModifier = Modifier.graphicsLayer {
                 val s = 1f + 0.4f * pop
                 scaleX = s
                 scaleY = s
             },
-            runner = if (busy) PillRunner(950) else null,
+            runner = if (working) PillRunner(950) else null,
             ringPulse = when {
-                busy -> PillPulse(1100)
+                working -> PillPulse(1100)
                 sharing -> PillPulse(1500)
                 connected -> null
                 else -> PillPulse(3200)
@@ -276,6 +359,7 @@ internal fun NeonPill(
     val box = PlayerPillMetrics.iconBox(compact)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val squish by animateFloatAsState(
         targetValue = if (pressed && motion) 0.94f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -322,6 +406,7 @@ internal fun NeonPill(
                 progress = progress,
                 strokeWidthPx = strokePx,
             )
+            .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -409,6 +494,7 @@ private fun VoiceRoundButton(compact: Boolean, motion: Boolean) {
     val size = PlayerPillMetrics.voiceSize(compact)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val squish by animateFloatAsState(
         targetValue = if (pressed && motion) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -447,6 +533,7 @@ private fun VoiceRoundButton(compact: Boolean, motion: Boolean) {
             .background(accent)
             .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.28f), 0.55f to Color.Transparent))
             .border(1.2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+            .then(if (focused) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null, onClick = { tap() }),
         contentAlignment = Alignment.Center,
     ) {

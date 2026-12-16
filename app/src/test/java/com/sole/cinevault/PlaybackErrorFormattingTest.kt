@@ -73,6 +73,20 @@ class PlaybackErrorFormattingTest {
     }
 
     @Test
+    fun networkHttpFailuresExplainSafeRecovery() {
+        fun message(status: String) = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+            errorCodeName = "ERROR_CODE_IO_BAD_HTTP_STATUS",
+            httpStatusDetail = status,
+        )
+        assertTrue(message("403 Forbidden").contains("reconnect"))
+        assertTrue(message("404 Not Found").contains("Refresh"))
+        assertTrue(message("503 Unavailable").contains("retry"))
+        assertFalse(message("403 private-token").contains("private-token"))
+        assertTrue(message("403 Forbidden").contains("HTTP 403"))
+    }
+
+    @Test
     fun ordinaryThrowableHasNoHttpStatusDetail() {
         val nested = IllegalArgumentException(
             "outer",

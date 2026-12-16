@@ -22,6 +22,7 @@ internal fun PlayerSessionLifecycle(
     context: Context,
     activity: Activity?,
     player: ExoPlayer,
+    receiverOwnsPlayback: Boolean,
     videoPath: String,
     isStreamMedia: Boolean,
     audioFxController: AudioFxController,
@@ -29,8 +30,7 @@ internal fun PlayerSessionLifecycle(
     onPreviousRequested: () -> Unit,
     onInitialBrightnessChanged: (Int) -> Unit,
 ) {
-    val currentVideoPath by rememberUpdatedState(videoPath)
-    val currentIsStreamMedia by rememberUpdatedState(isStreamMedia)
+    val remote by rememberUpdatedState(receiverOwnsPlayback)
     val currentNextRequested by rememberUpdatedState(onNextRequested)
     val currentPreviousRequested by rememberUpdatedState(onPreviousRequested)
 
@@ -77,8 +77,12 @@ internal fun PlayerSessionLifecycle(
 
     DisposableEffect(player) {
         onDispose {
-            resumeCheckpoint(player.currentPosition, player.playbackState == androidx.media3.common.Player.STATE_ENDED, currentIsStreamMedia)?.let {
-                savePlaybackPosition(context, currentVideoPath, it)
+            // The player being disposed owns its original path. A recomposition can already
+            // expose the incoming episode through rememberUpdatedState at this point.
+            val ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
+            if (canWriteLocalCheckpoint(remote || player.receiverTransport()?.remote == true, ended, isStreamMedia) &&
+                player.currentPosition > 0L && player.currentMediaItem != null) {
+                savePlaybackPosition(context, videoPath, player.currentPosition)
             }
             audioFxController.stopAutoSwitching()
             audioFxController.detachFromPlayer(player)

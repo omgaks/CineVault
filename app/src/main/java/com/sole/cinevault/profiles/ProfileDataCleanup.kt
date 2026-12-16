@@ -6,6 +6,8 @@ import java.io.File
 /** Removes everything a deleted profile owned: its databases and preference files. */
 object ProfileDataCleanup {
     private val prefBases = listOf(
+        "receiver_playback",
+        "completed_titles",
         "cinevault_picture_memory",
         "cinevault_audio_fx_titles",
         "cinevault_movie_subtitle_memory",

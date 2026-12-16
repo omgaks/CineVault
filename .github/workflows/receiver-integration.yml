@@ -1,0 +1,105 @@
+name: Receiver integration checks
+on:
+  pull_request:
+    branches: [fix/glasses-rendering-playback-recovery]
+permissions:
+  contents: read
+concurrency:
+  group: receiver-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit-tests:
+    name: Unit tests, lint and build verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      # CI-HARDEN-2:
+      # One Gradle invocation verifies tests, coverage, release lint without building an APK on every push.
+      # Keeping these tasks in one invocation lets Gradle reuse the task graph
+      # and avoids starting a fresh daemon/process for each quality gate.
+      - name: Run CI quality gates
+        run: bash gradlew test jacocoTestReport lintRelease :app:compileDebugAndroidTestKotlin --no-daemon
+
+      # New code must not introduce new lint issues.
+      # Existing issues are frozen in app/lint-baseline.xml.
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: lint-report-${{ github.run_number }}
+          path: |
+            app/build/reports/lint-results-release.html
+            app/build/reports/lint-results-release.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-coverage-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/
+            app/build/reports/jacoco/
+          if-no-files-found: warn
+          retention-days: 14
+
+
+  release-schema:
+    name: Verify minified Wi-Fi pairing schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Verify minified DEX directly without packaging an APK
+        run: |
+          bash gradlew :app:minifyReleaseWithR8 --no-daemon
+          python3 .github/scripts/check_pairing_dex.py app/build/intermediates/dex/release
+          test -s app/build/outputs/mapping/release/mapping.txt
+          test -z "$(find app/build -name '*.apk' -print -quit)"
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  secret-guard:
+    name: Repository secret guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
