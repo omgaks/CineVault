@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import androidx.compose.runtime.collectAsState
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -284,15 +286,17 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         },
     )
 
-    LaunchedEffect(dlnaActive) {
-        if (dlnaActive) {
+    val receiverActive = dlnaActive || castActive
+    val castIdentity = castOwner?.activeMovie?.let { it.collectAsState().value?.id }
+    LaunchedEffect(dlnaActive, castActive, castIdentity) {
+        if (receiverActive) {
             liveFrameJob.value?.cancel()
             onDraggingSeekbarChanged(false)
             onShowSeekPreviewChanged(false)
         }
     }
-    val remoteSeekAvailable = dlnaActive && onDlnaSeek != null && position >= 0L && duration > 0L
-    var remotePreview by remember(dlnaActive) { mutableStateOf<Long?>(null) }
+    val remoteSeekAvailable = (castActive || (dlnaActive && onDlnaSeek != null)) && position >= 0L && duration > 0L
+    var remotePreview by remember(dlnaActive, castIdentity) { mutableStateOf<Long?>(null) }
     if (remoteSeekAvailable) PlayerSeekDock(
         showSeekPreview = false,
         previewBitmap = null,
@@ -309,10 +313,17 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         bufferedProvider = { 0L },
         onPreviewPositionChanged = { remotePreview = it.coerceIn(0L, duration); onShowControlsChanged(true) },
         onSeekCancelled = { remotePreview = null },
-        onSeekFinished = { target -> remotePreview = null; onDlnaSeek?.invoke(target.coerceIn(0L, duration)); onShowControlsChanged(true) },
+        onSeekFinished = { target ->
+            remotePreview = null
+            val safe = target.coerceIn(0L, duration)
+            if (castActive) {
+                if (castIdentity != null && castOwner?.activeMovie?.value?.id == castIdentity) castOwner?.remoteSeek(safe)
+            } else onDlnaSeek?.invoke(safe)
+            onShowControlsChanged(true)
+        },
     )
     LaunchedEffect(remoteSeekAvailable) { if (!remoteSeekAvailable) remotePreview = null }
-    if (dlnaActive && !remoteSeekAvailable) {
+    if (receiverActive && !remoteSeekAvailable) {
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = sidePadding, end = sidePadding, bottom = seekBottomPadding),
@@ -327,7 +338,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             Text(if (duration > 0L) formatTime(duration) else "--:--", color = Color(0xFF6FC3FF))
         }
     }
-    if (!dlnaActive) PlayerSeekDock(
+    if (!receiverActive) PlayerSeekDock(
         showSeekPreview = showSeekPreview,
         previewBitmap = previewBitmap,
         previewPosition = previewPosition,
@@ -371,7 +382,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             onShowSeekPreviewChanged(false)
             onPositionChanged(player.currentPosition.coerceAtLeast(0))
         },
-        onSeekFinished = { finalPos ->
+        onSeekFinished = finish@{ finalPos ->
+            if (player.receiverTransport()?.remote == true) return@finish
             liveFrameJob.value?.cancel()
             val safe =
                 playerBoundedSeekPosition(finalPos, duration)

@@ -1557,7 +1557,9 @@ fun VideoPlayerScreen(
                 subtitleSyncTools = subtitleSyncTools,
                 onPendingSrtUriChanged = { pendingSrtUri = it },
                 onShowSrtBrowserChanged = { chromeUi.showSrtBrowser = it },
-                onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
+                onShowAudioSelectorChanged = {
+                    if (it && transport.remote) PlayerConnectUi.visible = true else chromeUi.showAudioSelector = it
+                },
                 onAudioSyncMsChanged = { audioSyncMs = it },
                 onAudioMenuInteraction = { menuTouchKey++ },
                 onShowControlsChanged = { chromeUi.showControls = it },
@@ -1732,10 +1734,16 @@ fun VideoPlayerScreen(
                     }
                 }
             },
-            onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
+            onShowAudioSelectorChanged = {
+                    if (it && transport.remote) PlayerConnectUi.visible = true else chromeUi.showAudioSelector = it
+                },
             onMenuTouch = { menuTouchKey++ },
             onAudioCenterMeasured = { audioIconX = it },
-            onAudioFxClick = {
+            onAudioFxClick = panel@{
+                if (transport.remote) {
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 val wasOpen = showAudioFxDashboard
                 playerMenuCloseCoordinator.closeAll()
                 showAudioFxDashboard = !wasOpen
@@ -1748,7 +1756,11 @@ fun VideoPlayerScreen(
                 }
                 menuTouchKey++
             },
-            onSubtitleClick = {
+            onSubtitleClick = panel@{
+                if (transport.remote) {
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 val wasOpen = showSubtitleDock ||
                     showSubtitleBloom ||
                     trackUi.showSelector ||
@@ -1765,7 +1777,11 @@ fun VideoPlayerScreen(
                 }
                 menuTouchKey++
             },
-            onSubtitleLongClick = {
+            onSubtitleLongClick = panel@{
+                if (transport.remote) {
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 playerMenuCloseCoordinator.closeAll()
                 showSubtitleDock = true
@@ -1872,6 +1888,9 @@ fun VideoPlayerScreen(
                     if (currentVideo.path == path) exoPlayer.pause()
                 },
                 onReturnToLocal = { path, snapshot ->
+                    val sourcePath = currentVideo.path
+                    val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+                    val generation = castOwner.sessionRevision
                     if (currentVideo.path != path) {
                         scope.launch {
                             val target = withContext(Dispatchers.IO) {
@@ -1883,15 +1902,16 @@ fun VideoPlayerScreen(
                                         !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
                                 }
                             }
-                            if (target != null && !transport.remote && castOwner.activeMovie.value == null) {
-                                withContext(Dispatchers.IO) {
-                                    PlaybackPositionDatabase.getInstance(context).playbackPositionDao()
-                                        .upsert(PlaybackPositionEntity(target.video.path, snapshot.positionMs.coerceAtLeast(0L)))
-                                }
+                            if (generation != castOwner.sessionRevision || currentVideo.path != sourcePath ||
+                                transport.remote || profile != com.sole.cinevault.profiles.ProfileStore.activeProfileId() ||
+                                CineVaultPlayerHolder.currentPlayer !== exoPlayer) return@launch
+                            if (target != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+                                if (snapshot.positionMs > 0L) savePlaybackPosition(context, target.video.path, snapshot.positionMs)
+                                else clearPlaybackPosition(context, target.video.path)
                                 exoPlayer.pause()
                                 playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
                                 playbackRecovery.resetForNewVideo()
-                                castReturnPausedPath = if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED) target.video.path else null
+                                castReturnPausedPath = if (snapshot.status != com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING) target.video.path else null
                                 currentMediaType = target.type
                                 currentVideo = target.video
                                 onPlayNext(target)
@@ -1901,8 +1921,7 @@ fun VideoPlayerScreen(
                         }
                     } else {
                         exoPlayer.seekTo(snapshot.positionMs)
-                        if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING ||
-                            snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.BUFFERING) {
+                        if (snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING) {
                             exoPlayer.play()
                         } else exoPlayer.pause()
                     }
