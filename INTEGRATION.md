@@ -43,10 +43,27 @@ Record sender, receiver model and firmware, network, protocol, expected/actual r
 - [ ] Pair the two CineVault devices both ways. Publish a catalogue, browse, play, interrupt, switch source and retry. Nearby access is independent of temporary TV grants. Test missing, empty and expired catalogues.
 - [ ] No crash, ANR, leaked sharing service, permanent wake lock or unexpected background autoplay. Document any limitations per receiver.
 
-## Checkpoint
+## Hardening checkpoint from 971522bc
 
-Intermediate f5ed20e0 passed direct R8 pairing verification, native JNI, secret and dependency checks. Release lint required explicit Media3 opt-in in the forwarding wrapper. Check the latest PR run for final results. No standard main-target workflows were edited.
+| Work | Source and test record | Remaining validation |
+|---|---|---|
+| H1–H2 | 24d02977 introduces an injectable DLNA control boundary, bounded startup, retained samples and a missing-media timeout. d2a10eb4 tests delayed, duplicate, stale and failed stop results. | Real Google SDK callbacks, service binds and process loss. |
+| H3 | 2b3480ef closes the service lease permanently, bounds endpoint rotation, authenticates before lookup and tracks profile revisions. ReceiverSecurityTest uses loopback sockets and coordinated concurrent requests. | Two LAN clients, device profile changes, Secret and OS storage changes. |
+| H4–H6 | 6252c6c7 bounds SSDP cancellation polling, clears stale choices, limits MediaSession commands, guards countdown and saves a pause flag across recreation. | OEM lock screen commands, Cast and DLNA capabilities, physical presentations and optics. |
+| H7–H8 | Use the final PR head run and coverage artifact linked from PR 177. Review the changed paths against both 971522bc and 41868ace. | Do not infer hardware acceptance from host tests. |
 
-## Continuation
+### Additional acceptance checks
 
-Check PR 177 head and CI before editing. Use receiver-integration.yml for tests, JaCoCo, lint, instrumentation compilation, dependency review, secret guard and direct minified DEX checks. Dispatch verify-ffmpeg-native.yml with the reviewed n7.1.1 tag on this branch. Run tools/check_glasses_shader.py with numpy, ModernGL and EGL. Do not produce an APK. Reconcile any subsequent glasses fixes on a new isolated branch after acceptance.
+- [ ] On Xiaomi Pad 7 and Vivo X300 Pro lock and unlock during a paused handover. Kill the sender process during active sharing. Verify old grants fail and restored playback requires intentional restart. Repeat with Activity recreation and notification Stop sharing during preparation.
+- [ ] Switch adult → Kids → same adult between reads. Confirm the old receiver cannot fetch fresh bytes. Retry simultaneous seek and playback requests, switch receiver, then change Wi-Fi while near expiry. Check the original deadline. Previously buffered bytes may remain playable.
+- [ ] Cancel a discovery scan, change hotspot and refresh. Verify no old renderer remains selectable. Inspect unsupported mute, volume and seek controls and absence of DLNA queue actions on the lock screen.
+- [ ] Replace Cast media from a second sender. Confirm CineVault does not control that title. Interrupt the receiver immediately after a seek and during a stop acknowledgement. Confirm one paused recovery at the last good sample.
+- [ ] Cancel Up Next during credits, wait through EOF, then replay. Repeat at the final countdown tick while handing over to TV. Confirm no late local episode advance.
+- [ ] Compare five display reconnects with and without Use Tablet while each receiver plays. Check that screen restoration never starts a second audio stream.
+
+### Continuation
+
+1. Fetch origin, verify draft 177 head against the integration branch and inspect local status. Preserve 41868ace and 7bab67f7. Do not merge into the comparison branch.
+2. For a new revision use receiver-integration.yml for tests, JaCoCo, lint, instrumentation compilation, dependency review, secret guard and direct minified DEX checks. Dispatch verify-ffmpeg-native.yml with n7.1.1 on this branch. Run tools/check_glasses_shader.py with numpy, ModernGL and EGL. Avoid packaging tasks.
+3. Inspect the JaCoCo XML for the three owners and their asynchronous methods. Exercise actual Cast SDK, notification, background, service and Presentation paths on authorized hardware. Record model, OS, receiver firmware, network and sanitized timeline.
+4. Keep the original glasses candidate separate. Reconcile subsequent corrections on an isolated branch after review. Obtain explicit authorization before any APK or instrumentation installation requiring packaging.

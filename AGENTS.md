@@ -94,3 +94,8 @@ Review [INTEGRATION.md](INTEGRATION.md) before editing Cast, DLNA, Nearby, playb
 - A Nearby source or glasses surface does not own the transport. Keep the host player at a stable call site. Confirm receiver identity and state, cancel stale requests and reject cross-profile returns. Never equate a receiver error, generic STOPPED or a near-end position with EOS.
 - Keep the four Cast scopes explicit. DLNA grants only the current file. Do not advertise local processing on remotely decoded video or use HTTP for secrets. Never expose file paths, capability URLs or credentials in logs, screenshots or bug reports.
 - During the no-APK assignment use the receiver integration workflow against the corrective base. The main-target coverage workflow runs assembleRelease. Require new authorization before packaging. Never publish a test binary in public Actions.
+
+### Receiver hardening checks
+- Keep service shutdown terminal for each runtime. Rotate only within the original grant deadline. Invalidate even an away-and-back profile change. Check media identity before streaming and on each chunk.
+- Run ReceiverOrchestrationTest, ReceiverCompletionSequenceTest and ReceiverSecurityTest with the full receiver workflow. Fake renderer and callback tests cannot certify Android binding, MediaSession delivery or physical output.
+- On a restored Activity, treat a saved receiver flag only as a reason to pause. Never persist a bearer URL, token, or inferred receiver ownership. Confirm stop before local autoplay.

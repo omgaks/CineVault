@@ -422,3 +422,9 @@ Open a local library movie and choose **Connect → Quick Connect**. Select the 
 For a compatible UPnP renderer, including some Samsung TVs, choose **DLNA televisions**, select the discovered renderer, then **Play current movie on TV**. DLNA shares only this file. Press Back while connected to browse, then **TV remote** to return. **Return to device** ends sharing. If the stop cannot be confirmed, check the TV before manually resuming.
 
 Use a trusted local network. Temporary receiver URLs use unencrypted HTTP. Client isolation, blocked multicast or missing internet can prevent discovery or startup. The receiver decodes the original file, so codecs, HDR and selectable tracks depend on the receiver. Local Audio FX, subtitle overlays and Picture Enhancement do not process the TV stream. See [integration status and physical checks](INTEGRATION.md) before testing.
+
+### Receiver integration preview
+
+The isolated [integration checklist](INTEGRATION.md) covers Quick Connect, Cast and compatible DLNA renderers. Use trusted local networks. The sender serves media over HTTP. Stop sharing before changing users or networks. Revocation cannot withdraw bytes already buffered on the TV.
+
+A DLNA renderer receives one movie and may lack seeking, mute or volume support. If the receiver disappears, check the TV before resuming locally. Android may terminate background streaming. Reconnect and authorize a new session after process loss. Hotspot and offline support depend on the receiver and network.
