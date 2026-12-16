@@ -260,7 +260,21 @@ internal object GlassesCapture {
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
                 if (target != null) preview = file
-                status = "Saved ${file.name}"
+                status = "Saved ${file.name} in Capture Gallery"
+                if (target != null && Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            check(profile == ProfileStore.activeProfileId() &&
+                                secretVisibilityRevision.get() == privacyRevision && target.allowed(app))
+                            publishCapture(app, file)
+                        }
+                        status = "Saved to device gallery · ${file.name}"
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        status = "Saved in Capture Gallery; device gallery export failed. Share from Gallery."
+                    }
+                }
             } catch (_: OutOfMemoryError) {
                 GlassesTrace.event("capture allocation failed")
                 status = "Insufficient memory for capture"
