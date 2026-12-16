@@ -35,6 +35,7 @@ import androidx.media3.common.Player
  * them still safely falls through to the app's existing "No next video" /
  * "No previous video" handling rather than doing anything wrong.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class CineVaultForwardingPlayer(private val delegatePlayer: Player) : ForwardingPlayer(delegatePlayer) {
     private val remote get() = delegatePlayer.receiverTransport()
     override fun isPlaying(): Boolean = remote?.takeIf { it.remote }?.playing ?: super.isPlaying()
