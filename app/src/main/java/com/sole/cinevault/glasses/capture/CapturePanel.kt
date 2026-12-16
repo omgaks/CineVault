@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -30,7 +32,6 @@ internal fun CapturePanel(connected: Boolean) {
     if (!state.open || ParentalPolicy.isKids) return
     val context = LocalContext.current
     val source = state.source
-    var logs by remember { mutableStateOf(false) }
     var sizes by remember(source) { mutableStateOf(emptyList<FrameSize>()) }
     var selected by remember(source) { mutableStateOf<FrameSize?>(null) }
     var ready by remember(source) { mutableStateOf(false) }
@@ -59,39 +60,59 @@ internal fun CapturePanel(connected: Boolean) {
     val close = { state.open = false }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Glasses Capture", color = AmberCore) },
+        title = { Text("Capture Studio", color = AmberCore) },
         confirmButton = { TextButton(onClick = close) { Text("Close panel") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Both eyes in packed mode. External video surface only. Silent, up to 30 fps. No single-eye, Halo, menus, tablet or 60 fps. Trace includes pointer positions and display events.")
-                if (state.active != null) {
-                    Text(state.indicator, color = AmberCore)
-                    Row {
-                        if (state.active != CaptureKind.Frame)
-                            TextButton(onClick = { state.paused = !state.paused }) { Text(if (state.paused) "Resume" else "Pause") }
-                        TextButton(onClick = { state.stop("user") }) { Text("Stop") }
+                var showGallery by remember { mutableStateOf(false) }
+                val recording = state.active
+                val available = connected && ready && source != null && recording == null
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CaptureTile("Screenshot", "Capture & save", available, Modifier.weight(1f)) {
+                        state.start(context, CaptureKind.Frame)
                     }
-                } else if (connected) {
-                    Text("Up to 90 seconds. Stops on display loss or backgrounding.")
-                    if (ready && source != null) {
-                        CineChip("Attach diagnostic trace", logs, { logs = !logs })
-                        CineChip("Screenshot", false, { state.start(context, CaptureKind.Frame, logs = logs) })
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            sizes.forEach { size ->
-                                CineChip("${size.width} × ${size.height}", selected == size, { selected = size })
+                    CaptureTile("Record Video", "Start recording", available && selected != null, Modifier.weight(1f)) {
+                        state.start(context, CaptureKind.Clip, selected)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CaptureTile("Record Trace", "Start diagnostics", connected && recording == null, Modifier.weight(1f)) {
+                        state.start(context, CaptureKind.Trace)
+                    }
+                    CaptureTile("Gallery", "View captures", true, Modifier.weight(1f)) {
+                        showGallery = !showGallery
+                    }
+                }
+                if (recording != null) {
+                    Text(state.indicator, color = AmberCore)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (recording != CaptureKind.Frame)
+                            Button(onClick = { state.paused = !state.paused }, modifier = Modifier.heightIn(min = 56.dp)) {
+                                Text(if (state.paused) "Resume" else "Pause")
                             }
-                        }
-                        if (selected != null) CineChip("Record video · up to 30 fps", false,
-                            { state.start(context, CaptureKind.Clip, selected, logs) })
-                        else Text("No compatible hardware AVC recording size detected.")
-                    } else Text("Video requires an eligible local SDR library movie on a non-secure external surface.")
-                    CineChip("Record trace only", false, { state.start(context, CaptureKind.Trace) })
-                } else Text("Connect glasses to capture.")
+                        Button(onClick = { state.stop("user") }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Stop & save") }
+                    }
+                } else if (!connected) Text("Connect glasses to capture.")
+                else if (!available) Text("Screenshot and video require an eligible local SDR movie and a non-secure external surface. Trace is available before playback.")
+                else if (selected == null) Text("No compatible hardware AVC recording size detected.")
+                Text("Automatic saving · no rename required. Video and trace stop after up to 90 seconds.")
                 if (state.status.isNotBlank()) Text(state.status)
-                Gallery()
+                if (showGallery) Gallery()
             }
         },
     )
+}
+
+@Composable
+private fun CaptureTile(title: String, subtitle: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
+    Button(onClick = action, enabled = enabled, modifier = modifier.heightIn(min = 100.dp),
+        shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(8.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 private data class GalleryItem(val file: File, val modified: Long, val bytes: Long)
@@ -111,8 +132,6 @@ private fun Gallery() {
         }
     }
     Text("Capture library · private cache · Android may reclaim space", color = AmberCore)
-    var rename by remember(dir) { mutableStateOf<File?>(null) }
-    var input by remember(dir) { mutableStateOf("") }
     val preview = GlassesCapture.preview
     if (preview != null && preview.parentFile == dir && GlassesCapture.active == null) {
         CapturePreview(preview)
@@ -126,46 +145,6 @@ private fun Gallery() {
         val trace = traces[file.nameWithoutExtension]
         Text(file.name)
         Text("${Date(modified)} · ${file.extension} · ${bytes / 1024} KB")
-        if (file.extension != "txt") {
-            fun change(save: Boolean) {
-                if (!CaptureArchives.claim(zip)) return
-                busy[zip] = true
-                val requested = input
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        if (ParentalPolicy.isKids || dir != GlassesCapture.directory(context)) return@launch
-                        if (save && Build.VERSION.SDK_INT >= 29) {
-                            withContext(Dispatchers.IO) { publishCapture(context, file) }
-                            GlassesCapture.status = "Saved to Gallery"
-                        } else if (!save) {
-                            GlassesCapture.preview = withContext(Dispatchers.IO) { renameCapture(file, requested) }
-                            rename = null
-                            revision++
-                            GlassesCapture.status = "Renamed"
-                        }
-                    } catch (e: java.io.IOException) {
-                        GlassesCapture.status = if (save) "Save failed. Check available storage." else "Check name and available storage."
-                    } catch (_: SecurityException) {
-                        GlassesCapture.status = "Storage access unavailable"
-                    } finally {
-                        busy.remove(zip)
-                        CaptureArchives.done(zip)
-                    }
-                }
-            }
-            Row {
-                TextButton(onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
-                if (Build.VERSION.SDK_INT >= 29)
-                    TextButton(enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
-            }
-            if (rename == file) {
-                OutlinedTextField(value = input, onValueChange = { input = it.take(64) }, singleLine = true)
-                Row {
-                    TextButton(enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
-                    TextButton(onClick = { rename = null }) { Text("Cancel") }
-                }
-            }
-        }
         Row {
             TextButton(onClick = { openFile(context, file, false) }) { Text("View") }
             TextButton(onClick = { openFile(context, file, true) }) { Text("Share") }
