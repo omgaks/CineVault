@@ -107,7 +107,7 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
         onDispose {
             if (GlassesCapture.source === source) {
                 GlassesCapture.source = null
-                GlassesCapture.stop("surface detached")
+                if (GlassesCapture.active != CaptureKind.Trace) GlassesCapture.stop("surface detached")
             }
         }
     }
