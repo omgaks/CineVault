@@ -101,7 +101,7 @@ internal fun rememberPlayerEpisodeRuntime(
         },
     )
 
-    val nextEpisodeCoordinator = remember {
+    val nextEpisodeCoordinator = remember(currentVideo.path) {
         NextEpisodeCoordinator(
             getPendingNextEpisode = { pendingNextEpisodeState.value },
             getShowNextEpisodeOverlay = { showNextEpisodeOverlayState.value },

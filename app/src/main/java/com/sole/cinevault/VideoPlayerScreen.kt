@@ -299,7 +299,8 @@ fun VideoPlayerScreen(
     var nextEpisodeCountdown by remember { mutableIntStateOf(0) }
     var showNextEpisodeOverlay by remember { mutableStateOf(false) }
     var nextEpisodeDismissed by remember { mutableStateOf(false) }
-    var autoPlayEnabled by remember { mutableStateOf(false) }
+    val behavior = remember { com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "receiver_playback") }
+    var autoPlayEnabled by remember { mutableStateOf(behavior.getBoolean("autoplay", false)) }
     val castFinishedMovie by castOwner.finishedMovie.collectAsState()
     var castAutoplayHandled by remember(castOwner) {
         mutableStateOf<com.sole.cinevault.casting.CastSessionOwner.MovieIdentity?>(null)
@@ -771,6 +772,7 @@ fun VideoPlayerScreen(
     // lives in one runtime-effects host. VideoPlayerScreen still owns the UI
     // state; this helper owns the Compose side-effect cluster around the player.
     PlayerRuntimeEffects(
+        receiverOwnsPlayback = owner != PlaybackDestination.LOCAL,
         context = context,
         activity = activity,
         scope = scope,
@@ -830,7 +832,13 @@ fun VideoPlayerScreen(
         onBufferingChanged = { playbackHealth.isBuffering = it },
         onErrorRetryCountChanged = { playbackHealth.errorRetryCount = it },
         onPlayerErrorMessageChanged = { playbackHealth.playerErrorMessage = it },
-        onVideoEndedChanged = { isVideoEnded = it },
+        onVideoEndedChanged = { ended ->
+            if (!ended && isVideoEnded) {
+                pendingNextEpisode = null
+                showNextEpisodeOverlay = false
+            }
+            isVideoEnded = ended
+        },
         onPlayingChanged = {
             isPlaying = it
             if (it) {
@@ -1712,7 +1720,18 @@ fun VideoPlayerScreen(
                 }
                 isVideoEnded = ended
             },
-            onAutoPlayEnabledChanged = { autoPlayEnabled = it },
+            onAutoPlayEnabledChanged = {
+                autoPlayEnabled = it
+                behavior.edit().putBoolean("autoplay", it).apply()
+                if (!it) {
+                    pendingNextEpisode = null
+                    showNextEpisodeOverlay = false
+                    if (isVideoEnded && !transport.remote) {
+                        exoPlayer.pause()
+                        exoPlayer.seekTo(0L)
+                    }
+                }
+            },
             onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
             onMenuTouch = { menuTouchKey++ },
             onAudioCenterMeasured = { audioIconX = it },

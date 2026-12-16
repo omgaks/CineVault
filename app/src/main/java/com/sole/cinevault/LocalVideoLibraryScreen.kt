@@ -530,7 +530,13 @@ fun LocalVideoLibraryScreen(
     val copyCounts = remember(foldPlan) { foldPlan.groupsByMain.mapValues { it.value.size } }
 
     val searching = searchQuery.isNotBlank() || searchFilters.anyOn
-    val searchResults = remember(foldedVideos, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths) {
+    val completedPaths by produceState<Set<String>>(emptySet(), foldedVideos, CompletedTitles.revision,
+        com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
+        value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            CompletedTitles.matches(context, foldedVideos.map { it.video.path })
+        }
+    }
+    val searchResults = remember(foldedVideos, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths, completedPaths) {
         if (!searching) emptyList() else {
             val scored = foldedVideos.mapNotNull { v ->
                 val hit = if (searchQuery.isBlank()) SearchHit(SearchMatch.Title, 0) else searchDocument(
@@ -549,7 +555,7 @@ fun LocalVideoLibraryScreen(
                     isFilm = v.type.equals("movie", ignoreCase = true),
                     rating = v.rating,
                     fileName = v.video.name,
-                    watched = v.video.path in watchedPaths,
+                    watched = v.video.path in watchedPaths || v.video.path in completedPaths,
                     favourite = favoritePaths.contains(v.video.path)
                 )
                 if (ok) v to hit else null

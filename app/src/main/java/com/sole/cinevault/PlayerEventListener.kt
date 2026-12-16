@@ -55,6 +55,7 @@ internal fun PlayerEventListener(
         subtitleUri: android.net.Uri?,
     ) -> Unit,
 ) {
+    val completion = androidx.compose.runtime.remember(player, currentVideoPath) { CompletionLatch() }
     DisposableEffect(
         player, currentVideoPath, currentMediaType, isStreamMedia, episodeList,
         autoPlayEnabled, errorRetryCount, playbackEngineMode,
@@ -89,8 +90,11 @@ internal fun PlayerEventListener(
                         }
                     }
                 }
-                if (state == Player.STATE_ENDED && player.receiverTransport()?.remote != true &&
-                    player.playerError == null && player.currentMediaItem != null && player.duration > 0L) {
+                if (state == Player.STATE_ENDED && completion.accept(
+                        local = player.receiverTransport()?.remote != true,
+                        validItem = player.currentMediaItem != null && player.duration > 0L,
+                        error = player.playerError != null,
+                    )) {
                     com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
                     if (!isStreamMedia) {
                         recordCompletion(context, currentVideoPath)
@@ -135,11 +139,15 @@ internal fun PlayerEventListener(
                     player.pause()
                     return
                 }
-                if (isPlaying) onVideoEndedChanged(false)
+                if (isPlaying) {
+                    completion.playing()
+                    onVideoEndedChanged(false)
+                }
                 onPlayingChanged(isPlaying)
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (player.receiverTransport()?.remote == true) return
                 com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the

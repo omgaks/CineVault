@@ -119,7 +119,7 @@ internal fun PlayerTimelineEffects(
         }
     }
 
-    LaunchedEffect(videoPath, isStreamMedia) {
+    LaunchedEffect(player, videoPath, isStreamMedia) {
         while (true) {
             delay(5000)
             val current = player.currentPosition.coerceAtLeast(0L)

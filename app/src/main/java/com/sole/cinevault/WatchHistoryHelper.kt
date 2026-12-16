@@ -1,6 +1,8 @@
 package com.sole.cinevault
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 
 data class WatchHistoryEntry(
@@ -82,6 +84,30 @@ fun loadWatchHistoryItems(
 
 /** Only call on authoritative decoder EOS or a confirmed Cast FINISHED event. */
 internal fun recordCompletion(context: Context, path: String) {
+    CompletedTitles.mark(context, path)
     com.sole.cinevault.library.clearPlaybackPosition(context, path)
     recordWatchHistory(context, path, cleanVideoTitle(path))
+}
+
+// Per-profile completion survives replay and history trimming. Never store a second path list.
+internal object CompletedTitles {
+    var revision by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    private fun key(path: String) = android.util.Base64.encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray()),
+        android.util.Base64.NO_WRAP,
+    )
+
+    fun mark(context: Context, path: String) {
+        com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "completed_titles")
+            .edit().putBoolean(key(path), true).apply()
+        revision++
+    }
+
+    fun matches(context: Context, paths: List<String>): Set<String> {
+        val saved = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "completed_titles").all
+        if (saved.isEmpty()) return emptySet()
+        return paths.filterTo(mutableSetOf()) { saved[key(it)] == true }
+    }
 }
