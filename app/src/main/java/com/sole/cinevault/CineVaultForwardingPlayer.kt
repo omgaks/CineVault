@@ -64,9 +64,17 @@ class CineVaultForwardingPlayer(private val delegatePlayer: Player) : Forwarding
 
     override fun getAvailableCommands(): Player.Commands {
         val commands = super.getAvailableCommands().buildUpon()
-        for (command in intArrayOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) {
-            if (supportsEpisodes) commands.add(command) else commands.remove(command)
+        if (supportsEpisodes) {
+            commands.add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS).add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        } else {
+            commands.remove(Player.COMMAND_SEEK_TO_NEXT).remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .remove(Player.COMMAND_SEEK_TO_PREVIOUS).remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        }
+        if (remote?.remote == true) {
+            // A controller cannot replace the paused host playlist or stop its decoder on behalf of the TV.
+            commands.remove(Player.COMMAND_SET_MEDIA_ITEM).remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .remove(Player.COMMAND_STOP)
         }
         return commands.build()
     }
@@ -74,6 +82,8 @@ class CineVaultForwardingPlayer(private val delegatePlayer: Player) : Forwarding
     override fun isCommandAvailable(command: Int): Boolean = when (command) {
         Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
         Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> supportsEpisodes
+        Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_STOP ->
+            remote?.remote != true && super.isCommandAvailable(command)
         else -> super.isCommandAvailable(command)
     }
 

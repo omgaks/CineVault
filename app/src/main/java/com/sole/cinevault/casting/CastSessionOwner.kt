@@ -226,14 +226,14 @@ class CastSessionOwner internal constructor(
                 preparation = scope.launch(start = CoroutineStart.LAZY) {
                     var opened: CastLocalSession? = null
                     try {
-                        withContext(Dispatchers.IO) {
+                        val media = withContext(Dispatchers.IO) {
                             opened = CastLocalSession.open(runtime, receiver, catalogue, selection) { item ->
                                 privacy.permits(item) && stillShareable(item)
                             }
+                            opened?.media(mediaId) ?: error("Movie outside Cast scope")
                         }
                         if (attempt != generation) return@launch
                         val active = opened ?: error("No eligible Cast endpoint")
-                        val media = active.media(mediaId) ?: error("Movie outside Cast scope")
                         receiverMediaUrl = media.url
                         local = active
                         opened = null

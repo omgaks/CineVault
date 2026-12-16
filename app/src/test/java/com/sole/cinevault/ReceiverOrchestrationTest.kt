@@ -94,10 +94,18 @@ class ReceiverOrchestrationTest {
         val original = lease.bind(transport.destination, one.path)
         var commands = 0
         repeat(5) {
-            for (surface in listOf("tablet", "glasses", "use tablet", "removed", "recreated")) {
-                assertEquals(surface, original, lease.bind(transport.destination, one.path))
+            val window = com.sole.cinevault.glasses.display.PresentationLifetime()
+            assertTrue(window.canStart(false))
+            for ((connected, tablet) in listOf(false to false, true to false, true to true, false to false, true to false)) {
+                val navigation = com.sole.cinevault.glasses.TabletNavigation(true, connected, tablet)
+                assertEquals(connected && tablet, navigation.offerPadReturn)
+                if (!connected) window.beginDismiss()
+                assertEquals(original, lease.bind(transport.destination, one.path))
                 assertTrue(transport.dispatch({ commands++ }, { fail() }))
             }
+            assertFalse(window.beginDismiss())
+            assertFalse(window.canStart(false))
+            assertFalse(window.canStop(true))
         }
         assertEquals(25, commands)
         assertTrue(start())
