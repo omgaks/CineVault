@@ -147,12 +147,12 @@ R-H1 to R-H8 reference the supplied #177 report at 979bfb6e and INTEGRATION.md. 
 | R-H7 P0 | Prior CI and new checks in PR body. | Actual Android execution pending. |
 | R-H8 P1 | Revised register and device plan. | Keep draft until physical review. |
 
-WP09 browser/QR authorization and remux remain unimplemented. Require short-lived consent and bounded processing. WP10 SessionRemote controls active sender sessions only. IR detection is read-only. No independently authorized TV/soundbar profile, power, input or navigation command is assumed.
+WP09 browser/QR authorization and remux remain unimplemented. Require short-lived consent and bounded processing. WP10 SessionRemote controls active sender sessions. 29028110 adds independent DLNA audio via IndependentAudioRemote and IndependentAudioRemoteTest. Check Settings → Smart Remote on a trusted network, select a permitted device, change volume, verify mute, then disconnect before another change. Discovery repeats before commands. SSDP identity is unauthenticated. IR detection is read-only. No independently authorized TV/soundbar profile, power, input or navigation command is assumed.
 
 ### WP11–14 verification plan
 
 - WP11 P1. Compare identical media for 30 minutes each locally and projected. Fix brightness, radio conditions, source, player, audio route and initial thermal state. Record battery charge, temperature, thermal status, app PSS, CPU, dropped frames and active decoder count at 0/10/20/30 minutes. Repeat after cooldown. Separately record capture overhead over a supported clip. Inspect scan count and profile changes. No performance result inferred from source.
-- WP12 P1. DetailTracks reads local descriptors off-main. Full tablet visual comparison remains pending. WP13 P2. Movie-ID NFO is partial. Trakt and refresh-rate matching remain outstanding. Verify replayable onboarding and accessibility.
+- WP12 P1. DetailTracks reads local descriptors off-main. Full tablet visual comparison remains pending. WP13 P2. Movie-ID NFO is partial. Trakt remains outstanding. 4fcc3ea6 makes seamless Media3 matching explicit with a per-profile opt-out. Android and display support determine actual switching. Verify replayable onboarding and accessibility.
 - WP14 P0. No APK generation. Compile instrumentation only. Use the verified branch SHA and the [PR checks](https://github.com/omgaks/CineVault/pull/179/checks) plus the PR body for latest run evidence. Extended checklist above and GLASSES_ACCEPTANCE.md remain unperformed.
 
 ### First 30 minutes on an authorized candidate
@@ -163,3 +163,7 @@ WP09 browser/QR authorization and remux remain unimplemented. Require short-live
 4. Minutes 16–22. Repeat on supported Samsung DLNA, seek, mute and interrupt the receiver. Confirm checkpoint and revocation.
 5. Minutes 22–27. Glasses → Chromecast → glasses. Compare 2D, SBS and swap. Check hardware mode guidance.
 6. Minutes 27–30. Save a screenshot, silent clip and trace. Reopen History and Gallery, verify missing-file handling and profile isolation. Record failures and unsupported hardware separately.
+
+### Continuation after the consolidated batch
+
+Start with the draft #179 head and check its matching Actions run before extending the branch. Run the Android audio preference test added in 86546fb5, CaptureHistoryDeviceTest and projected dialog tests on hardware. Check transport replacement during an audio request. Next code task is to cover DLNA control cancellation and stale responses using a fake rendering service. Do not issue IR commands or assume an advertised name verifies device ownership. Use the first 30 minutes above before the extended matrix.
