@@ -9,7 +9,7 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 ## A. Connect and first run
 | # | Check | Status | Notes |
 |---|-------|--------|-------|
-| A1 | Plug glasses in: intro tile appears on the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
+| A1 | Plug glasses in: intro appears on the glasses, controlled from the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
 | A2 | Calibration card shows (Settings > Glasses Mode > Recalibrate brings it back), can finish it, and also closes by itself after ~25 s or via "Skip for now" | NOT TESTED | |
 | A3 | Glasses show the same app as the tablet (home, tabs) | NOT TESTED | |
 | A4 | Tablet becomes the Cinema Void touchpad with guide visible | NOT TESTED | |

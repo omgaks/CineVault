@@ -102,3 +102,8 @@ Review [INTEGRATION.md](INTEGRATION.md) before editing Cast, DLNA, Nearby, playb
 
 ### 18 December 2026 integration programme
 Keep [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) current alongside INTEGRATION.md. Track the eight packages, five glasses slices, CI per commit and physical evidence separately. Design 3 (black, graphite and platinum) is approved for Cinema Void only. Preserve Space Glass elsewhere. Keep automatic captures private to the active profile, excluded from backup, and require an explicit action for public Gallery export. Do not infer hardware capabilities from presentation availability.
+
+### Consolidated engineering register
+Continue [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) as the single register. Original findings use G-, follow-up findings use F- and receiver hardening uses R-. Capture Studio's metallic tablet design is approved. Keep Gallery for files and History for bounded private events. Audio preferences are requests. Separate Android system-route observation, actual decoder evidence and remote ownership. Never log device names, URLs, paths or grants in route events. Keep playback, sender and Presentation lifetimes separate.
+
+Use the consolidated G-, F- and R- IDs in DECEMBER_ROADMAP.md when reporting device evidence. History is private capture activity. Gallery contains saved media.
