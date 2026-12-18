@@ -39,4 +39,21 @@ class SessionGuardTest {
         assertEquals(2, hotPlugHeadphones(outputs, emptySet(), 2))
         assertNull(hotPlugHeadphones(outputs.take(1), emptySet(), 2))
     }
+
+    @Test fun fiveFingerEscapeRequiresContinuousSpreadAndFiresOnce() {
+        for (breakPoint in listOf(4 to 2f, 5 to Float.NaN, 0 to 1f)) {
+            val gesture = FiveFingerEscape()
+            assertFalse(gesture.sample(5, 1.2f))
+            assertFalse(gesture.sample(breakPoint.first, breakPoint.second))
+            assertFalse(gesture.sample(5, 1.2f))
+            assertTrue(gesture.sample(5, 1.2f))
+            assertFalse(gesture.sample(5, 2f))
+        }
+    }
+
+    @Test fun delayedDismissalsDuringFiveReconnectionsDoNotReleaseLatestOwner() {
+        val owners = List(6) { GlassesFilmOwner.begin() }
+        owners.dropLast(1).reversed().forEach { assertFalse(GlassesFilmOwner.end(it)) }
+        assertTrue(GlassesFilmOwner.end(owners.last()))
+    }
 }

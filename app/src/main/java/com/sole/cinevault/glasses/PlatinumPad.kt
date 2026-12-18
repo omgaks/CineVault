@@ -37,7 +37,10 @@ private fun Modifier.platinum(lit: Boolean = false): Modifier {
 
 @Composable
 private fun Key(label: String, image: ImageVector, lit: Boolean = false, action: () -> Unit) {
-    Row(Modifier.platinum(lit).clickable(role = Role.Button, onClick = action)
+    Row(Modifier.platinum(lit).semantics {
+        if (label == "In" || label == "Out") contentDescription = "Zoom $label"
+        if (label in listOf("Fit", "Fill", "Original", "3D", "Zoom")) selected = lit
+    }.clickable(role = Role.Button, onClick = action)
         .sizeIn(minHeight = 56.dp, minWidth = 56.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +140,7 @@ internal fun PlatinumPad(
                 Key("Fill", Icons.Outlined.CropFree, view.fit == ScreenFit.FILL) {
                     view.select(ScreenFit.FILL, GlassesDisplay3d.active)
                 }
-                Key("Original", Icons.Outlined.AspectRatio) { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
+                Key("Original", Icons.Outlined.AspectRatio, view.fit == ScreenFit.ORIGINAL) { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),

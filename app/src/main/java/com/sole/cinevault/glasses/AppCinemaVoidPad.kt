@@ -219,21 +219,30 @@ private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier {
     return pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var spread = 1f
-        var fired = false
+        val escape = FiveFingerEscape()
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.count { it.pressed } >= 5) {
-                val zoom = event.calculateZoom()
-                if (zoom.isFinite() && zoom > 0f) spread *= zoom
-                if (!fired && spread >= FIVE_FINGER_SPREAD) {
-                    fired = true
-                    latestReturn()
-                }
-            } else {
-                spread = 1f
-            }
+            val pressed = event.changes.count { it.pressed }
+            if (escape.sample(pressed, if (pressed >= 5) event.calculateZoom() else 1f)) latestReturn()
         } while (event.changes.any { it.pressed })
     }
+    }
+}
+
+
+internal class FiveFingerEscape {
+    private var spread = 1f
+    private var fired = false
+
+    fun sample(pressed: Int, zoom: Float): Boolean {
+        if (fired) return false
+        if (pressed < 5 || !zoom.isFinite() || zoom <= 0f) {
+            spread = 1f
+            return false
+        }
+        spread *= zoom
+        if (spread < FIVE_FINGER_SPREAD) return false
+        fired = true
+        return true
     }
 }
