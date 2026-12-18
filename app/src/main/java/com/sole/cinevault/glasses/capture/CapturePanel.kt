@@ -68,24 +68,24 @@ internal fun CapturePanel(connected: Boolean) {
                     Text(state.indicator, color = AmberCore)
                     Row {
                         if (state.active != CaptureKind.Frame)
-                            TextButton(onClick = { state.paused = !state.paused }) { Text(if (state.paused) "Resume" else "Pause") }
-                        TextButton(onClick = { state.stop("user") }) { Text("Stop") }
+                            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.paused = !state.paused }) { Text(if (state.paused) "Resume" else "Pause") }
+                        TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.stop("user") }) { Text("Stop") }
                     }
                 } else if (connected) {
                     Text("Up to 90 seconds. Stops on display loss or backgrounding.")
                     if (ready && source != null) {
-                        CineChip("Attach diagnostic trace", logs, { logs = !logs })
-                        CineChip("Screenshot", false, { state.start(context, CaptureKind.Frame, logs = logs) })
+                        CaptureAction("Attach diagnostic trace", logs, { logs = !logs })
+                        CaptureAction("Screenshot", false, { state.start(context, CaptureKind.Frame, logs = logs) })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             sizes.forEach { size ->
-                                CineChip("${size.width} × ${size.height}", selected == size, { selected = size })
+                                CaptureAction("${size.width} × ${size.height}", selected == size, { selected = size })
                             }
                         }
-                        if (selected != null) CineChip("Record video · up to 30 fps", false,
+                        if (selected != null) CaptureAction("Record video · up to 30 fps", false,
                             { state.start(context, CaptureKind.Clip, selected, logs) })
                         else Text("No compatible hardware AVC recording size detected.")
                     } else Text("Video requires an eligible local SDR library movie on a non-secure external surface.")
-                    CineChip("Record trace only", false, { state.start(context, CaptureKind.Trace) })
+                    CaptureAction("Record trace only", false, { state.start(context, CaptureKind.Trace) })
                 } else Text("Connect glasses to capture.")
                 if (state.status.isNotBlank()) Text(state.status)
                 Gallery()
@@ -105,12 +105,13 @@ private fun Gallery() {
     var confirm by remember { mutableStateOf<File?>(null) }
     val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active, GlassesCapture.preview) {
         value = withContext(Dispatchers.IO) {
+            GlassesCapture.migrate(context, dir)
             dir.listFiles()?.filter { it.extension in setOf("png", "mp4", "txt") }
                 ?.map { GalleryItem(it, it.lastModified(), it.length()) }
                 ?.sortedByDescending { it.modified }.orEmpty()
         }
     }
-    Text("Capture library · private cache · Android may reclaim space", color = AmberCore)
+    Text("Gallery · Automatically saved privately on this device", color = AmberCore)
     var rename by remember(dir) { mutableStateOf<File?>(null) }
     var input by remember(dir) { mutableStateOf("") }
     val preview = GlassesCapture.preview
@@ -231,5 +232,12 @@ private fun openFile(context: Context, file: File, share: Boolean) {
         context.startActivity(Intent.createChooser(intent, if (share) "Share capture" else "Open capture"))
     } catch (_: ActivityNotFoundException) {
         GlassesCapture.status = "No compatible viewer installed"
+    }
+}
+
+@Composable
+private fun CaptureAction(label: String, selected: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.heightIn(min = 56.dp)) {
+        Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.titleMedium)
     }
 }

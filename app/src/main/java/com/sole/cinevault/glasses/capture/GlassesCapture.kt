@@ -107,7 +107,7 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
         onDispose {
             if (GlassesCapture.source === source) {
                 GlassesCapture.source = null
-                GlassesCapture.stop("surface detached")
+                if (GlassesCapture.active != CaptureKind.Trace) GlassesCapture.stop("surface detached")
             }
         }
     }
@@ -134,8 +134,19 @@ internal object GlassesCapture {
         stopping = true
     }
 
-    fun directory(context: Context) = File(context.cacheDir, "share/glasses/" +
+    fun directory(context: Context) = File(context.filesDir, "captures/" +
         android.net.Uri.encode(ProfileStore.activeProfileId()).replace(".", "_"))
+
+    // Migrate only completed items belonging to this profile. Never overwrite a newer file.
+    fun migrate(context: Context, dir: File) {
+        val old = File(context.cacheDir, "share/glasses/" + dir.name)
+        if (!old.isDirectory || !dir.mkdirs() && !dir.isDirectory) return
+        old.listFiles()?.filter { it.isFile && it.extension in setOf("png", "mp4", "txt", "zip") }
+            ?.forEach { item ->
+                val dest = File(dir, item.name)
+                if (!dest.exists()) item.renameTo(dest)
+            }
+    }
 
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
         if (active != null || window == null || ParentalPolicy.isKids) return
@@ -251,7 +262,11 @@ internal object GlassesCapture {
                     withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
                     if (trace) {
                         val data = GlassesTrace.finishRecording()
-                        withContext(Dispatchers.IO) { File(dir, "$name.txt").writeText(data) }
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            val pending = File(dir, "$name.trace.part")
+                            pending.writeText(data)
+                            check(pending.renameTo(File(dir, "$name.txt")))
+                        }
                     }
                 }
                 if (target != null) {
