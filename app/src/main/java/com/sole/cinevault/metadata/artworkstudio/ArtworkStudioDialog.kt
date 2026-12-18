@@ -51,8 +51,8 @@ fun ArtworkStudioDialog(
     if (items.isEmpty()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val configuration = LocalConfiguration.current
-    val wide = configuration.screenWidthDp > configuration.screenHeightDp
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
+    val wide = configuration.widthDp.value.toInt() > configuration.heightDp.value.toInt()
     var workingItems by remember(items) { mutableStateOf(items) }
     val current = workingItems.first()
     var tool by remember(initialTool) { mutableStateOf(initialTool) }

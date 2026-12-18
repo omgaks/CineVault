@@ -815,8 +815,8 @@ fun CineVaultApp() {
     }
 
     // Wide or landscape windows get a side rail instead of the bottom dock.
-    val windowConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val useSideRail = usesSideRail(windowConfig.screenWidthDp, windowConfig.screenHeightDp)
+    val windowConfig = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
+    val useSideRail = usesSideRail(windowConfig.widthDp.value.toInt(), windowConfig.heightDp.value.toInt())
 
     Scaffold(
         containerColor = Color(0xFF080808),

@@ -18,6 +18,6 @@ object CineSpace {
 
 @Composable
 fun rememberCineWidthClass(): CineWidthClass {
-    val width = LocalConfiguration.current.screenWidthDp
+    val width = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo().widthDp.value.toInt()
     return remember(width) { cineWidthClassFor(width) }
 }

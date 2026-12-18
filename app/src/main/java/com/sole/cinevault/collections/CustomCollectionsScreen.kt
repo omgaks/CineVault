@@ -207,11 +207,11 @@ private fun NewCollectionDialog(
     }
     val rule = SmartRule(genres, decade, minRating)
     val canCreate = name.isNotBlank() && (!smart || !rule.isEmpty)
-    val config = LocalConfiguration.current
+    val config = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
 
     androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.fillMaxWidth(if (config.screenWidthDp > 700) 0.6f else 0.92f)
+            Modifier.fillMaxWidth(if (config.widthDp.value.toInt() > 700) 0.6f else 0.92f)
                 .clip(RoundedCornerShape(24.dp)).background(SpaceMid).padding(20.dp)
         ) {
             Text("New collection", color = TextBright, fontSize = 18.sp, fontWeight = FontWeight.Black)
@@ -297,11 +297,11 @@ private fun PickFilmsDialog(
     var query by remember { mutableStateOf("") }
     val movies = remember(videos) { videos.filter { it.type == "movie" }.sortedBy { it.title.lowercase() } }
     val shown = remember(movies, query) { if (query.isBlank()) movies else movies.filter { it.title.contains(query, ignoreCase = true) } }
-    val config = LocalConfiguration.current
+    val config = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
 
     androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.fillMaxWidth(if (config.screenWidthDp > 700) 0.6f else 0.94f).fillMaxHeight(0.86f)
+            Modifier.fillMaxWidth(if (config.widthDp.value.toInt() > 700) 0.6f else 0.94f).fillMaxHeight(0.86f)
                 .clip(RoundedCornerShape(24.dp)).background(SpaceMid).padding(16.dp)
         ) {
             Text(title, color = TextBright, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)

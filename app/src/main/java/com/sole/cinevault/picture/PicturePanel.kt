@@ -50,9 +50,9 @@ private enum class PicturePage { MAIN, FINE }
 
 @Composable
 fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp = 120.dp) {
-    val configuration = LocalConfiguration.current
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
     // Initial composition, projection and fallback are surface changes, not a rotation.
-    val geometry = Triple(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp)
+    val geometry = Triple(configuration.isPortrait, configuration.widthDp.value.toInt(), configuration.heightDp.value.toInt())
     var previous by remember(controller) { mutableStateOf(geometry) }
     val local = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
         com.sole.cinevault.glasses.display.CineVaultRenderDestination.HOST_DISPLAY
