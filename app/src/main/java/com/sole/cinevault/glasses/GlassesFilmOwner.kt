@@ -29,8 +29,10 @@ internal object GlassesFilmOwner {
         request = null
         return ++generation
     }
-    fun end(window: Long) {
-        if (window == generation) begin()
+    fun end(window: Long): Boolean {
+        if (window != generation) return false
+        begin()
+        return true
     }
     fun submit(window: Long, video: com.sole.cinevault.library.VideoFile, type: String,
                episodes: List<com.sole.cinevault.VideoWithMetadata>) {

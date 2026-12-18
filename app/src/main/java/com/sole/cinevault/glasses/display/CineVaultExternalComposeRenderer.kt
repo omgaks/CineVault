@@ -383,11 +383,13 @@ private class CineVaultExternalPresentation(
         if (!lifetime.beginDismiss()) return
         detachCapture()
         GlassesTrace.log(context, "dismiss display=${display.displayId} valid=${display.isValid}")
-        com.sole.cinevault.glasses.GlassesFilmOwner.end(generation)
-        GlassesTrace.presentation = "-"
-        GlassesBackBridge.handler = null
-        ExternalViewportSessionState.unbindProfile(display.name)
-        GlassesDisplay3d.wideDetected = false
+        // Only the current window may release the shared controls and per-display viewport.
+        if (com.sole.cinevault.glasses.GlassesFilmOwner.end(generation)) {
+            GlassesTrace.presentation = "-"
+            GlassesBackBridge.handler = null
+            ExternalViewportSessionState.unbindProfile(display.name)
+            GlassesDisplay3d.wideDetected = false
+        }
         try {
             super.dismiss() // Android calls onStop while the lifecycle is still alive.
         } finally {

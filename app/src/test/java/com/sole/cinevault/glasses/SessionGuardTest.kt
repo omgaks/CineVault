@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SessionGuardTest {
+    @Test fun staleDismissalCannotClearNewWindowBindings() {
+        val old = GlassesFilmOwner.begin()
+        val current = GlassesFilmOwner.begin()
+        assertFalse(GlassesFilmOwner.end(old))
+        assertTrue(GlassesFilmOwner.end(current))
+        assertFalse(GlassesFilmOwner.end(current))
+    }
     @Test fun expiredReplacedAndCrossProfileRequestsCannotStartMovies() {
         val ticket = FilmTicket(8, 2, 100)
         assertTrue(ticket.valid(8, 2, 2600))
