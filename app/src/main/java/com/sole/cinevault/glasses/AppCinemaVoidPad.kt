@@ -1,7 +1,8 @@
 package com.sole.cinevault.glasses
 
 import com.sole.cinevault.glasses.halo.haloSpeedHoldGestures
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -69,7 +70,7 @@ private fun GlassesDisplayModePill(context: android.content.Context) {
  * film. Without it nothing on the tablet can move the glasses pointer outside playback.
  *
  * It is never a trap: "Use tablet" hides it, a small chip brings it back, and a five-finger
- * spread ends the glasses session. Hidden only while the tablet shows the player screen (it has its own pad).
+ * spread temporarily returns tablet control. Hidden only while the tablet shows the player screen (it has its own pad).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,6 +114,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 modifier = Modifier.fillMaxSize().fiveFingerReturn { selectTablet(true) }.then(speed),
                 inPlayer = externalFilmPlaying,
                 adjusting = adjust,
+                showCard = false,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.
                 // A 3D side-by-side film keeps its full frame, so it is not zoomed.
@@ -122,20 +124,18 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     null
                 },
             )
-            FlowRow(
-                modifier = Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            PlatinumPad(
+                movie = externalFilmPlaying, transformable = canTransformVideo,
+                onTablet = { selectTablet(true) },
+                zoom = adjust, stereo = formats,
+                onZoom = { adjust = !adjust; formats = false },
+                onStereo = { formats = !formats; adjust = false },
             ) {
-                GlassPill("Use tablet") { selectTablet(true) }
                 if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
                     holdRate = nextHoldRate(holdRate)
                     ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
                 }
-                if (!com.sole.cinevault.profiles.ParentalPolicy.isKids)
-                    GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
                 if (externalFilmPlaying) {
-                    GlassPill("Movie · ${StereoModePrefs.packing.label}") { formats = !formats; adjust = false }
                     if (formats) PackingChoice.entries.forEach { choice ->
                         GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
                             StereoModePrefs.selectPacking(traceContext, choice)
@@ -169,7 +169,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                         GlassPill("↓") { view.applyPadGesture(1f,0f,.03f) }
                     }
                 }
-                GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
+
                 if (externalFilmPlaying && (ExternalPlayerHudState.sbs || ExternalPlayerHudState.swapAvailable)) {
                     val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
                     if (ExternalPlayerHudState.swapAvailable) {
@@ -202,7 +202,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 )
                 GlassesDisplayModePill(traceContext)
                 GlassPill("Back to Glasses") { selectTablet(false) }
-                if (com.sole.cinevault.glasses.capture.GlassesCapture.active != null) {
+                if (!com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) {
                         com.sole.cinevault.glasses.capture.GlassesCapture.open = true
                     }

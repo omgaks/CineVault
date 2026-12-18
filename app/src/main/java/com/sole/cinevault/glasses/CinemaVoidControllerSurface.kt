@@ -43,6 +43,7 @@ fun CinemaVoidControllerSurface(
     modifier: Modifier = Modifier,
     inPlayer: Boolean = true,
     adjusting: Boolean = false,
+    showCard: Boolean = true,
     onTwoFingerTap: (() -> Unit)? = null,
     onPinchPan: ((Float, Float, Float) -> Unit)? = null,
 ) {
@@ -81,7 +82,7 @@ fun CinemaVoidControllerSurface(
                     vertical = spec.verticalPaddingDp.dp,
                 ),
         ) {
-            if (cardShown) Surface(
+            if (showCard && cardShown) Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .widthIn(max = spec.statusCardMaxWidthDp.dp),
