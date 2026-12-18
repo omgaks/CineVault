@@ -1,6 +1,9 @@
 package com.sole.cinevault.glasses
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,11 +57,12 @@ internal fun PlatinumPad(
     val context = LocalContext.current
     val view = ExternalViewportSessionState
     var guide by remember(movie) { mutableStateOf(true) }
-    LaunchedEffect(guide, movie) { if (guide && movie) { delay(12000); guide = false } }
+    var manual by remember(movie) { mutableStateOf(false) }
+    LaunchedEffect(guide, movie, manual) { if (guide && movie && !manual) { delay(12000); guide = false } }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         val wide = maxWidth >= 800.dp && maxHeight >= 540.dp
         val expanded = zoom || stereo
-        if (guide && !expanded && wide) Canvas(Modifier.fillMaxSize()) {
+        if (guide && !manual && !expanded && wide) Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension * .08f
             drawCircle(Color.White.copy(.08f), r * 3, style = Stroke(1f))
             drawCircle(Color.LightGray, r, style = Stroke(1.dp.toPx()))
@@ -102,7 +106,10 @@ internal fun PlatinumPad(
                 Key("In", Icons.Outlined.Add) {
                     if (movie) view.size(scale + .05f) else GlassesScreenSize.bigger(context)
                 }
-                Text("${(scale * 100).toInt()}%", Modifier.padding(14.dp), color = Color.White)
+                if (maxHeight >= 640.dp) ZoomRail(scale, movie) {
+                    if (movie) view.size(it) else GlassesScreenSize.set(context, it)
+                }
+                Text("${(scale * 100).toInt()}%", Modifier.padding(8.dp), color = Color.White)
                 Key("Out", Icons.Outlined.Remove) {
                     if (movie) view.size(scale - .05f) else GlassesScreenSize.smaller(context)
                 }
@@ -120,13 +127,43 @@ internal fun PlatinumPad(
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (!ParentalPolicy.isKids) Key(GlassesCapture.indicator, Icons.Outlined.CameraAlt) { GlassesCapture.open = true }
-            if (guide && !expanded && wide) Text("One finger · Pointer     │    Two fingers · Back     │    Five · Tablet",
+            if (guide && !manual && !expanded && wide) Text("Pointer  ·  One finger     │    Back  ·  Two     │    Pinch  ·  Zoom     │    Tablet  ·  Five",
                 Modifier.weight(1f, false).platinum().padding(16.dp), color = Color.White)
-            Key("Guide", Icons.Outlined.Info, guide) { guide = !guide }
+            Key("Guide", Icons.Outlined.Info, manual) {
+                manual = !manual
+                guide = manual
+            }
         }
-        if (guide && !expanded && !wide) Box(Modifier.align(Alignment.Center).heightIn(max = maxHeight * .45f)
+        if (guide && !expanded && manual) Box(Modifier.align(Alignment.Center).heightIn(max = maxHeight * .45f)
             .verticalScroll(rememberScrollState()).platinum().padding(12.dp)) {
             CinemaVoidGuide(rows = if (movie) PLAYER_GUIDE_ROWS else APP_GUIDE_ROWS, autoHideMs = null)
         }
+    }
+}
+
+internal fun railScale(fractionFromTop: Float, movie: Boolean): Float {
+    val t = 1f - fractionFromTop.coerceIn(0f, 1f)
+    return if (movie) .5f + 1.5f * t else GlassesScreenSizePolicy.snap(.75f + .25f * t)
+}
+
+@Composable
+private fun ZoomRail(scale: Float, movie: Boolean, change: (Float) -> Unit) {
+    val apply by rememberUpdatedState(change)
+    val range = if (movie) .5f..2f else .75f..1f
+    val current = scale.coerceIn(range)
+    Canvas(Modifier.size(56.dp, 106.dp).semantics {
+        contentDescription = "Zoom"
+        progressBarRangeInfo = ProgressBarRangeInfo(current, range)
+        setProgress { apply(it.coerceIn(range)); true }
+    }.pointerInput(movie) {
+        detectVerticalDragGestures { event, _ ->
+            event.consume()
+            apply(railScale(event.position.y / size.height.coerceAtLeast(1), movie))
+        }
+    }) {
+        drawLine(Color.Gray, Offset(center.x, 0f), Offset(center.x, size.height), 4.dp.toPx())
+        val fraction = (range.endInclusive - current) / (range.endInclusive - range.start)
+        drawCircle(Brush.linearGradient(listOf(Color.White, Color.Gray, Color.White)), 10.dp.toPx(),
+            Offset(center.x, size.height * fraction))
     }
 }

@@ -23,6 +23,14 @@ private fun ReceiverTransport.ticket() = RemoteTicket(destination,
 internal fun SessionRemote() {
     if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
     Text("Smart Remote", style = MaterialTheme.typography.titleMedium)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val infrared = remember(context) {
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CONSUMER_IR) &&
+            try {
+                context.getSystemService(android.hardware.ConsumerIrManager::class.java)?.hasIrEmitter() == true
+            } catch (_: SecurityException) { false }
+    }
+    Text(if (infrared) "IR emitter detected · no verified device profile installed" else "IR unavailable · network control only")
     val remote = CineVaultPlayerHolder.transport
     if (remote == null) {
         Text("Start a movie and choose CONNECT to control a TV here.")
