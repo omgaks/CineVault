@@ -56,14 +56,27 @@ internal fun PlatinumPad(
 ) {
     val context = LocalContext.current
     val view = ExternalViewportSessionState
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     var guide by remember(movie) { mutableStateOf(true) }
     var manual by remember(movie) { mutableStateOf(false) }
     LaunchedEffect(guide, movie, manual) { if (guide && movie && !manual) { delay(12000); guide = false } }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
-        val wide = maxWidth >= 800.dp && maxHeight >= 540.dp
+        val wide = maxWidth >= 800.dp * fontScale && maxHeight >= 540.dp * fontScale
         val expanded = zoom || stereo
         if (guide && !manual && !expanded && wide) Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension * .08f
+            val ink = Color.White.copy(.68f)
+            for (sx in listOf(-1, 1)) for (sy in listOf(-1, 1)) {
+                val x = center.x + sx * size.width * .33f
+                val y = center.y + sy * size.height * .25f + size.height * .035f
+                val arm = 28.dp.toPx()
+                val corner = Path().apply {
+                    moveTo(x - sx * arm, y)
+                    cubicTo(x, y, x, y, x, y - sy * arm)
+                }
+                drawPath(corner, ink, style = Stroke(1.dp.toPx()))
+            }
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.22f), Color.Transparent), center, r), r)
             drawCircle(Color.White.copy(.08f), r * 3, style = Stroke(1f))
             drawCircle(Color.LightGray, r, style = Stroke(1.dp.toPx()))
             drawCircle(Color.White, 6.dp.toPx())
@@ -81,6 +94,7 @@ internal fun PlatinumPad(
             if (wide) Box(Modifier.fillMaxWidth()) {
                 Text("▷  CineVault    │    C i n e m a   V o i d", Modifier.align(Alignment.CenterStart),
                     color = Color.White, fontSize = 17.sp)
+                PadBattery(Modifier.align(Alignment.CenterEnd))
                 Text("Glasses Connected  ●", Modifier.align(Alignment.Center).platinum().padding(12.dp, 6.dp),
                     color = Color.White, fontSize = 16.sp)
             }
@@ -106,7 +120,7 @@ internal fun PlatinumPad(
                 Key("In", Icons.Outlined.Add) {
                     if (movie) view.size(scale + .05f) else GlassesScreenSize.bigger(context)
                 }
-                if (this@BoxWithConstraints.maxHeight >= 640.dp) ZoomRail(scale, movie) {
+                if (this@BoxWithConstraints.maxHeight >= 640.dp * fontScale) ZoomRail(scale, movie) {
                     if (movie) view.size(it) else GlassesScreenSize.set(context, it)
                 }
                 Text("${(scale * 100).toInt()}%", Modifier.padding(8.dp), color = Color.White)
@@ -127,9 +141,19 @@ internal fun PlatinumPad(
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (!ParentalPolicy.isKids) Key(GlassesCapture.indicator, Icons.Outlined.CameraAlt) { GlassesCapture.open = true }
-            if (guide && !manual && !expanded && wide) Text("Pointer  ·  One finger     │    Back  ·  Two     │    Pinch  ·  Zoom     │    Tablet  ·  Five",
-                Modifier.weight(1f, false).platinum().padding(16.dp), color = Color.White)
+            if (guide && !manual && !expanded && wide) {
+                Row(Modifier.weight(1f, false).platinum().padding(14.dp, 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Hint(Icons.Outlined.TouchApp, "One finger", "Move pointer")
+                    Hint(Icons.Outlined.PanTool, "Two fingers", "Back")
+                    if (transformable) Hint(Icons.Outlined.ZoomIn, "Pinch", "Zoom")
+                    Hint(Icons.Outlined.BackHand, "Five fingers", "Use tablet")
+                }
+            }
             Key("Guide", Icons.Outlined.Info, manual) {
+                if (zoom) onZoom()
+                if (stereo) onStereo()
                 manual = !manual
                 guide = manual
             }
@@ -165,5 +189,35 @@ private fun ZoomRail(scale: Float, movie: Boolean, change: (Float) -> Unit) {
         val fraction = (range.endInclusive - current) / (range.endInclusive - range.start)
         drawCircle(Brush.linearGradient(listOf(Color.White, Color.Gray, Color.White)), 10.dp.toPx(),
             Offset(center.x, size.height * fraction))
+    }
+}
+
+@Composable
+private fun Hint(icon: ImageVector, title: String, action: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(25.dp), tint = Color.LightGray)
+        Column(Modifier.padding(start = 6.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp)
+            Text(action, color = Color.LightGray, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun PadBattery(modifier: Modifier) {
+    val context = LocalContext.current
+    val level by produceState(-1, context) {
+        val manager = context.getSystemService(android.os.BatteryManager::class.java) ?: return@produceState
+        while (true) {
+            value = manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            delay(60_000)
+        }
+    }
+    if (level in 0..100) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text("$level%", color = Color.White, fontSize = 16.sp)
+        Canvas(Modifier.padding(start = 6.dp).size(28.dp, 14.dp)) {
+            drawRect(Color.White, style = Stroke(1.dp.toPx()))
+            drawRect(Color.White, size = size.copy(width = size.width * level / 100f))
+        }
     }
 }
