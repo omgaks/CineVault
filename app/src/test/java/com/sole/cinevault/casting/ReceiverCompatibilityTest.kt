@@ -23,4 +23,15 @@ class ReceiverCompatibilityTest {
         }
         assertFalse(result.message.contains("private-title"))
     }
+
+    @Test fun changingContainerCannotPromiseTrackOrDecoderSupport() {
+        for (name in listOf("test.mkv", "test.mp4")) {
+            val result = receiverCompatibility(movie.copy(name = name), true, false,
+                "audio/eac3", "text/vtt", null, 10)
+            assertTrue(result.eligible)
+            assertTrue("audio decoder" in result.message && "decoder or HDR" in result.message)
+            assertTrue("subtitle support" in result.message && "no conversion" in result.message)
+            assertEquals(name.endsWith(".mkv"), "container" in result.message)
+        }
+    }
 }

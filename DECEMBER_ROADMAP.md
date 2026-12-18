@@ -174,3 +174,9 @@ Start with the draft #179 head and check its matching Actions run before extendi
 - R-H1/H4 15848aac. Cancel pending writes before waiting for the monitor. Reject stale independent audio queries. Test blocked writes and retry after seek failure. A command already transmitted cannot be recalled.
 - WP03 e7751fbc. Exercise controller requests, manual preference, loss, remote ownership and teardown. Confirm actual routes on hardware.
 - WP08 and WP05. Protect encoder cleanup, check History filtering, interruption, deleted references and failed journal writes. Reopen projected dialogs after teardown. Android execution, process kill and physical display replacement pending.
+
+### Verification and second batch
+
+[dcf3e8b4 CI](https://github.com/omgaks/CineVault/actions/runs/50242198734) passed all four jobs. 1,666 tests passed without skips. JaCoCo line 17.451%, branch 19.829%, instruction 12.611%. Controller requests exercised 49/64 lines and 37/46 branches. Android tests compiled only.
+
+WP04/07 7a75b8cb adds continuous spread and drift tests, repeated stale dismissals and accessibility state. WP06 checks swap gating on display replacement. WP09 separates original-file container warnings from decoder, audio and subtitle constraints. No remux, browser listener or new authorization endpoint. Next exercise independent remote command sequencing with a fake RenderingControl service, then design profile-bound one-use browser approval and revocation before enabling any browser access. Run device checklist separately. Latest results follow the matching PR check.

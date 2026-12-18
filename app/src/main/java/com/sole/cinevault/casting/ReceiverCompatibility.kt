@@ -19,6 +19,16 @@ internal fun receiverCompatibility(
     if (!accessible) return ReceiverCompatibility(false, "Choose an eligible local library file for TV playback.")
     val container = castMediaMimeType(media.name)
         ?: return ReceiverCompatibility(false, "Unsupported TV container.")
+    val risks = buildList {
+        if (container !in setOf("video/mp4", "video/webm")) add("container")
+        if (media.codec == null) add("unknown video codec")
+        if (media.codec in setOf("video/hevc", "video/dolby-vision", "video/av01") ||
+            (bitDepth ?: 0) > 8 || media.transfer == 6 || media.transfer == 7) add("decoder or HDR")
+        if (audio in setOf("audio/ac3", "audio/eac3", "audio/vnd.dts", "audio/true-hd")) add("audio decoder")
+        if (subtitle != null) add("subtitle support")
+    }
+    val guidance = if (risks.isEmpty()) "" else
+        " Check " + risks.joinToString() + " on the receiver. Original file only, no conversion."
     val details = listOfNotNull(
         container.removePrefix("video/"),
         media.codec?.removePrefix("video/"),
@@ -38,5 +48,5 @@ internal fun receiverCompatibility(
         StereoPlaybackMode.TOP_BOTTOM -> " Top/bottom requires TV stereo support."
     }
     return ReceiverCompatibility(true, details.joinToString(" · ") +
-        ". Decoding, HDR and tracks depend on the TV.$stereo")
+        ". Decoding, HDR and tracks depend on the TV.$stereo$guidance")
 }
