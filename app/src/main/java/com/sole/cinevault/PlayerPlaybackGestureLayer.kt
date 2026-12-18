@@ -133,8 +133,11 @@ internal fun PlayerPlaybackGestureLayer(
             clickCanonicalTarget = externalClickPointer,
         )
 
+    val pendingHaloSeek = remember(player, currentVideoPath, isLandscape) {
+        com.sole.cinevault.glasses.halo.PendingHaloSeek()
+    }
     val liveHaloSession =
-        remember(currentVideoPath, isLandscape) {
+        remember(pendingHaloSeek) {
             HaloPlayerLiveSessionFactory.create(
                 brightnessDrag = { deltaY ->
                     liveBrightnessPercent =
@@ -190,8 +193,7 @@ internal fun PlayerPlaybackGestureLayer(
                         livePreviewPosition,
                         true,
                     )
-                    player.seekTo(livePreviewPosition)
-                    onPositionChanged(livePreviewPosition)
+                    pendingHaloSeek.preview(livePreviewPosition)
                 },
                 userActivity = { externalShowControls() },
             )
@@ -201,13 +203,21 @@ internal fun PlayerPlaybackGestureLayer(
     var speedBeforeHold by remember { mutableStateOf<Float?>(null) }
 
     val playbackGestureModifier =
-        if (externalDisplayActive && !dlnaActive) {
+        if (externalDisplayActive && !dlnaActive && !castActive) {
             Modifier
                 .haloPlayerLiveDragGestures(
                     gestureKey = currentVideoPath to isLandscape,
                     playbackPositionMs = { player.currentPosition },
                     durationMs = { playerSafeSeekDuration(player.duration) },
                     liveSession = liveHaloSession,
+                    onSeekRelease = { commit ->
+                        pendingHaloSeek.finish(commit, player.receiverTransport()?.remote == true)?.let {
+                            player.seekTo(it)
+                            onPositionChanged(it)
+                        }
+                        onDraggingSeekbarChanged(false)
+                        externalUpdateSeekPreview(null, 0L, false)
+                    },
                     onCanonicalPointerMove = { delta ->
                         haloLiveBindings.movePointer(delta.x, delta.y)
                     },

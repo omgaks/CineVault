@@ -59,6 +59,7 @@ class HaloInteractionCoordinator(
                 pressed = sample.pressed,
                 eventTimeMillis = eventTimeMillis,
                 precisionStable = precisionAtPressDown,
+                raw = HaloVector(sample.xFraction, sample.yFraction),
             )
         }
 

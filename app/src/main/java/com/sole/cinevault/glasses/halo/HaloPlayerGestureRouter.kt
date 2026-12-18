@@ -64,7 +64,7 @@ object HaloPlayerGestureRouter {
         }
 
         val horizontal =
-            absX > absY * HaloPlayerGestureGeometry.DIRECTION_DOMINANCE
+            absX >= 0.05f && absX > absY * 2f
         val vertical =
             absY > absX * HaloPlayerGestureGeometry.DIRECTION_DOMINANCE
 
@@ -135,4 +135,14 @@ sealed interface HaloPlayerGestureIntent {
     ) : HaloPlayerGestureIntent
 
     data object CanonicalUi : HaloPlayerGestureIntent
+}
+
+internal class PendingHaloSeek {
+    private var target: Long? = null
+    fun preview(position: Long) { target = position }
+    fun finish(commit: Boolean, remote: Boolean): Long? {
+        val value = target
+        target = null
+        return value?.takeIf { commit && !remote }
+    }
 }

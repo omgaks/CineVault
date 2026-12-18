@@ -883,14 +883,6 @@ fun SettingsScreen(
                 color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
-            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { session ->
-                CineChip(text = if (session.nodEnabled) "Double nod to play/pause · On" else "Double nod to play/pause · Off",
-                    selected = session.nodEnabled, onClick = {
-                        session.nodEnabled = !session.nodEnabled
-                        settingsContext.getSharedPreferences("cinema_input", 0).edit()
-                            .putBoolean("double_nod", session.nodEnabled).apply()
-                    })
-            }
             com.sole.cinevault.glasses.capture.CaptureButton()
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
                 GlassActionRow(

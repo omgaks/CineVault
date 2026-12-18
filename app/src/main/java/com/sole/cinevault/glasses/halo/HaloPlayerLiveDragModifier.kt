@@ -25,50 +25,63 @@ fun Modifier.haloPlayerLiveDragGestures(
     liveSession: HaloPlayerLiveSession,
     onCanonicalPointerMove: (Offset) -> Unit,
     onGestureEnd: () -> Unit,
+    onSeekRelease: (Boolean) -> Unit,
 ): Modifier =
     pointerInput(gestureKey, liveSession) {
-        detectDragGestures(
-            onDragStart = { start ->
-                liveSession.onDragStart(
-                    xPx = start.x,
-                    yPx = start.y,
-                    widthPx = size.width,
-                    heightPx = size.height,
-                    playbackPositionMs = playbackPositionMs(),
-                    durationMs = durationMs(),
-                )
-            },
-            onDrag = { change, dragAmount ->
-                val intent =
-                    liveSession.onDrag(
-                        xPx = change.position.x,
-                        yPx = change.position.y,
+        var pending = false
+        try {
+            detectDragGestures(
+                onDragStart = { start ->
+                    liveSession.onDragStart(
+                        xPx = start.x,
+                        yPx = start.y,
                         widthPx = size.width,
                         heightPx = size.height,
+                        playbackPositionMs = playbackPositionMs(),
+                        durationMs = durationMs(),
                     )
+                },
+                onDrag = { change, dragAmount ->
+                    val intent =
+                        liveSession.onDrag(
+                            xPx = change.position.x,
+                            yPx = change.position.y,
+                            widthPx = size.width,
+                            heightPx = size.height,
+                        )
 
-                when (HaloPlayerLiveDragPolicy.route(intent)) {
-                    HaloPlayerLiveDragRoute.PLAYER_ACTION -> {
-                        change.consume()
+                    if (pending && intent !is HaloPlayerGestureIntent.Seek) onSeekRelease(false)
+                    pending = intent is HaloPlayerGestureIntent.Seek
+                    when (HaloPlayerLiveDragPolicy.route(intent)) {
+                        HaloPlayerLiveDragRoute.PLAYER_ACTION -> {
+                            change.consume()
+                        }
+
+                        HaloPlayerLiveDragRoute.CANONICAL_POINTER -> {
+                            onCanonicalPointerMove(dragAmount)
+                            change.consume()
+                        }
+
+                        HaloPlayerLiveDragRoute.NONE -> Unit
                     }
-
-                    HaloPlayerLiveDragRoute.CANONICAL_POINTER -> {
-                        onCanonicalPointerMove(dragAmount)
-                        change.consume()
-                    }
-
-                    HaloPlayerLiveDragRoute.NONE -> Unit
-                }
-            },
-            onDragEnd = {
-                liveSession.onDragEnd()
-                onGestureEnd()
-            },
-            onDragCancel = {
-                liveSession.onDragCancel()
-                onGestureEnd()
-            },
-        )
+                },
+                onDragEnd = {
+                    if (pending) onSeekRelease(true)
+                    pending = false
+                    liveSession.onDragEnd()
+                    onGestureEnd()
+                },
+                onDragCancel = {
+                    if (pending) onSeekRelease(false)
+                    pending = false
+                    liveSession.onDragCancel()
+                    onGestureEnd()
+                },
+            )
+        } finally {
+            if (pending) onSeekRelease(false)
+            liveSession.reset()
+        }
     }
 
 enum class HaloPlayerLiveDragRoute {
