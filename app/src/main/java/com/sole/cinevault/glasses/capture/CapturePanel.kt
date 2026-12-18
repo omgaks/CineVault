@@ -60,13 +60,13 @@ internal fun CapturePanel(connected: Boolean) {
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Glasses Capture", color = AmberCore) },
-        confirmButton = { TextButton(onClick = close) { Text("Close panel") } },
+        confirmButton = { TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = close) { Text("Close panel") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Both eyes in packed mode. External video surface only. Silent, up to 30 fps. No single-eye, Halo, menus, tablet or 60 fps. Trace includes pointer positions and display events.")
                 if (state.active != null) {
                     Text(state.indicator, color = AmberCore)
-                    Row {
+                    FlowRow {
                         if (state.active != CaptureKind.Frame)
                             TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.paused = !state.paused }) { Text(if (state.paused) "Resume" else "Pause") }
                         TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.stop("user") }) { Text("Stop") }
@@ -88,7 +88,7 @@ internal fun CapturePanel(connected: Boolean) {
                     CaptureAction("Record trace only", false, { state.start(context, CaptureKind.Trace) })
                 } else Text("Connect glasses to capture.")
                 if (state.status.isNotBlank()) Text(state.status)
-                Gallery()
+                key(GlassesCapture.directory(context)) { Gallery() }
             }
         },
     )
@@ -97,6 +97,7 @@ internal fun CapturePanel(connected: Boolean) {
 private data class GalleryItem(val file: File, val modified: Long, val bytes: Long)
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun Gallery() {
     val context = LocalContext.current
     val dir = GlassesCapture.directory(context)
@@ -154,23 +155,23 @@ private fun Gallery() {
                     }
                 }
             }
-            Row {
-                TextButton(onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
+            FlowRow {
+                TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
                 if (Build.VERSION.SDK_INT >= 29)
-                    TextButton(enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
+                    TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
             }
             if (rename == file) {
                 OutlinedTextField(value = input, onValueChange = { input = it.take(64) }, singleLine = true)
-                Row {
-                    TextButton(enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
-                    TextButton(onClick = { rename = null }) { Text("Cancel") }
+                FlowRow {
+                    TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
+                    TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { rename = null }) { Text("Cancel") }
                 }
             }
         }
-        Row {
-            TextButton(onClick = { openFile(context, file, false) }) { Text("View") }
-            TextButton(onClick = { openFile(context, file, true) }) { Text("Share") }
-            if (trace != null && file != trace) TextButton(enabled = busy[zip] != true, onClick = {
+        FlowRow {
+            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { openFile(context, file, false) }) { Text("View") }
+            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { openFile(context, file, true) }) { Text("Share") }
+            if (trace != null && file != trace) TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = {
                 scope.launch {
                     if (!CaptureArchives.claim(zip)) return@launch
                     busy[zip] = true
@@ -185,8 +186,9 @@ private fun Gallery() {
                     }
                 }
             }) { Text(if (busy[zip] == true) "Saving…" else "ZIP") }
-            TextButton(enabled = busy[zip] != true, onClick = {
+            TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = {
                 if (confirm == file) {
+                    if (ParentalPolicy.isKids || dir != GlassesCapture.directory(context)) return@TextButton
                     if (!CaptureArchives.claim(zip)) return@TextButton
                     try {
                         zip.delete()

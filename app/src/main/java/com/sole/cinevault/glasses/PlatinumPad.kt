@@ -106,7 +106,7 @@ internal fun PlatinumPad(
                 Key("In", Icons.Outlined.Add) {
                     if (movie) view.size(scale + .05f) else GlassesScreenSize.bigger(context)
                 }
-                if (maxHeight >= 640.dp) ZoomRail(scale, movie) {
+                if (this@BoxWithConstraints.maxHeight >= 640.dp) ZoomRail(scale, movie) {
                     if (movie) view.size(it) else GlassesScreenSize.set(context, it)
                 }
                 Text("${(scale * 100).toInt()}%", Modifier.padding(8.dp), color = Color.White)
