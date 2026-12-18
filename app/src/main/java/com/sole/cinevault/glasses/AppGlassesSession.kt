@@ -31,6 +31,7 @@ internal class AppGlassesSession(
     val library: androidx.compose.runtime.MutableState<List<com.sole.cinevault.VideoWithMetadata>>,
     val disable: () -> Unit,
 ) {
+    var reclassify by mutableStateOf(false)
     var active by mutableStateOf(false)
     var intro by mutableStateOf(true)
     var pad by mutableStateOf(false)
@@ -75,11 +76,12 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
             lifecycle = ExternalDisplayLifecyclePolicy.disableCurrentSession(lifecycle)
         }
     }
+    val glasses = chooseDisplay(externalDisplay, session)
     val shared = rememberSharedCineVaultExternalRuntime(
         session = session,
         activity = activity,
         externalDisplay = externalDisplay,
-        enabled = lifecycle.isSessionEnabled,
+        enabled = glasses && lifecycle.isSessionEnabled,
     )
 
     LaunchedEffect(externalDisplay.displayId, shared.active, lifecycle.isSessionEnabled) {

@@ -490,6 +490,9 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = "Glasses intro and set-up", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { connected ->
+                if (connected.display.isConnected) CineChip("Change display type", false, { connected.reclassify = true })
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Show the welcome tile again, or run the glasses size check again (it appears on the glasses).",
