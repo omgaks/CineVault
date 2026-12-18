@@ -187,7 +187,7 @@ private fun ApprovalPanel(deviceName: String, code: String?, onCancel: () -> Uni
 
 @Composable private fun RoleBadge(role: CineVaultConnectRole, accent: Color) {
     val text = when (role) { CineVaultConnectRole.PROVIDER -> "SHARE"; CineVaultConnectRole.RECEIVER -> "RECEIVE"; CineVaultConnectRole.BOTH -> "BOTH"; CineVaultConnectRole.IDLE -> "READY" }
-    Text(text, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(accent.copy(alpha = 0.10f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 5.dp))
+    Text(text, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(accent.copy(alpha = 0.10f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 5.dp))
 }
 
 @Composable private fun ConnectAction(text: String, icon: ImageVector, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
