@@ -1,7 +1,6 @@
 package com.sole.cinevault.network
 
 import androidx.activity.compose.BackHandler
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -195,7 +194,7 @@ fun ShareLibraryScreen(
     }
 
     error?.let { msg ->
-        HostWindowOnly { AlertDialog(onDismissRequest={error=null}, confirmButton={ TextButton(onClick={error=null}){Text("OK")} },
+        androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest={error=null}, confirmButton={ TextButton(onClick={error=null}){Text("OK")} },
             title={Text("Nearby sharing")}, text={Text(msg)}) }
     }
 }

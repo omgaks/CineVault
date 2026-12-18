@@ -1,0 +1,102 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.sole.cinevault.glasses.display
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+private class Layer(val render: @Composable () -> Unit)
+private val Windows = staticCompositionLocalOf<MutableList<Layer>?> { null }
+
+// Scoped to one Presentation. A second Android window would have an incompatible window token.
+@Composable
+internal fun ProjectedWindows(content: @Composable () -> Unit) {
+    val stack = remember { mutableStateListOf<Layer>() }
+    CompositionLocalProvider(Windows provides stack) {
+        content()
+        stack.forEach { layer -> key(layer) { layer.render() } }
+    }
+}
+
+@Composable
+internal fun ProjectedDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties = DialogProperties(),
+    content: @Composable () -> Unit,
+) {
+    if (LocalCineVaultRenderDestination.current != CineVaultRenderDestination.EXTERNAL_DISPLAY) {
+        Dialog(onDismissRequest, properties, content)
+        return
+    }
+    val stack = Windows.current ?: return
+    val body by rememberUpdatedState(content)
+    val close by rememberUpdatedState(onDismissRequest)
+    val policy by rememberUpdatedState(properties)
+    val layer = remember {
+        Layer {
+            val focus = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().background(Color.Black.copy(.72f))
+                    .clickable { if (policy.dismissOnClickOutside) close() })
+                Surface(Modifier.padding(16.dp).widthIn(max = if (policy.usePlatformDefaultWidth) 560.dp else 1120.dp)
+                    .focusRequester(focus).focusable(), color = Color.Transparent) { body() }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            BackHandler { if (policy.dismissOnBackPress) close() }
+        }
+    }
+    DisposableEffect(layer) {
+        stack.add(layer)
+        onDispose { stack.remove(layer) }
+    }
+}
+
+@Composable
+internal fun ProjectedAlertDialog(
+    onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
+    title: @Composable () -> Unit, text: @Composable () -> Unit,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    if (Windows.current == null && LocalCineVaultRenderDestination.current != CineVaultRenderDestination.EXTERNAL_DISPLAY) {
+        AlertDialog(onDismissRequest, confirmButton, title = title, text = text, containerColor = containerColor)
+    } else ProjectedDialog(onDismissRequest) {
+        Surface(shape = MaterialTheme.shapes.large, color = containerColor) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                title()
+                text()
+                confirmButton()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProjectedModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    containerColor: Color,
+    contentColor: Color = contentColorFor(containerColor),
+    dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalCineVaultRenderDestination.current != CineVaultRenderDestination.EXTERNAL_DISPLAY) {
+        ModalBottomSheet(onDismissRequest, sheetState = sheetState, containerColor = containerColor,
+            contentColor = contentColor, dragHandle = dragHandle, content = content)
+    } else ProjectedDialog(onDismissRequest) {
+        Surface(shape = MaterialTheme.shapes.large, color = containerColor, contentColor = contentColor) {
+            Column(content = content)
+        }
+    }
+}

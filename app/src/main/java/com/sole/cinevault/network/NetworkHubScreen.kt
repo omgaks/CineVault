@@ -1,7 +1,6 @@
 package com.sole.cinevault.network
 
 import androidx.activity.compose.BackHandler
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -241,7 +240,7 @@ private fun NearbyRow(device: DiscoveredNetworkDevice, subtitle: String, accent:
         AddSourceKind.MEDIA_SERVER -> "Media Server" to "Jellyfin and Emby can be signed in directly. DLNA devices are discovered automatically."
         AddSourceKind.WEB -> "Web / Playlist" to "HTTP Directory and M3U sources are available. CineVault never auto-connects to an unknown address."
     }
-    HostWindowOnly { AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = AmberCore) } }, title = { Text(title, color = TextBright) }, text = { Text(body, color = TextMuted) }, containerColor = Color(0xFF15161A)) }
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = AmberCore) } }, title = { Text(title, color = TextBright) }, text = { Text(body, color = TextMuted) }, containerColor = Color(0xFF15161A)) }
 }
 
 @Composable private fun NetworkHubHeader(onBack: () -> Unit, backModifier: Modifier = Modifier) { Row(verticalAlignment = Alignment.CenterVertically) { HubIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, backModifier); Spacer(Modifier.width(14.dp)); Column { Text("Network", color = TextBright, fontFamily = NewsreaderFamily, fontSize = CineType.Display); Text("Connect • stream • share", color = TextMuted, fontSize = 13.sp) } } }

@@ -278,7 +278,7 @@ private class CineVaultExternalPresentation(
                                                 scaleY = appScale
                                             },
                                     ) {
-                                        GlassesTextInputHost { CineVaultRoot() }
+                                        GlassesTextInputHost { ProjectedWindows { CineVaultRoot() } }
                                     }
 
                                     // Project the host-owned UI only, never a second player.
