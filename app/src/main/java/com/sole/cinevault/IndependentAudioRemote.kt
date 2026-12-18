@@ -55,30 +55,23 @@ internal fun IndependentAudioRemote() {
                     if (target == null) return@launch
                     val fresh = found.singleOrNull { it.sameAudioEndpoint(target) } ?: return@launch
                     val commands = DlnaTransportCommands(fresh)
-                    val initial = commands.volume()
-                    if (!current()) { message = "Session changed · scan again"; return@launch }
-                    val muted = commands.muted()
-                    if (!current()) { message = "Session changed · scan again"; return@launch }
-                    val next = steppedVolume(initial, step)
-                    val result = when {
-                        next != null -> commands.setVolume(next)
-                        toggle && muted != null && mute == muted -> commands.setMute(!muted)
-                        else -> null
+                    val result = commands.readChangeVerify(step, toggle, mute, ::current)
+                    if (result == null || !current()) {
+                        devices = emptyList()
+                        message = "Session changed · scan again"
+                        return@launch
                     }
-                    if (!current()) { message = "Session changed · scan again"; return@launch }
-                    val confirmedVolume = if (next != null) commands.volume() else initial
-                    val confirmedMute = if (toggle) commands.muted() else muted
-                    if (!current()) { message = "Session changed · scan again"; return@launch }
-                    volume = confirmedVolume
-                    mute = confirmedMute
+                    volume = result.volume
+                    mute = result.muted
                     selected = fresh
                     message = when {
                         step == 0 && !toggle -> "Receiver reports"
-                        result != DlnaCommandResult.ACCEPTED ||
-                            (toggle && (muted == null || mute != !muted)) || (next != null && volume != next) ->
-                            "Change unconfirmed · refresh before retrying"
-                        else -> "Confirmed"
+                        result.confirmed -> "Confirmed"
+                        else -> "Change unconfirmed · refresh before retrying"
                     }
+                } catch (_: java.io.IOException) {
+                    devices = emptyList()
+                    message = "Connection interrupted · scan again"
                 } finally {
                     busy = false
                 }

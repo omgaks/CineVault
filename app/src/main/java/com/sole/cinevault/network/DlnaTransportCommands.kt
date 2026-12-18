@@ -73,7 +73,7 @@ internal fun parseDlnaPositionInfo(xml: String, service: String): DlnaPositionIn
     DlnaPositionInfo(if (duration != null) position.coerceAtMost(duration) else position, duration, uri)
 }.getOrNull()
 
-internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRenderer) {
+internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRenderer) : RenderingControl {
     suspend fun setMedia(media: CastReceiverMedia, title: String): DlnaCommandResult {
         val payload = prepareDlnaMediaHandover(renderer.description.transport.serviceType, media, title)
             ?: return DlnaCommandResult.REJECTED
@@ -129,7 +129,7 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
                 rendererControlUrl(renderer.device.location, it.controlUrl) != null
         }
 
-    suspend fun volume(): Int? {
+    override suspend fun volume(): Int? {
         val service = renderingService() ?: return null
         val action = "GetVolume"
         val body = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetVolume xmlns:u="${service.serviceType}"><InstanceID>0</InstanceID><Channel>Master</Channel></u:GetVolume></s:Body></s:Envelope>"""
@@ -141,15 +141,15 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         return if (result == DlnaCommandResult.ACCEPTED) volume else null
     }
 
-    suspend fun setVolume(volume: Int): DlnaCommandResult {
+    override suspend fun setVolume(volume: Int): DlnaCommandResult {
         if (volume !in 0..100) return DlnaCommandResult.REJECTED
         return renderingCommand("SetVolume", "<DesiredVolume>$volume</DesiredVolume>")
     }
 
-    suspend fun setMute(muted: Boolean): DlnaCommandResult =
+    override suspend fun setMute(muted: Boolean): DlnaCommandResult =
         renderingCommand("SetMute", "<DesiredMute>${if (muted) 1 else 0}</DesiredMute>")
 
-    suspend fun muted(): Boolean? {
+    override suspend fun muted(): Boolean? {
         val service = renderingService() ?: return null
         var muted: Boolean? = null
         val result = renderingCommand("GetMute", "") { xml ->
