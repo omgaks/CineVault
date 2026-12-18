@@ -7,7 +7,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.sole.cinevault.glasses.GlassesTrace
 
 /** Owned by the host player. Presentation rebinding does not invalidate a live manual choice. */
-internal class CineAudioRouteController(private val context: Context, private val player: ExoPlayer) {
+internal class CineAudioRouteController(
+    private val devices: () -> List<CineAudioRouteDevice>,
+    private val request: (Int?) -> Int?,
+    private val trace: (String) -> Unit,
+) {
+    constructor(context: Context, player: ExoPlayer) : this(
+        { AndroidAudioRouteDiscovery.discover(context) },
+        { id ->
+            val sink = id?.let { AndroidAudioRouteDiscovery.findOutput(context, it) }
+            player.setPreferredAudioDevice(sink)
+            sink?.id
+        },
+        { GlassesTrace.event(it) },
+    )
     var outputs by mutableStateOf(emptyList<CineAudioRouteDevice>())
         private set
     var manual by mutableStateOf<CineAudioRouteDevice?>(null)
@@ -32,12 +45,12 @@ internal class CineAudioRouteController(private val context: Context, private va
 
     fun refresh(added: Array<out AudioDeviceInfo>, initial: Boolean) {
         if (!live) return
-        outputs = AndroidAudioRouteDiscovery.discover(context).filter { it.isSink }
+        outputs = devices().filter { it.isSink }
         headphones = hotPlugHeadphones(outputs, if (initial) emptySet() else added.map { it.id }.toSet(), headphones)
         if (manual != null && retainedOutput(manual, outputs) == null) {
             manual = null
             feedback = "Output disconnected · automatic routing restored"
-            GlassesTrace.event("audio output removed · automatic fallback")
+            trace("audio output removed · automatic fallback")
         }
         route()
     }
@@ -56,15 +69,13 @@ internal class CineAudioRouteController(private val context: Context, private va
     private fun route() {
         val id = resolveOutput(outputs, glasses, manual, headphones, receiver != null)
         if (id == applied) return
-        val sink = id?.let { AndroidAudioRouteDiscovery.findOutput(context, it) }
-        if (id != null && sink == null) {
-            manual = null
-            feedback = "Output unavailable · using system routing"
-        }
         try {
-            player.setPreferredAudioDevice(sink)
-            applied = sink?.id
-            GlassesTrace.event("audio request kind=${outputs.find { it.id == applied }?.kind ?: "system"} remote=${receiver != null}")
+            applied = request(id)
+            if (id != null && applied == null) {
+                manual = null
+                feedback = "Output unavailable · using system routing"
+            }
+            trace("audio request kind=${outputs.find { it.id == applied }?.kind ?: "system"} remote=${receiver != null}")
         } catch (_: SecurityException) {
             feedback = "Android denied this output preference"
             manual = null
@@ -75,7 +86,14 @@ internal class CineAudioRouteController(private val context: Context, private va
         live = false
         adjust = {}
         headphones = null
-        if (applied != null) player.setPreferredAudioDevice(null)
+        manual = null
+        receiver = null
+        outputs = emptyList()
+        try {
+            if (applied != null) request(null)
+        } catch (_: SecurityException) {
+            feedback = "Android denied the system routing reset"
+        }
         applied = null
     }
 }
