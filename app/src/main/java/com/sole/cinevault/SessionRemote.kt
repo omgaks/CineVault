@@ -33,6 +33,7 @@ internal fun SessionRemote() {
     Text(if (infrared) "IR emitter detected · no verified device profile installed" else "IR unavailable · network control only")
     val remote = CineVaultPlayerHolder.transport
     if (remote == null) {
+        IndependentAudioRemote()
         Text("Start a movie and choose CONNECT to control a TV here.")
         return
     }
@@ -40,6 +41,7 @@ internal fun SessionRemote() {
     val phase by remote.dlna.phase.collectAsState()
     val route = destination(movie != null, phase == DlnaSessionOwner.Phase.PLAYING)
     if (route == PlaybackDestination.LOCAL || route == PlaybackDestination.CONFLICT) {
+        if (route == PlaybackDestination.LOCAL && phase != DlnaSessionOwner.Phase.PREPARING) IndependentAudioRemote()
         Text(if (route == PlaybackDestination.LOCAL) "No active TV playback" else "Resolve competing TV connections in CONNECT")
         return
     }
