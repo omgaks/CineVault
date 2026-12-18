@@ -55,6 +55,7 @@ internal fun PlatinumPad(
     options: @Composable FlowRowScope.() -> Unit,
 ) {
     val context = LocalContext.current
+    val session = LocalAppGlassesSession.current
     val view = ExternalViewportSessionState
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     var guide by remember(movie) { mutableStateOf(true) }
@@ -103,6 +104,7 @@ internal fun PlatinumPad(
                 Key("Use Tablet", Icons.Outlined.Tablet, true, onTablet)
                 Key("Zoom", Icons.Outlined.ZoomIn, zoom, onZoom)
                 Key("Keyboard", Icons.Outlined.Keyboard) { GlassesKeyboardState.toggleManual() }
+                Key("Audio Output", Icons.Outlined.VolumeUp) { session?.audioOpen = true }
                 Key("3D", Icons.Outlined.ViewInAr, stereo, onStereo)
             }
             if (expanded) FlowRow(
@@ -206,6 +208,7 @@ private fun Hint(icon: ImageVector, title: String, action: String) {
 @Composable
 private fun PadBattery(modifier: Modifier) {
     val context = LocalContext.current
+    val session = LocalAppGlassesSession.current
     val level by produceState(-1, context) {
         val manager = context.getSystemService(android.os.BatteryManager::class.java) ?: return@produceState
         while (true) {

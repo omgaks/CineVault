@@ -471,6 +471,15 @@ fun VideoPlayerScreen(
 
     var localPlayerView by remember { mutableStateOf<PlayerView?>(null) }
     val glasses = rememberPlayerGlassesMode(
+        remoteOutput = when {
+            castOwnsPlayback && dlnaOwnsControls -> "Receiver handover"
+            castOwnsPlayback -> "Google Cast"
+            dlnaOwnsControls -> "DLNA session"
+            castBusy -> "Receiver handover"
+            else -> null
+        },
+        syncMs = audioSyncMs,
+        adjust = { audioSyncMs = it },
         canonicalPlayer = exoPlayer,
         localPlayerView = localPlayerView,
         onBoundPlayerViewChanged = { studioUi.playerView = it },

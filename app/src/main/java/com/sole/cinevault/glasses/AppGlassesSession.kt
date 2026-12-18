@@ -31,6 +31,8 @@ internal class AppGlassesSession(
     val library: androidx.compose.runtime.MutableState<List<com.sole.cinevault.VideoWithMetadata>>,
     val disable: () -> Unit,
 ) {
+    var output by mutableStateOf<com.sole.cinevault.glasses.audio.CineAudioRouteController?>(null)
+    var audioOpen by mutableStateOf(false)
     var reclassify by mutableStateOf(false)
     var active by mutableStateOf(false)
     var showTutorial by mutableStateOf(false)
@@ -117,4 +119,5 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
     com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
+    if (session.audioOpen) com.sole.cinevault.glasses.audio.OutputPanel(session.output) { session.audioOpen = false }
 }

@@ -47,3 +47,15 @@ internal fun hotPlugHeadphones(devices: List<CineAudioRouteDevice>, added: Set<I
     val outputs = devices.filter { it.isSink && it.kind in setOf(CineAudioRouteKind.BLUETOOTH, CineAudioRouteKind.WIRED) }
     return outputs.firstOrNull { it.id in added }?.id ?: previous?.takeIf { id -> outputs.any { it.id == id } }
 }
+
+/** Ephemeral choices only. A recycled Android ID must also match the original sink. */
+internal fun retainedOutput(choice: CineAudioRouteDevice?, available: List<CineAudioRouteDevice>) =
+    choice?.takeIf { it.isSink && it in available }
+
+internal fun resolveOutput(outputs: List<CineAudioRouteDevice>, glasses: Boolean,
+                          manual: CineAudioRouteDevice?, headphones: Int?, remote: Boolean): Int? {
+    if (remote) return null
+    return retainedOutput(manual, outputs)?.id
+        ?: headphones?.takeIf { glasses && hotPlugHeadphones(outputs, emptySet(), it) != null }
+        ?: CineAudioRoutePolicy.decide(outputs, glasses).preferredDeviceId
+}

@@ -53,6 +53,7 @@ internal fun PlayerLeftPills(
     val spin by rememberLoop(motion && autoPlayEnabled, 0f, 360f, 3000, rest = 0f)
     val bars by rememberLoop(motion && isPlaying, 0.8f, 1.15f, 480, rest = 1f)
     val hwBlink = hwNeedsAttention
+    val audioSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     Column(
         verticalArrangement = Arrangement.spacedBy(PlayerPillMetrics.gap(isLandscape)),
         horizontalAlignment = Alignment.Start,
@@ -106,6 +107,11 @@ internal fun PlayerLeftPills(
             iconModifier = Modifier.graphicsLayer { scaleY = bars },
             bobPhaseMs = 1550,
             onClick = onAudioFxClick,
+        )
+        if (audioSession != null) NeonPill(
+            icon = Icons.Rounded.Audiotrack, label = "OUTPUT", accent = PillSky,
+            contentDescription = "Audio Output on tablet", compact = isLandscape,
+            onClick = { audioSession.audioOpen = true },
         )
         NeonPill(
             icon = Icons.Rounded.Subtitles,

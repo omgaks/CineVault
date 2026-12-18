@@ -549,6 +549,7 @@ fun SettingsScreen(
             icon = Icons.Filled.MusicNote,
             accent = GelViolet
         ) {
+            com.sole.cinevault.glasses.audio.AudioOutputButton()
             Text(
                 text = "Open any film and use the controls inside the player to change subtitles, audio and picture. Reset below puts those choices back to defaults.",
                 color = TextMuted,

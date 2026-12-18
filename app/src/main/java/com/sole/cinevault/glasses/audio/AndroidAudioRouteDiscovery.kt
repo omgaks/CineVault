@@ -41,11 +41,14 @@ internal object AndroidAudioRouteDiscovery {
             AudioDeviceInfo.TYPE_HDMI_EARC -> CineAudioRouteKind.HDMI
 
             AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> CineAudioRouteKind.BLUETOOTH
 
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_ACCESSORY,
             AudioDeviceInfo.TYPE_USB_HEADSET -> CineAudioRouteKind.WIRED
 
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,

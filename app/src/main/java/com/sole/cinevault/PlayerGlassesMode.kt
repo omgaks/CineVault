@@ -43,6 +43,9 @@ class PlayerGlassesMode(
 @Composable
 fun rememberPlayerGlassesMode(
     canonicalPlayer: ExoPlayer,
+    remoteOutput: String?,
+    syncMs: Int,
+    adjust: (Int) -> Unit,
     localPlayerView: PlayerView?,
     onBoundPlayerViewChanged: (PlayerView?) -> Unit,
 ): PlayerGlassesMode {
@@ -70,7 +73,18 @@ fun rememberPlayerGlassesMode(
     val audioRouteController = remember(context, canonicalPlayer) {
         CineAudioRouteController(context, canonicalPlayer)
     }
-    DisposableEffect(audioRouteController, sharedExternalActive, externalDisplay.displayId) {
+    androidx.compose.runtime.SideEffect {
+        audioRouteController.syncMs = syncMs
+        audioRouteController.adjust = adjust
+    }
+    LaunchedEffect(audioRouteController, sharedExternalActive, remoteOutput) {
+        audioRouteController.bind(sharedExternalActive, remoteOutput)
+    }
+    DisposableEffect(appSession, audioRouteController) {
+        appSession?.output = audioRouteController
+        onDispose { if (appSession?.output === audioRouteController) appSession?.output = null }
+    }
+    DisposableEffect(audioRouteController) {
         val manager = context.getSystemService(android.media.AudioManager::class.java)
         var live = true
         var initial = true
@@ -84,11 +98,10 @@ fun rememberPlayerGlassesMode(
                 if (live) audioRouteController.refresh(emptyArray(), false)
             }
         }
-        audioRouteController.apply(sharedExternalActive)
-        if (sharedExternalActive) manager?.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        manager?.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
         onDispose {
             live = false
-            if (sharedExternalActive) manager?.unregisterAudioDeviceCallback(callback)
+            manager?.unregisterAudioDeviceCallback(callback)
             audioRouteController.releaseToSystem()
         }
     }
