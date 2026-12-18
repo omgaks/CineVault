@@ -128,9 +128,11 @@ internal object GlassesCapture {
     val indicator get() = if (active == null) "Capture" else
         (if (paused) "Paused" else "● ${active?.name}") + " ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
+    private var interrupted = false
     fun stop(reason: String) {
         if (active == null || stopping) return
         GlassesTrace.event("capture end requested $reason")
+        interrupted = reason != "user"
         stopping = true
     }
 
@@ -163,10 +165,18 @@ internal object GlassesCapture {
         val temp = File(dir, "$name.part")
         active = kind
         stopping = false
+        interrupted = false
         paused = false
         seconds = 0
         status = "Preparing"
         scope.launch {
+            var started = false
+            var saved = false
+            var journalOk = true
+            suspend fun log(type: CaptureKind, result: CaptureResult, ref: String = "") {
+                val entry = CaptureEvent(System.currentTimeMillis(), type, result, seconds, mode, ref)
+                if (!CaptureHistory.append(dir, entry)) journalOk = false
+            }
             try {
                 withContext(Dispatchers.IO) {
                     dir.mkdirs()
@@ -205,6 +215,9 @@ internal object GlassesCapture {
                                 clip = encoder
                                 encoder.begin(temp, checkNotNull(size))
                             }
+                            started = true
+                            if (kind != CaptureKind.Frame) log(kind, CaptureResult.STARTED)
+                            if (logs && kind != CaptureKind.Trace) log(CaptureKind.Trace, CaptureResult.STARTED)
                             status = "Capturing ${kind.name}"
                             GlassesTrace.event("capture $kind source=$original output=$size dual=$mode format=$sourceMode swap=$swap")
                             var held = false
@@ -255,13 +268,17 @@ internal object GlassesCapture {
                     }
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
+                    val end = if (interrupted) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
+                    if (started && kind == CaptureKind.Clip) log(kind, end)
                     if (trace) {
                         val data = GlassesTrace.finishRecording()
+                        log(CaptureKind.Trace, end)
                         withContext(NonCancellable + Dispatchers.IO) {
                             val pending = File(dir, "$name.trace.part")
                             pending.writeText(data)
                             check(pending.renameTo(File(dir, "$name.txt")))
                         }
+                        log(CaptureKind.Trace, CaptureResult.SAVED, "$name.txt")
                     }
                 }
                 if (target != null) {
@@ -269,7 +286,11 @@ internal object GlassesCapture {
                         profile == ProfileStore.activeProfileId() && secretVisibilityRevision.get() == privacyRevision)
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
-                if (target != null) preview = file
+                saved = true
+                if (target != null) {
+                    log(kind, CaptureResult.SAVED, file.name)
+                    preview = file
+                }
                 status = "Saved ${file.name}"
             } catch (_: OutOfMemoryError) {
                 GlassesTrace.event("capture allocation failed")
@@ -282,6 +303,8 @@ internal object GlassesCapture {
                 status = "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { temp.delete() }
+                if (!saved) log(kind, CaptureResult.FAILED)
+                if (!journalOk) status += " · History unavailable"
                 active = null
                 paused = false
             }

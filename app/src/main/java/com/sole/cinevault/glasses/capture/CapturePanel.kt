@@ -1,6 +1,15 @@
 package com.sole.cinevault.glasses.capture
 
 import android.content.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import android.os.Build
 import androidx.compose.foundation.layout.*
@@ -56,42 +65,132 @@ internal fun CapturePanel(connected: Boolean) {
             state.status = "Capture capability check failed · ${failure.javaClass.simpleName}"
         }
     }
+    val directory = state.directory(context)
+    var section by remember(directory) { mutableStateOf("Capture Studio") }
     val close = { state.open = false }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("Glasses Capture", color = AmberCore) },
-        confirmButton = { TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = close) { Text("Close panel") } },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Both eyes in packed mode. External video surface only. Silent, up to 30 fps. No single-eye, Halo, menus, tablet or 60 fps. Trace includes pointer positions and display events.")
+    val back: () -> Unit = { if (section == "Capture Studio") close() else section = "Capture Studio" }
+    androidx.compose.ui.window.Dialog(onDismissRequest = back,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+            Column(Modifier.safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp)) {
+                        Text(if (section == "Capture Studio") "Close" else "Back", color = Color.White)
+                    }
+                    Text(if (!connected) "Disconnected" else if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+                        "Glasses · 3D" else "Glasses · 2D")
+                    if (state.active != null) Text(state.indicator, color = Color(0xFFFF8080))
+                }
+                Text(section, style = MaterialTheme.typography.headlineMedium)
+                if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray)
                 if (state.active != null) {
-                    Text(state.indicator, color = AmberCore)
                     FlowRow {
                         if (state.active != CaptureKind.Frame)
-                            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.paused = !state.paused }) { Text(if (state.paused) "Resume" else "Pause") }
-                        TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { state.stop("user") }) { Text("Stop") }
+                            CaptureAction(if (state.paused) "Resume" else "Pause", false) { state.paused = !state.paused }
+                        CaptureAction("Stop", false) { state.stop("user") }
                     }
-                } else if (connected) {
-                    Text("Up to 90 seconds. Stops on display loss or backgrounding.")
-                    if (ready && source != null) {
-                        CaptureAction("Attach diagnostic trace", logs, { logs = !logs })
-                        CaptureAction("Screenshot", false, { state.start(context, CaptureKind.Frame, logs = logs) })
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            sizes.forEach { size ->
-                                CaptureAction("${size.width} × ${size.height}", selected == size, { selected = size })
+                }
+                key(section, directory) {
+                    Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (section) {
+                            "Gallery" -> Gallery()
+                            "History" -> History(directory)
+                            else -> {
+                                Text("External movie surface only · Silent video · Up to 90 seconds and 30 fps")
+                                val free = state.active == null
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), free && ready) {
+                                        state.start(context, CaptureKind.Frame, logs = logs)
+                                    }
+                                    StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366), free && ready && selected != null) {
+                                        state.start(context, CaptureKind.Clip, selected, logs)
+                                    }
+                                    StudioTile("Record Trace", Icons.Outlined.CenterFocusStrong, Color.White, free && connected) {
+                                        state.start(context, CaptureKind.Trace)
+                                    }
+                                    StudioTile("History", Icons.Outlined.History, Color(0xFFD4A1FF), true) { section = "History" }
+                                }
+                                OutlinedButton(onClick = { section = "Gallery" }, modifier = Modifier.heightIn(min = 62.dp)) {
+                                    Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.White)
+                                    Text("  Gallery   ·   Saved images, videos and traces", color = Color.White)
+                                }
+                                Text("Auto Save on  ·  Private to this profile")
+                                if (free && ready) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        CaptureAction("Attach trace", logs) { logs = !logs }
+                                        sizes.forEach { size ->
+                                            CaptureAction("${size.width} × ${size.height}", selected == size) { selected = size }
+                                        }
+                                    }
+                                    if (selected == null) Text("No compatible hardware AVC recording size detected.")
+                                } else if (free) Text("Start an eligible local SDR movie for frame capture. Protected output is excluded.")
+                                Text("Trace can start before playback and includes pointer and display events. Video excludes Halo and menus. Packed output keeps both eyes. Recording stops on display loss or backgrounding.")
                             }
                         }
-                        if (selected != null) CaptureAction("Record video · up to 30 fps", false,
-                            { state.start(context, CaptureKind.Clip, selected, logs) })
-                        else Text("No compatible hardware AVC recording size detected.")
-                    } else Text("Video requires an eligible local SDR library movie on a non-secure external surface.")
-                    CaptureAction("Record trace only", false, { state.start(context, CaptureKind.Trace) })
-                } else Text("Connect glasses to capture.")
-                if (state.status.isNotBlank()) Text(state.status)
-                key(GlassesCapture.directory(context)) { Gallery() }
+                    }
+                }
             }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun StudioTile(label: String, icon: ImageVector, tint: Color, available: Boolean, action: () -> Unit) {
+    val accent = if (available) tint else Color.Gray
+    Surface(onClick = action, enabled = available, modifier = Modifier.width(198.dp).heightIn(min = 138.dp),
+        color = Color.Transparent, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, accent)) {
+        Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xff353537), Color(0xff080809), accent.copy(alpha = .17f))))
+            .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(42.dp), tint = accent)
+            Spacer(Modifier.height(10.dp))
+            Text(label, color = if (available) Color.White else Color.LightGray, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun History(dir: File) {
+    val context = LocalContext.current
+    var filter by remember { mutableStateOf<CaptureKind?>(null) }
+    var today by remember { mutableStateOf(false) }
+    val rows by produceState(emptyList<Pair<CaptureEvent, File?>>(), dir, GlassesCapture.active, GlassesCapture.status) {
+        value = withContext(Dispatchers.IO) {
+            CaptureHistory.read(dir).map { entry ->
+                entry to File(dir, entry.reference).takeIf { entry.reference.isNotBlank() && it.isFile }
+            }
+        }
+    }
+    val midnight = remember(today) { java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis }
+    FlowRow {
+        CaptureAction("All", filter == null) { filter = null }
+        CaptureKind.entries.forEach { kind -> CaptureAction(kind.title(), filter == kind) { filter = kind } }
+        CaptureAction("Today", today) { today = !today }
+    }
+    val visible = rows.filter { (e, _) -> (filter == null || e.kind == filter) && (!today || e.timestamp >= midnight) }
+    Text("Last 200 events · ${visible.size} shown")
+    visible.forEach { (event, file) ->
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+            Text("${event.kind.title()} · ${event.result.name} · ${if (event.packed) "3D" else "2D"} · ${event.seconds}s")
+            Text(Date(event.timestamp).toString(), color = Color.LightGray)
+            if (file != null) CaptureAction("Open ${file.name}", false) { openFile(context, file, false) }
+            else if (event.result == CaptureResult.SAVED) Text("File removed or unavailable")
+        }
+    }
+}
+
+private fun CaptureKind.title() = when (this) {
+    CaptureKind.Frame -> "Screenshot"
+    CaptureKind.Clip -> "Video"
+    CaptureKind.Trace -> "Trace"
 }
 
 private data class GalleryItem(val file: File, val modified: Long, val bytes: Long)
@@ -140,7 +239,9 @@ private fun Gallery() {
                             withContext(Dispatchers.IO) { publishCapture(context, file) }
                             GlassesCapture.status = "Saved to Gallery"
                         } else if (!save) {
-                            GlassesCapture.preview = withContext(Dispatchers.IO) { renameCapture(file, requested) }
+                            GlassesCapture.preview = withContext(Dispatchers.IO) {
+                                renameCapture(file, requested).also { CaptureHistory.changeReference(file, it.nameWithoutExtension) }
+                            }
                             rename = null
                             revision++
                             GlassesCapture.status = "Renamed"
@@ -193,7 +294,10 @@ private fun Gallery() {
                     try {
                         zip.delete()
                         if (!file.delete()) GlassesCapture.status = "Delete failed"
-                        else if (GlassesCapture.preview == file) GlassesCapture.preview = null
+                        else {
+                            if (GlassesCapture.preview == file) GlassesCapture.preview = null
+                            scope.launch(Dispatchers.IO) { CaptureHistory.changeReference(file, null) }
+                        }
                     } finally { CaptureArchives.done(zip) }
                     confirm = null
                     revision++
@@ -222,6 +326,7 @@ private fun CapturePreview(file: File) {
 
 private fun openFile(context: Context, file: File, share: Boolean) {
     if (ParentalPolicy.isKids || file.parentFile != GlassesCapture.directory(context)) return
+    if (!file.isFile) { GlassesCapture.status = "File unavailable"; return }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.shareprovider", file)
     val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "application/octet-stream"
     val intent = if (share) Intent(Intent.ACTION_SEND).apply {
@@ -239,7 +344,7 @@ private fun openFile(context: Context, file: File, share: Boolean) {
 
 @Composable
 private fun CaptureAction(label: String, selected: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.heightIn(min = 56.dp)) {
+    OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), onClick = onClick, modifier = Modifier.heightIn(min = 56.dp)) {
         Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.titleMedium)
     }
 }
