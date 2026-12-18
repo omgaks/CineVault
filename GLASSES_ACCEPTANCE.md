@@ -190,3 +190,7 @@ Capture uses PixelCopy on the app-owned external SurfaceView. It excludes other 
 
 ## Release rule
 Treat Glasses Mode as unverified until all applicable cases in A through L pass on the reference hardware. Record any exclusions and reasons.
+
+## WP11 battery and memory sampling (NOT TESTED)
+
+On a trusted workstation with the already authorized candidate installed, enable ADB for the test only. Prefer wireless ADB over USB charging. Set ANDROID_SERIAL when multiple devices are present. Start the movie, then run `python3 scripts/playback-sample.py > local.csv`. Repeat after cooldown as projected.csv and receiver.csv. Match source, brightness, audio, network, battery state and duration. Record the build, power source and decoder separately. Each run samples 0, 10, 20 and 30 minutes. Blank columns mean unavailable. Battery temperature is not GPU temperature. PSS is the app process snapshot. Do not infer video frame pacing from UI frames. Compare capture overhead in a separate supported short clip. Do not commit device results or raw dumps. Revoke debugging access after testing.
