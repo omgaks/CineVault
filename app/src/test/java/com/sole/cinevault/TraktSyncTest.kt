@@ -18,4 +18,14 @@ class TraktSyncTest {
         assertEquals(125L, retrySeconds("bad", 2, 5))
         assertEquals(1950L, retrySeconds(null, Int.MAX_VALUE, 90))
     }
+
+    @Test fun neverReplayAmbiguousHistoryOrImportEof() {
+        assertNull(retryableChange("pending-history-45", "HISTORY"))
+        assertNull(retryableChange("pending-watchlist-45", "PROGRESS"))
+        assertEquals(TraktChange.PROGRESS, retryableChange("pending-progress-45", "123"))
+        assertEquals(TraktChange.REMOVE, retryableChange("pending-watchlist-45", "REMOVE"))
+        assertNull(recoverProgress(Double.NaN, 2000))
+        assertNull(recoverProgress(100.0, 2000))
+        assertEquals(500L, recoverProgress(25.0, 2000))
+    }
 }

@@ -24,6 +24,18 @@ internal fun retrySeconds(header: String?, failures: Int, jitter: Int): Long =
     header?.toLongOrNull()?.takeIf { it > 0 }?.coerceAtMost(Long.MAX_VALUE / 2000)
         ?: ((30L shl failures.coerceIn(0, 6)) + jitter.coerceIn(0, 30))
 
+internal fun recoverProgress(percent: Double, duration: Long): Long? =
+    if (percent.isFinite() && percent > 0 && percent < 100 && duration > 0)
+        (duration * (percent / 100.0)).toLong().takeIf { it in 1 until duration } else null
+
+internal fun retryableChange(key: String, value: String): TraktChange? = when {
+    key.startsWith("pending-watchlist-") -> TraktChange.entries.firstOrNull {
+        it in setOf(TraktChange.WATCHLIST, TraktChange.REMOVE) && it.name == value
+    }
+    key.startsWith("pending-progress-") && (value.toLongOrNull() ?: 0) > 0 -> TraktChange.PROGRESS
+    else -> null
+}
+
 internal object TraktSync {
     private val mutex = Mutex()
     private val client by lazy {
@@ -54,11 +66,38 @@ internal object TraktSync {
             check(store(context).edit().putString(id, data.toString()).commit())
         }
 
-        private suspend fun post(endpoint: String, body: JSONObject): Pair<Int, JSONObject> {
+        private fun installTokens(result: JSONObject) {
+            val token = result.getString("access_token")
+            require(token.isNotBlank())
+            data.put("access_token", token)
+            data.put("expires", System.currentTimeMillis() +
+                result.optLong("expires_in", 604800).coerceIn(1, 604800) * 1000)
+            data.remove("refresh_token")
+            if (BuildConfig.TRAKT_REDIRECT.isNotBlank() && result.optString("refresh_token").isNotBlank())
+                data.put("refresh_token", result.getString("refresh_token"))
+            save()
+        }
+
+        private suspend fun post(endpoint: String, body: JSONObject?): Pair<Int, JSONObject> {
             currentCoroutineContext().ensureActive()
             check(current())
             if (data.optLong("retry") > System.currentTimeMillis()) return 429 to JSONObject()
-            val builder = Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
+            if (endpoint.startsWith(API) && data.optLong("expires", Long.MAX_VALUE) <= System.currentTimeMillis() + 60000) {
+                if (!data.has("refresh_token") || BuildConfig.TRAKT_REDIRECT.isBlank()) return 401 to JSONObject()
+                // Single-use. Persist consumption before IO, never replay an uncertain exchange.
+                val refresh = data.getString("refresh_token")
+                data.remove("refresh_token")
+                save()
+                val (code, tokens) = post(AUTH + "token", JSONObject().put("client_id", clientId)
+                    .put("refresh_token", refresh).put("grant_type", "refresh_token")
+                    .put("redirect_uri", BuildConfig.TRAKT_REDIRECT))
+                if (code != 200) return code to JSONObject()
+                installTokens(tokens)
+                currentCoroutineContext().ensureActive()
+            }
+            val builder = Request.Builder().url(endpoint)
+            if (body != null) builder.post(body.toString().toRequestBody("application/json".toMediaType()))
+            else builder.get()
             if (endpoint.startsWith(API)) {
                 builder.header("trakt-api-version", "2").header("trakt-api-key", clientId)
                     .header("Authorization", "Bearer " + data.getString("access_token"))
@@ -71,7 +110,7 @@ internal object TraktSync {
                     save()
                 }
                 val payload = if (response.isSuccessful) response.body?.charStream()?.use {
-                    val buffer = CharArray(32769)
+                    val buffer = CharArray(if (body == null) 262145 else 32769)
                     var used = 0
                     while (used < buffer.size) {
                         val n = it.read(buffer, used, buffer.size - used)
@@ -81,7 +120,8 @@ internal object TraktSync {
                     require(used < buffer.size)
                     String(buffer, 0, used)
                 } else null
-                return response.code to if (payload.isNullOrBlank()) JSONObject() else JSONObject(payload)
+                return response.code to if (payload.isNullOrBlank()) JSONObject() else if (body == null)
+                    JSONObject().put("items", org.json.JSONArray(payload)) else JSONObject(payload)
             }
         }
 
@@ -93,6 +133,14 @@ internal object TraktSync {
                     when (action) {
                         "status" -> if (data.has("access_token")) "Connected" else "Disconnected"
                         "connect" -> connect(prompt)
+                        "retry" -> retry()
+                        "discard" -> {
+                            data.keys().asSequence().filter { it.startsWith("pending-") &&
+                                !it.startsWith("pending-history-") }.toList().forEach { data.remove(it) }
+                            save()
+                            "Cleared retry queue"
+                        }
+                        "compare", "restore" -> compare(checkNotNull(item), action == "restore")
                         "disconnect" -> {
                             val token = data.optString("access_token")
                             erase(context, id)
@@ -129,10 +177,8 @@ internal object TraktSync {
                 when (status) {
                     200 -> {
                         currentCoroutineContext().ensureActive()
-                        val token = result.getString("access_token")
-                        require(token.isNotBlank())
-                        data = JSONObject().put("access_token", token)
-                        save()
+                        data = JSONObject()
+                        installTokens(result)
                         return "Connected"
                     }
                     400 -> continue
@@ -140,6 +186,74 @@ internal object TraktSync {
                 }
             }
             return "Authorization expired"
+        }
+
+        private suspend fun retry(): String {
+            if (!data.has("access_token")) return "Connect first"
+            val rows = loadLibraryCache(context)?.videos ?: return "Library unavailable"
+            val queued = data.keys().asSequence().filter { it.startsWith("pending-") }.toList()
+            var sent = 0
+            for (key in queued) {
+                val mark = data.optString(key)
+                val change = retryableChange(key, mark) ?: continue
+                val tmdb = key.substringAfterLast('-').toIntOrNull() ?: continue
+                val row = rows.singleOrNull { it.type == "movie" && it.tmdbId == tmdb } ?: continue
+                if (change == TraktChange.PROGRESS && loadPlaybackPosition(context, row.video.path).toString() != mark) continue
+                if (sync(change, row) != "Sent to Trakt") break
+                if (++sent >= 5) break
+            }
+            return "Sent $sent updates · history with uncertain delivery is never retried"
+        }
+
+        // Read a bounded recent page. Missing rows are not proof of remote deletion.
+        private suspend fun compare(item: VideoWithMetadata, restore: Boolean): String {
+            if (!data.has("access_token")) return "Connect first"
+            val path = item.video.path
+            val tmdb = item.tmdbId ?: return "Movie ID unavailable"
+            fun eligible() = current() && item.type == "movie" && !isRestrictedFolderItem(item) &&
+                !isSecretItem(item, loadSecretVideoPaths(context), loadSecretFolderPaths(context))
+            if (!eligible()) return "Private or unavailable movie"
+            suspend fun recent(route: String): JSONObject? {
+                val (status, result) = post(API + "sync/" + route + "/movies?limit=25", null)
+                if (status != 200) throw IOException("Comparison unavailable")
+                val rows = result.getJSONArray("items")
+                for (index in 0 until rows.length()) {
+                    val row = rows.getJSONObject(index)
+                    if (row.optJSONObject("movie")?.optJSONObject("ids")?.optInt("tmdb") == tmdb) return row
+                }
+                return null
+            }
+            val percent = recent("playback")?.optDouble("progress") ?: Double.NaN
+            val duration = loadDuration(context, path)
+            val progress = recoverProgress(percent, duration)
+            if (restore) {
+                if (progress == null || !eligible() || path in CompletedTitles.matches(context, listOf(path)))
+                    return "No eligible remote checkpoint"
+                val row = loadLibraryCache(context)?.videos?.singleOrNull { it.video.path == path }
+                if (row?.tmdbId != tmdb || row.type != "movie" || isRestrictedFolderItem(row) || !eligible())
+                    return "Library changed"
+                if (loadPlaybackPosition(context, path) > 0) return "Existing local checkpoint preserved"
+                val db = PlaybackPositionDatabase.forProfile(context, id)
+                var updated = false
+                db.runInTransaction(Runnable {
+                    val dao = db.playbackPositionDao()
+                    if (current() && (dao.getPosition(path) ?: 0L) == 0L) {
+                        dao.upsert(PlaybackPositionEntity(path, progress))
+                        updated = true
+                    }
+                })
+                if (updated) withContext(Dispatchers.Main) {
+                    if (current() && PlaybackProgressCache.positions[path] == null)
+                        PlaybackProgressCache.positions[path] = progress
+                }
+                return if (updated) "Restored missing checkpoint" else "Existing local checkpoint preserved"
+            }
+            val history = recent("history") != null
+            val watchlist = recent("watchlist") != null
+            if (!eligible()) return "Profile changed"
+            return "Recent 25 per list · history ${if (history) "found" else "unseen"} · watchlist " +
+                "${if (watchlist) "found" else "unseen"} · remote ${progress?.div(1000) ?: "unknown"} s · " +
+                "local ${loadPlaybackPosition(context, path) / 1000} s"
         }
 
         private suspend fun sync(change: TraktChange, item: VideoWithMetadata): String {
@@ -159,7 +273,7 @@ internal object TraktSync {
                 else -> "watchlist-$tmdb"
             }
             val mark = if (change == TraktChange.PROGRESS) position.toString() else change.name
-            if (data.optString(key) == mark) return "Already sent"
+            if (data.optString(key) == mark && !data.has("pending-$key")) return "Already sent"
             val duration = if (change == TraktChange.PROGRESS) loadDuration(context, path) else 0L
             val endpoint = when (change) {
                 TraktChange.HISTORY -> {
@@ -178,12 +292,16 @@ internal object TraktSync {
             else batch
             val pending = "pending-$key"
             if (change == TraktChange.HISTORY && data.has(pending)) return "Previous delivery uncertain · check Trakt before retrying"
+            if (!data.has(pending) && data.keys().asSequence().count { it.startsWith("pending-") } >= 100)
+                return "Retry queue full · clear pending changes in Settings"
             data.put(pending, mark)
             save()
-            val (status, result) = post(API + endpoint, payload)
+            val (status, result) = try { post(API + endpoint, payload) } catch (_: IOException) {
+                return if (change == TraktChange.HISTORY) "Delivery uncertain · check Trakt" else "Queued · retry from Trakt settings"
+            }
             if (status == 401) return "Session expired · disconnect and reconnect"
             if (status == 429) {
-                data.remove(pending)
+                if (change == TraktChange.HISTORY) data.remove(pending)
                 save()
                 return "Rate limited · retry later"
             }
