@@ -184,3 +184,12 @@ WP04/07 7a75b8cb adds continuous spread and drift tests, repeated stale dismissa
 ### Independent RenderingControl continuation
 
 019c8141 passed [50243425761](https://github.com/omgaks/CineVault/actions/runs/50243425761), 1,671 tests. WP10 separates read, change and verification in RenderingControl. Test non-cooperative delayed responses at each boundary, cancellation, replacement, ambiguous write and read-only recovery. Commands already received cannot be withdrawn. Test volume and mute on a trusted LAN and hotspot before claiming compatibility.
+
+### Receiver, metadata and device continuation from 019c8141
+
+- WP10 a321a034 passed [50247962881](https://github.com/omgaks/CineVault/actions/runs/50247962881), 1,674 JVM tests, zero skipped or failed. JaCoCo line 17.516%, branch 19.971%, instruction 12.702%. Physical TV/soundbar testing pending. No licensed IR profiles or vendor control added.
+- WP09 14370bcb BrowserApproval implements a 90-second HTTPS fragment invitation, two-sided consent and 30-minute revocable scope with live privacy checks. Core only. No trusted browser-facing transport has been provisioned. Before opening access require authenticated TLS, binding to a proven receiver session, same-origin POST, CSRF protection and per-range privacy validation. No HTTP secret fallback.
+- WP09 05eb5e76 direct first, bounded API 28+ sample copy for exactly AVC and AAC only. No extra tracks dropped. Cooperative 30-second budget, single concurrent copy, 128 MiB limit. Android-only blue/silent synthetic MKV fixture. Execute ReceiverCopyDeviceTest before enabling fallback. No live route wired. Check revoked streams, process-death leftovers, codec stalls, A/V sync and HDR rejection.
+- WP13 8dc39301 series ID and numbered episode export via details, scoped file-specific missing title import. Rename episode.nfo to the video basename plus .nfo. Trakt requires registered app and verified provider authorization. No sync active.
+- WP11/12 a88774ac Settings action readability and numerical playback sampler. Synthetic parsing checks passed. See GLASSES_ACCEPTANCE.md. No measured device results. Remaining adaptive surfaces require review at large text.
+- Continue at latest green draft head. Test denied/revoked browser lifecycle before connecting any receiver UI. Keep independent delivery protocols separate. PR body records exact matching head checks.
