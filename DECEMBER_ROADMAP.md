@@ -4,22 +4,22 @@ Draft [#179](https://github.com/omgaks/CineVault/pull/179), branch development/d
 
 ## WP2 defect register
 
-IDs follow the five slices in the submitted master assignment. The DOCX upload was referenced in chat but was absent from the mounted attachments. Reconcile its full text before closing any ID. “Changed” records source work only.
+Reconciled against the complete 18 December DOCX. The report describes a pre-host-player design. At this baseline the Activity owns the film and PlayerOutput projects its view. The missing session context still affected the external app, but losing a Presentation does not prove the host player was destroyed. “Changed” records source work only.
 
 | Slice | ID | Evidence and remaining check |
 |---|---|---|
 |1|C1|b034a2ac shares session, activity and host state with the external composition. Check recursive launch and single ownership under repeated attach.|
 |1|C2|b034a2ac foreground host and Presentation wake flags. Check screen timeout and flag release.|
-|1|I1|b034a2ac audio device callback. Test BLE, wired, USB and reconnect during playback.|
-|1|I2|b034a2ac opt-in debounced double nod. Confirm default off and sensor noise behavior.|
-|1|I10|b034a2ac dim pad only, restore window value. Check system auto brightness and player overrides.|
+|1|I2|b034a2ac audio device callback. Test BLE, wired, USB and reconnect during playback.|
+|1|I10|b034a2ac opt-in debounced double nod. Confirm default off and sensor noise behavior.|
+|1|I1|b034a2ac dim pad only, restore window value. Check system auto brightness and player overrides.|
 |2|C3|Shared host player retained. e9f16bd1 pauses on observed sink loss. Test tracks, timeline and background recovery.|
 |2|C4|Host projection retained. Verify live attach, detach and same-display recreation, including Cast. Physical removal and mode-switch removal may be indistinguishable.|
-|2|I5|b034a2ac skips duplicate startup splash. Verify navigation after app switches.|
+|2|I5|PlayerOutput projects the full host view. Verify live plug-in parity before retiring residual mirror code. C3 also skips the external splash in b034a2ac.|
 |2|I6|b034a2ac generation and expiry checks on film requests. Exercise rapid profile switch.|
 |3|C5|b034a2ac temporary five-finger return and Back to Glasses. Check navigation while playing.|
 |3|C6|b5439400 and e9f16bd1 in-window dialogs, menus, alerts and sheets. Check nested focus, keyboard, scroll, back and destructive cancellation. Audit remaining popup APIs before closure.|
-|3|I7|Host tutorial gates calibration. First install, replay and interrupted onboarding pending.|
+|3|I7|8e5d1bc6 projects a single host-controlled intro before calibration, with pad input. First install, replay and interrupted onboarding pending.|
 |4|C7|28f56ed6 raw displacement, touchscreen events and activation feedback. 70 ms is the second-finger gate, increasing it risks pointer lag. Verify hit rate on hardware.|
 |4|I3|28f56ed6 5% and 2:1 horizontal intent, preview and release commit. Verify cancellation and reversed scroll.|
 |5|I4|c488e290 known names and host chooser. Product key is model-level only. Reclassify in Settings. Unknown sinks without a key prompt per connection.|
@@ -62,4 +62,12 @@ Use Xiaomi Pad 7 and Vivo X300 Pro. Record model, OS, build SHA, output mode and
 
 8ef9f09e recorded the initial roadmap. [50222294893](https://github.com/omgaks/CineVault/actions/runs/50222294893) exposed an implicit layout receiver error in the zoom rail. 496049ab qualifies the enclosing BoxWithConstraints and scopes Gallery state to its profile, with wrapped 56 dp actions. 0ef40ebc protects manually matched movies during sidecar import, rejects malformed or ambiguous XML and adds a host-only movie ID export in Details. Try Library Tools → Import artwork now with a small movie.nfo beside a test file. Verify Fix Match wins, conflicting IDs do nothing and export excludes credentials. Backup passphrases stay on the host. Episode interchange, metadata fields beyond identity and user-controlled cross-device synchronization remain open.
 
-Continue by reading the latest PR #179 check results and PR body against git rev-parse HEAD. If green, prioritize a Presentation instrumentation harness for nested dialog focus, capture persistence across profile changes, and actual senders and receivers. Obtain the full audit text before certifying the register. Preserve the working branch, use no release workflows and avoid duplicating the receiver history.
+Continue by reading the latest PR #179 check results and PR body against git rev-parse HEAD. If green, prioritize a Presentation instrumentation harness for nested dialog focus, capture persistence across profile changes, and actual senders and receivers. Verify the three DOCX device checks below. Preserve the working branch, use no release workflows and avoid duplicating the receiver history.
+
+## Audit reconciliation and exact continuation
+
+- 8d542eb1 removes asNavigation, its unused wrapper type and rememberGlassesDisplayModeState after whole-tree reference checks. Six other named candidates have multiple source/test references. SubtitleOverlay and subtitle runtime effects still use ExternalPlayerViewRegistry. ExternalFlatControlsLayer in ExternalCanonicalVideoLayer.kt is live. Do not delete these files as a group.
+- Keep the window lifecycle decision, runtime and Android adapter separate until a replacement controller passes the same tests. Retain the six Halo policy seams until instrumentation validates activation outcomes. Avoid conflating a dispatched event with an actual UI action.
+- C3 and C4 depend on MainActivity.onStop, the host movie route, shared browse snapshot and projection. Verify Home, lock and background resume paused outside PiP. Deep navigation outside mirrored tabs, titles and series still needs validation. I4 uses public model evidence rather than persisting Android display IDs. I7 replay must remain reachable after Use Tablet.
+- Run ProjectedWindowsTest on an Android target. Test the Pad untouched for at least three minutes, record handled versus missed results for five fast and five slow taps on the same Home target, then rest a thumb on the upper half during playback. Expected results are awake dim pad, ten intentional actions and no seek. Record observed counts separately.
+- [Native verification](https://github.com/omgaks/CineVault/actions/runs/50222287485) passed on 8ef9f09e. Later edits do not touch JNI, native FFmpeg or shader sources.

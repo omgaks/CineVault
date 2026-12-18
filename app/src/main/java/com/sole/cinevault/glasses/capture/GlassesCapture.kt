@@ -140,12 +140,7 @@ internal object GlassesCapture {
     // Migrate only completed items belonging to this profile. Never overwrite a newer file.
     fun migrate(context: Context, dir: File) {
         val old = File(context.cacheDir, "share/glasses/" + dir.name)
-        if (!old.isDirectory || !dir.mkdirs() && !dir.isDirectory) return
-        old.listFiles()?.filter { it.isFile && it.extension in setOf("png", "mp4", "txt", "zip") }
-            ?.forEach { item ->
-                val dest = File(dir, item.name)
-                if (!dest.exists()) item.renameTo(dest)
-            }
+        migrateGallery(old, dir)
     }
 
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
@@ -163,7 +158,7 @@ internal object GlassesCapture {
         val swap = swapping()
         val swapRevision = StereoModePrefs.swapRevision
         val trace = logs || kind == CaptureKind.Trace
-        val name = "Glasses-${System.currentTimeMillis()}"
+        val name = "Glasses-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
         val file = File(dir, "$name.${kind.suffix}")
         val temp = File(dir, "$name.part")
         active = kind
