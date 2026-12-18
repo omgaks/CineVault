@@ -22,4 +22,9 @@ class ReceiverRemuxTest {
             assertEquals(TransferPlan.UNSUPPORTED, transferPlan(true, true, direct, true, tracks, 100))
         }
     }
+
+    @Test fun productionCopyIsClosedUntilAndroidVerification() {
+        assertEquals(TransferPlan.UNSUPPORTED, TransferPlan.COPY_TO_MP4.enabledForPlayback())
+        assertEquals(TransferPlan.DIRECT, TransferPlan.DIRECT.enabledForPlayback())
+    }
 }

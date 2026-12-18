@@ -27,6 +27,12 @@ internal fun transferPlan(
     else -> TransferPlan.UNSUPPORTED
 }
 
+// Change only after Android container, timestamp, sync and interruption tests pass.
+internal const val VERIFIED_RECEIVER_COPY = false
+
+internal fun TransferPlan.enabledForPlayback(): TransferPlan =
+    if (this == TransferPlan.COPY_TO_MP4 && !VERIFIED_RECEIVER_COPY) TransferPlan.UNSUPPORTED else this
+
 private val copySlot = Mutex()
 
 /** Only for an explicitly requested fallback. The consumer owns no file after it returns. */
@@ -40,7 +46,11 @@ internal suspend fun <T> withReceiverMp4(
     try {
         val length = source.length()
         require(length in 1..MAX_COPY_BYTES && cacheDir.usableSpace > length + 64L * 1024 * 1024)
-        val target = File.createTempFile("receiver-", ".mp4", cacheDir)
+        val scratch = File(cacheDir, "receiver-copy")
+        check(scratch.isDirectory || scratch.mkdir())
+        scratch.listFiles()?.filter { it.name.startsWith("receiver-") && it.extension == "mp4" }
+            ?.forEach { check(it.delete()) }
+        val target = File.createTempFile("receiver-", ".mp4", scratch)
         try {
             copySamples(source, target, authorized)
             ensureActive()
@@ -84,7 +94,10 @@ private suspend fun copySamples(source: File, target: File, authorized: () -> Bo
             while (extractor.sampleTrackIndex >= 0) {
                 currentCoroutineContext().ensureActive()
                 check(SystemClock.elapsedRealtime() - start < 30_000L && ++samples <= 500_000)
-                if (samples % 64 == 1) check(authorized())
+                if (samples % 64 == 1) {
+                    check(authorized())
+                    check(target.parentFile!!.usableSpace > 32L * 1024 * 1024)
+                }
                 val index = extractor.sampleTrackIndex
                 val pts = extractor.sampleTime
                 val flags = extractor.sampleFlags
