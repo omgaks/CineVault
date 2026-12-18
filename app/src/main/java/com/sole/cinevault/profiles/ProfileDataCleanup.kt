@@ -21,6 +21,7 @@ object ProfileDataCleanup {
 
     fun deleteFor(context: Context, id: String) {
         val app = context.applicationContext
+        com.sole.cinevault.TraktSync.erase(app, id)
         dbBases.forEach { app.deleteDatabase(ProfileLogic.scopedName(it, id)) }
         prefBases.forEach { app.deleteSharedPreferences(ProfileLogic.scopedName(it, id)) }
         File(app.applicationInfo.dataDir, "shared_prefs").listFiles()

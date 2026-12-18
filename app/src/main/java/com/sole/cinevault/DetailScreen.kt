@@ -604,6 +604,7 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 16.sp)
                 MovieIdentityExport(item)
+                TraktPanel(item)
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }

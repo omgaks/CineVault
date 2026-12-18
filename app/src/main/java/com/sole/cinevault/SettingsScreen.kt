@@ -368,6 +368,7 @@ fun SettingsScreen(
                 )
             }
             SessionRemote()
+            TraktPanel()
             if (smbShares.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(

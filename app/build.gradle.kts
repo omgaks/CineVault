@@ -40,6 +40,8 @@ android {
             else -> "Local"
         }
         buildConfigField("String", "BUILD_CHANNEL", "\"$channel\"")
+        val traktId = localProperties.getProperty("TRAKT_CLIENT_ID", "").takeIf { it.matches(Regex("[a-zA-Z0-9_-]{16,128}")) }.orEmpty()
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"$traktId\"")
 
         buildConfigField("String", "TMDB_TOKEN", "\"${localProperties.getProperty("TMDB_TOKEN", "")}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${localProperties.getProperty("OMDB_API_KEY", "")}\"")
