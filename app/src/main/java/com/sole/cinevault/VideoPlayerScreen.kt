@@ -1842,6 +1842,7 @@ fun VideoPlayerScreen(
             }
 
             PlayerConnectWindow(
+                hostPlayer = exoPlayer,
                 sessionOwner = castOwner,
                 compatibility = if (PlayerConnectUi.visible) receiverDetails(exoPlayer, currentVideo.path,
                     !isStreamMedia && !isRestrictedFolderMedia && !com.sole.cinevault.profiles.ParentalPolicy.isKids) else null,

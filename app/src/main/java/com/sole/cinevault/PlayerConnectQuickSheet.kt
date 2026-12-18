@@ -56,6 +56,7 @@ internal data class CastPlayerSnapshot(val path: String, val positionMs: Long, v
 
 @Composable
 internal fun BoxScope.PlayerConnectWindow(
+    hostPlayer: androidx.media3.common.Player,
     isLandscape: Boolean,
     railBottomInset: Dp,
     keepControlsVisible: () -> Unit,
@@ -144,6 +145,11 @@ internal fun BoxScope.PlayerConnectWindow(
         Text(state.statusLabel, color = statusAccent(state), fontSize = LumenType.caption, fontWeight = FontWeight.Bold)
         if (activeMediaId == null && !dlnaBusy) {
             compatibility?.let { Text(it.message, color = TextMuted, fontSize = 11.sp) }
+            if (visible && compatibility?.eligible == true && !preparing && currentPlayback != null &&
+                ownerPhase in setOf(CastSessionOwner.Phase.IDLE, CastSessionOwner.Phase.DISCONNECTED, CastSessionOwner.Phase.FAILED)) {
+                val path = currentPlayback().path
+                key(path, hostPlayer) { BrowserPanel(hostPlayer, path, runtime) }
+            }
             Text("Use the same trusted Wi-Fi or hotspot. Cast discovery may need internet. For compatible Samsung TVs try DLNA.", color = TextMuted, fontSize = 11.sp)
         } else {
             Text("TV decoding · Local Picture Enhancement, Audio FX and subtitle overlays stay on this device.", color = TextMuted, fontSize = 11.sp)

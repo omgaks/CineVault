@@ -63,8 +63,15 @@ internal class BrowserApproval(
     }
 
     /** Check each range and during streaming. Resolve the item from the sender's catalogue. */
-    @Synchronized fun permits(connection: String, token: String?, item: ShareableLibraryItem): Boolean =
-        valid() && issued && peer == connection && authorization.permits(token, item) && liveAccess(item) && valid()
+    fun permits(connection: String, token: String?, item: ShareableLibraryItem): Boolean =
+        synchronized(this) { valid() && issued && peer == connection && authorization.permits(token, item) } && liveAccess(item) && alive()
+
+    @Synchronized fun alive() = valid()
+
+    fun response(connection: String, token: String?, item: ShareableLibraryItem,
+        method: String, size: Long, mime: String, range: String?): CastMediaResponse =
+        if (permits(connection, token, item)) planCastMediaResponse(authorization, token, item, method, size, mime, range)
+        else CastMediaResponse(403)
 
     @Synchronized fun close() {
         closed = true
