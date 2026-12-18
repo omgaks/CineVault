@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.hypot
 
 /**
- * D4-9 — Halo focus-confidence foundation.
+ * Halo focus-confidence foundation.
  *
  * Converts target stability into a small, deterministic confidence state that
  * can later drive app-wide hover/focus treatment. It is descriptive only:

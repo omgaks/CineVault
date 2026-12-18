@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 /**
  * Canonical CineVault surface for Halo.
  *
- * D4-20 closes the activation pipeline by routing confirmed outcomes through
+ * Feedback closes the activation pipeline by routing confirmed outcomes through
  * the canonical feedback policy before rendering success feedback.
  * Android/Compose still owns the real target hit test. The surface no longer
  * defines success semantics itself; HaloActivationFeedbackPolicy owns that contract.

@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D11-S1 — bridges the tablet Cinema Void touch surface to the canonical Halo
+ * Bridges the tablet Cinema Void touch surface to the canonical Halo
  * surface rendered on the external display.
  *
  * Source and target geometry are always supplied from the live Compose

@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * D2-9 — dispatches a Halo CLICK back through Android's normal input pipeline.
+ * Dispatches a Halo CLICK back through Android's normal input pipeline.
  *
  * We deliberately do not keep a registry of CineVault buttons/cards. Android
  * performs the hit test at the Halo coordinate, so the real existing target

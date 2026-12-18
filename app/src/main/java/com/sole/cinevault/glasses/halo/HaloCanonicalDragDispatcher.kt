@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * D2-10 — forwards Halo drag ownership through Android's normal touch pipeline.
+ * Forwards Halo drag ownership through Android's normal touch pipeline.
  *
  * The existing CineVault scrollable/slider/gesture target remains authoritative.
  * Halo only reconstructs a canonical DOWN -> MOVE* -> UP/CANCEL stream after

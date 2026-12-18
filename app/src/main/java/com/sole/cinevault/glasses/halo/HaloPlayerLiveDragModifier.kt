@@ -6,7 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * D2-22 — live-drag stabilization checkpoint.
+ * Live-drag stabilization checkpoint.
  *
  * Single-finger external-player ownership:
  *  - top 50% horizontal -> seek

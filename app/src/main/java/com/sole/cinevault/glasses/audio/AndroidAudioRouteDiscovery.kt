@@ -6,7 +6,7 @@ import android.media.AudioManager
 import android.os.Build
 
 /**
- * D13-S2: translates Android output devices into D13's Android-free route model.
+ * Translates Android output devices into the Android-free route model.
  */
 internal object AndroidAudioRouteDiscovery {
     fun discover(context: Context): List<CineAudioRouteDevice> {

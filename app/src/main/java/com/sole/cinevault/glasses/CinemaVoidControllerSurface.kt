@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * D3-2 — host-side Cinema Void controller surface.
+ * Host-side Cinema Void controller surface.
  *
  * This is intentionally not another player UI. While the external CineVault
  * presentation owns video, the host becomes a dark, adaptive touch surface.

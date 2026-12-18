@@ -1,17 +1,13 @@
 package com.sole.cinevault.glasses.display
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * D1-14: Compose-facing observable bridge for one CineVault session.
+ * Compose-facing observable bridge for one CineVault session.
  *
- * D1-12/D1-13 intentionally kept the display/navigation contracts free of
+ * The display and navigation contracts are free of
  * Compose. This class makes the shared snapshot observable so host and external
  * compositions can react to the SAME session state.
  *
@@ -59,36 +55,6 @@ class CineVaultComposeAppState(
     fun publishCurrentSnapshot() {
         _snapshot.value = sharedState.snapshot
     }
-}
-
-@Immutable
-data class CineVaultComposeNavigation(
-    val snapshot: CineVaultAppStateSnapshot,
-    val onTabSelected: (Int) -> Unit,
-    val onSearchQueryChanged: (String) -> Unit,
-    val onDetailSelected: (String) -> Unit,
-    val onTvGroupSelected: (String) -> Unit,
-    val onVideoSelected: (String) -> Unit,
-    val onBack: () -> Boolean,
-)
-
-/**
- * Small Compose adapter. Later CineVaultRoot/CineVaultApp wiring consumes this
- * instead of creating another set of remember { mutableStateOf(...) } routes.
- */
-@Composable
-fun CineVaultComposeAppState.asNavigation(): CineVaultComposeNavigation {
-    val current: State<CineVaultAppStateSnapshot> = snapshot.collectAsState()
-
-    return CineVaultComposeNavigation(
-        snapshot = current.value,
-        onTabSelected = ::onTabSelected,
-        onSearchQueryChanged = ::onSearchQueryChanged,
-        onDetailSelected = ::onDetailSelected,
-        onTvGroupSelected = ::onTvGroupSelected,
-        onVideoSelected = ::onVideoSelected,
-        onBack = ::onBack,
-    )
 }
 
 /**

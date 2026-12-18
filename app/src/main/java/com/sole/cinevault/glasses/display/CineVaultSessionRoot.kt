@@ -5,7 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * D1-15: Compose root boundary for one logical CineVault session.
+ * Compose root boundary for one logical CineVault session.
  *
  * Both the tablet root and the external-display root will enter CineVault
  * through this provider. The provider exposes ONE session-owned observable

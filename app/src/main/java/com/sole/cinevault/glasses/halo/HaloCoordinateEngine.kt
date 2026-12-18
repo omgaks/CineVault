@@ -1,9 +1,9 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D2-2 — touch-surface -> rendered CineVault display coordinate engine.
+ * Touch-surface -> rendered CineVault display coordinate engine.
  *
- * D2-1 produces normalised 0..1 samples from the entire input surface.
+ * The touch surface produces normalised 0..1 samples from the entire input surface.
  * This engine projects those samples into the actual external render viewport.
  *
  * No device names or fixed resolutions are used. Mapping is based only on the

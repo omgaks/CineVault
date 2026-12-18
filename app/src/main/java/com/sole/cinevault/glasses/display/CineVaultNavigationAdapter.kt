@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-13: integration adapter between the existing CineVaultApp navigation
+ * Integration adapter between the existing CineVaultApp navigation
  * callbacks and the D1-12 session-owned app-state contract.
  *
  * This deliberately does NOT introduce a second navigation system. It exposes

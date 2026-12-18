@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * D8-1 — canonical external-display discovery.
+ * Canonical external-display discovery.
  *
  * D7 removed the legacy external presentation. D8 begins by making display
  * discovery a clean standalone capability with no Player, PlayerView, or

@@ -11,7 +11,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.sole.cinevault.glasses.ExternalDisplayInfo
 
 /**
- * D7-3 — live owner for the shared external CineVault renderer.
+ * Live owner for the shared external CineVault renderer.
  *
  * This activates the existing unified renderer/lifecycle stack. It creates no
  * second player, subtitle tree, FFmpeg path, studio, navigation stack, or

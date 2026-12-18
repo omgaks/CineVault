@@ -7,7 +7,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * D2-9 — universal Halo input observer.
+ * Universal Halo input observer.
  *
  * IMPORTANT:
  * The observer now lives on the PARENT Box rather than on a full-screen sibling

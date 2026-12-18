@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.hypot
 
 /**
- * D4-5 — precision-aware click qualification.
+ * Precision-aware click qualification.
  *
  * A settled Halo gets a slightly tighter tap-travel envelope. This improves
  * small-target selection without snapping, auto-clicking, long-press actions,
