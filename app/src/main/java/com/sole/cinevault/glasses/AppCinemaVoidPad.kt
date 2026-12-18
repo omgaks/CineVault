@@ -110,7 +110,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 }
             } else Modifier
             CinemaVoidControllerSurface(
-                modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable).then(speed),
+                modifier = Modifier.fillMaxSize().fiveFingerReturn { selectTablet(true) }.then(speed),
                 inPlayer = externalFilmPlaying,
                 adjusting = adjust,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
@@ -201,7 +201,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
                 GlassesDisplayModePill(traceContext)
-                GlassPill("Glasses touchpad") { selectTablet(false) }
+                GlassPill("Back to Glasses") { selectTablet(false) }
                 if (com.sole.cinevault.glasses.capture.GlassesCapture.active != null) {
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) {
                         com.sole.cinevault.glasses.capture.GlassesCapture.open = true

@@ -1262,27 +1262,12 @@ fun VideoPlayerScreen(
             com.sole.cinevault.glasses.PlayerOutput.panelOpen = transientUiSnapshot.needsDismissLayer || hwInfoOpen
         }
 
-        // G6B-4: head gestures are deliberately active only during an
-        // external-display glasses session. The detector itself refuses to
-        // use the tablet/phone's own rotation sensor, so these actions never
-        // fire from moving the controller device.
-        rememberHeadGestureDetector(
-            enabled = glasses.isActive && !castOwnsPlayback && !dlnaOwnsControls,
-        ) { gesture ->
-            when (gesture) {
-                HeadGesture.NOD -> {
-                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                }
-
-                HeadGesture.SHAKE -> {
-                    if (transientUiSnapshot.needsDismissLayer) {
-                        playerMenuCloseCoordinator.closeAll()
-                    } else {
-                        val nextVisible = !chromeUi.showControls
-                        chromeUi.showControls = nextVisible
-                        chromeUi.showTopBar = nextVisible
-                    }
-                }
+        val nodEnabled = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.nodEnabled == true &&
+            glasses.isActive && !castBusy && !dlnaOwnsControls
+        val nod = remember(nodEnabled, currentVideo.path) { com.sole.cinevault.glasses.DoubleNod() }
+        rememberHeadGestureDetector(enabled = nodEnabled) { gesture ->
+            if (gesture == HeadGesture.NOD && !transport.remote && nod.accept(android.os.SystemClock.elapsedRealtime())) {
+                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
             }
         }
 

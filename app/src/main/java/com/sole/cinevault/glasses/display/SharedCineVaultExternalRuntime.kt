@@ -18,7 +18,8 @@ import com.sole.cinevault.glasses.ExternalDisplayInfo
  * glasses-specific feature UI.
  */
 @Composable
-fun rememberSharedCineVaultExternalRuntime(
+internal fun rememberSharedCineVaultExternalRuntime(
+    session: com.sole.cinevault.glasses.AppGlassesSession,
     activity: Activity?,
     externalDisplay: ExternalDisplayInfo,
     enabled: Boolean,
@@ -30,8 +31,8 @@ fun rememberSharedCineVaultExternalRuntime(
         )
     }
 
-    val renderer = remember(activity) {
-        CineVaultExternalComposeRenderer(activity)
+    val renderer = remember(activity, session) {
+        CineVaultExternalComposeRenderer(activity, session)
     }
     val runtime = remember(renderer) {
         UnifiedGlassesDisplayRuntime(renderer)

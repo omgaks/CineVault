@@ -15,7 +15,6 @@ import com.sole.cinevault.tvmode.TvHomeScreen
 import com.sole.cinevault.tvmode.TvShelf
 import com.sole.cinevault.tvmode.TvShelfItem
 import com.sole.cinevault.glasses.AppCinemaVoidPad
-import com.sole.cinevault.glasses.ExternalPlayRequest
 import com.sole.cinevault.glasses.GlassesFilmOwner
 import com.sole.cinevault.glasses.BrowseRoute
 import com.sole.cinevault.glasses.ProvideAppGlassesSession
@@ -259,9 +258,11 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 fun CineVaultRoot() {
-    var showSplash by remember { mutableStateOf(true) }
+    val host = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
+    var showSplash by remember { mutableStateOf(host) }
 
     LaunchedEffect(Unit) {
+        if (!host) return@LaunchedEffect
         delay(2200)
         showSplash = false
     }
@@ -474,7 +475,9 @@ fun CineVaultApp() {
 
     // G6B-3: app-wide first-run glasses onboarding. This watches the same
     // external-display state as playback, but does not alter player behavior.
-    val glassesDisplay = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.display
+    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    val generation = com.sole.cinevault.glasses.LocalWindowGeneration.current
+    val isHostCopy = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     var showGlassesFirstRunTutorial by remember {
         mutableStateOf(false)
     }
@@ -483,6 +486,7 @@ fun CineVaultApp() {
     var showOnboarding by remember { mutableStateOf(false) }
     var replayWelcome by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (!isHostCopy) return@LaunchedEffect
         val show = withContext(Dispatchers.IO) {
             val done = isOnboardingDone(context)
             if (done) false else {
@@ -497,16 +501,16 @@ fun CineVaultApp() {
         showOnboarding = show
     }
 
-    val isHostCopy = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     // Settings -> "Show intro again".
     val introReplayStamp = com.sole.cinevault.glasses.GlassesReplay.introStamp
     LaunchedEffect(introReplayStamp) {
         if (introReplayStamp != 0L && isHostCopy) showGlassesFirstRunTutorial = true
     }
 
-    LaunchedEffect(glassesDisplay?.isConnected == true) {
-        if (glassesDisplay?.isConnected == true && !hasSeenGlassesFirstRunTutorial(context)) {
-            showGlassesFirstRunTutorial = true
+    LaunchedEffect(externalSession, externalSession?.active) {
+        if (isHostCopy) {
+            showGlassesFirstRunTutorial = externalSession?.active == true && !hasSeenGlassesFirstRunTutorial(context)
+            externalSession?.intro = showGlassesFirstRunTutorial
         }
     }
 
@@ -524,7 +528,8 @@ fun CineVaultApp() {
             listOf(Destination.Tab(sessionSnapshot.selectedTab))
         )
     }
-    var allLibraryVideos by remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    val fallbackLibrary = remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    var allLibraryVideos by (externalSession?.library ?: fallbackLibrary)
     // A Kids profile only ever sees what passes its rules. The full list stays untouched for saving.
     val ratingsVersion = com.sole.cinevault.profiles.RatingCache.version
     val libraryVideos = remember(allLibraryVideos, ratingsVersion, com.sole.cinevault.profiles.ParentalPolicy.isKids) {
@@ -556,7 +561,6 @@ fun CineVaultApp() {
 
     // Keep the composable owning playback at a stable call site, independent
     // of browse navigation while the tablet is used beside a projected film.
-    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     var movie by remember { mutableStateOf<Destination.Player?>(null) }
     var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
         mutableStateOf(false)
@@ -587,7 +591,7 @@ fun CineVaultApp() {
                 movie = dest
                 useTablet = false
             } else {
-                GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+                GlassesFilmOwner.submit(generation, dest.video, dest.mediaType, dest.episodeList)
             }
         } else {
             backStack = backStack + dest
@@ -619,11 +623,11 @@ fun CineVaultApp() {
         }
     }
 
-    // Consume an external selection even if the display unplugged in the meantime.
+    // Consume only a fresh request from the currently attached presentation.
     val pendingFilm = GlassesFilmOwner.request
     LaunchedEffect(pendingFilm) {
         if (isHostCopy && pendingFilm != null) {
-            GlassesFilmOwner.take()?.let {
+            GlassesFilmOwner.take(pendingFilm)?.let {
                 val next = Destination.Player(it.video, it.mediaType, it.episodeList)
                 if (visibleRoute is Destination.Player) replaceTop(next) else push(next)
             }
@@ -734,7 +738,8 @@ fun CineVaultApp() {
     // Dispatchers.IO so the read itself happens off the main thread; only
     // the resulting state assignment (libraryVideos = ...) touches Compose,
     // which is safe since withContext resumes back on the calling context.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(externalSession?.library) {
+        if (!isHostCopy) return@LaunchedEffect
         val cached = withContext(Dispatchers.IO) { loadLibraryCache(context) }
         if (cached != null && cached.videos.isNotEmpty()) {
             allLibraryVideos = sanitizeLibraryVideos(cached.videos)
@@ -1323,8 +1328,12 @@ fun CineVaultApp() {
         )
     }
 
+    if (isHostCopy) androidx.compose.runtime.SideEffect {
+        externalSession?.intro = showGlassesFirstRunTutorial || showOnboarding || replayWelcome
+        externalSession?.pad = tablet.showPad && !showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome
+    }
     GlassesFirstRunTutorial(
-        visible = showGlassesFirstRunTutorial,
+        visible = isHostCopy && showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome,
         onDismiss = {
             markGlassesFirstRunTutorialSeen(context)
             showGlassesFirstRunTutorial = false
@@ -1333,7 +1342,7 @@ fun CineVaultApp() {
 
     // Glasses connected: the tablet becomes the touchpad on every screen, after the
     // one-time tutorial card has been dismissed. Phone copy only.
-    if (!showGlassesFirstRunTutorial &&
+    if (!showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome &&
         LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     ) {
         AppCinemaVoidPad(tablet) { useTablet = it }

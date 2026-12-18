@@ -1,5 +1,6 @@
 package com.sole.cinevault.glasses
 
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,9 +27,18 @@ import com.sole.cinevault.glasses.display.rememberSharedCineVaultExternalRuntime
 @Stable
 internal class AppGlassesSession(
     val display: ExternalDisplayInfo,
-    val active: Boolean,
+    val host: android.app.Activity?,
+    val library: androidx.compose.runtime.MutableState<List<com.sole.cinevault.VideoWithMetadata>>,
     val disable: () -> Unit,
-)
+) {
+    var active by mutableStateOf(false)
+    var intro by mutableStateOf(true)
+    var pad by mutableStateOf(false)
+    var playback by mutableStateOf(false)
+    var nodEnabled by mutableStateOf(host?.getSharedPreferences("cinema_input", 0)?.getBoolean("double_nod", false) == true)
+}
+
+internal val LocalWindowGeneration = staticCompositionLocalOf { -1L }
 
 internal val LocalAppGlassesSession = staticCompositionLocalOf<AppGlassesSession?> { null }
 
@@ -57,7 +67,16 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         )
     }
 
+    val library = remember(activity, com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
+        mutableStateOf<List<com.sole.cinevault.VideoWithMetadata>>(emptyList())
+    }
+    val session = remember(activity, externalDisplay, library) {
+        AppGlassesSession(externalDisplay, activity, library) {
+            lifecycle = ExternalDisplayLifecyclePolicy.disableCurrentSession(lifecycle)
+        }
+    }
     val shared = rememberSharedCineVaultExternalRuntime(
+        session = session,
         activity = activity,
         externalDisplay = externalDisplay,
         enabled = lifecycle.isSessionEnabled,
@@ -74,12 +93,23 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         onDispose { GlassesTrace.log(context, "session ended (app root left composition)") }
     }
 
-    val session = remember(externalDisplay, shared.active, lifecycle) {
-        AppGlassesSession(
-            display = externalDisplay,
-            active = shared.active,
-            disable = { lifecycle = ExternalDisplayLifecyclePolicy.disableCurrentSession(lifecycle) },
-        )
+    androidx.compose.runtime.SideEffect { session.active = shared.active }
+    val window = activity?.window
+    val foreground by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val awake = foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && (shared.active || session.playback)
+    DisposableEffect(window, awake) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val acquired = awake && window != null && window.attributes.flags and flag == 0
+        if (acquired) window?.addFlags(flag)
+        onDispose { if (acquired) window?.clearFlags(flag) }
+    }
+    DisposableEffect(window, awake && session.pad && shared.active) {
+        val original = window?.attributes?.screenBrightness
+        val dim = awake && session.pad && shared.active && window != null
+        if (dim) window?.attributes = window?.attributes?.apply { screenBrightness = 0.02f }
+        onDispose {
+            if (dim && original != null) window?.attributes = window?.attributes?.apply { screenBrightness = original }
+        }
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
     com.sole.cinevault.glasses.capture.CapturePanel(shared.active)

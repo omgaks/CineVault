@@ -55,31 +55,13 @@ fun rememberPlayerGlassesMode(
 
     var showConnectedHint by remember { mutableStateOf(false) }
 
-    LaunchedEffect(externalDisplay.isConnected) {
-        if (externalDisplay.isConnected) {
-            activity?.window?.attributes =
-                activity?.window?.attributes?.apply {
-                    screenBrightness = playerGlassesConnectedBrightness()
-                }
-            showConnectedHint = true
-            delay(playerGlassesConnectedHintDurationMs())
-            showConnectedHint = false
-        } else {
-            showConnectedHint = false
-            activity?.window?.attributes =
-                activity?.window?.attributes?.apply {
-                    screenBrightness = playerDefaultWindowBrightness()
-                }
-        }
+    val sharedExternalActive = appSession?.active == true
+    LaunchedEffect(sharedExternalActive) {
+        showConnectedHint = sharedExternalActive
+        if (sharedExternalActive) delay(playerGlassesConnectedHintDurationMs())
+        showConnectedHint = false
     }
 
-    val sharedExternalActive = appSession?.active == true
-
-    /*
-     * D7-4 deliberately keeps the SAME player target/session alive.
-     * The external renderer enters the canonical CineVault session instead of
-     * stealing the Player into a second glasses-only PlayerView.
-     */
     LaunchedEffect(localPlayerView) {
         localPlayerView?.let(onBoundPlayerViewChanged)
     }
@@ -88,14 +70,25 @@ fun rememberPlayerGlassesMode(
     val audioRouteController = remember(context, canonicalPlayer) {
         CineAudioRouteController(context, canonicalPlayer)
     }
-    LaunchedEffect(audioRouteController, sharedExternalActive, externalDisplay.displayId) {
-        val decision = audioRouteController.apply(glassesSessionActive = sharedExternalActive)
-        com.sole.cinevault.glasses.GlassesTrace.event(
-            "audio preference=${decision.reason} device=${decision.preferredDeviceId} session=${canonicalPlayer.audioSessionId}")
-    }
-
-    DisposableEffect(audioRouteController) {
+    DisposableEffect(audioRouteController, sharedExternalActive, externalDisplay.displayId) {
+        val manager = context.getSystemService(android.media.AudioManager::class.java)
+        var live = true
+        var initial = true
+        val callback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(devices: Array<out android.media.AudioDeviceInfo>) {
+                if (!live) return
+                audioRouteController.refresh(devices, initial)
+                initial = false
+            }
+            override fun onAudioDevicesRemoved(devices: Array<out android.media.AudioDeviceInfo>) {
+                if (live) audioRouteController.refresh(emptyArray(), false)
+            }
+        }
+        audioRouteController.apply(sharedExternalActive)
+        if (sharedExternalActive) manager?.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
         onDispose {
+            live = false
+            if (sharedExternalActive) manager?.unregisterAudioDeviceCallback(callback)
             audioRouteController.releaseToSystem()
         }
     }

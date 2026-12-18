@@ -42,3 +42,8 @@ internal object CineAudioRoutePolicy {
         return CineAudioRouteDecision(null, CineAudioRouteReason.SYSTEM_DEFAULT)
     }
 }
+
+internal fun hotPlugHeadphones(devices: List<CineAudioRouteDevice>, added: Set<Int>, previous: Int?): Int? {
+    val outputs = devices.filter { it.isSink && it.kind in setOf(CineAudioRouteKind.BLUETOOTH, CineAudioRouteKind.WIRED) }
+    return outputs.firstOrNull { it.id in added }?.id ?: previous?.takeIf { id -> outputs.any { it.id == id } }
+}

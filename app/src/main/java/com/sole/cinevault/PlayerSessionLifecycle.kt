@@ -30,6 +30,7 @@ internal fun PlayerSessionLifecycle(
     onPreviousRequested: () -> Unit,
     onInitialBrightnessChanged: (Int) -> Unit,
 ) {
+    val appSession by rememberUpdatedState(com.sole.cinevault.glasses.LocalAppGlassesSession.current)
     val remote by rememberUpdatedState(receiverOwnsPlayback)
     val currentNextRequested by rememberUpdatedState(onNextRequested)
     val currentPreviousRequested by rememberUpdatedState(onPreviousRequested)
@@ -94,8 +95,7 @@ internal fun PlayerSessionLifecycle(
             CineVaultPlayerHolder.onNextRequested = null
             CineVaultPlayerHolder.onPreviousRequested = null
             context.stopService(Intent(context, CineVaultPlaybackService::class.java))
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity?.window?.attributes = activity?.window?.attributes?.apply {
+            if (appSession?.pad != true) activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
             try {

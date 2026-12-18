@@ -17,9 +17,21 @@ internal class CineAudioRouteController(
     private val context: Context,
     private val player: ExoPlayer,
 ) {
+    private var headphones: Int? = null
+
+    fun refresh(added: Array<out AudioDeviceInfo>, initial: Boolean) {
+        val devices = AndroidAudioRouteDiscovery.discover(context)
+        val newIds = if (initial) emptySet() else added.map { it.id }.toSet()
+        headphones = hotPlugHeadphones(devices, newIds, headphones)
+        apply(true)
+    }
+
     fun apply(glassesSessionActive: Boolean): CineAudioRouteDecision {
         val devices = AndroidAudioRouteDiscovery.discover(context)
-        val decision = CineAudioRoutePolicy.decide(devices, glassesSessionActive)
+        val decision = headphones?.takeIf { glassesSessionActive }?.let {
+            CineAudioRouteDecision(it, CineAudioRouteReason.SYSTEM_EXTERNAL_FALLBACK)
+        } ?: CineAudioRoutePolicy.decide(devices, glassesSessionActive)
+        com.sole.cinevault.glasses.GlassesTrace.event("audio preference=${decision.reason} device=${decision.preferredDeviceId}")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val device = decision.preferredDeviceId?.let {
@@ -32,6 +44,7 @@ internal class CineAudioRouteController(
     }
 
     fun releaseToSystem() {
+        headphones = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             player.setPreferredAudioDevice(null)
         }

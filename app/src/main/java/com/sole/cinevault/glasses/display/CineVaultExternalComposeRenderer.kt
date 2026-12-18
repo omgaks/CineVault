@@ -7,6 +7,7 @@ import com.sole.cinevault.glasses.keyboard.GlassesKeyboardOverlay
 import com.sole.cinevault.glasses.keyboard.GlassesKeyboardState
 import com.sole.cinevault.glasses.keyboard.GlassesTextInputHost
 import com.sole.cinevault.glasses.GlassesTrace
+import androidx.compose.ui.layout.onSizeChanged
 import android.app.Activity
 import android.app.Presentation
 import android.hardware.display.DisplayManager
@@ -56,8 +57,9 @@ import com.sole.cinevault.ui.theme.CineVaultTheme
  * R1 hardens Halo ownership at the render-destination boundary: only this
  * EXTERNAL_DISPLAY composition may enable the Halo cursor/receiver.
  */
-class CineVaultExternalComposeRenderer(
+internal class CineVaultExternalComposeRenderer(
     private val activity: Activity,
+    private val session: com.sole.cinevault.glasses.AppGlassesSession,
 ) : ExternalCineVaultRenderer {
 
     private var presentation: CineVaultExternalPresentation? = null
@@ -71,7 +73,7 @@ class CineVaultExternalComposeRenderer(
         detach()
         val display = findDisplay(displayId) ?: return
         if (!display.isValid || activity.isFinishing || activity.isDestroyed) return
-        val window = CineVaultExternalPresentation(activity, display)
+        val window = CineVaultExternalPresentation(activity, display, session)
         window.setOnDismissListener {
             // A queued dismissal from the previous display must not clear its successor.
             if (presentation === window) {
@@ -114,6 +116,7 @@ class CineVaultExternalComposeRenderer(
 private class CineVaultExternalPresentation(
     private val hostActivity: Activity,
     display: Display,
+    private val session: com.sole.cinevault.glasses.AppGlassesSession,
 ) : Presentation(hostActivity, display),
     LifecycleOwner,
     SavedStateRegistryOwner,
@@ -121,6 +124,7 @@ private class CineVaultExternalPresentation(
     OnBackPressedDispatcherOwner,
     ActivityResultRegistryOwner {
 
+    private var generation = -1L
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
 
@@ -143,6 +147,8 @@ private class CineVaultExternalPresentation(
         savedStateController.performAttach()
         savedStateController.performRestore(savedInstanceState)
         super.onCreate(savedInstanceState)
+        generation = com.sole.cinevault.glasses.GlassesFilmOwner.begin()
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
 
@@ -176,6 +182,9 @@ private class CineVaultExternalPresentation(
             setContent {
                 CineVaultTheme {
                     CompositionLocalProvider(
+                        androidx.activity.compose.LocalActivity provides hostActivity,
+                        com.sole.cinevault.glasses.LocalAppGlassesSession provides session,
+                        com.sole.cinevault.glasses.LocalWindowGeneration provides generation,
                         LocalCineVaultRenderDestination provides
                             CineVaultRenderDestination.EXTERNAL_DISPLAY,
                         LocalOnBackPressedDispatcherOwner provides
@@ -256,8 +265,10 @@ private class CineVaultExternalPresentation(
                                         }
                                     // The glasses window has no system keyboard, so text fields in the
                                     // glasses copy type through the app's own on-screen keyboard.
+                                    var keyboardHeight by remember(windowSize) { mutableStateOf(0) }
+                                    val measured = with(androidx.compose.ui.platform.LocalDensity.current) { keyboardHeight.toDp() }
                                     val keyboardPadding =
-                                        if (GlassesKeyboardState.visible && !fullFrameFilm) 330.dp else 0.dp
+                                        if (GlassesKeyboardState.visible && !fullFrameFilm) measured else 0.dp
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -297,13 +308,13 @@ private class CineVaultExternalPresentation(
 
                                     val keyboard: @androidx.compose.runtime.Composable () -> Unit = {
                                         Box(modifier = Modifier.fillMaxSize()) {
-                                            GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter))
+                                            GlassesKeyboardOverlay(modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { keyboardHeight = it.height })
                                         }
                                     }
                                     val calibration: @androidx.compose.runtime.Composable () -> Unit = {
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             GlassesCalibrationPrompt(
-                                                visible = showCalibration,
+                                                visible = showCalibration && !session.intro,
                                                 displayName = display.name,
                                                 isLandscape =
                                                     configuration.orientation ==
@@ -364,6 +375,7 @@ private class CineVaultExternalPresentation(
         if (!lifetime.beginDismiss()) return
         detachCapture()
         GlassesTrace.log(context, "dismiss display=${display.displayId} valid=${display.isValid}")
+        com.sole.cinevault.glasses.GlassesFilmOwner.end(generation)
         GlassesTrace.presentation = "-"
         GlassesBackBridge.handler = null
         ExternalViewportSessionState.unbindProfile(display.name)

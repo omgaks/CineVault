@@ -40,6 +40,7 @@ internal object AndroidAudioRouteDiscovery {
             AudioDeviceInfo.TYPE_HDMI_ARC,
             AudioDeviceInfo.TYPE_HDMI_EARC -> CineAudioRouteKind.HDMI
 
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> CineAudioRouteKind.BLUETOOTH
 
