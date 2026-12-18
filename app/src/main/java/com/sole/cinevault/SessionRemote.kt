@@ -14,7 +14,7 @@ internal data class RemoteTicket(val route: PlaybackDestination, val revision: L
         (route == PlaybackDestination.CAST || route == PlaybackDestination.DLNA)
 }
 
-private fun ReceiverTransport.ticket() = RemoteTicket(destination,
+internal fun ReceiverTransport.ticket() = RemoteTicket(destination,
     if (destination == PlaybackDestination.CAST) cast.sessionRevision else dlna.sessionRevision)
 
 /** Controls the existing sender even when the movie screen has been minimized. */
