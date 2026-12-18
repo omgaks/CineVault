@@ -129,6 +129,22 @@ object LocalArtworkImporter {
                 }
             }
 
+            // Fill a missing title from the exact file only, never a sibling or series-wide NFO.
+            if (isTv && current.subtitle.substringAfter("•", "").isBlank() &&
+                current.subtitle.substringBefore("•").trim().matches(Regex("S[0-9]+E[0-9]+"))) {
+                val info = extractEpisodeInfo(item.video.name)
+                val name = loc.fileName.substringBeforeLast('.') + ".nfo"
+                val sidecar = children(tree, safDocumentId(loc.volume, loc.dir))
+                    .singleOrNull { !it.isDir && it.name.equals(name, true) }
+                if (info != null && sidecar != null) {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, sidecar.docId)
+                    readHead(resolver, uri)?.let { episodeTitle(it, info) }?.let { title ->
+                        current = current.copy(subtitle = current.subtitle.substringBefore("•").trim() + " • " + title)
+                        nfo++
+                    }
+                }
+            }
+
             // 2) Artwork next to the video (never replaces a choice already made).
             val preference = loadArtworkPreference(context, current.video.path, current.video.name)
             for (kind in ArtworkKind.entries) {
