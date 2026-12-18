@@ -49,7 +49,7 @@ class BrowserReceiverTest {
                 server.start()
                 val origin = "https://localhost:${socket.localPort}"
                 fun call(verb: String, path: String, extra: String): String {
-                    val s = tls.socketFactory.createSocket("127.0.0.1", socket.localPort)
+                    val s = Socket("127.0.0.1", socket.localPort)
                     return (tls.socketFactory.createSocket(s, "localhost", socket.localPort, true) as SSLSocket).use {
                         it.soTimeout = 4000
                         it.sslParameters = it.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
