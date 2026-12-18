@@ -210,6 +210,7 @@ internal class DlnaForegroundOwner internal constructor(
         transportJob = scope.launch(start = CoroutineStart.LAZY) {
             val accepted = try {
                 val success = command(active)
+                ensureActive()
                 if (success && refreshPosition && ticket == generation && owner === active) {
                     val position = active.receiverPosition()
                     if (position != null && ticket == generation && owner === active) {
@@ -222,6 +223,7 @@ internal class DlnaForegroundOwner internal constructor(
             } catch (_: Exception) {
                 false
             }
+            ensureActive()
             if (ticket == generation && owner === active && !disposed) onResult(accepted)
         }
         transportJob?.start()
@@ -256,6 +258,9 @@ internal class DlnaForegroundOwner internal constructor(
         cleanup = scope.launch(start = CoroutineStart.LAZY) {
             var confirmed = false
             try {
+                // Revoke all work before waiting for any non-cooperative network read.
+                transport?.cancel()
+                pending?.cancel()
                 monitoring?.cancelAndJoin()
                 transport?.cancelAndJoin()
                 pending?.cancelAndJoin()

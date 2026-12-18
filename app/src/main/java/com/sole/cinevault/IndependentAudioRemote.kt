@@ -6,6 +6,7 @@ import com.sole.cinevault.network.*
 import com.sole.cinevault.profiles.ParentalPolicy
 import com.sole.cinevault.profiles.ProfileStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 internal fun DiscoveredDlnaRenderer.sameAudioEndpoint(other: DiscoveredDlnaRenderer): Boolean =
     device.usn.substringBefore("::").isNotBlank() &&
@@ -34,31 +35,42 @@ internal fun IndependentAudioRemote() {
 
         fun request(target: DiscoveredDlnaRenderer? = null, step: Int = 0, toggle: Boolean = false) {
             if (busy || !available()) return
+            val castRevision = owner?.cast?.sessionRevision
+            val dlnaRevision = owner?.dlna?.sessionRevision
             busy = true
             selected = null
             devices = emptyList()
             message = "Checking network…"
             scope.launch {
+                fun current(): Boolean {
+                    coroutineContext.ensureActive()
+                    return available() && owner?.cast?.sessionRevision == castRevision &&
+                        owner?.dlna?.sessionRevision == dlnaRevision
+                }
                 try {
                     val found = DlnaRendererDiscovery().discover().filter { it.sameAudioEndpoint(it) }
-                    if (!available()) return@launch
+                    if (!current()) { message = "Session changed · scan again"; return@launch }
                     devices = found
                     message = if (found.isEmpty()) "No compatible renderer found" else "Choose a device"
                     if (target == null) return@launch
                     val fresh = found.singleOrNull { it.sameAudioEndpoint(target) } ?: return@launch
                     val commands = DlnaTransportCommands(fresh)
                     val initial = commands.volume()
+                    if (!current()) { message = "Session changed · scan again"; return@launch }
                     val muted = commands.muted()
-                    if (!available()) return@launch
+                    if (!current()) { message = "Session changed · scan again"; return@launch }
                     val next = steppedVolume(initial, step)
                     val result = when {
                         next != null -> commands.setVolume(next)
                         toggle && muted != null && mute == muted -> commands.setMute(!muted)
                         else -> null
                     }
-                    volume = if (next != null) commands.volume() else initial
-                    mute = if (toggle) commands.muted() else muted
-                    if (!available()) return@launch
+                    if (!current()) { message = "Session changed · scan again"; return@launch }
+                    val confirmedVolume = if (next != null) commands.volume() else initial
+                    val confirmedMute = if (toggle) commands.muted() else muted
+                    if (!current()) { message = "Session changed · scan again"; return@launch }
+                    volume = confirmedVolume
+                    mute = confirmedMute
                     selected = fresh
                     message = when {
                         step == 0 && !toggle -> "Receiver reports"

@@ -298,21 +298,59 @@ class ReceiverOrchestrationTest {
         }
     }
 
+    @Test fun cancelledAudioAndSeekCannotPublishAfterReplacement() {
+        for (command in 0..2) {
+            val old = FakeRenderer()
+            assertTrue(dlna.handover(0, true, { old }, { true }))
+            val gate = CompletableDeferred<Unit>()
+            old.beforeWrite = { withContext(NonCancellable) { gate.await() } }
+            var calls = 0
+            val callback: (Boolean) -> Unit = { calls++ }
+            assertTrue(when (command) {
+                0 -> dlna.setVolume(75, callback)
+                1 -> dlna.setMute(true, callback)
+                else -> dlna.seek(40000, callback)
+            })
+            assertFalse(dlna.play(callback))
+            dlna.stop()
+            assertFalse(start())
+            gate.complete(Unit)
+            assertTrue(start())
+            assertEquals(0, calls)
+            assertEquals(15000L, transport.positionMs)
+            dlna.stop()
+        }
+    }
+
+    @Test fun failedSeekDoesNotReplaceLastSampleOrBlockRetry() {
+        assertTrue(start())
+        tv.beforeWrite = { throw java.io.IOException() }
+        val replies = mutableListOf<Boolean>()
+        assertTrue(dlna.seek(33000) { replies.add(it) })
+        assertEquals(15000L, transport.positionMs)
+        tv.beforeWrite = {}
+        assertTrue(dlna.seek(32000) { replies.add(it) })
+        assertEquals(listOf(false, true), replies)
+        assertEquals(32000L, transport.positionMs)
+    }
+
     private class FakeRenderer : RendererControl {
         var status = Status.PLAYING
         var position = 0L
         var muted = false
+        var beforeWrite: suspend () -> Unit = {}
         var seekable = true
         var stops = 0
         var stopAccepted = true
         override suspend fun receiverStatus() = status
         override suspend fun receiverPosition() = DlnaPlaybackSession.ReceiverPosition(position, 60000)
         override suspend fun receiverAudio() = DlnaPlaybackSession.ReceiverAudio(25, muted)
-        override suspend fun setMute(muted: Boolean): Boolean { this.muted = muted; return true }
-        override suspend fun setVolume(volume: Int) = false
+        override suspend fun setMute(muted: Boolean): Boolean { beforeWrite(); this.muted = muted; return true }
+        override suspend fun setVolume(volume: Int): Boolean { beforeWrite(); return false }
         override suspend fun play(): Boolean { status = Status.PLAYING; return true }
         override suspend fun pause(): Boolean { status = Status.PAUSED; return true }
         override suspend fun seek(positionMs: Long): Boolean {
+            beforeWrite()
             if (seekable) position = positionMs
             return seekable
         }
