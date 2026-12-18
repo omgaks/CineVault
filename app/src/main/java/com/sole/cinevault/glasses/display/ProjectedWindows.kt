@@ -100,3 +100,38 @@ internal fun ProjectedModalBottomSheet(
         }
     }
 }
+
+@Composable
+internal fun rememberDeletionPrompt(): (String, () -> Unit) -> Unit {
+    val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+    var pending by remember(profile) { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    pending?.let { request ->
+        ProjectedAlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Delete File") },
+            text = { Text("Delete “${request.first}”?\n\nThis cannot be undone.") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { pending = null }) { Text("Cancel") }
+                    TextButton(onClick = {
+                        if (pending === request && profile == com.sole.cinevault.profiles.ProfileStore.activeProfileId() &&
+                            !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+                            pending = null
+                            request.second()
+                        }
+                    }) { Text("Delete") }
+                }
+            }
+        )
+    }
+    return { title, action -> pending = title to action }
+}
+
+@Composable
+internal fun ProjectedMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalCineVaultRenderDestination.current != CineVaultRenderDestination.EXTERNAL_DISPLAY) {
+        DropdownMenu(expanded, onDismissRequest, content = content)
+    } else if (expanded) ProjectedDialog(onDismissRequest) {
+        Surface { Column(Modifier.verticalScroll(rememberScrollState()), content = content) }
+    }
+}

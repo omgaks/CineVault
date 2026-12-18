@@ -276,7 +276,7 @@ fun EmbeddedSubtitleBrowser(query: String, preferredLanguage: String, onImported
                         IconButton(onClick = { browserMenuOpen = true }) {
                             Icon(Icons.Rounded.OpenInBrowser, "Open in my browser", tint = AmberCore)
                         }
-                        DropdownMenu(expanded = browserMenuOpen, onDismissRequest = { browserMenuOpen = false }) {
+                        com.sole.cinevault.glasses.display.ProjectedMenu(expanded = browserMenuOpen, onDismissRequest = { browserMenuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text("Open in my default browser") },
                                 onClick = {

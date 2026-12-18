@@ -476,6 +476,15 @@ fun VideoPlayerScreen(
         onBoundPlayerViewChanged = { studioUi.playerView = it },
     )
     val externalDisplay = glasses.display
+    var projectedId by remember(exoPlayer) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(glasses.isActive, externalDisplay.displayId) {
+        if (com.sole.cinevault.glasses.lostLocalDisplay(projectedId, externalDisplay.displayId,
+                transport.remote || castBusy || dlnaOwnsControls, exoPlayer.playWhenReady)) {
+            exoPlayer.pause()
+            com.sole.cinevault.glasses.GlassesTrace.event("display lost · paused local playback")
+        }
+        projectedId = externalDisplay.displayId?.takeIf { glasses.isActive }
+    }
     val showGlassesConnectedHint = glasses.showConnectedHint
 
     val canDownloadExternalSubtitles = currentMediaType.equals("movie", ignoreCase = true) || currentMediaType.equals("tv", ignoreCase = true) || currentMediaType.equals("restricted", ignoreCase = true)

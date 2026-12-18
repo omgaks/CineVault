@@ -6,7 +6,6 @@ import com.sole.cinevault.smb.*
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -376,13 +375,11 @@ fun LocalVideoLibraryScreen(
         } catch (_: Exception) { null }
     }
 
+    val deletion = com.sole.cinevault.glasses.display.rememberDeletionPrompt()
     fun deleteVideoFile(item: VideoWithMetadata) {
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
-        AlertDialog.Builder(context)
-            .setTitle("Delete File")
-            .setMessage("Delete \"${item.title}\"?\n\nThis cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+        deletion(item.title) {
                 // FIX: this used to unconditionally do File(item.video.path)
                 // and a MediaStore DATA-column lookup, both of which only
                 // make sense for a real local filesystem path — a
@@ -445,8 +442,7 @@ fun LocalVideoLibraryScreen(
                 }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+
     }
 
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
