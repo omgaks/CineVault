@@ -459,7 +459,7 @@ private fun Chip(
     val shape = RoundedCornerShape(50)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.height(34.dp).clip(shape)
+        modifier = modifier.heightIn(min = 48.dp).clip(shape)
             .background(if (selected) AmberGlow.copy(alpha = .26f) else Color.Transparent)
             .border(1.dp, if (selected) AmberCore.copy(alpha = .85f) else Color.White.copy(alpha = .16f), shape)
             .clickable(enabled = enabled, onClick = onClick),
@@ -471,8 +471,8 @@ private fun Chip(
                 selected -> AmberCore
                 else -> TextBright
             },
-            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, textAlign = TextAlign.Center,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, textAlign = TextAlign.Center,
         )
     }
 }

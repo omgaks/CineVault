@@ -86,7 +86,7 @@ fun NetworkHubScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SpaceBlack)) {
-        val wide = maxWidth >= 720.dp
+        val wide = maxWidth >= 720.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
         val horizontalPadding = when { maxWidth >= 1200.dp -> 64.dp; wide -> 40.dp; else -> 20.dp }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = horizontalPadding, vertical = 20.dp)) {
             NetworkHubHeader(onBack, if (television) Modifier.focusRequester(entryFocus) else Modifier)
@@ -191,7 +191,7 @@ private fun ApprovalPanel(deviceName: String, code: String?, onCancel: () -> Uni
 }
 
 @Composable private fun ConnectAction(text: String, icon: ImageVector, accent: Color, onClick: () -> Unit, enabled: Boolean = true) {
-    Row(Modifier.alpha(if (enabled) 1f else 0.55f).background(accent.copy(alpha = 0.09f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(50)).hubFocusableClick(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.alpha(if (enabled) 1f else 0.55f).background(accent.copy(alpha = 0.09f), RoundedCornerShape(50)).border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(50)).hubFocusableClick(enabled = enabled, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text(text, color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }

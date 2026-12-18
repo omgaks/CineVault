@@ -25,43 +25,44 @@ internal fun TraktPanel(item: VideoWithMetadata? = null) {
         var message by remember { mutableStateOf("") }
         val busy = operation.isNotEmpty()
         TextButton(onClick = { expanded = !expanded; if (expanded) operation = "status" }) { Text("Trakt · this profile") }
-        if (!expanded) return@key
-        LaunchedEffect(operation) {
-            if (operation.isEmpty()) return@LaunchedEffect
-            try {
-                message = account.run(operation, item) { message = it }
-                connected = account.run("status") == "Connected"
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                message = "Connection or storage unavailable. Check Trakt before retrying."
-            } finally {
-                operation = ""
+        if (expanded) {
+            LaunchedEffect(operation) {
+                if (operation.isEmpty()) return@LaunchedEffect
+                try {
+                    message = account.run(operation, item) { message = it }
+                    connected = account.run("status") == "Connected"
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    message = "Connection or storage unavailable. Check Trakt before retrying."
+                } finally {
+                    operation = ""
+                }
             }
-        }
-        Column {
-            Text(message)
-            if (item == null) {
-                Text("Link this profile only. Choose individual movie updates from Details. No automatic uploads.")
-                if (connected && !busy) {
-                    TextButton(onClick = { operation = "retry" }) { Text("Retry up to five pending progress and watchlist changes") }
-                    TextButton(onClick = { operation = "discard" }) { Text("Clear retry queue") }
-                }
-                if (busy) TextButton(onClick = { operation = ""; message = "Cancelled" }) { Text("Cancel") }
-                else TextButton(onClick = { operation = if (connected) "disconnect" else "connect" }) {
-                    Text(if (connected) "Disconnect and clear local Trakt data" else "Authorize with Trakt")
-                }
-            } else if (connected) {
-                Text("Send this movie’s TMDB ID and the update you select. Progress can replace a remote checkpoint.")
-                TextButton(enabled = !busy, onClick = { operation = "compare" }) { Text("Compare recent Trakt records") }
-                TextButton(enabled = !busy, onClick = { operation = "restore" }) { Text("Restore missing progress only") }
-                for (change in TraktChange.entries) TextButton(enabled = !busy, onClick = { operation = change.name }) {
-                    Text(when (change) {
-                        TraktChange.HISTORY -> "Send completed movie"
-                        TraktChange.PROGRESS -> "Send resume progress"
-                        TraktChange.WATCHLIST -> "Add to Trakt watchlist"
-                        TraktChange.REMOVE -> "Remove from Trakt watchlist"
-                    })
+            Column {
+                Text(message)
+                if (item == null) {
+                    Text("Link this profile only. Choose individual movie updates from Details. No automatic uploads.")
+                    if (connected && !busy) {
+                        TextButton(onClick = { operation = "retry" }) { Text("Retry up to five pending progress and watchlist changes") }
+                        TextButton(onClick = { operation = "discard" }) { Text("Clear retry queue") }
+                    }
+                    if (busy) TextButton(onClick = { operation = ""; message = "Cancelled" }) { Text("Cancel") }
+                    else TextButton(onClick = { operation = if (connected) "disconnect" else "connect" }) {
+                        Text(if (connected) "Disconnect and clear local Trakt data" else "Authorize with Trakt")
+                    }
+                } else if (connected) {
+                    Text("Send this movie’s TMDB ID and the update you select. Progress can replace a remote checkpoint.")
+                    TextButton(enabled = !busy, onClick = { operation = "compare" }) { Text("Compare recent Trakt records") }
+                    TextButton(enabled = !busy, onClick = { operation = "restore" }) { Text("Restore missing progress only") }
+                    for (change in TraktChange.entries) TextButton(enabled = !busy, onClick = { operation = change.name }) {
+                        Text(when (change) {
+                            TraktChange.HISTORY -> "Send completed movie"
+                            TraktChange.PROGRESS -> "Send resume progress"
+                            TraktChange.WATCHLIST -> "Add to Trakt watchlist"
+                            TraktChange.REMOVE -> "Remove from Trakt watchlist"
+                        })
+                    }
                 }
             }
         }
