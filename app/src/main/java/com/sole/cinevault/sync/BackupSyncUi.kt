@@ -22,6 +22,14 @@ fun PassphraseDialog(
     onDone: (String, Boolean) -> Unit,
     offerReplace: Boolean = false
 ) {
+    if (com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY) {
+        com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = onDismiss,
+            title = { Text("Backup and sync") },
+            text = { Text("Use Tablet and open Backup and sync there to enter a private passphrase.") },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+        return
+    }
     var pass by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     var replace by remember { mutableStateOf(false) }

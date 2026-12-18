@@ -67,4 +67,17 @@ class SidecarArtworkTest {
         assertNull(parseNfoTmdbId("<movie><title>No ids</title></movie>"))
         assertNull(parseNfoTmdbId("<tmdbid>0</tmdbid>"))
     }
+
+    @Test fun rejectsUnsafeConflictingOrUnrelatedSidecars() {
+        assertNull(parseNfoTmdbId("<!DOCTYPE movie><movie><tmdbid>7</tmdbid></movie>"))
+        assertNull(parseNfoTmdbId("<movie><tmdbid>1</tmdbid><tmdbid>2</tmdbid></movie>"))
+        assertNull(parseNfoTmdbId("<movie><actor><tmdbid>5</tmdbid></actor></movie>"))
+        assertNull(parseNfoTmdbId("https://not-themoviedb.org/movie/12"))
+        assertNull(parseNfoTmdbId(" ".repeat(65536) + identityNfo(9)))
+        assertNull(parseNfoTmdbId("<movie><tmdbid>7</tmdbid>"))
+    }
+
+    @Test fun identitySidecarRoundTrips() {
+        assertEquals(329, parseNfoTmdbId(identityNfo(329)))
+    }
 }

@@ -603,6 +603,7 @@ fun DetailScreen(
                 Text(text = "File", color = TextFaint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 16.sp)
+                MovieIdentityExport(item)
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }
@@ -640,26 +641,6 @@ fun DetailScreen(
                 }
             )
         }
-    }
-}
-
-// Shared breathing glow animation reused by all pills/badges on this screen so
-// they all pulse in sync with the same rhythm as the player's rating capsule.
-// Alpha range pushed much higher than the player's subtle version — this was
-// reported as "not visible", so it needs to read clearly at rest, not just at
-// its peak.
-@Composable
-private fun detectResolution(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when { lower.contains("2160p") || lower.contains("4k") || lower.contains("uhd") -> "4K"; lower.contains("1080p") -> "1080p"; lower.contains("720p") -> "720p"; lower.contains("480p") -> "480p"; else -> "" }
-}
-
-private fun detectAudioFormat(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when {
-        lower.contains("truehd") && lower.contains("atmos") -> "TrueHD Atmos"; lower.contains("atmos") -> "Atmos"; lower.contains("truehd") -> "TrueHD"
-        lower.contains("dts-hd") || lower.contains("dtshd") -> "DTS-HD"; lower.contains("dts") -> "DTS"; lower.contains("ddp") || lower.contains("dd+") || lower.contains("eac3") -> "DD+"
-        lower.contains("aac") -> "AAC"; lower.contains("ac3") -> "AC3"; else -> ""
     }
 }
 
