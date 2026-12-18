@@ -372,6 +372,7 @@ fun VideoPlayerScreen(
     )
     val trackSelector = playerRuntime.trackSelector
     val exoPlayer = playerRuntime.player
+    BindRefreshPreference(exoPlayer)
     val latestEpisodes by rememberUpdatedState(episodeList)
     val transport = remember(exoPlayer, castOwner, dlnaOwner) {
         ReceiverTransport({ exoPlayer }, castOwner, dlnaOwner) { latestEpisodes.map { it.video.path } }
