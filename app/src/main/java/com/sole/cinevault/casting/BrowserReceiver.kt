@@ -131,6 +131,13 @@ internal class BrowserReceiver(
         }
     }
 
+    /** Revoke synchronously. TLS shutdown may flush close_notify and must stay off the UI thread. */
+    fun revokeFromUi() {
+        grant.close()
+        token = null
+        kotlinx.coroutines.Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable { close() })
+    }
+
     override fun close() {
         runCatching { listener.close() }
         clients.forEach { runCatching { it.close() } }

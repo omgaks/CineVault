@@ -37,21 +37,32 @@ internal fun BrowserPanel(player: Player, path: String, runtime: CineVaultNearby
         original != null && original == player.currentMediaItem && CineVaultPlayerHolder.transport?.remote != true
     fun finish() {
         val current = server
-        current?.close()
+        current?.revokeFromUi()
         val last = current?.progress
         if (last != null && last.state in setOf("paused", "playing", "returned") && owned() &&
             !player.playWhenReady && last.position in 0 until player.duration) player.seekTo(last.position)
         server = null
         open = false
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(player) {
+        val guard = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady && server != null && owned()) {
+                    // A media key cannot start a second soundtrack behind the active receiver.
+                    player.pause()
+                    message = "Return to this device before resuming local playback."
+                }
+            }
+        }
+        player.addListener(guard)
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && server != null) finish()
         }
         activity.lifecycle.addObserver(observer)
         onDispose {
+            player.removeListener(guard)
             activity.lifecycle.removeObserver(observer)
-            server?.close()
+            server?.revokeFromUi()
         }
     }
     LaunchedEffect(server) {
@@ -106,7 +117,7 @@ internal fun BrowserPanel(player: Player, path: String, runtime: CineVaultNearby
                                 catch (_: Exception) {
                                     message = "Cannot open secure receiver. Check local DNS, server certificate, private key access and movie eligibility."
                                 } finally {
-                                    if (server !== created) created?.close()
+                                    if (server !== created) created?.revokeFromUi()
                                     busy = false
                                 }
                             }
