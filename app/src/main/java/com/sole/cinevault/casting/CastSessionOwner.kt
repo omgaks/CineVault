@@ -215,45 +215,64 @@ class CastSessionOwner internal constructor(
                 }
             }
         }
-        bindingTimeout = scope.launch {
-            delay(10_000L)
-            if (attempt == generation && bindingTimeout != null) stop(Phase.FAILED)
-        }
-        service.connect(onReady = { runtime ->
-            if (attempt == generation && bindingTimeout != null) {
-                bindingTimeout?.cancel()
-                bindingTimeout = null
-                preparation = scope.launch(start = CoroutineStart.LAZY) {
-                    var opened: CastLocalSession? = null
-                    try {
-                        val media = withContext(Dispatchers.IO) {
-                            opened = CastLocalSession.open(runtime, receiver, catalogue, selection) { item ->
-                                privacy.permits(item) && stillShareable(item)
-                            }
-                            opened?.media(mediaId) ?: error("Movie outside Cast scope")
+        awaitBinding<CastStreamingRuntime>(attempt, connect = service::connect) { runtime ->
+            preparation = scope.launch(start = CoroutineStart.LAZY) {
+                var opened: CastLocalSession? = null
+                try {
+                    val media = withContext(Dispatchers.IO) {
+                        opened = CastLocalSession.open(runtime, receiver, catalogue, selection) { item ->
+                            privacy.permits(item) && stillShareable(item)
                         }
-                        if (attempt != generation) return@launch
-                        val active = opened ?: error("No eligible Cast endpoint")
-                        receiverMediaUrl = media.url
-                        local = active
-                        opened = null
-                        val item = catalogue.first { it.id == mediaId }
-                        val movie = MovieIdentity(item.id, item.title, item.file.absolutePath)
-                        playback.load(session, media, movie.title, positionMs, autoplay) { phase ->
-                            acceptInitialPhase(attempt, movie, phase)
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        if (attempt == generation) stop(Phase.FAILED)
-                    } finally {
-                        opened?.close()
-                        if (attempt == generation) preparation = null
+                        opened?.media(mediaId) ?: error("Movie outside Cast scope")
                     }
+                    if (attempt != generation) return@launch
+                    val active = opened ?: error("No eligible Cast endpoint")
+                    receiverMediaUrl = media.url
+                    local = active
+                    opened = null
+                    val item = catalogue.first { it.id == mediaId }
+                    val movie = MovieIdentity(item.id, item.title, item.file.absolutePath)
+                    playback.load(session, media, movie.title, positionMs, autoplay) { phase ->
+                        acceptInitialPhase(attempt, movie, phase)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (attempt == generation) stop(Phase.FAILED)
+                } finally {
+                    opened?.close()
+                    if (attempt == generation) preparation = null
                 }
-                preparation?.start()
             }
-        }, onFailure = { if (attempt == generation) stop(Phase.FAILED) })
+            preparation?.start()
+        }
+    }
+
+    /** A service can disconnect after readiness. Only the current lease owns that failure. */
+    internal fun <T> awaitBinding(
+        attempt: Long,
+        wait: suspend () -> Unit = { delay(10_000L) },
+        connect: ((T) -> Unit, () -> Unit) -> Unit,
+        ready: (T) -> Unit,
+    ) {
+        mainThread()
+        if (disposed || attempt != generation || bindingTimeout != null) return
+        val timeout = scope.launch(start = CoroutineStart.LAZY) {
+            wait()
+            if (attempt == generation && bindingTimeout === coroutineContext[Job]) stop(Phase.FAILED)
+        }
+        bindingTimeout = timeout
+        timeout.start()
+        if (attempt != generation || disposed) return
+        connect({ runtime ->
+            if (!disposed && attempt == generation && bindingTimeout === timeout) {
+                bindingTimeout = null
+                timeout.cancel()
+                ready(runtime)
+            }
+        }, {
+            if (!disposed && attempt == generation) stop(Phase.FAILED)
+        })
     }
 
     // The Cast session can remain connected after another sender replaces the media.
@@ -323,6 +342,7 @@ class CastSessionOwner internal constructor(
 
     internal fun acceptSample(attempt: Long, movie: MovieIdentity, snapshot: ReceiverState?, finished: Boolean) {
         if (attempt != generation || movie != mutableMovie.value || switching || returning || disposed) return
+        if (snapshot != null) missingSince = null
         mutableReceiverState.value = snapshot
         when (snapshot?.status) {
             ReceiverStatus.IDLE -> if (finished) {

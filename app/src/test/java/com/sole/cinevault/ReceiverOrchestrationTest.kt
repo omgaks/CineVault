@@ -29,6 +29,66 @@ class ReceiverOrchestrationTest {
         poll.close()
     }
 
+    @Test fun bindingTimeoutRejectsDelayedServiceAndItsFailureAfterReplacement() {
+        val clock = CompletableDeferred<Unit>()
+        lateinit var connected: (String) -> Unit
+        lateinit var failed: () -> Unit
+        val initial = cast.sessionRevision
+        cast.awaitBinding<String>(initial, { clock.await() }, { ready, failure ->
+            connected = ready
+            failed = failure
+        }) { fail("Expired service claimed playback") }
+        clock.complete(Unit)
+        assertEquals(CastSessionOwner.Phase.FAILED, cast.state.value)
+        cast.acceptInitialPhase(cast.sessionRevision, two, Phase.PAUSED)
+        connected("late")
+        failed()
+        assertEquals(two, cast.activeMovie.value)
+    }
+
+    @Test fun readyIsConsumedOnceAndBindingDeathPreservesCheckpoint() {
+        val ticket = cast.sessionRevision
+        val clock = CompletableDeferred<Unit>()
+        var loads = 0
+        lateinit var died: () -> Unit
+        cast.awaitBinding<Int>(ticket, { clock.await() }, { ready, fail ->
+            died = fail
+            ready(1)
+            ready(2)
+        }) { loads++ }
+        assertEquals(1, loads)
+        clock.complete(Unit)
+        cast.acceptInitialPhase(ticket, one, Phase.PAUSED)
+        cast.acceptSample(ticket, one, paused, false)
+        died()
+        died()
+        assertEquals(42000L, cast.recoveryCheckpoint.value?.positionMs)
+        assertFalse(transport.remote)
+    }
+
+    @Test fun briefRecoveryResetsLossTimerEvenBetweenTwoWatchdogTicks() {
+        val ticket = cast.sessionRevision
+        cast.acceptInitialPhase(ticket, one, Phase.PLAYING)
+        assertFalse(cast.expireMissingMedia(ticket, 0))
+        cast.acceptSample(ticket, one, paused, false)
+        cast.acceptSample(ticket, one, null, false)
+        assertFalse(cast.expireMissingMedia(ticket, 31000))
+        assertTrue(cast.expireMissingMedia(ticket, 61000))
+    }
+
+    @Test fun closeWhileBindingInvalidatesBothCallbacks() {
+        lateinit var connected: (Int) -> Unit
+        lateinit var failed: () -> Unit
+        cast.awaitBinding<Int>(cast.sessionRevision, connect = { ready, failure ->
+            connected = ready
+            failed = failure
+        }) { fail("Closed service accepted") }
+        cast.close()
+        connected(1)
+        failed()
+        assertEquals(CastSessionOwner.Phase.IDLE, cast.state.value)
+    }
+
     @Test fun connectionAndLoadingCannotClaimPlayback() {
         val ticket = cast.sessionRevision
         for (phase in listOf(Phase.LOADING, Phase.CONFIRMING, Phase.FAILED)) {
