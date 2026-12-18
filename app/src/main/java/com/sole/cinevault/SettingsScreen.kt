@@ -367,6 +367,7 @@ fun SettingsScreen(
                     onClick = onOpenNetworkHub
                 )
             }
+            SessionRemote()
             if (smbShares.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(

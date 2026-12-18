@@ -203,7 +203,7 @@ internal fun TopIconCluster(
         val paused = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.PAUSED
         val buffering = castConnected && receiverStatus == CastSessionOwner.ReceiverStatus.BUFFERING
         val loading = castConnected && ownerPhase in setOf(CastSessionOwner.Phase.PREPARING, CastSessionOwner.Phase.LOADING, CastSessionOwner.Phase.CONFIRMING)
-        val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED
+        val playbackFailed = ownerPhase == CastSessionOwner.Phase.FAILED && !dlnaActive && !dlnaPreparing && !castBusy && !restoring && !sharing && !connectState.isConnected
         val working = busy || buffering || loading || restoring || dlnaPreparing || dlnaBuffering
         val connectAccent = when {
             dlnaPreparing || dlnaBuffering -> NeonGold

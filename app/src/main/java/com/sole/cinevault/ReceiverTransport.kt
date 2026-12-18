@@ -8,8 +8,8 @@ import com.sole.cinevault.network.DlnaSessionOwner
 /** Read the owners synchronously, including during the frame before Compose observes a change. */
 internal class ReceiverTransport(
     private val playerProvider: () -> Player,
-    private val cast: CastSessionOwner,
-    private val dlna: DlnaForegroundOwner,
+    val cast: CastSessionOwner,
+    val dlna: DlnaForegroundOwner,
     val playlist: () -> List<String>,
 ) {
     val player get() = playerProvider()

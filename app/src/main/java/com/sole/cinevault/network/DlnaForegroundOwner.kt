@@ -28,6 +28,7 @@ internal class DlnaForegroundOwner internal constructor(
     private var startup: Job? = null
     private var cleanup: Job? = null
     private var generation = 0L
+    internal val sessionRevision get() = generation
     private var disposed = false
 
 
