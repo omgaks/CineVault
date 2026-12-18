@@ -99,3 +99,6 @@ Review [INTEGRATION.md](INTEGRATION.md) before editing Cast, DLNA, Nearby, playb
 - Keep service shutdown terminal for each runtime. Rotate only within the original grant deadline. Invalidate even an away-and-back profile change. Check media identity before streaming and on each chunk.
 - Run ReceiverOrchestrationTest, ReceiverCompletionSequenceTest and ReceiverSecurityTest with the full receiver workflow. Fake renderer and callback tests cannot certify Android binding, MediaSession delivery or physical output.
 - On a restored Activity, treat a saved receiver flag only as a reason to pause. Never persist a bearer URL, token, or inferred receiver ownership. Confirm stop before local autoplay.
+
+### 18 December 2026 integration programme
+Keep [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) current alongside INTEGRATION.md. Track the eight packages, five glasses slices, CI per commit and physical evidence separately. Design 3 (black, graphite and platinum) is approved for Cinema Void only. Preserve Space Glass elsewhere. Keep automatic captures private to the active profile, excluded from backup, and require an explicit action for public Gallery export. Do not infer hardware capabilities from presentation availability.
