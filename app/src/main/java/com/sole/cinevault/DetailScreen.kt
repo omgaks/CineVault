@@ -112,10 +112,13 @@ fun DetailScreen(
     onMetadataUpdated: (VideoWithMetadata) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val fullPath = item.video.path.replace("%20", " ")
-    val resolutionBadge = detectResolution(item.video.name)
-    val audioBadge = detectAudioFormat(item.video.name)
-    val savedPosition = remember { loadPlaybackPosition(context, item.video.path) }
+    val fullPath = detailLocation(item.video.path)
+    val tracks by key(item.video.path) {
+        produceState<List<String>>(emptyList(), item.video.path) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { detailTracks(item.video.path) }
+        }
+    }
+    val savedPosition = remember(item.video.path) { loadPlaybackPosition(context, item.video.path) }
     val hasResumePosition = savedPosition > 15_000L
     val trailerSearchUrl = remember(item.title) { "https://www.youtube.com/results?search_query=${Uri.encode("${item.title} official trailer")}" }
 
@@ -305,9 +308,13 @@ fun DetailScreen(
                 // Tech badges — uniform height, glowing amber-glass border, small icon per type
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     TechBadge(text = item.type.uppercase(), icon = if (item.type.equals("tv", ignoreCase = true)) Icons.Rounded.Tv else Icons.Rounded.Movie)
-                    if (resolutionBadge.isNotBlank()) TechBadge(text = resolutionBadge, icon = Icons.Rounded.Videocam)
-                    if (audioBadge.isNotBlank()) TechBadge(text = audioBadge, icon = Icons.Rounded.Audiotrack)
-                    TechBadge(text = item.video.name.substringAfterLast(".").uppercase(), icon = Icons.Rounded.InsertDriveFile)
+                    detailExtension(item.video.name)?.let {
+                        TechBadge(text = it, icon = Icons.Rounded.InsertDriveFile)
+                    }
+                }
+                if (tracks.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(tracks.joinToString("\n"), color = TextMuted, fontSize = 15.sp, lineHeight = 22.sp)
                 }
 
                 // Genre chips — tappable into a filtered library view of everything
