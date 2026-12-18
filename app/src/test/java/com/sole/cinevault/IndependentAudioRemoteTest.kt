@@ -22,4 +22,17 @@ class IndependentAudioRemoteTest {
         assertEquals(0, steppedVolume(2, -5))
         assertEquals(100, steppedVolume(98, 5))
     }
+
+    @Test fun requireCurrentPlaybackAndExplicitAction() {
+        val service = "urn:schemas-upnp-org:service:AVTransport:1"
+        val xml = """<u:GetCurrentTransportActionsResponse xmlns:u="$service"><Actions>Play, Pause, Stop,Seek</Actions></u:GetCurrentTransportActionsResponse>"""
+        val supported = parseCurrentActions(xml, service)
+        assertEquals(setOf("Play", "Pause"), supported)
+        assertEquals("Play", transportButton("PAUSED_PLAYBACK", supported))
+        assertEquals("Pause", transportButton("PLAYING", supported))
+        assertNull(transportButton("STOPPED", supported))
+        assertNull(transportButton("PLAYING", setOf("Play")))
+        assertTrue(parseCurrentActions(xml, "other").isEmpty())
+        assertTrue(parseCurrentActions("<!DOCTYPE node>" + xml, service).isEmpty())
+    }
 }

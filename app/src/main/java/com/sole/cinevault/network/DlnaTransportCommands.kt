@@ -96,6 +96,18 @@ internal class DlnaTransportCommands(private val renderer: DiscoveredDlnaRendere
         return execute(action, body)
     }
 
+    suspend fun supportedActions(): Set<String> {
+        val service = renderer.description.transport.serviceType
+        val body = rendererTransportProbeBody(service)?.replace("GetTransportInfo", "GetCurrentTransportActions")
+            ?: return emptySet()
+        var actions = emptySet<String>()
+        val result = execute("GetCurrentTransportActions", body) {
+            actions = parseCurrentActions(it, service)
+            actions.isNotEmpty()
+        }
+        return if (result == DlnaCommandResult.ACCEPTED) actions else emptySet()
+    }
+
     suspend fun currentUri(): String? {
         val service = renderer.description.transport.serviceType
         if (!service.matches(Regex("urn:schemas-upnp-org:service:AVTransport:[1-9][0-9]*"))) return null
