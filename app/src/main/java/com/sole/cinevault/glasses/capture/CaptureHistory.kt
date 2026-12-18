@@ -84,3 +84,13 @@ internal object CaptureHistory {
         }
     }
 }
+
+internal fun CaptureEvent.matches(filter: CaptureKind?, since: Long) =
+    (filter == null || kind == filter) && timestamp >= since
+
+internal fun CaptureEvent.savedFile(dir: File): File? {
+    if (result != CaptureResult.SAVED || reference.isBlank() || CaptureEvent.decode(encode()) != this) return null
+    return try {
+        File(dir, reference).takeIf { it.isFile && it.canonicalFile.parentFile == dir.canonicalFile }
+    } catch (_: IOException) { null }
+}

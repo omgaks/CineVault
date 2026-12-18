@@ -39,5 +39,11 @@ class ProjectedWindowsTest {
         compose.runOnIdle { attached.value = false }
         compose.onNodeWithText("Open child").assertDoesNotExist()
         compose.onNodeWithText("Child panel").assertDoesNotExist()
+        compose.runOnIdle { attached.value = true }
+        compose.onNodeWithText("Child panel").assertDoesNotExist()
+        compose.onNodeWithText("Open child").performClick()
+        compose.onNodeWithText("Child panel").assertExists()
+        Espresso.pressBack()
+        compose.onNodeWithText("Open child").assertExists()
     }
 }

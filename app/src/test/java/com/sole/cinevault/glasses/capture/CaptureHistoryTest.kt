@@ -22,4 +22,12 @@ class CaptureHistoryTest {
             assertEquals(event, CaptureEvent.decode(event.encode()))
         }
     }
+
+    @Test fun filtersRetainInterruptionsAndIncludeMidnight() {
+        val entry = CaptureEvent(1000, CaptureKind.Clip, CaptureResult.INTERRUPTED, 3, false)
+        assertTrue(entry.matches(null, 0))
+        assertTrue(entry.matches(CaptureKind.Clip, 1000))
+        assertFalse(entry.matches(CaptureKind.Frame, 0))
+        assertFalse(entry.matches(null, 1001))
+    }
 }

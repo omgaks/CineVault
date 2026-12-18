@@ -167,3 +167,10 @@ WP09 browser/QR authorization and remux remain unimplemented. Require short-live
 ### Continuation after the consolidated batch
 
 Start with the draft #179 head and check its matching Actions run before extending the branch. Run the Android audio preference test added in 86546fb5, CaptureHistoryDeviceTest and projected dialog tests on hardware. Check transport replacement during an audio request. Next code task is to cover DLNA control cancellation and stale responses using a fake rendering service. Do not issue IR commands or assume an advertised name verifies device ownership. Use the first 30 minutes above before the extended matrix.
+
+### Continuation from 77f5ff00
+
+- Baseline [50230816373](https://github.com/omgaks/CineVault/actions/runs/50230816373) passed all four checks with 1,661 tests. Use the matching PR head run for the next results.
+- R-H1/H4 15848aac. Cancel pending writes before waiting for the monitor. Reject stale independent audio queries. Test blocked writes and retry after seek failure. A command already transmitted cannot be recalled.
+- WP03 e7751fbc. Exercise controller requests, manual preference, loss, remote ownership and teardown. Confirm actual routes on hardware.
+- WP08 and WP05. Protect encoder cleanup, check History filtering, interruption, deleted references and failed journal writes. Reopen projected dialogs after teardown. Android execution, process kill and physical display replacement pending.

@@ -24,4 +24,26 @@ class CaptureHistoryDeviceTest {
             assertEquals("", CaptureHistory.read(dir).single().reference)
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun interruptedSessionAndGalleryReferencesSurviveDiskReopen() {
+        val root = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+        val dir = File(root, "journal-" + java.util.UUID.randomUUID())
+        try {
+            assertTrue(dir.mkdirs())
+            val saved = CaptureEvent(1, CaptureKind.Trace, CaptureResult.SAVED, 6, false, "sample.txt")
+            val trace = File(dir, saved.reference).apply { writeText("synthetic") }
+            val interrupted = CaptureEvent(2, CaptureKind.Clip, CaptureResult.INTERRUPTED, 5, true)
+            runBlocking {
+                assertTrue(CaptureHistory.append(dir, saved))
+                assertTrue(CaptureHistory.append(dir, interrupted))
+                assertFalse(CaptureHistory.append(trace, saved))
+            }
+            val reloaded = CaptureHistory.read(File(dir.absolutePath))
+            assertEquals(listOf(interrupted, saved), reloaded)
+            assertEquals(trace, reloaded.last().savedFile(dir))
+            assertTrue(trace.delete())
+            assertNull(reloaded.last().savedFile(dir))
+            assertEquals(reloaded, CaptureHistory.read(dir))
+        } finally { dir.deleteRecursively() }
+    }
 }

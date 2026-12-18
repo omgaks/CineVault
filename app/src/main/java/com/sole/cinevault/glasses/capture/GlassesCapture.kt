@@ -263,12 +263,12 @@ internal object GlassesCapture {
                                 delay((34 - (SystemClock.elapsedRealtime() - now)).coerceAtLeast(1))
                             }
                         } finally {
-                            withContext(worker) { clip?.close() }
+                            withContext(NonCancellable + worker) { clip?.close() }
                         }
                     }
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
-                    val end = if (interrupted) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
+                    val end = if (interrupted || (!stopping && !current())) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
                     if (started && kind == CaptureKind.Clip) log(kind, end)
                     if (trace) {
                         val data = GlassesTrace.finishRecording()

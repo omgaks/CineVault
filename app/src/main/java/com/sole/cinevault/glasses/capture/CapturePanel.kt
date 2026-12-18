@@ -160,7 +160,7 @@ private fun History(dir: File) {
     val rows by produceState(emptyList<Pair<CaptureEvent, File?>>(), dir, GlassesCapture.active, GlassesCapture.status) {
         value = withContext(Dispatchers.IO) {
             CaptureHistory.read(dir).map { entry ->
-                entry to File(dir, entry.reference).takeIf { entry.reference.isNotBlank() && it.isFile }
+                entry to entry.savedFile(dir)
             }
         }
     }
@@ -175,7 +175,7 @@ private fun History(dir: File) {
         CaptureKind.entries.forEach { kind -> CaptureAction(kind.title(), filter == kind) { filter = kind } }
         CaptureAction("Today", today) { today = !today }
     }
-    val visible = rows.filter { (e, _) -> (filter == null || e.kind == filter) && (!today || e.timestamp >= midnight) }
+    val visible = rows.filter { (e, _) -> e.matches(filter, if (today) midnight else 0L) }
     Text("Last 200 events · ${visible.size} shown")
     visible.forEach { (event, file) ->
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
