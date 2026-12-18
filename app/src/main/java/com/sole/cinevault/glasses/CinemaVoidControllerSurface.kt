@@ -52,10 +52,10 @@ fun CinemaVoidControllerSurface(
             .fillMaxSize()
             .background(Color.Black)
             .appPadTouch(
-                allowScroll = PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
+                allowScroll = LocalAppGlassesSession.current?.showTutorial == true || PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
                 onTwoFingerTap = onTwoFingerTap,
-                onPinchPan = if (PlayerOutput.panelOpen) null else onPinchPan,
-                playerPad = inPlayer && !adjusting && !PlayerOutput.panelOpen,
+                onPinchPan = if (LocalAppGlassesSession.current?.showTutorial == true || PlayerOutput.panelOpen) null else onPinchPan,
+                playerPad = LocalAppGlassesSession.current?.showTutorial != true && inPlayer && !adjusting && !PlayerOutput.panelOpen,
             )
     ) {
         val spec = CinemaVoidAdaptivePolicy.resolve(

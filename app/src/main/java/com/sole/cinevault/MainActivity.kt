@@ -473,8 +473,7 @@ fun CineVaultApp() {
     val nearbyConnectState by nearbyRuntime.connectState.collectAsState()
     val remoteConnection = nearbyConnectState.remoteConnection
 
-    // G6B-3: app-wide first-run glasses onboarding. This watches the same
-    // external-display state as playback, but does not alter player behavior.
+    // The host gates first-run setup. The active Presentation draws it above the movie.
     val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     val generation = com.sole.cinevault.glasses.LocalWindowGeneration.current
     val isHostCopy = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
@@ -503,9 +502,7 @@ fun CineVaultApp() {
 
     // Settings -> "Show intro again".
     val introReplayStamp = com.sole.cinevault.glasses.GlassesReplay.introStamp
-    LaunchedEffect(introReplayStamp) {
-        if (introReplayStamp != 0L && isHostCopy) showGlassesFirstRunTutorial = true
-    }
+
 
     LaunchedEffect(externalSession, externalSession?.active) {
         if (isHostCopy) {
@@ -564,6 +561,14 @@ fun CineVaultApp() {
     var movie by remember { mutableStateOf<Destination.Player?>(null) }
     var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
         mutableStateOf(false)
+    }
+    var consumedIntro by remember { mutableStateOf(0L) }
+    LaunchedEffect(introReplayStamp, externalSession?.active) {
+        if (isHostCopy && introReplayStamp != consumedIntro) {
+            consumedIntro = introReplayStamp
+            showGlassesFirstRunTutorial = true
+            useTablet = false
+        }
     }
     var receiverActive by remember { mutableStateOf(false) }
     var browsingWhileCasting by remember { mutableStateOf(false) }
@@ -1328,23 +1333,21 @@ fun CineVaultApp() {
         )
     }
 
+    val introVisible = showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome
+    val finishIntro: () -> Unit = {
+        markGlassesFirstRunTutorialSeen(context)
+        showGlassesFirstRunTutorial = false
+    }
     if (isHostCopy) androidx.compose.runtime.SideEffect {
         externalSession?.intro = showGlassesFirstRunTutorial || showOnboarding || replayWelcome
-        externalSession?.pad = tablet.showPad && !showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome
+        externalSession?.showTutorial = introVisible
+        externalSession?.finishTutorial = finishIntro
+        externalSession?.pad = tablet.showPad && !showOnboarding && !replayWelcome
     }
-    GlassesFirstRunTutorial(
-        visible = isHostCopy && showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome,
-        onDismiss = {
-            markGlassesFirstRunTutorialSeen(context)
-            showGlassesFirstRunTutorial = false
-        },
-    )
-
-    // Glasses connected: the tablet becomes the touchpad on every screen, after the
-    // one-time tutorial card has been dismissed. Phone copy only.
-    if (!showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome &&
-        LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
-    ) {
+    if (isHostCopy && externalSession?.active != true) {
+        GlassesFirstRunTutorial(visible = introVisible, onDismiss = finishIntro)
+    }
+    if (isHostCopy && !showOnboarding && !replayWelcome) {
         AppCinemaVoidPad(tablet) { useTablet = it }
         if (browsingWhileCasting && receiverActive) {
             Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 80.dp, end = 16.dp),

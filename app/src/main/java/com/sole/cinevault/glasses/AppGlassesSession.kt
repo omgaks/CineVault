@@ -33,6 +33,8 @@ internal class AppGlassesSession(
 ) {
     var reclassify by mutableStateOf(false)
     var active by mutableStateOf(false)
+    var showTutorial by mutableStateOf(false)
+    var finishTutorial: () -> Unit = {}
     var intro by mutableStateOf(true)
     var pad by mutableStateOf(false)
     var playback by mutableStateOf(false)

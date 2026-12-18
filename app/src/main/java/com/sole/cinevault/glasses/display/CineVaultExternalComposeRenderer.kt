@@ -245,7 +245,7 @@ private class CineVaultExternalPresentation(
                                 acceptRemoteInput = haloEnabled,
                                 eyeSplit = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO &&
                                     !fullFrameFilm,
-                                autoHideCursor = filmActive,
+                                autoHideCursor = filmActive && !session.intro,
                                 stereoCursor = fullFrameFilm &&
                                     eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO,
                             ) {
@@ -328,6 +328,14 @@ private class CineVaultExternalPresentation(
                                         ExternalFlatControlsLayer(duplicateEyes = true, content = keyboard)
                                     } else {
                                         keyboard()
+                                    }
+                                    if (session.showTutorial) {
+                                        ExternalFlatControlsLayer(duplicateEyes = fullFrameFilm) {
+                                            androidx.activity.compose.BackHandler { session.finishTutorial() }
+                                            com.sole.cinevault.glasses.tutorial.GlassesFirstRunTutorial(
+                                                visible = true, onDismiss = { session.finishTutorial() }
+                                            )
+                                        }
                                     }
                                     if (fullFrameFilm && showCalibration) {
                                         ExternalFlatControlsLayer(duplicateEyes = true, content = calibration)

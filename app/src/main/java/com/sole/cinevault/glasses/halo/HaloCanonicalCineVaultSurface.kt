@@ -384,7 +384,7 @@ private fun HaloCursor(
         if (pulse > 0f) {
             val base = if (stable) precisionRing else normalRing
             drawCircle(
-                (if (miss) Color(0xFFFFA970) else Color.White).copy(alpha = .65f * pulse),
+                (if (miss) Color(0xFFFF5555) else Color(0xFFFFC15A)).copy(alpha = .65f * pulse),
                 base + pulseExpansion * (1f - pulse),
                 centre,
                 style = Stroke(stroke),
