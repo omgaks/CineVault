@@ -57,3 +57,9 @@ Use Xiaomi Pad 7 and Vivo X300 Pro. Record model, OS, build SHA, output mode and
 8. Exercise selected, folder and eligible library scopes, empty selection, private, restricted and child profiles, expiry, revocation during stream, old receiver, network switch and server cleanup. No tokens, paths or signed URLs in exported evidence.
 
 [50221205514](https://github.com/omgaks/CineVault/actions/runs/50221205514) passed all four jobs at b5439400. Local production shader harness passed. Resume with the newest #179 check suite, reconcile the source audit and validate the high-risk Presentation and capture cases above before closing them.
+
+## Follow-up batch
+
+8ef9f09e recorded the initial roadmap. [50222294893](https://github.com/omgaks/CineVault/actions/runs/50222294893) exposed an implicit layout receiver error in the zoom rail. 496049ab qualifies the enclosing BoxWithConstraints and scopes Gallery state to its profile, with wrapped 56 dp actions. 0ef40ebc protects manually matched movies during sidecar import, rejects malformed or ambiguous XML and adds a host-only movie ID export in Details. Try Library Tools → Import artwork now with a small movie.nfo beside a test file. Verify Fix Match wins, conflicting IDs do nothing and export excludes credentials. Backup passphrases stay on the host. Episode interchange, metadata fields beyond identity and user-controlled cross-device synchronization remain open.
+
+Continue by reading the latest PR #179 check results and PR body against git rev-parse HEAD. If green, prioritize a Presentation instrumentation harness for nested dialog focus, capture persistence across profile changes, and actual senders and receivers. Obtain the full audit text before certifying the register. Preserve the working branch, use no release workflows and avoid duplicating the receiver history.
