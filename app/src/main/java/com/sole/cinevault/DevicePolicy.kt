@@ -25,3 +25,13 @@ internal fun googleServicesReady(status: () -> Int): Boolean = try {
 } catch (_: LinkageError) {
     false
 }
+
+/** Load only after an explicit speech request. Native failure must not affect normal playback. */
+internal fun speechRuntimeReady(load: () -> Unit): Boolean = try {
+    load()
+    true
+} catch (_: LinkageError) {
+    false
+} catch (_: SecurityException) {
+    false
+}

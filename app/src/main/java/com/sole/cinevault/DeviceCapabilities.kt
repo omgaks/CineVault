@@ -5,6 +5,8 @@ import android.content.Context
 import com.google.android.gms.common.GoogleApiAvailability
 
 internal object DeviceCapabilities {
+    val speechAvailable by lazy { speechRuntimeReady { System.loadLibrary("sherpa-onnx-jni") } }
+
     fun googleServices(context: Context) = googleServicesReady {
         GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context.applicationContext)
     }

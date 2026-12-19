@@ -18,6 +18,11 @@ class DevicePolicyTest {
         assertFalse(googleServicesReady { throw SecurityException() })
     }
 
+    @Test fun optionalSpeechLoadFailureLeavesPlaybackIndependent() {
+        assertFalse(speechRuntimeReady { throw UnsatisfiedLinkError() })
+        assertTrue(speechRuntimeReady {})
+    }
+
     @Test fun constrainCachesWithoutAssumingDeviceArchitecture() {
         val full = DeviceBudget.resolve(false, 8L shl 30, 512)
         assertEquals(50_000, full.maxBufferMs)

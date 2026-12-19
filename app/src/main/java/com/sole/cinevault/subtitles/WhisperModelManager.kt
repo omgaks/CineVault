@@ -417,7 +417,7 @@ object WhisperModelManager {
                 ok
             }
         }
-        if (!verified) return null
+        if (!verified || !com.sole.cinevault.DeviceCapabilities.speechAvailable) return null
         val s = spec(id)
         val dir = modelDir(context, id)
 
@@ -441,6 +441,8 @@ object WhisperModelManager {
                     decodingMethod = "greedy_search",
                 )
             )
+        } catch (_: LinkageError) {
+            null
         } catch (_: Exception) {
             null
         }

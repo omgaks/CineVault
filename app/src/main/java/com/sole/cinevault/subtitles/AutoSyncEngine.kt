@@ -147,6 +147,9 @@ object AutoSyncEngine {
             return AutoSyncStatus.Failed("Couldn't read this video file for analysis.")
         }
 
+        if (!com.sole.cinevault.DeviceCapabilities.speechAvailable) {
+            return AutoSyncStatus.Failed("Speech timing unavailable. Use Dialogue Sync or manual timing.")
+        }
         val windows = computeWindows(videoDurationMs)
         val results = mutableListOf<WindowResult>()
         for ((startMs, durationMs) in windows) {

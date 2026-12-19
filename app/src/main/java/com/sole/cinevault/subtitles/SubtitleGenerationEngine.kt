@@ -60,6 +60,9 @@ object SubtitleGenerationEngine {
             return Result.Failed(WhisperModelManager.setupInstructions(context))
         }
 
+        if (!com.sole.cinevault.DeviceCapabilities.speechAvailable) {
+            return Result.Failed("Offline speech unavailable on this device. Choose embedded or local subtitles.")
+        }
         val recognizer = WhisperModelManager.createRecognizer(context)
             ?: return Result.Failed("Couldn't initialize the speech recognizer from the installed model files.")
 
@@ -84,7 +87,15 @@ object SubtitleGenerationEngine {
             numThreads = WhisperModelManager.recommendedThreadCount().coerceAtMost(4),
             provider = "cpu",
         )
-        val vad = Vad(assetManager = context.assets, config = vadConfig)
+        val vad = try {
+            Vad(assetManager = context.assets, config = vadConfig)
+        } catch (_: LinkageError) {
+            recognizer.release()
+            return Result.Failed("Speech detection unavailable. Choose an existing subtitle track.")
+        } catch (_: RuntimeException) {
+            recognizer.release()
+            return Result.Failed("Speech detection could not start. Check available memory and model files.")
+        }
 
         val srt = StringBuilder()
         var cueIndex = 1
@@ -93,7 +104,8 @@ object SubtitleGenerationEngine {
         try {
             coroutineScope {
                 val canPrefetch =
-                    Runtime.getRuntime().availableProcessors() >= PREFETCH_MIN_CPU_CORES
+                    Runtime.getRuntime().availableProcessors() >= PREFETCH_MIN_CPU_CORES &&
+                        !com.sole.cinevault.DeviceCapabilities.budget(context).compact
 
                 var chunkStartMs = 0L
                 var pendingStartMs = 0L
