@@ -84,14 +84,13 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
                 catch (_: SecurityException) { null }
             observed = if (route == null) fallback else OutputLabel(
                 route.name.toString().ifBlank { fallback.name },
-                when (route.type) {
-                    MediaRoute2Info.TYPE_BLUETOOTH_A2DP -> Icons.Rounded.BluetoothAudio
+                if (Build.VERSION.SDK_INT < 34) Icons.Rounded.VolumeUp else when (route.type) {
+                    MediaRoute2Info.TYPE_BLUETOOTH_A2DP, MediaRoute2Info.TYPE_BLE_HEADSET -> Icons.Rounded.BluetoothAudio
                     MediaRoute2Info.TYPE_USB_DEVICE, MediaRoute2Info.TYPE_USB_HEADSET -> Icons.Rounded.Usb
                     MediaRoute2Info.TYPE_WIRED_HEADSET, MediaRoute2Info.TYPE_WIRED_HEADPHONES -> Icons.Rounded.Headphones
                     MediaRoute2Info.TYPE_HDMI -> Icons.Rounded.Tv
                     MediaRoute2Info.TYPE_BUILTIN_SPEAKER -> Icons.Rounded.Speaker
-                    else -> if (Build.VERSION.SDK_INT >= 31 && route.type == MediaRoute2Info.TYPE_BLE_HEADSET)
-                        Icons.Rounded.BluetoothAudio else Icons.Rounded.VolumeUp
+                    else -> Icons.Rounded.VolumeUp
                 }
             )
         }
