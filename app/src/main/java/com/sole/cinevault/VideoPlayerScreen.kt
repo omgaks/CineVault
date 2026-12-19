@@ -505,10 +505,13 @@ fun VideoPlayerScreen(
     // Player slicing S3: transient-menu close wiring now lives in one small
     // runtime. The existing PlayerMenuCloseCoordinator remains the single
     // behavioural close contract; this screen only supplies state setters.
+    val subtitleAiUi = remember(currentVideo.path) { PlayerSubtitleAiUiState() }
     val panelHost = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     val playerMenuCloseCoordinator = rememberPlayerMenuCloseRuntime(
         closeCompanions = {
             if (pictureController.panelOpen) pictureController.closePanel()
+            subtitleAiUi.showSpeechSubtitlePanel = false
+            subtitleAiUi.showSubtitleTranslationPanel = false
             hwInfoOpen = false
             panelHost?.audioOpen = false
             com.sole.cinevault.glasses.capture.GlassesCapture.open = false
@@ -1006,7 +1009,6 @@ fun VideoPlayerScreen(
 
     // Slice 68: Speech-to-Subs / translation presentation state and generated
     // subtitle refresh state now live together in one per-video AI state holder.
-    val subtitleAiUi = remember(currentVideo.path) { PlayerSubtitleAiUiState() }
 
     // Slice 52: generated subtitle / Speech-to-Subs / AI Translation runtime
     // orchestration now lives outside the giant player composable. The player
@@ -1295,9 +1297,12 @@ fun VideoPlayerScreen(
             sleepMenu = chromeUi.showSleepMenu,
             srtBrowser = chromeUi.showSrtBrowser,
         )
-        SideEffect { remoteKeysMenuOpen = transientUiSnapshot.needsDismissLayer }
+        val panelVisible = transientUiSnapshot.needsDismissLayer || hwInfoOpen || pictureController.panelOpen
+        BackHandler(enabled = panelVisible && !subtitleAiUi.showSpeechSubtitlePanel &&
+            !subtitleAiUi.showSubtitleTranslationPanel) { playerMenuCloseCoordinator.closeAll() }
+        SideEffect { remoteKeysMenuOpen = panelVisible }
         if (glasses.isActive) SideEffect {
-            com.sole.cinevault.glasses.PlayerOutput.panelOpen = transientUiSnapshot.needsDismissLayer || hwInfoOpen
+            com.sole.cinevault.glasses.PlayerOutput.panelOpen = panelVisible
         }
 
         val nodEnabled = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.nodEnabled == true &&
