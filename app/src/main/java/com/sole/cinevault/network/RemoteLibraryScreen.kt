@@ -60,7 +60,7 @@ fun RemoteLibraryScreen(
     val returningPosterFocus = remember { FocusRequester() }
     var lastPlayedIndex by rememberSaveable(source.id) { mutableIntStateOf(-1) }
     var lastPlayedFingerprint by rememberSaveable(source.id) { mutableStateOf("") }
-    var restorePoster by remember { mutableStateOf(lastPlayedIndex >= 0) }
+    var restorePoster by remember(source.id) { mutableStateOf(lastPlayedIndex >= 0) }
     LaunchedEffect(source.id, television) {
         if (television) {
             withFrameNanos { }
@@ -74,9 +74,14 @@ fun RemoteLibraryScreen(
         if (term.isEmpty()) state.videos else state.videos.filter { it.name.contains(term, ignoreCase = true) }
     }
 
+    val nearby = source is CineVaultDirectNetworkSource
+    val returnIndex = remember(television, nearby, visibleVideos, lastPlayedFingerprint) {
+        if (!television || lastPlayedFingerprint.isEmpty()) -1
+        else visibleVideos.indexOfFirst { posterFingerprint(it.path, nearby) == lastPlayedFingerprint }
+    }
     LaunchedEffect(television, state.connected, state.loading, state.errorMessage, visibleVideos, restorePoster) {
         if (television && restorePoster && state.connected && !state.loading && state.errorMessage == null) {
-            val target = visibleVideos.indexOfFirst { posterFingerprint(it.path) == lastPlayedFingerprint }
+            val target = returnIndex
             if (target >= 0) {
                 gridState.scrollToItem(target)
                 withFrameNanos { }
@@ -89,6 +94,7 @@ fun RemoteLibraryScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SpaceBlack)) {
         val minCardWidth = when {
+            television -> 198.dp
             maxWidth >= 1200.dp -> 190.dp
             maxWidth >= 720.dp -> 170.dp
             else -> 142.dp
@@ -133,10 +139,10 @@ fun RemoteLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
                     ) {
-                        itemsIndexed(visibleVideos, key = { _, video -> video.path }) { index, video ->
-                            RemoteVideoCard(video, modifier = if (television && posterFingerprint(video.path) == lastPlayedFingerprint) Modifier.focusRequester(returningPosterFocus) else Modifier) {
+                        itemsIndexed(visibleVideos, key = { _, video -> posterFingerprint(video.path, nearby) }) { index, video ->
+                            RemoteVideoCard(video, television, modifier = if (television && index == returnIndex) Modifier.focusRequester(returningPosterFocus) else Modifier) {
                                 lastPlayedIndex = index
-                                lastPlayedFingerprint = posterFingerprint(video.path)
+                                lastPlayedFingerprint = posterFingerprint(video.path, nearby)
                                 onPlay(video)
                             }
                         }
@@ -148,7 +154,7 @@ fun RemoteLibraryScreen(
 }
 
 @Composable
-private fun RemoteVideoCard(video: NetworkVideo, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun RemoteVideoCard(video: NetworkVideo, television: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
@@ -176,9 +182,9 @@ private fun RemoteVideoCard(video: NetworkVideo, modifier: Modifier = Modifier, 
             ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = AmberCore, modifier = Modifier.size(18.dp)) }
         }
         Spacer(Modifier.height(8.dp))
-        Text(video.name, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(video.name, color = TextBright, fontSize = if (television) 17.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         video.overview?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = TextMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, color = TextMuted, fontSize = if (television) 14.sp else 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -226,6 +232,3 @@ internal fun NetworkType.friendlyType(): String = when (this) {
     NetworkType.M3U -> "M3U"
     NetworkType.CINEVAULT_GATEWAY -> "CineVault Nearby"
 }
-
-private fun posterFingerprint(path: String): String = java.security.MessageDigest.getInstance("SHA-256")
-    .digest(path.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }

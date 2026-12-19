@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TelevisionSharingTest {
+    @Test fun renewedNearbyTokenRetainsFocusButDifferentMoviesStayDistinct() {
+        val url = "http://host/v1/media/movie?token="
+        val key = posterFingerprint(url + "previous", true)
+        assertEquals(key, posterFingerprint(url + "renewed", true))
+        assertNotEquals(key, posterFingerprint(url.replace("movie", "other"), true))
+        assertNotEquals(posterFingerprint(url + "a", false), posterFingerprint(url + "b", false))
+    }
+
     @Test fun scopedCatalogueAndMidStreamRevocation() {
         val file = File.createTempFile("nearby", ".mp4")
         val auth = CineVaultDirectAuthorization()

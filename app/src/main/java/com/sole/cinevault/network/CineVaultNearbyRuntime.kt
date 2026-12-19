@@ -94,42 +94,42 @@ class CineVaultNearbyRuntime(context: Context) {
             }, requested).mapTo(hashSetOf()) { it.id }
             require(allowed.isNotEmpty()) { "Select at least one eligible local movie." }
             withContext(Dispatchers.IO) {
-            runCatching {
-                check(live()) { "Profile or privacy changed. Select movies again." }
-                scopeLive = live
-                selection = requested
-                mediaSnapshot = candidates.filter { it.id in allowed }
-                val port = server.start()
-                val host = localIpv4Address() ?: run {
+                runCatching {
+                    check(live()) { "Profile or privacy changed. Select movies again." }
+                    scopeLive = live
+                    selection = requested
+                    mediaSnapshot = candidates.filter { it.id in allowed }
+                    val port = server.start()
+                    val host = localIpv4Address() ?: run {
+                        server.stop()
+                        error("CineVault could not determine this device's Wi-Fi address.")
+                    }
+                    advertiser.start(deviceId, deviceName, port)
+                    sharingLocks.onSharingStarted()
+                    val invite = policy.createInvite(deviceId, deviceName)
+                    val sharing = publish(CineVaultSharingState(true, "http://$host:$port", invite))
+
+                    // Device 1 must notice a genuine new/reconnect request without requiring
+                    // the user to reopen Share Library or touch the Sharing On control.
+                    startHostApprovalWatcher()
+
+                    // The host is now serving real media bytes. Keep that ownership outside
+                    // MainActivity so Home/Recents/WhatsApp/calls do not tear down the LAN
+                    // endpoint while a second CineVault is watching.
+                    ContextCompat.startForegroundService(
+                        app,
+                        Intent(app, CineVaultNearbySharingService::class.java),
+                    )
+                    sharing
+                }.getOrElse { failure ->
+                    stopHostApprovalWatcher()
+                    advertiser.stop()
                     server.stop()
-                    error("CineVault could not determine this device's Wi-Fi address.")
+                    sharingLocks.releaseAll()
+                    mediaSnapshot = emptyList()
+                    update { it.withError(failure.message ?: "Could not start CineVault sharing.") }
+                    throw failure
                 }
-                advertiser.start(deviceId, deviceName, port)
-                sharingLocks.onSharingStarted()
-                val invite = policy.createInvite(deviceId, deviceName)
-                val sharing = publish(CineVaultSharingState(true, "http://$host:$port", invite))
-
-                // Device 1 must notice a genuine new/reconnect request without requiring
-                // the user to reopen Share Library or touch the Sharing On control.
-                startHostApprovalWatcher()
-
-                // The host is now serving real media bytes. Keep that ownership outside
-                // MainActivity so Home/Recents/WhatsApp/calls do not tear down the LAN
-                // endpoint while a second CineVault is watching.
-                ContextCompat.startForegroundService(
-                    app,
-                    Intent(app, CineVaultNearbySharingService::class.java),
-                )
-                sharing
-            }.getOrElse { failure ->
-                stopHostApprovalWatcher()
-                advertiser.stop()
-                server.stop()
-                sharingLocks.releaseAll()
-                mediaSnapshot = emptyList()
-                update { it.withError(failure.message ?: "Could not start CineVault sharing.") }
-                throw failure
-            }
             }
         }
 
