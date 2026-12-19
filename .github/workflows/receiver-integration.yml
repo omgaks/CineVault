@@ -103,3 +103,31 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  check-architectures:
+    name: Unsigned ARM package verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Verify three release configurations without signing or uploading
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA=$(git rev-parse HEAD)
+          sha256sum -c scripts/speech-libs.sha256
+          python3 -m unittest discover -s scripts
+          test ! -e cinevault-release.jks
+          for arch in arm64 arm32 universal; do
+            bash gradlew :app:assembleRelease -PcinevaultArch="$arch"
+            python3 scripts/verify_apk.py app/build/outputs/apk/release "$arch"
+          done

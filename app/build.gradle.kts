@@ -17,6 +17,14 @@ if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
 
+val targetArchitecture = providers.gradleProperty("cinevaultArch").orElse("arm64").get()
+val targetAbis = when (targetArchitecture) {
+    "arm64" -> setOf("arm64-v8a")
+    "arm32" -> setOf("armeabi-v7a")
+    "universal" -> setOf("arm64-v8a", "armeabi-v7a")
+    else -> error("cinevaultArch must be arm64, arm32 or universal")
+}
+
 android {
     namespace = "com.sole.cinevault"
     compileSdk = 36
@@ -34,6 +42,7 @@ android {
                 .standardOutput.asText.get().trim().ifEmpty { "local" }
         buildConfigField("String", "BUILD_SHA", "\"$sourceSha\"")
         val channel = when {
+            System.getenv("CINEVAULT_PRIVATE_TEST") == "true" -> "Private test"
             System.getenv("GITHUB_REF_NAME")?.startsWith("test/") == true -> "Private test"
             System.getenv("GITHUB_WORKFLOW") == "Build & Release CineVault APK" -> "Production"
             System.getenv("GITHUB_ACTIONS") == "true" -> "CI"
@@ -52,7 +61,7 @@ android {
         buildConfigField("String", "SUBDL_API_KEY", "\"${localProperties.getProperty("SUBDL_API_KEY", "")}\"")
 
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters.addAll(targetAbis)
         }
     }
 
@@ -74,6 +83,7 @@ android {
         .orNull
         ?.takeIf { it.isNotBlank() }
     if (ffmpegRoot != null) {
+        require(targetArchitecture == "arm64") { "Experimental container SDK requires ARM64" }
         // The CMake imported .so files are linked, but Android packaging must
         // also receive their runtime dependencies. Stage the SDK libraries as
         // native JNI libs for this opt-in build only.
