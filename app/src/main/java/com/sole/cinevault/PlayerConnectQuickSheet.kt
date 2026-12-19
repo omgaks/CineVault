@@ -260,15 +260,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
                     )
                     Text("Chromecast • Google TV", color = TextMuted, fontSize = 11.sp)
                 }
-                AndroidView(
-                    factory = { context ->
-                        MediaRouteButton(context).apply {
-                            contentDescription = "Choose or disconnect Cast device"
-                            CastButtonFactory.setUpMediaRouteButton(context, this)
-                        }
-                    },
-                    modifier = Modifier.size(48.dp),
-                )
+                CastRouteControl()
             }
         }
         if (castState.phase == CastSessionRuntime.Phase.CONNECTED) {
@@ -729,5 +721,29 @@ private fun DlnaRendererPicker(onStart: ((com.sole.cinevault.network.DiscoveredD
             } else Text("DLNA movie playback is not yet available.", color = TextMuted, fontSize = 11.sp)
             TextButton(onClick = { selected = null }) { Text("Clear selection") }
         }
+    }
+}
+
+internal fun castRouteButton(context: android.content.Context): MediaRouteButton =
+    MediaRouteButton(android.view.ContextThemeWrapper(context, R.style.CastRouteTheme)).apply {
+        contentDescription = "Choose or disconnect Cast device"
+    }
+
+@Composable
+private fun CastRouteControl() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var attempt by remember(context) { mutableIntStateOf(0) }
+    val button = remember(context, attempt) {
+        try {
+            castRouteButton(context).also { CastButtonFactory.setUpMediaRouteButton(context, it) }
+        } catch (failure: RuntimeException) {
+            android.util.Log.w("CastRoute", "Selector unavailable: " + failure.javaClass.simpleName)
+            null
+        }
+    }
+    if (button == null) {
+        TextButton(onClick = { attempt++ }) { Text("Cast unavailable · Retry") }
+    } else key(button) {
+        AndroidView(factory = { button }, modifier = Modifier.size(48.dp))
     }
 }
