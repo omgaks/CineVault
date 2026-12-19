@@ -1095,12 +1095,17 @@ fun VideoPlayerScreen(
         onPlayNext = onPlayNext,
     )
     val currentMeta = episodeRuntime.currentMeta
-    LaunchedEffect(currentVideo.path, currentMeta?.genres) {
-        pictureController.bindVideo(
-            path = currentVideo.path,
-            fileName = currentVideo.name,
-            genres = currentMeta?.genres.orEmpty(),
-        )
+    val libraryRows = panelHost?.library?.value
+    val pictureMeta = remember(currentVideo.path, libraryRows, currentMeta) {
+        libraryRows?.firstOrNull { it.video.path == currentVideo.path }
+            ?: currentMeta?.takeIf { it.video.path == currentVideo.path }
+    }
+    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
+        pictureController.bindVideo(currentVideo.path, com.sole.cinevault.picture.PictureContentDetector.classify(
+            currentVideo.name, pictureMeta?.title.orEmpty(), pictureMeta?.genres.orEmpty(),
+            pictureMeta?.type.orEmpty(), pictureMeta?.tmdbId, pictureMeta?.originalLanguage,
+            pictureMeta?.metadataKeywords.orEmpty(),
+        ))
     }
     val activeSmartSegment = episodeRuntime.activeSmartSegment
     val exactSceneSegment = episodeRuntime.exactSceneSegment

@@ -408,6 +408,8 @@ private fun matchCuratedCollections(keywordNames: List<String>): List<String> {
 // the DTOs themselves so the enrichment code below doesn't care whether the
 // source was a movie or a TV show.
 data class TmdbExtraDetails(
+    val originalLanguage: String? = null,
+    val keywords: List<String> = emptyList(),
     val genres: List<String>,
     val director: String?,
     val collectionId: Int?,
@@ -442,6 +444,8 @@ suspend fun fetchTmdbExtraDetails(
                 )
                 val keywordNames = details.keywords?.results?.mapNotNull { it.name } ?: emptyList()
                 TmdbExtraDetails(
+                    originalLanguage = details.original_language,
+                    keywords = keywordNames,
                     genres = details.genres?.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } } ?: emptyList(),
                     director = details.created_by?.firstOrNull()?.name,
                     collectionId = null, // TV shows don't have TMDB "collections"
@@ -457,6 +461,8 @@ suspend fun fetchTmdbExtraDetails(
                 )
                 val keywordNames = details.keywords?.keywords?.mapNotNull { it.name } ?: emptyList()
                 TmdbExtraDetails(
+                    originalLanguage = details.original_language,
+                    keywords = keywordNames,
                     genres = details.genres?.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } } ?: emptyList(),
                     director = details.credits?.crew?.firstOrNull { it.job == "Director" }?.name,
                     collectionId = details.belongs_to_collection?.id,
@@ -538,6 +544,8 @@ suspend fun enrichVideoWithOnlineMetadata(
                 fetchTmdbExtraDetails(tmdbId, applied.type, metadataLanguage)?.let { extra ->
                     applied = applied.copy(
                         genres = extra.genres,
+                        originalLanguage = extra.originalLanguage,
+                        metadataKeywords = extra.keywords,
                         director = extra.director,
                         collectionId = extra.collectionId,
                         collectionName = extra.collectionName,
@@ -694,6 +702,8 @@ suspend fun enrichVideoWithOnlineMetadata(
                 tmdbId = tv?.id ?: item.tmdbId,
                 type = "tv",
                 genres = extra?.genres ?: item.genres,
+                originalLanguage = extra?.originalLanguage ?: item.originalLanguage,
+                metadataKeywords = extra?.keywords ?: item.metadataKeywords,
                 director = extra?.director ?: item.director,
                 collectionId = extra?.collectionId ?: item.collectionId,
                 collectionName = extra?.collectionName ?: item.collectionName,
@@ -751,6 +761,8 @@ suspend fun enrichVideoWithOnlineMetadata(
                     tmdbId = movie?.id ?: item.tmdbId,
                     type = "movie",
                     genres = extra?.genres ?: item.genres,
+                originalLanguage = extra?.originalLanguage ?: item.originalLanguage,
+                metadataKeywords = extra?.keywords ?: item.metadataKeywords,
                     director = extra?.director ?: item.director,
                     collectionId = extra?.collectionId ?: item.collectionId,
                     collectionName = extra?.collectionName ?: item.collectionName,

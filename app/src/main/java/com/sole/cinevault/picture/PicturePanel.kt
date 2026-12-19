@@ -299,7 +299,7 @@ private fun MainPage(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            if (settings.content == PictureContent.AUTO) "AUTO · ${controller.detected.label.uppercase()}"
+            if (settings.content == PictureContent.AUTO) "AUTO · ${if (controller.detected == PictureContent.AUTO) "UNCLASSIFIED" else controller.detected.label.uppercase()}"
             else settings.content.label.uppercase(),
             color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold,
         )
