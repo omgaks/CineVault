@@ -1,3 +1,4 @@
+// CineVault modification: serialize native calls and reject invalid or released handles.
 // Copyright (c)  2023  Xiaomi Corporation
 package com.k2fsa.sherpa.onnx
 
@@ -44,36 +45,55 @@ class Vad(
         } else {
             ptr = newFromFile(config)
         }
+        require(ptr != 0L) { "Failed to initialize Vad" }
     }
 
-    protected fun finalize() {
-        if (ptr != 0L) {
-            delete(ptr)
-            ptr = 0
-        }
+    private fun handle(): Long {
+        check(ptr != 0L) { "Native object already released" }
+        return ptr
     }
 
-    fun release() = finalize()
+    protected fun finalize() = release()
 
-    fun compute(samples: FloatArray): Float = compute(ptr, samples)
+    @Synchronized
+    fun release() {
+        val owned = ptr
+        ptr = 0L
+        if (owned != 0L) delete(owned)
+    }
+
+    @Synchronized
+    fun compute(samples: FloatArray): Float = compute(handle(), samples)
 
 
-    fun acceptWaveform(samples: FloatArray) = acceptWaveform(ptr, samples)
+    @Synchronized
+    fun acceptWaveform(samples: FloatArray) = acceptWaveform(handle(), samples)
 
-    fun empty(): Boolean = empty(ptr)
-    fun pop() = pop(ptr)
+    @Synchronized
+    fun empty(): Boolean = empty(handle())
+    @Synchronized
+    fun pop() {
+        check(!empty()) { "No detected speech to pop" }
+        pop(handle())
+    }
 
+    @Synchronized
     fun front(): SpeechSegment {
-        return front(ptr)
+        check(!empty()) { "No detected speech segment" }
+        return front(handle())
     }
 
-    fun clear() = clear(ptr)
+    @Synchronized
+    fun clear() = clear(handle())
 
-    fun isSpeechDetected(): Boolean = isSpeechDetected(ptr)
+    @Synchronized
+    fun isSpeechDetected(): Boolean = isSpeechDetected(handle())
 
-    fun reset() = reset(ptr)
+    @Synchronized
+    fun reset() = reset(handle())
 
-    fun flush() = flush(ptr)
+    @Synchronized
+    fun flush() = flush(handle())
 
     private external fun delete(ptr: Long)
 

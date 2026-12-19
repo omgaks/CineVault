@@ -236,3 +236,15 @@ User observed CONNECT/Network crashes at 2026-12-19 18:48:11.300 and 19:00:46.99
 ## R-Speech · ABI and binding baseline
 
 [CI c0569e71](https://github.com/omgaks/CineVault/actions/runs/50458765743) passed five jobs, 1,698 JVM tests and three unsigned ARM packages. Both Sherpa JNI and ONNX binaries matched official Sherpa 1.13.4 AAR entries for both ABIs. ONNX reports 1.27.0. Bindings moved unchanged to the package root, retaining R8 rules. CI checks nested source roots. See assets/licenses for upstream notices. Verify model licensing separately before distribution. Device loading and Fire OS remain untested.
+
+### R-Speech runtime and verification
+
+[9c42f1cf structural CI](https://github.com/omgaks/CineVault/actions/runs/50459820467) passed all five jobs including three unsigned minified variants. All nine Kotlin moves were byte-identical. The runtime batch retains 38 Kotlin native declarations and the existing R8 keep block. CI rejects signature and backup-rule drift. GigaSpeech Zipformer encoder, decoder, joiner and tokens match the non-mobile 2024-01-01 archive. Silero matches the upstream asr-models digest. Notices are under app/src/main/assets/licenses.
+
+Confirmed risks addressed include zero or released handles, native release racing a stream operation, premature wake restart, delayed release on the main thread, pre-verification deletion of the destination, stale per-process verification and cancellation converted to download failure. Existing paths and selected model preferences are retained. Tiny is recommended under memory pressure. Model sizes match upstream file records, all token hashes were checked and existing SHA-256 pins remain enforced. Five local JVM storage/recommendation tests passed. Native inference cannot be interrupted inside a blocking JNI call. Cancellation is checked at operation boundaries.
+
+Next device gate on API 24+ ARM32 and ARM64, including Fire OS where available
+- Run DeviceCompatibilityTest and SpeechRuntimeTest. The Whisper case requires an installed verified model. The PCM fixture is synthesized with FFmpeg Flite SLT in androidTest assets only.
+- Confirm upgrade preserves existing models and selection. Try insufficient space, offline recovery, cancellation and repair using a disposable test profile. Check backups exclude all four model directories.
+- Repeat Subtitle Master generation, stop, Auto-Sync, wake listener stop/restart and voice commands while checking audio ownership and native memory. Test 2D, packed 3D, replug and background playback.
+- Android execution is pending. CI compilation and ABI checks do not constitute physical acceptance.

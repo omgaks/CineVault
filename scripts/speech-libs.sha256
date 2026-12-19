@@ -2,3 +2,9 @@
 a79ff75fbe1c3813cc239037b458a7828298a90a5b77f5314056508eefdf72bc  app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
 d3699d357f763d31829e4b4bbb4fcb70ee4893f798e5b7f6070fb6ca9543eda9  app/src/main/jniLibs/armeabi-v7a/libonnxruntime.so
 3b1e0e4397e950d359baadf5b58261e5ca1ded0698958a69d9d7aa4c9b38677e  app/src/main/jniLibs/armeabi-v7a/libsherpa-onnx-jni.so
+e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a  app/src/main/assets/kws/decoder.int8.onnx
+1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678  app/src/main/assets/kws/encoder.int8.onnx
+eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c  app/src/main/assets/kws/joiner.int8.onnx
+fe295556ec2611ceb6b0b091db65217e2ca8c8ff675fce418ac7b70146eae3cd  app/src/main/assets/kws/keywords.txt
+fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53  app/src/main/assets/kws/tokens.txt
+9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  app/src/main/assets/silero_vad.onnx

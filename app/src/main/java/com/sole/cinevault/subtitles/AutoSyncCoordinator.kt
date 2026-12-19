@@ -30,6 +30,7 @@ class AutoSyncCoordinator(
     private val setSpeechTimeline: (FloatArray?) -> Unit = {}
 ) {
     private var autoSyncJob: Job? = null
+    private var revision = 0L
 
     fun runAutoSync() {
         if (autoSyncJob?.isActive == true || getAutoSyncStatus() is AutoSyncStatus.Analyzing) return
@@ -45,6 +46,7 @@ class AutoSyncCoordinator(
         resetPreviewFrames()
         VideoThumbnailHelper.clearPreviewCache()
 
+        val ticket = ++revision
         autoSyncJob = scope.launch {
             try {
                 val srtText = withContext(Dispatchers.IO) { readTextFromUri(context, primary) }
@@ -76,6 +78,11 @@ class AutoSyncCoordinator(
 
                 ensureSessionStillMatches(expectedVideoPath, primary)
                 setAutoSyncStatus(result)
+                if (result is AutoSyncStatus.Failed) {
+                    setSpeechTimeline(null)
+                    incrementPreviewReloadKey()
+                    return@launch
+                }
 
                 try {
                     val timeline = withContext(Dispatchers.Default) {
@@ -90,18 +97,24 @@ class AutoSyncCoordinator(
                 delay(1500)
                 ensureSessionStillMatches(expectedVideoPath, primary)
                 incrementPreviewReloadKey()
+            } catch (_: SpeechTimingUnavailable) {
+                if (revision == ticket) setAutoSyncStatus(AutoSyncStatus.Failed("Speech detector could not start. Use manual sync."))
+            } catch (_: LinkageError) {
+                if (revision == ticket) setAutoSyncStatus(AutoSyncStatus.Failed("Speech timing unavailable. Use manual sync."))
             } catch (_: CancellationException) {
+                if (revision != ticket) return@launch
                 setSpeechTimeline(null)
                 if (getAutoSyncStatus() is AutoSyncStatus.Analyzing) {
                     setAutoSyncStatus(AutoSyncStatus.Idle)
                 }
             } finally {
-                autoSyncJob = null
+                if (revision == ticket) autoSyncJob = null
             }
         }
     }
 
     fun cancelAutoSync(resetStatus: Boolean = true) {
+        revision++
         autoSyncJob?.cancel()
         autoSyncJob = null
         setSpeechTimeline(null)

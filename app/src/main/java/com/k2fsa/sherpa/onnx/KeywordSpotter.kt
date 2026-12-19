@@ -1,3 +1,4 @@
+// CineVault modification: serialize native calls and reject invalid or released handles.
 // Copyright (c)  2024  Xiaomi Corporation
 package com.k2fsa.sherpa.onnx
 
@@ -38,27 +39,38 @@ class KeywordSpotter(
         } else {
             newFromFile(config)
         }
+        require(ptr != 0L) { "Failed to initialize KeywordSpotter" }
     }
 
-    protected fun finalize() {
-        if (ptr != 0L) {
-            delete(ptr)
-            ptr = 0
-        }
+    private fun handle(): Long {
+        check(ptr != 0L) { "Native object already released" }
+        return ptr
     }
 
-    fun release() = finalize()
+    protected fun finalize() = release()
 
+    @Synchronized
+    fun release() {
+        val owned = ptr
+        ptr = 0L
+        if (owned != 0L) delete(owned)
+    }
+
+    @Synchronized
     fun createStream(keywords: String = ""): OnlineStream {
-        val p = createStream(ptr, keywords)
+        val p = createStream(handle(), keywords)
         return OnlineStream(p)
     }
 
-    fun decode(stream: OnlineStream) = decode(ptr, stream.ptr)
-    fun reset(stream: OnlineStream) = reset(ptr, stream.ptr)
-    fun isReady(stream: OnlineStream) = isReady(ptr, stream.ptr)
+    @Synchronized
+    fun decode(stream: OnlineStream) = stream.withPointer { decode(handle(), it) }
+    @Synchronized
+    fun reset(stream: OnlineStream) = stream.withPointer { reset(handle(), it) }
+    @Synchronized
+    fun isReady(stream: OnlineStream) = stream.withPointer { isReady(handle(), it) }
+    @Synchronized
     fun getResult(stream: OnlineStream): KeywordSpotterResult {
-        return getResult(ptr, stream.ptr)
+        return stream.withPointer { getResult(handle(), it) }
     }
 
     private external fun delete(ptr: Long)

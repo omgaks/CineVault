@@ -1,3 +1,4 @@
+// CineVault modification: serialize native calls and reject invalid or released handles.
 package com.k2fsa.sherpa.onnx
 
 import android.content.res.AssetManager
@@ -194,32 +195,43 @@ class OfflineRecognizer(
         }
     }
 
-    protected fun finalize() {
-        if (ptr != 0L) {
-            delete(ptr)
-            ptr = 0
-        }
+    private fun handle(): Long {
+        check(ptr != 0L) { "Native object already released" }
+        return ptr
     }
 
-    fun release() = finalize()
+    protected fun finalize() = release()
 
+    @Synchronized
+    fun release() {
+        val owned = ptr
+        ptr = 0L
+        if (owned != 0L) delete(owned)
+    }
+
+    @Synchronized
     fun createStream(): OfflineStream {
-        val p = createStream(ptr)
+        val p = createStream(handle())
         return OfflineStream(p)
     }
 
+    @Synchronized
     fun createStream(hotwords: String): OfflineStream {
-        val p = createStreamWithHotwords(ptr, hotwords)
+        val p = createStreamWithHotwords(handle(), hotwords)
         return OfflineStream(p)
     }
 
+    @Synchronized
     fun getResult(stream: OfflineStream): OfflineRecognizerResult {
-        return getResult(stream.ptr)
+        handle()
+        return stream.withPointer { getResult(it) }
     }
 
-    fun decode(stream: OfflineStream) = decode(ptr, stream.ptr)
+    @Synchronized
+    fun decode(stream: OfflineStream) = stream.withPointer { decode(handle(), it) }
 
-    fun setConfig(config: OfflineRecognizerConfig) = setConfig(ptr, config)
+    @Synchronized
+    fun setConfig(config: OfflineRecognizerConfig) = setConfig(handle(), config)
 
     private external fun delete(ptr: Long)
 

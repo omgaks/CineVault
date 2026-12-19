@@ -1,23 +1,38 @@
+// CineVault modification: serialize native calls and reject invalid or released handles.
 package com.k2fsa.sherpa.onnx
 
-class OnlineStream(var ptr: Long = 0) {
+class OnlineStream(private var ptr: Long) {
+    init { require(ptr != 0L) { "Failed to create OnlineStream" } }
+
+    @Synchronized
+    internal fun <T> withPointer(call: (Long) -> T): T = call(handle())
+
+    @Synchronized
     fun acceptWaveform(samples: FloatArray, sampleRate: Int) =
-        acceptWaveform(ptr, samples, sampleRate)
+        acceptWaveform(handle(), samples, sampleRate)
 
-    fun inputFinished() = inputFinished(ptr)
+    @Synchronized
+    fun inputFinished() = inputFinished(handle())
 
-    fun setOption(key: String, value: String) = setOption(ptr, key, value)
+    @Synchronized
+    fun setOption(key: String, value: String) = setOption(handle(), key, value)
 
-    fun getOption(key: String): String = getOption(ptr, key)
+    @Synchronized
+    fun getOption(key: String): String = getOption(handle(), key)
 
-    protected fun finalize() {
-        if (ptr != 0L) {
-            delete(ptr)
-            ptr = 0
-        }
+    private fun handle(): Long {
+        check(ptr != 0L) { "Native object already released" }
+        return ptr
     }
 
-    fun release() = finalize()
+    protected fun finalize() = release()
+
+    @Synchronized
+    fun release() {
+        val owned = ptr
+        ptr = 0L
+        if (owned != 0L) delete(owned)
+    }
 
     fun use(block: (OnlineStream) -> Unit) {
         try {

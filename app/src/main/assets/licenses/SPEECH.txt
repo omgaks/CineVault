@@ -5,3 +5,15 @@ JNI and ONNX Runtime binaries come from sherpa-onnx-1.13.4.aar, SHA-256
 03f9c4df965f21c71269365a7951a7f23b5696fddd093fa318c80d65550ab780.
 ONNX Runtime 1.27.0, MIT, https://github.com/microsoft/onnxruntime/tree/v1.27.0
 See the adjacent licenses and third-party notices. Model weights have separate terms.
+
+Wake-word detection uses the Apache-2.0 GigaSpeech 3.3M Zipformer (2024-01-01).
+The encoder, decoder and joiner were renamed. The keyword list is CineVault-specific.
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models
+Archive: sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
+SHA-256: f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a
+
+Silero VAD (MIT) from https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+SHA-256: 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+See silero-vad.txt. Optional downloaded Whisper models are conversions of
+OpenAI Whisper (MIT, see whisper.txt), hosted by csukuangfj on Hugging Face.
+The application does not bundle Whisper weights.

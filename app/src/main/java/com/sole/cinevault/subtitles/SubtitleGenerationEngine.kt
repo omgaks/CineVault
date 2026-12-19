@@ -238,8 +238,7 @@ object SubtitleGenerationEngine {
                 )
             }
         } finally {
-            vad.release()
-            recognizer.release()
+            try { vad.release() } finally { recognizer.release() }
         }
 
         val cueCount = cueIndex - 1
@@ -254,7 +253,7 @@ object SubtitleGenerationEngine {
     }
 
     /** Returns the next cue index to use (unchanged if the segment produced no usable text). */
-    private fun transcribeSegment(
+    private suspend fun transcribeSegment(
         recognizer: com.k2fsa.sherpa.onnx.OfflineRecognizer,
         segment: com.k2fsa.sherpa.onnx.SpeechSegment,
         sampleRate: Int,
@@ -265,7 +264,9 @@ object SubtitleGenerationEngine {
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(segment.samples, sampleRate)
+            currentCoroutineContext().ensureActive()
             recognizer.decode(stream)
+            currentCoroutineContext().ensureActive()
             val result = recognizer.getResult(stream)
             val text = result.text.trim()
             if (text.isEmpty()) return cueIndex
