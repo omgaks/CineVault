@@ -99,6 +99,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.sole.cinevault.library.VideoThumbnailHelper.applyBudget(DeviceCapabilities.budget(this))
 
         // Crash logger — writes any uncaught exception's full stack trace to
         // an app-internal file (filesDir, always readable by the app itself

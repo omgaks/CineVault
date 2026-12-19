@@ -37,7 +37,7 @@ class CastSessionRuntime {
     @Suppress("DEPRECATION")
     fun start(context: Context) {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (manager != null) return
+        if (manager != null || !com.sole.cinevault.DeviceCapabilities.googleServices(context)) return
         try {
             val candidate = CastContext.getSharedInstance(context.applicationContext).sessionManager
             candidate.addSessionManagerListener(listener, CastSession::class.java)

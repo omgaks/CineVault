@@ -110,14 +110,21 @@ internal fun createPlayerRuntime(
             .build()
     }
 
+    val budget = DeviceCapabilities.budget(context)
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
             15_000,
-            50_000,
+            budget.maxBufferMs,
             1_500,
             3_000
         )
-        .setBackBuffer(30_000, true)
+        .setBackBuffer(budget.backBufferMs, true)
+        .apply {
+            if (budget.compact) {
+                setTargetBufferBytes(32 * 1024 * 1024)
+                setPrioritizeTimeOverSizeThresholds(false)
+            }
+        }
         .build()
 
     val decoderSelector = RecoveryAwareMediaCodecSelector()

@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -75,8 +74,9 @@ fun NetworkHubScreen(
     var addKind by remember { mutableStateOf<AddSourceKind?>(null) }
     val remembered = remember(connectState.isConnected) { CineVaultReconnectStore(context).load() }
     BackHandler(onBack = onBack)
-    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val television = remember(context) {
+        com.sole.cinevault.tvmode.TelevisionModeDetector.isRunningOnTelevision(context)
+    }
     val entryFocus = remember { FocusRequester() }
     LaunchedEffect(television) {
         if (television) {

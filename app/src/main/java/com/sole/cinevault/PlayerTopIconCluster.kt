@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -121,8 +120,9 @@ internal fun TopIconCluster(
     val gap = PlayerPillMetrics.gap(isLandscape)
     val pillHeight = PlayerPillMetrics.height(isLandscape)
     val wide = Modifier.fillMaxWidth()
-    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val television = remember(context) {
+        com.sole.cinevault.tvmode.TelevisionModeDetector.isRunningOnTelevision(context)
+    }
     val connectFocus = remember { FocusRequester() }
     val connectVisible = PlayerConnectUi.visible
     var connectWasOpen by remember { mutableStateOf(false) }

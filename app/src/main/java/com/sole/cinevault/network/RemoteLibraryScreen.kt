@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,8 +53,9 @@ fun RemoteLibraryScreen(
     LaunchedEffect(controller) { controller.open(source) }
     DisposableEffect(controller) { onDispose { controller.close() } }
     BackHandler(onBack = onBack)
-    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val television = remember(app) {
+        com.sole.cinevault.tvmode.TelevisionModeDetector.isRunningOnTelevision(app)
+    }
     val backFocus = remember { FocusRequester() }
     val returningPosterFocus = remember { FocusRequester() }
     var lastPlayedIndex by rememberSaveable(source.id) { mutableIntStateOf(-1) }

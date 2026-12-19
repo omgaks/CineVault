@@ -21,7 +21,6 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -110,8 +109,9 @@ internal fun BoxScope.PlayerConnectWindow(
     var preparing by remember { mutableStateOf(false) }
     var activationError by remember { mutableStateOf<String?>(null) }
     val visible = PlayerConnectUi.visible
-    val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val television = remember(context) {
+        com.sole.cinevault.tvmode.TelevisionModeDetector.isRunningOnTelevision(context)
+    }
     BackHandler(enabled = visible) { PlayerConnectUi.visible = false }
     LaunchedEffect(visible) {
         while (visible) {
@@ -238,7 +238,7 @@ private fun ConnectContent(runtime: CineVaultNearbyRuntime, state: CineVaultConn
             accent = ConnectCyan,
             active = castState.phase == CastSessionRuntime.Phase.CONNECTED,
             note = when (castState.phase) {
-                CastSessionRuntime.Phase.UNAVAILABLE -> "Unavailable"
+                CastSessionRuntime.Phase.UNAVAILABLE -> "Cast unavailable · use Network → Find Devices for CineVault"
                 CastSessionRuntime.Phase.DISCONNECTED -> "Not connected"
                 CastSessionRuntime.Phase.CONNECTING -> "Connecting…"
                 CastSessionRuntime.Phase.CONNECTED -> castState.deviceName
