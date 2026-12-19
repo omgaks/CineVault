@@ -1,0 +1,7 @@
+Sherpa ONNX v1.13.4, Apache-2.0, https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.4
+Kotlin bindings adapted by CineVault. Example model factories are omitted, OnlineModelConfigs
+contains a subset of OnlineRecognizer, and pointer validation and lifetime handling differ.
+JNI and ONNX Runtime binaries come from sherpa-onnx-1.13.4.aar, SHA-256
+03f9c4df965f21c71269365a7951a7f23b5696fddd093fa318c80d65550ab780.
+ONNX Runtime 1.27.0, MIT, https://github.com/microsoft/onnxruntime/tree/v1.27.0
+See the adjacent licenses and third-party notices. Model weights have separate terms.

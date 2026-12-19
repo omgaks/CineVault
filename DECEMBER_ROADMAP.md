@@ -232,3 +232,7 @@ User observed CONNECT/Network crashes at 2026-12-19 18:48:11.300 and 19:00:46.99
 ## R-ARM · Android and Fire TV compatibility
 
 [9e402dbf verification](https://github.com/omgaks/CineVault/actions/runs/50457952034) passed all five jobs including three unsigned minified package checks. ARM64, ARM32 and Universal included six native libraries per ABI. No APK uploaded. Further changes include Fire TV feature detection, Google service gating, smaller memory budgets, exact Nearby selection and live revocation, focus identity, speech fallback and protected manual workflows. The [device matrix](DEVICE_COMPATIBILITY.md) describes workflow configuration, limits and physical gates. Resume with the final head's receiver checks, then authorized hardware testing. No signed build or release requested.
+
+## R-Speech · ABI and binding baseline
+
+[CI c0569e71](https://github.com/omgaks/CineVault/actions/runs/50458765743) passed five jobs, 1,698 JVM tests and three unsigned ARM packages. Both Sherpa JNI and ONNX binaries matched official Sherpa 1.13.4 AAR entries for both ABIs. ONNX reports 1.27.0. Bindings moved unchanged to the package root, retaining R8 rules. CI checks nested source roots. See assets/licenses for upstream notices. Verify model licensing separately before distribution. Device loading and Fire OS remain untested.
