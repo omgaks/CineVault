@@ -67,7 +67,8 @@ jobs:
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Signing key required" >&2
+            exit 1
           fi
 
       - name: Decode signing keystore
@@ -83,14 +84,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleRelease --no-daemon
-
-      - name: Retain R8 mapping for this exact build
-        uses: actions/upload-artifact@v6
-        with:
-          name: r8-mapping-${{ github.run_number }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Extract version info
         id: version
@@ -108,8 +101,24 @@ jobs:
         run: |
           python3 scripts/verify_apk.py app/build/outputs/apk/release "$ORG_GRADLE_PROJECT_cinevaultArch"
           apk=$(find app/build/outputs/apk/release -name 'CineVault-*.apk' -print -quit)
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          bash scripts/check-signed.sh "$apk"
+
+      - name: Protect paired R8 record
+        env:
+          KEY: ${{ secrets.CINEVAULT_MAPPING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "${#KEY}" -ge 24
+          test -s app/build/outputs/mapping/release/mapping.txt
+          7z a -t7z -mhe=on -p"$KEY" mapping.7z app/build/outputs/mapping/release/mapping.txt build-record.json
+          7z t -p"$KEY" mapping.7z
+      - uses: actions/upload-artifact@v6
+        with:
+          name: encrypted-r8-${{ inputs.architecture }}-b${{ env.CINEVAULT_BUILD_NUMBER }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: mapping.7z
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
