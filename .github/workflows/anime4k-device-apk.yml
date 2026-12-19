@@ -19,14 +19,18 @@ concurrency:
 
 jobs:
   debug-apk:
+    if: github.actor == 'omgaks' && github.ref == 'refs/heads/ci/private-b3-device'
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
-      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
+      CINEVAULT_BUILD_NUMBER: "3"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+        with:
+          ref: e6bc128ec80274205948e76a5516a55878f018fa
+          persist-credentials: false
       - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -45,9 +49,55 @@ jobs:
           text = path.read_text()
           original = 'applicationId = "com.sole.cinevault"'
           assert text.count(original) == 1, "Unexpected application ID configuration"
-          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.anime4ktest"'))
+          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.testb3"'))
           PY
-      - name: Build device-test APK
-        run: bash gradlew assembleDebug --no-daemon
-      - name: Verify device package without distribution
-        run: python3 scripts/verify_apk.py app/build/outputs/apk/debug "$ORG_GRADLE_PROJECT_cinevaultArch"
+      - name: Build and encrypt both b3 debug packages
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = e6bc128ec80274205948e76a5516a55878f018fa
+          cat > "$RUNNER_TEMP/public.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID+zCCAmOgAwIBAgIUO+pN4X0K1gYmWcDq14umbt/UY+gwDQYJKoZIhvcNAQEL
+          BQAwDTELMAkGA1UEAwwCYjMwHhcNMjYxMjE5MDgyOTQyWhcNMjYxMjI0MDgyOTQy
+          WjANMQswCQYDVQQDDAJiMzCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGB
+          AKBz/DkVhipGkam/zN0l+ab13Dbf//cWFoqMY+l3Heuk/0hL6fT0zILXf4drh3EK
+          Hrl1c+5e+gpC8k6Ccs0acvz471uicL8rbZp2ouyUo1FrpXdDgTiCbTt1vyAL8hWn
+          8MYGJ7X3cGs4q7JkO7szEOcArrZKsTclRYrzRGGGIFQ6uJFIMAcoWppmATgVi21h
+          8hu+L0DPsruWlZ5k+FE0VK34bU86AIOZtNQ5hapeNDS38+rUPAv+0MytLXvZK4Yx
+          Qi7Tx9a3bYwfYITunzDb8cB+x1G8zNP6cwXnq/U9/1VzjwPgibPxudVX66BPHqON
+          3HzcxLfeNbwL0jO3dJcAGWq6tKd4Qrvz2kjWrFyTpZnQhCzRmwO0KH1Mx6hla81z
+          GcYrNuv/iYk8+2QYIO48M3Iw7GCfmsQm1RHRDzzDFVWwUH4/6J5b4PhOxc3cQYW0
+          rDtOnBXyrHnA8UU6IyDiOwfWFaZosodl9aEdIhyvMZLAt/S6Dj9fk0SqIU5jgsPR
+          zwIDAQABo1MwUTAdBgNVHQ4EFgQUd9EC2AWcUf0LoN4c4GfRiViWbFkwHwYDVR0j
+          BBgwFoAUd9EC2AWcUf0LoN4c4GfRiViWbFkwDwYDVR0TAQH/BAUwAwEB/zANBgkq
+          hkiG9w0BAQsFAAOCAYEAg00mr05RbTOdifb3tnrPLhlLb3K52DJRA0TB9AlQnMrU
+          fIe+cXOf3sYqPcSrgpuv3kq2U0gAPClb8Ohyqj6WUVWjCcTnKG/1WwryjAYtuExC
+          eVKif65bqFr0aunSEgl2qfFmxfJPtl1Ai+Vdh7/BWnmu157fGYVuwZAerPWDdLd7
+          HPOonXk0S5WsTmd8uhWpogEBIpNT0GDFhDIOqcb2XZS7TNw+zOb5dxoamdo8yKmU
+          clGLvknXZoxhcpnv4UxfLX4BBL4F9fygDgYraTgRJ4XSPSccAJ/e9I/Mp81IML1C
+          mSj/yhgvrRlE9hlZc4cU5mpepfT1PiAXfYN9Fa9wnnqxc7mFV/AWV4wQEa3C7fRQ
+          omsOu5FivLiovevdqhKUtmlXmEO8Lb0wstilnD7k71n8o5dpNjcJYj7cUMj2VOLG
+          I5VCfTwJfKnNC6d0gi30V4iKkmSOCAZk+XNKP7qC+uwNFjF59xgL376XjeU8a/i5
+          ejrpyfLoflzpW0jpeYMB
+          -----END CERTIFICATE-----
+          CERT
+          mkdir protected
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for arch in arm64 universal; do
+            export ORG_GRADLE_PROJECT_cinevaultArch="$arch"
+            bash gradlew :app:assembleDebug
+            dir=app/build/outputs/apk/debug
+            python3 scripts/verify_apk.py "$dir" "$arch"
+            apk="$dir/$(jq -r .file build-record.json)"
+            test "$(jq -r .application build-record.json)" = com.sole.cinevault.testb3
+            "$tools" verify --print-certs "$apk"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "protected/$arch.cms" "$RUNNER_TEMP/public.pem"
+            mv "$apk" "$RUNNER_TEMP/$arch.apk"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: b3-encrypted
+          path: protected/*.cms
+          retention-days: 1
+          if-no-files-found: error
