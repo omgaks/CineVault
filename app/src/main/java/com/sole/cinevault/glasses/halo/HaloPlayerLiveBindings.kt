@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D5-4 — live callback ownership for player integration.
+ * Live callback ownership for player integration.
  *
  * Centralizes the final callback gates used by PlayerPlaybackGestureLayer.
  * It deliberately does not know any device model or fixed window size.

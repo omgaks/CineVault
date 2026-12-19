@@ -135,6 +135,7 @@ internal fun Modifier.appPadTouch(
                 send(pos, pressed = true, moveOnly = !held)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            GlassesTrace.event("halo gesture cancelled")
             HaloRemoteInputSession.publishCancelPress()
             throw cancelled
         }
@@ -159,6 +160,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
     val policy = PadGesturePolicy(start.x / w)
     val ids = initial.map { it.id }
     var level = false
+    var invalidated = false
     var previousSpread = if (playerPad) initialSpread else 0f
     var pinchStarted = false
     val startTime = System.currentTimeMillis()
@@ -177,6 +179,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
         val pressed = event.changes.filter { it.pressed }
         if (playerPad && (initial.size != 2 || pressed.any { it.id !in ids })) {
             scrolling = false
+            invalidated = true
             level = true
         }
         if (scrolling && pressed.size >= 2) {
@@ -231,7 +234,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
         }
     } while (event.changes.fastAny { it.pressed })
 
-    if (level) return
+    if (level) {
+        if (!invalidated) PlayerOutput.commitLevel()
+        return
+    }
     if (started) {
         HaloRemoteInputSession.publishScroll(HaloRemoteInputSession.ScrollPhase.END, 0f, 0f)
     } else if (pinchStarted) {

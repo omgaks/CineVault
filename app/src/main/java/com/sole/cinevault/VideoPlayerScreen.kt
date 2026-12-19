@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import kotlinx.coroutines.flow.first
+
 import com.sole.cinevault.glasses.gestures.HeadGesture
 import com.sole.cinevault.glasses.display.ExternalPlayerCommands
 import com.sole.cinevault.glasses.display.ExternalPlayerHudState
@@ -109,7 +111,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -158,9 +159,33 @@ fun VideoPlayerScreen(
     episodeList: List<VideoWithMetadata>,
     mediaType: String = "local",
     onBack: () -> Unit,
+    onReceiverChanged: (Boolean) -> Unit = {},
     onPlayNext: (VideoWithMetadata) -> Unit
 ) {
     val context = LocalContext.current
+    val castOwner = remember(context) { com.sole.cinevault.casting.CastSessionOwner(context) }
+    val castPhase by castOwner.state.collectAsState()
+    val castReceiver by castOwner.receiverState.collectAsState()
+    val castMovie by castOwner.activeMovie.collectAsState()
+    val castOwnsPlayback = castMovie != null || castPhase in setOf(
+        com.sole.cinevault.casting.CastSessionOwner.Phase.PLAYING,
+        com.sole.cinevault.casting.CastSessionOwner.Phase.PAUSED,
+    )
+    DisposableEffect(castOwner) { onDispose { castOwner.close() } }
+    val dlnaOwner = remember(context) { com.sole.cinevault.network.DlnaForegroundOwner(context) }
+    val dlnaPhase by dlnaOwner.phase.collectAsState()
+    val dlnaReceiverStatus by dlnaOwner.receiverStatus.collectAsState()
+    val dlnaReceiverPosition by dlnaOwner.receiverPosition.collectAsState()
+    val dlnaReceiverAudio by dlnaOwner.receiverAudio.collectAsState()
+    var dlnaActivation by remember(dlnaOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var dlnaPreparing by remember(dlnaOwner) { mutableStateOf(false) }
+    val dlnaOwnsControls = dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING
+    DisposableEffect(dlnaOwner) { onDispose { dlnaActivation?.cancel(); dlnaOwner.close() } }
+    val castBusy = castPhase !in setOf(
+        com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE,
+        com.sole.cinevault.casting.CastSessionOwner.Phase.DISCONNECTED,
+        com.sole.cinevault.casting.CastSessionOwner.Phase.FAILED,
+    )
     val activity = context.findCineActivity()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -177,6 +202,7 @@ fun VideoPlayerScreen(
     // previous/next navigation until the parent supplies a different title.
     var currentVideo by remember(video.path, mediaType) { mutableStateOf(video) }
     var currentMediaType by remember(video.path, mediaType) { mutableStateOf(mediaType) }
+    var castReturnPausedPath by remember { mutableStateOf<String?>(null) }
 
     // FIX: preserve the device's real starting music volume instead of
     // forcing an arbitrary value when CineVault opens.
@@ -268,12 +294,38 @@ fun VideoPlayerScreen(
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(1L) }
     var isPlaying by remember { mutableStateOf(true) }
-    var isVideoEnded by remember { mutableStateOf(false) }
+    var isVideoEnded by remember(currentVideo.path) { mutableStateOf(false) }
     var pendingNextEpisode by remember { mutableStateOf<VideoWithMetadata?>(null) }
     var nextEpisodeCountdown by remember { mutableIntStateOf(0) }
     var showNextEpisodeOverlay by remember { mutableStateOf(false) }
-    var nextEpisodeDismissed by remember { mutableStateOf(false) }
-    var autoPlayEnabled by remember { mutableStateOf(false) }
+    var nextEpisodeDismissed by remember(currentVideo.path) { mutableStateOf(false) }
+    val behavior = remember { com.sole.cinevault.profiles.ProfileStore.prefsFor(context, "receiver_playback") }
+    var autoPlayEnabled by remember { mutableStateOf(behavior.getBoolean("autoplay", false)) }
+    val castFinishedMovie by castOwner.finishedMovie.collectAsState()
+    var castAutoplayHandled by remember(castOwner) {
+        mutableStateOf<com.sole.cinevault.casting.CastSessionOwner.MovieIdentity?>(null)
+    }
+    LaunchedEffect(castFinishedMovie, castMovie) {
+        val completed = castFinishedMovie ?: return@LaunchedEffect
+        if (completed == castMovie && completed == castOwner.activeMovie.value) {
+            recordCompletion(context, completed.path)
+            chromeUi.showControls = true
+        }
+    }
+    LaunchedEffect(castFinishedMovie, autoPlayEnabled, castMovie, episodeList) {
+        val finished = castFinishedMovie
+        if (finished == null) {
+            castAutoplayHandled = null
+        } else if (autoPlayEnabled && finished == castMovie && castAutoplayHandled != finished &&
+            nextPlaylistIndex(episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == finished.path }, episodeList.size) != null) {
+            castAutoplayHandled = finished
+            castOwner.advanceFinishedEpisode(episodeList.map { it.video.path }, finished) { success ->
+                if (!success && castOwner.finishedMovie.value == finished) {
+                    android.widget.Toast.makeText(context, "Next episode unavailable in this sharing scope.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     var hwInfoOpen by remember { mutableStateOf(false) }
     val smartSegmentRepository = remember { SmartSegmentRepository(context.applicationContext) }
     var smartSegmentResult by remember { mutableStateOf(SmartSegmentResult()) }
@@ -320,6 +372,77 @@ fun VideoPlayerScreen(
     )
     val trackSelector = playerRuntime.trackSelector
     val exoPlayer = playerRuntime.player
+    BindRefreshPreference(exoPlayer)
+    val latestEpisodes by rememberUpdatedState(episodeList)
+    val transport = remember(exoPlayer, castOwner, dlnaOwner) {
+        ReceiverTransport({ exoPlayer }, castOwner, dlnaOwner) { latestEpisodes.map { it.video.path } }
+    }
+    DisposableEffect(transport) {
+        CineVaultPlayerHolder.transport = transport
+        onDispose {
+            if (CineVaultPlayerHolder.transport === transport) CineVaultPlayerHolder.transport = null
+        }
+    }
+    val lease = remember(transport) { DestinationLease() }
+    val owner = destination(castOwnsPlayback, dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+    // Save only a pause fence. A recreated Activity has no proof the old receiver stopped.
+    var receiverAtSave by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var restoredReceiver by remember { mutableStateOf(receiverAtSave) }
+    SideEffect {
+        receiverAtSave = owner != PlaybackDestination.LOCAL || restoredReceiver
+        onReceiverChanged(owner != PlaybackDestination.LOCAL)
+    }
+    val remotePath = castMovie?.path ?: currentVideo.path
+    val ticket = lease.bind(owner, remotePath)
+    var lastDlnaPosition by remember(currentVideo.path) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(dlnaReceiverPosition, dlnaPhase) {
+        when (dlnaPhase) {
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING -> lastDlnaPosition = null
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING ->
+                dlnaReceiverPosition?.let { lastDlnaPosition = it.positionMs }
+            com.sole.cinevault.network.DlnaSessionOwner.Phase.FAILED ->
+                if (!transport.remote) lastDlnaPosition?.let {
+                    exoPlayer.pause()
+                    exoPlayer.seekTo(it)
+                    com.sole.cinevault.library.savePlaybackPosition(context, currentVideo.path, it)
+                    lastDlnaPosition = null
+                }
+            else -> Unit
+        }
+    }
+    val recovery by castOwner.recoveryCheckpoint.collectAsState()
+    LaunchedEffect(recovery) {
+        val lost = recovery ?: return@LaunchedEffect
+        if (transport.remote || castOwner.recoveryCheckpoint.value != lost) return@LaunchedEffect
+        com.sole.cinevault.library.savePlaybackPosition(context, lost.movie.path, lost.positionMs)
+        if (java.io.File(currentVideo.path).absolutePath == lost.movie.path) {
+            exoPlayer.pause()
+            exoPlayer.seekTo(lost.positionMs)
+        }
+        chromeUi.showControls = true
+    }
+    LaunchedEffect(ticket, castFinishedMovie) {
+        if (owner == PlaybackDestination.LOCAL) return@LaunchedEffect
+        exoPlayer.pause()
+        pendingNextEpisode = null
+        showNextEpisodeOverlay = false
+        if (castFinishedMovie != null) return@LaunchedEffect
+        while (lease.accepts(ticket, remotePath) && transport.destination == owner) {
+            val position = when (owner) {
+                PlaybackDestination.CAST -> castOwner.receiverState.value?.takeIf {
+                    castOwner.activeMovie.value?.path == remotePath && castOwner.finishedMovie.value == null &&
+                        it.status in setOf(com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING,
+                            com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED)
+                }?.positionMs
+                PlaybackDestination.DLNA -> dlnaOwner.receiverPosition.value?.positionMs
+                else -> null
+            }
+            if (position != null && position > 0) {
+                com.sole.cinevault.library.savePlaybackPosition(context, remotePath, position)
+            }
+            kotlinx.coroutines.delay(5000)
+        }
+    }
     PlayerSeekSupportEffect(context = context, player = exoPlayer, currentVideoPath = currentVideo.path)
 
     // Picture enhancement (GPU filters). Installs its Media3 effect pipeline lazily, only
@@ -349,11 +472,29 @@ fun VideoPlayerScreen(
 
     var localPlayerView by remember { mutableStateOf<PlayerView?>(null) }
     val glasses = rememberPlayerGlassesMode(
+        remoteOutput = when {
+            castOwnsPlayback && dlnaOwnsControls -> "Receiver handover"
+            castOwnsPlayback -> "Google Cast"
+            dlnaOwnsControls -> "DLNA session"
+            castBusy -> "Receiver handover"
+            else -> null
+        },
+        syncMs = audioSyncMs,
+        adjust = { audioSyncMs = it },
         canonicalPlayer = exoPlayer,
         localPlayerView = localPlayerView,
         onBoundPlayerViewChanged = { studioUi.playerView = it },
     )
     val externalDisplay = glasses.display
+    var projectedId by remember(exoPlayer) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(glasses.isActive, externalDisplay.displayId) {
+        if (com.sole.cinevault.glasses.lostLocalDisplay(projectedId, externalDisplay.displayId,
+                transport.remote || castBusy || dlnaOwnsControls, exoPlayer.playWhenReady)) {
+            exoPlayer.pause()
+            com.sole.cinevault.glasses.GlassesTrace.event("display lost · paused local playback")
+        }
+        projectedId = externalDisplay.displayId?.takeIf { glasses.isActive }
+    }
     val showGlassesConnectedHint = glasses.showConnectedHint
 
     val canDownloadExternalSubtitles = currentMediaType.equals("movie", ignoreCase = true) || currentMediaType.equals("tv", ignoreCase = true) || currentMediaType.equals("restricted", ignoreCase = true)
@@ -364,7 +505,17 @@ fun VideoPlayerScreen(
     // Player slicing S3: transient-menu close wiring now lives in one small
     // runtime. The existing PlayerMenuCloseCoordinator remains the single
     // behavioural close contract; this screen only supplies state setters.
+    val subtitleAiUi = remember(currentVideo.path) { PlayerSubtitleAiUiState() }
+    val panelHost = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     val playerMenuCloseCoordinator = rememberPlayerMenuCloseRuntime(
+        closeCompanions = {
+            if (pictureController.panelOpen) pictureController.closePanel()
+            subtitleAiUi.showSpeechSubtitlePanel = false
+            subtitleAiUi.showSubtitleTranslationPanel = false
+            hwInfoOpen = false
+            panelHost?.audioOpen = false
+            com.sole.cinevault.glasses.capture.GlassesCapture.open = false
+        },
         chromeUi = chromeUi,
         coreUi = coreUi,
         driftUi = driftUi,
@@ -378,6 +529,13 @@ fun VideoPlayerScreen(
         onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
     )
 
+    DisposableEffect(panelHost, playerMenuCloseCoordinator) {
+        val close = playerMenuCloseCoordinator::closeAll
+        panelHost?.closePlayerPanels = close
+        onDispose {
+            if (panelHost?.closePlayerPanels === close) panelHost?.closePlayerPanels = null
+        }
+    }
     var pendingSrtUri by remember { mutableStateOf<Uri?>(null) }
 
     // Slice 62: playback session actions, sleep ticking, navigation, and
@@ -437,19 +595,19 @@ fun VideoPlayerScreen(
         VoicePlayerController(
             apply = { command ->
                 when (command) {
-                    VoiceCommand.Play -> { exoPlayer.play(); "Playing" }
-                    VoiceCommand.Pause -> { exoPlayer.pause(); "Paused" }
-                    VoiceCommand.Mute -> { voiceMuted = true; exoPlayer.volume = 0f; "Muted" }
-                    VoiceCommand.Unmute -> { voiceMuted = false; exoPlayer.volume = 1f; "Sound on" }
-                    VoiceCommand.NextEpisode -> { playbackNavigationCoordinator.playNext(); "Next" }
-                    VoiceCommand.PreviousEpisode -> { playbackNavigationCoordinator.playPrevious(); "Previous" }
+                    VoiceCommand.Play -> { if (!transport.play()) exoPlayer.play(); "Playing" }
+                    VoiceCommand.Pause -> { if (!transport.pause()) exoPlayer.pause(); "Paused" }
+                    VoiceCommand.Mute -> { if (!transport.mute(true)) { voiceMuted = true; exoPlayer.volume = 0f }; "Muted" }
+                    VoiceCommand.Unmute -> { if (!transport.mute(false)) { voiceMuted = false; exoPlayer.volume = 1f }; "Sound on" }
+                    VoiceCommand.NextEpisode -> { if (!transport.episode(1)) playbackNavigationCoordinator.playNext(); "Next" }
+                    VoiceCommand.PreviousEpisode -> { if (!transport.episode(-1)) playbackNavigationCoordinator.playPrevious(); "Previous" }
                     VoiceCommand.SubtitlesOn -> { coreUi.subtitlesEnabled = true; "Subtitles on" }
                     VoiceCommand.SubtitlesOff -> { coreUi.subtitlesEnabled = false; "Subtitles off" }
                     VoiceCommand.FitScreen -> { gestureUi.isZoomMode = false; "Fit to screen" }
                     VoiceCommand.FillScreen -> { gestureUi.isZoomMode = true; "Fill the screen" }
                     VoiceCommand.ExitPlayer -> { latestOnBack(); "Closed" }
                     is VoiceCommand.SkipSeconds -> {
-                        exoPlayer.seekTo(seekTargetMs(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L), command.seconds * 1000L))
+                        if (!transport.skip(command.seconds * 1000L)) exoPlayer.seekTo(seekTargetMs(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L), command.seconds * 1000L))
                         val at = formatListened(exoPlayer.currentPosition)
                         if (command.seconds >= 0) "Skipped forward ${command.seconds} seconds (now $at)" else "Skipped back ${-command.seconds} seconds (now $at)"
                     }
@@ -504,12 +662,14 @@ fun VideoPlayerScreen(
         isOriginalSubtitle: Boolean = true,
         resetSubtitleTiming: Boolean = isOriginalSubtitle,
         forceRebuild: Boolean = false,
+        autoplay: Boolean = true,
     ) = playbackNavigationCoordinator.playCurrentVideoWithSubtitle(
         subtitleUri,
         resumePosition,
         isOriginalSubtitle,
         resetSubtitleTiming,
         forceRebuild,
+        autoplay,
     )
 
     fun replaySubtitlePreservingTiming(resumePosition: Long) {
@@ -606,12 +766,16 @@ fun VideoPlayerScreen(
                 .build()
         },
         playVideoWithSubtitle = { subtitleUri, resumePosition, isOriginalSubtitle, resetSubtitleTiming ->
+            val pauseOnReturn = castReturnPausedPath == currentVideo.path
             playCurrentVideoWithSubtitle(
                 subtitleUri = subtitleUri,
                 resumePosition = resumePosition,
                 isOriginalSubtitle = isOriginalSubtitle,
                 resetSubtitleTiming = resetSubtitleTiming,
+                autoplay = allowHostStart(pauseOnReturn, restoredReceiver, transport.remote),
             )
+            restoredReceiver = false
+            if (pauseOnReturn) castReturnPausedPath = null
         },
         getCurrentSafeResumePosition = {
             playerSafeResumePosition(exoPlayer.currentPosition)
@@ -651,6 +815,7 @@ fun VideoPlayerScreen(
     // lives in one runtime-effects host. VideoPlayerScreen still owns the UI
     // state; this helper owns the Compose side-effect cluster around the player.
     PlayerRuntimeEffects(
+        receiverOwnsPlayback = owner != PlaybackDestination.LOCAL,
         context = context,
         activity = activity,
         scope = scope,
@@ -661,7 +826,7 @@ fun VideoPlayerScreen(
         currentMediaType = currentMediaType,
         isStreamMedia = isStreamMedia,
         episodeList = episodeList,
-        autoPlayEnabled = autoPlayEnabled,
+        autoPlayEnabled = autoPlayEnabled && !nextEpisodeDismissed,
         errorRetryCount = playbackHealth.errorRetryCount,
         playbackEngineMode = playbackRecovery.engineMode,
         softwareFallbackAvailable = playbackRecovery.softwareFallbackAvailable,
@@ -710,7 +875,13 @@ fun VideoPlayerScreen(
         onBufferingChanged = { playbackHealth.isBuffering = it },
         onErrorRetryCountChanged = { playbackHealth.errorRetryCount = it },
         onPlayerErrorMessageChanged = { playbackHealth.playerErrorMessage = it },
-        onVideoEndedChanged = { isVideoEnded = it },
+        onVideoEndedChanged = { ended ->
+            if (!ended && isVideoEnded) {
+                pendingNextEpisode = null
+                showNextEpisodeOverlay = false
+            }
+            isVideoEnded = ended
+        },
         onPlayingChanged = {
             isPlaying = it
             if (it) {
@@ -838,7 +1009,6 @@ fun VideoPlayerScreen(
 
     // Slice 68: Speech-to-Subs / translation presentation state and generated
     // subtitle refresh state now live together in one per-video AI state holder.
-    val subtitleAiUi = remember(currentVideo.path) { PlayerSubtitleAiUiState() }
 
     // Slice 52: generated subtitle / Speech-to-Subs / AI Translation runtime
     // orchestration now lives outside the giant player composable. The player
@@ -898,6 +1068,9 @@ fun VideoPlayerScreen(
     // Slice 61: playlist navigation, Smart Segment runtime, credits-driven
     // next-episode triggering, and countdown completion now live together.
     val episodeRuntime = rememberPlayerEpisodeRuntime(
+        allowAutoplay = autoPlayEnabled && !nextEpisodeDismissed && !castBusy && !dlnaOwnsControls,
+        canAdvance = { !transport.remote && autoPlayEnabled && !nextEpisodeDismissed && showNextEpisodeOverlay &&
+            pendingNextEpisode != null && exoPlayer.playerError == null },
         smartSegmentRepository = smartSegmentRepository,
         currentVideo = currentVideo,
         episodeList = episodeList,
@@ -924,12 +1097,17 @@ fun VideoPlayerScreen(
         onPlayNext = onPlayNext,
     )
     val currentMeta = episodeRuntime.currentMeta
-    LaunchedEffect(currentVideo.path, currentMeta?.genres) {
-        pictureController.bindVideo(
-            path = currentVideo.path,
-            fileName = currentVideo.name,
-            genres = currentMeta?.genres.orEmpty(),
-        )
+    val libraryRows = panelHost?.library?.value
+    val pictureMeta = remember(currentVideo.path, libraryRows, currentMeta) {
+        libraryRows?.firstOrNull { it.video.path == currentVideo.path }
+            ?: currentMeta?.takeIf { it.video.path == currentVideo.path }
+    }
+    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
+        pictureController.bindVideo(currentVideo.path, com.sole.cinevault.picture.PictureContentDetector.classify(
+            currentVideo.name, pictureMeta?.title.orEmpty(), pictureMeta?.genres.orEmpty(),
+            pictureMeta?.type.orEmpty(), pictureMeta?.tmdbId, pictureMeta?.originalLanguage,
+            pictureMeta?.metadataKeywords.orEmpty(),
+        ))
     }
     val activeSmartSegment = episodeRuntime.activeSmartSegment
     val exactSceneSegment = episodeRuntime.exactSceneSegment
@@ -969,17 +1147,54 @@ fun VideoPlayerScreen(
             .onKeyEvent { event ->
                 if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
                 val code = event.nativeKeyEvent.keyCode
+                if (dlnaOwnsControls && (code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                    code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
+                    code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE)) {
+                    if (code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE) {
+                        dlnaReceiverAudio?.muted?.let { muted -> dlnaOwner.setMute(!muted) { } }
+                    } else {
+                        dlnaReceiverAudio?.volume?.let { volume ->
+                            val target = (volume + if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) 5 else -5).coerceIn(0, 100)
+                            dlnaOwner.setVolume(target) { accepted ->
+                                if (accepted) chromeUi.showVolumeCircle = true
+                            }
+                        }
+                    }
+                    return@onKeyEvent true
+                }
                 when (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen)) {
                     RemoteKeyAction.TOGGLE_PLAY -> {
-                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        if (dlnaOwnsControls) {
+                            when (dlnaReceiverStatus) {
+                                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                                com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                                else -> Unit
+                            }
+                        } else if (castOwnsPlayback) {
+                            when (castReceiver?.status) {
+                                com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING -> castOwner.remotePause()
+                                com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PAUSED -> castOwner.remotePlay()
+                                else -> Unit
+                            }
+                        } else if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                         true
                     }
-                    RemoteKeyAction.PLAY -> { exoPlayer.play(); true }
-                    RemoteKeyAction.PAUSE -> { exoPlayer.pause(); true }
+                    RemoteKeyAction.PLAY -> { if (dlnaOwnsControls) dlnaOwner.play { } else if (castOwnsPlayback) castOwner.remotePlay() else exoPlayer.play(); true }
+                    RemoteKeyAction.PAUSE -> { if (dlnaOwnsControls) dlnaOwner.pause { } else if (castOwnsPlayback) castOwner.remotePause() else exoPlayer.pause(); true }
                     RemoteKeyAction.SEEK_BACK, RemoteKeyAction.SEEK_FORWARD -> {
                         val sign = if (remoteKeyAction(code, chromeUi.showControls, remoteKeysMenuOpen) ==
                             RemoteKeyAction.SEEK_BACK) -1L else 1L
-                        exoPlayer.seekTo(
+                        if (dlnaOwnsControls) {
+                            dlnaReceiverPosition?.let { remote ->
+                                remote.durationMs?.takeIf { it > 0L }?.let { total ->
+                                    dlnaOwner.seek(seekTargetMs(remote.positionMs, total, sign * remoteSeekStepMs(code))) { }
+                                }
+                            }
+                        } else if (castOwnsPlayback) {
+                            castReceiver?.let { remote ->
+                                castOwner.remoteSeek(seekTargetMs(remote.positionMs, remote.durationMs ?: 0L, sign * remoteSeekStepMs(code)))
+                            }
+                        } else exoPlayer.seekTo(
                             seekTargetMs(
                                 exoPlayer.currentPosition,
                                 exoPlayer.duration.coerceAtLeast(0L),
@@ -1082,32 +1297,20 @@ fun VideoPlayerScreen(
             sleepMenu = chromeUi.showSleepMenu,
             srtBrowser = chromeUi.showSrtBrowser,
         )
-        SideEffect { remoteKeysMenuOpen = transientUiSnapshot.needsDismissLayer }
+        val panelVisible = transientUiSnapshot.needsDismissLayer || hwInfoOpen || pictureController.panelOpen
+        BackHandler(enabled = panelVisible && !subtitleAiUi.showSpeechSubtitlePanel &&
+            !subtitleAiUi.showSubtitleTranslationPanel) { playerMenuCloseCoordinator.closeAll() }
+        SideEffect { remoteKeysMenuOpen = panelVisible }
         if (glasses.isActive) SideEffect {
-            com.sole.cinevault.glasses.PlayerOutput.panelOpen = transientUiSnapshot.needsDismissLayer || hwInfoOpen
+            com.sole.cinevault.glasses.PlayerOutput.panelOpen = panelVisible
         }
 
-        // G6B-4: head gestures are deliberately active only during an
-        // external-display glasses session. The detector itself refuses to
-        // use the tablet/phone's own rotation sensor, so these actions never
-        // fire from moving the controller device.
-        rememberHeadGestureDetector(
-            enabled = glasses.isActive,
-        ) { gesture ->
-            when (gesture) {
-                HeadGesture.NOD -> {
-                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                }
-
-                HeadGesture.SHAKE -> {
-                    if (transientUiSnapshot.needsDismissLayer) {
-                        playerMenuCloseCoordinator.closeAll()
-                    } else {
-                        val nextVisible = !chromeUi.showControls
-                        chromeUi.showControls = nextVisible
-                        chromeUi.showTopBar = nextVisible
-                    }
-                }
+        val nodEnabled = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.nodEnabled == true &&
+            glasses.isActive && !castBusy && !dlnaOwnsControls
+        val nod = remember(nodEnabled, currentVideo.path) { com.sole.cinevault.glasses.DoubleNod() }
+        rememberHeadGestureDetector(enabled = nodEnabled) { gesture ->
+            if (gesture == HeadGesture.NOD && !transport.remote && nod.accept(android.os.SystemClock.elapsedRealtime())) {
+                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
             }
         }
 
@@ -1135,8 +1338,8 @@ fun VideoPlayerScreen(
         }
 
         // Let the glasses controls drive this player screen (back, next/previous, subtitles).
-        val latestPlayNext by rememberUpdatedState { playbackNavigationCoordinator.playNext() }
-        val latestPlayPrevious by rememberUpdatedState { playbackNavigationCoordinator.playPrevious() }
+        val latestPlayNext by rememberUpdatedState { if (!transport.episode(1)) playbackNavigationCoordinator.playNext() }
+        val latestPlayPrevious by rememberUpdatedState { if (!transport.episode(-1)) playbackNavigationCoordinator.playPrevious() }
         DisposableEffect(Unit) {
             ExternalPlayerCommands.back = { latestOnBack() }
             ExternalPlayerCommands.next = { latestPlayNext() }
@@ -1163,6 +1366,32 @@ fun VideoPlayerScreen(
         }
 
         PlayerPlaybackGestureLayer(
+            dlnaActive = dlnaOwnsControls,
+            dlnaVolume = dlnaReceiverAudio?.volume,
+            onDlnaVolume = { target ->
+                if (!dlnaOwner.setVolume(target) { accepted ->
+                    if (accepted) chromeUi.showVolumeCircle = true
+                    else Toast.makeText(context, "TV volume command failed", Toast.LENGTH_SHORT).show()
+                }) Toast.makeText(context, "TV volume unavailable or busy", Toast.LENGTH_SHORT).show()
+            },
+            onDlnaSeekBy = { delta ->
+                val remote = dlnaReceiverPosition
+                val total = remote?.durationMs
+                if (remote == null || total == null || total <= 0L ||
+                    !dlnaOwner.seek(seekTargetMs(remote.positionMs, total, delta)) { success ->
+                        if (!success) Toast.makeText(context, "TV seek not confirmed", Toast.LENGTH_SHORT).show()
+                    }) Toast.makeText(context, "TV seek unavailable or busy", Toast.LENGTH_SHORT).show()
+            },
+            onDlnaToggle = {
+                when (dlnaReceiverStatus) {
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                    com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                    else -> Unit
+                }
+            },
+            castOwner = castOwner,
+            castActive = castOwnsPlayback,
+            castReceiver = castReceiver,
             context = context,
             activity = activity,
             player = exoPlayer,
@@ -1255,8 +1484,8 @@ fun VideoPlayerScreen(
             hudSize = playerLayout.hudSize,
             showBrightnessCircle = chromeUi.showBrightnessCircle,
             brightnessPercent = chromeUi.brightnessPercent,
-            showVolumeCircle = chromeUi.showVolumeCircle,
-            volumePercent = chromeUi.volumePercent,
+            showVolumeCircle = chromeUi.showVolumeCircle && (!dlnaOwnsControls || dlnaReceiverAudio?.volume != null),
+            volumePercent = if (dlnaOwnsControls) dlnaReceiverAudio?.volume ?: 0 else if (castOwnsPlayback) castReceiver?.volume?.let { (it * 100).toInt() } ?: 0 else chromeUi.volumePercent,
             edgeSwipeHint = gestureUi.edgeSwipeHint,
             showGlassesConnectedHint = showGlassesConnectedHint,
             showBufferingSpinner = playbackHealth.showBufferingSpinner,
@@ -1318,7 +1547,7 @@ fun VideoPlayerScreen(
                 onSleepSelected = { playerSessionActionsCoordinator.setSleepTimer(it) },
                 onDismissSleepMenu = { chromeUi.showSleepMenu = false },
             )
-    
+
             PlayerSubtitleSelectionAndAcquisitionSurfaces(
                 context = context,
                 player = exoPlayer,
@@ -1366,7 +1595,9 @@ fun VideoPlayerScreen(
                 subtitleSyncTools = subtitleSyncTools,
                 onPendingSrtUriChanged = { pendingSrtUri = it },
                 onShowSrtBrowserChanged = { chromeUi.showSrtBrowser = it },
-                onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
+                onShowAudioSelectorChanged = {
+                    if (it && transport.remote) PlayerConnectUi.visible = true else chromeUi.showAudioSelector = it
+                },
                 onAudioSyncMsChanged = { audioSyncMs = it },
                 onAudioMenuInteraction = { menuTouchKey++ },
                 onShowControlsChanged = { chromeUi.showControls = it },
@@ -1385,12 +1616,38 @@ fun VideoPlayerScreen(
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
         PlayerMainControlsChrome(
+            onDlnaSeek = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                { target ->
+                    val accepted = dlnaOwner.seek(target) { success ->
+                        if (!success) android.widget.Toast.makeText(context, "TV seek rejected", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    if (!accepted) android.widget.Toast.makeText(context, "TV seek unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } else null,
+            onDlnaPlayPause = if (dlnaPreparing || dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING ||
+                dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                {
+                    if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                        when (dlnaReceiverStatus) {
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING -> dlnaOwner.pause { }
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PAUSED -> dlnaOwner.play { }
+                            else -> Unit
+                        }
+                    }
+                    Unit
+                }
+            } else null,
+            dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+                com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
+            dlnaStatus = dlnaReceiverStatus,
+            castOwner = castOwner,
+            castActive = castOwnsPlayback,
             context = context,
             activity = activity,
             player = exoPlayer,
             haptics = haptics,
-            currentMeta = currentMeta,
-            currentTitle = if (isStreamMedia) currentVideo.name else cleanVideoTitle(currentVideo.path),
+            currentMeta = if (castOwnsPlayback && castMovie?.path != currentVideo.path) null else currentMeta,
+            currentTitle = if (castOwnsPlayback) castMovie?.title ?: currentVideo.name else if (isStreamMedia) currentVideo.name else cleanVideoTitle(currentVideo.path),
             currentVideoPath = currentVideo.path,
             isStreamMedia = isStreamMedia,
             isCurrentTvShow = isCurrentTvShow,
@@ -1432,8 +1689,8 @@ fun VideoPlayerScreen(
             exactSceneSegment = exactSceneSegment,
             creditsSegment = creditsSegment,
             smartSegmentResult = smartSegmentResult,
-            position = position,
-            duration = duration,
+            position = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverPosition?.positionMs ?: -1L else if (castOwnsPlayback) castReceiver?.positionMs ?: 0L else position,
+            duration = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverPosition?.durationMs ?: 0L else if (castOwnsPlayback) castReceiver?.durationMs ?: 0L else duration,
             previewBitmap = gestureUi.previewBitmap,
             previewPosition = gestureUi.previewPosition,
             getPreviewPosition = { gestureUi.previewPosition },
@@ -1444,10 +1701,21 @@ fun VideoPlayerScreen(
             scale = playerLayout.scale,
             smallButton = playerLayout.smallButton,
             playButton = playerLayout.playButton,
-            isPlaying = isPlaying,
-            isVideoEnded = isVideoEnded,
-            showPrevNextButtons = showPrevNextButtons,
-            hasNextVideo = hasNextVideo,
+            isPlaying = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) dlnaReceiverStatus == com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING else if (castOwnsPlayback) castReceiver?.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING else isPlaying,
+            isVideoEnded = if (castOwnsPlayback) castFinishedMovie != null else !dlnaOwnsControls && isVideoEnded,
+            showPrevNextButtons = if (castOwnsPlayback) episodeList.any { java.io.File(it.video.path).absolutePath == castMovie?.path } && episodeList.size > 1 else showPrevNextButtons,
+            hasNextVideo = if (castOwnsPlayback) episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path }.let { it >= 0 && it < episodeList.lastIndex } else hasNextVideo,
+            hasCastPrevious = castOwnsPlayback && episodeList.indexOfFirst { java.io.File(it.video.path).absolutePath == castMovie?.path } > 0,
+            onCastPrevious = {
+                castOwner.navigateEpisode(episodeList.map { it.video.path }, -1) { success ->
+                    if (!success) android.widget.Toast.makeText(context, "Previous episode is unavailable in the current Cast sharing scope.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onCastNext = {
+                castOwner.navigateEpisode(episodeList.map { it.video.path }, 1) { success ->
+                    if (!success) android.widget.Toast.makeText(context, "Next episode is unavailable in the current Cast sharing scope.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
             autoPlayEnabled = autoPlayEnabled,
             diagnostics = playbackRecovery.playbackDiagnosticsSnapshot,
             hwLabel = when (playbackRecovery.activeVideoDecoderStatus.kind) {
@@ -1458,7 +1726,9 @@ fun VideoPlayerScreen(
             hwNeedsAttention = shouldShowPlaybackStatusPill(playbackRecovery.playbackDiagnosticsSnapshot),
             hwSoftware = playbackRecovery.activeVideoDecoderStatus.kind == ActiveVideoDecoderKind.SOFTWARE,
             onHwClick = {
-                hwInfoOpen = !hwInfoOpen
+                val opening = !hwInfoOpen
+                playerMenuCloseCoordinator.closeAll()
+                hwInfoOpen = opening
                 com.sole.cinevault.glasses.GlassesTrace.event(
                     "video info=$hwInfoOpen state=${exoPlayer.playbackState} surface=${localPlayerView?.isAttachedToWindow}")
             },
@@ -1481,6 +1751,10 @@ fun VideoPlayerScreen(
                 pendingNextEpisode = null
                 nextEpisodeCountdown = 0
                 nextEpisodeDismissed = true
+                if (isVideoEnded && !transport.remote) {
+                    exoPlayer.pause()
+                    exoPlayer.seekTo(0L)
+                }
                 chromeUi.showControls = true
             },
             onPositionChanged = { position = it },
@@ -1492,11 +1766,30 @@ fun VideoPlayerScreen(
                 }
                 isVideoEnded = ended
             },
-            onAutoPlayEnabledChanged = { autoPlayEnabled = it },
-            onShowAudioSelectorChanged = { chromeUi.showAudioSelector = it },
+            onAutoPlayEnabledChanged = {
+                autoPlayEnabled = it
+                if (it) nextEpisodeDismissed = false
+                behavior.edit().putBoolean("autoplay", it).apply()
+                if (!it) {
+                    pendingNextEpisode = null
+                    showNextEpisodeOverlay = false
+                    if (isVideoEnded && !transport.remote) {
+                        exoPlayer.pause()
+                        exoPlayer.seekTo(0L)
+                    }
+                }
+            },
+            onShowAudioSelectorChanged = {
+                    if (it && transport.remote) PlayerConnectUi.visible = true else chromeUi.showAudioSelector = it
+                },
             onMenuTouch = { menuTouchKey++ },
             onAudioCenterMeasured = { audioIconX = it },
-            onAudioFxClick = {
+            onAudioFxClick = panel@{
+                if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 val wasOpen = showAudioFxDashboard
                 playerMenuCloseCoordinator.closeAll()
                 showAudioFxDashboard = !wasOpen
@@ -1509,7 +1802,12 @@ fun VideoPlayerScreen(
                 }
                 menuTouchKey++
             },
-            onSubtitleClick = {
+            onSubtitleClick = panel@{
+                if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 val wasOpen = showSubtitleDock ||
                     showSubtitleBloom ||
                     trackUi.showSelector ||
@@ -1526,7 +1824,12 @@ fun VideoPlayerScreen(
                 }
                 menuTouchKey++
             },
-            onSubtitleLongClick = {
+            onSubtitleLongClick = panel@{
+                if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
+                    PlayerConnectUi.visible = true
+                    return@panel
+                }
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 playerMenuCloseCoordinator.closeAll()
                 showSubtitleDock = true
@@ -1566,16 +1869,142 @@ fun VideoPlayerScreen(
                     },
                 )
             }
-    
+
             PlayerConnectWindow(
+                hostPlayer = exoPlayer,
+                sessionOwner = castOwner,
+                compatibility = if (PlayerConnectUi.visible) receiverDetails(exoPlayer, currentVideo.path,
+                    !isStreamMedia && !isRestrictedFolderMedia && !com.sole.cinevault.profiles.ParentalPolicy.isKids) else null,
+                dlnaMuted = dlnaReceiverAudio?.muted,
+                onDlnaMute = { muted ->
+                    if (!dlnaOwner.setMute(muted) { success ->
+                        if (!success) Toast.makeText(context, "TV mute rejected", Toast.LENGTH_SHORT).show()
+                    }) Toast.makeText(context, "TV mute unavailable or busy", Toast.LENGTH_SHORT).show()
+                },
+                dlnaReceiverStatus = dlnaReceiverStatus,
+                dlnaPhase = if (dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING)
+                    com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING else dlnaPhase,
+                onStopDlna = {
+                    if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
+                        val checkpoint = dlnaOwner.receiverPosition.value?.positionMs ?: lastDlnaPosition
+                        val resume = dlnaOwner.receiverStatus.value ==
+                            com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.PLAYING
+                        val returningPath = currentVideo.path
+                        val returningProfile = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
+                        dlnaOwner.returnToDevice { confirmed ->
+                            if (CineVaultPlayerHolder.currentPlayer === exoPlayer && !transport.remote &&
+                                returningPath == currentVideo.path && returningProfile == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision) {
+                                exoPlayer.pause()
+                                checkpoint?.let { exoPlayer.seekTo(it.coerceAtLeast(0)) }
+                                if (mayResumeAfterStop(confirmed, resume, checkpoint, activity?.hasWindowFocus() == true)) {
+                                    exoPlayer.play()
+                                }
+                                if (!confirmed) android.widget.Toast.makeText(context,
+                                    "Sharing ended. Confirm TV playback stopped before resuming.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        dlnaActivation?.cancel()
+                        dlnaOwner.stop()
+                    }
+                },
+                onStartDlna = { renderer ->
+                    if (!castBusy && !dlnaPreparing && dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                        dlnaPhase != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING) {
+                    dlnaPreparing = true
+                    val path = currentVideo.path
+                    val title = currentVideo.name
+                    val profileRevision = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
+                    dlnaActivation = scope.launch {
+                        try {
+                            val nearby = com.sole.cinevault.network.CineVaultNearbyRuntime.get(context)
+                            val catalogue = nearby.availableCastMedia()
+                            val privacy = nearby.castPrivacyPredicate(profileRevision)
+                            if (profileRevision == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision && currentVideo.path == path && castOwner.state.value in setOf(com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE, com.sole.cinevault.casting.CastSessionOwner.Phase.FAILED, com.sole.cinevault.casting.CastSessionOwner.Phase.DISCONNECTED) &&
+                                dlnaOwner.start(renderer, catalogue, path, title, exoPlayer.currentPosition.coerceAtLeast(0),
+                                    exoPlayer.playWhenReady, privacy)) {
+                                val phase = kotlinx.coroutines.withTimeoutOrNull(60000L) {
+                                    dlnaOwner.phase.first {
+                                        it != com.sole.cinevault.network.DlnaSessionOwner.Phase.PREPARING
+                                    }
+                                }
+                                if (phase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING &&
+                                    currentVideo.path == path) {
+                                    exoPlayer.pause()
+                                } else {
+                                    dlnaOwner.stop()
+                                    android.widget.Toast.makeText(context, "Unable to hand over movie to TV.", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            dlnaOwner.stop()
+                            throw cancelled
+                        } catch (_: Exception) {
+                            dlnaOwner.stop()
+                            android.widget.Toast.makeText(context, "Unable to prepare DLNA playback.", android.widget.Toast.LENGTH_SHORT).show()
+                        } finally {
+                            dlnaPreparing = false
+                        }
+                    }
+                    }
+                },
                 isLandscape = playerLayout.isLandscape,
                 railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
                 keepControlsVisible = { chromeUi.showControls = true },
+                currentPlayback = {
+                    CastPlayerSnapshot(currentVideo.path, exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.playWhenReady)
+                },
+                onCastConfirmed = { path ->
+                    if (currentVideo.path == path) exoPlayer.pause()
+                },
+                onReturnToLocal = { path, snapshot ->
+                    val sourcePath = currentVideo.path
+                    val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+                    val generation = castOwner.sessionRevision
+                    if (currentVideo.path != path) {
+                        scope.launch {
+                            val target = withContext(Dispatchers.IO) {
+                                val hiddenPaths = loadSecretVideoPaths(context)
+                                val hiddenFolders = loadSecretFolderPaths(context)
+                                loadLibraryCache(context)?.videos.orEmpty().firstOrNull {
+                                    java.io.File(it.video.path).absolutePath == path &&
+                                        java.io.File(it.video.path).isFile &&
+                                        !isRestrictedFolderItem(it) && !isSecretItem(it, hiddenPaths, hiddenFolders)
+                                }
+                            }
+                            if (!sameReturnTarget(generation, castOwner.sessionRevision, sourcePath, currentVideo.path,
+                                    profile, com.sole.cinevault.profiles.ProfileStore.activeProfileId(), transport.remote) ||
+                                CineVaultPlayerHolder.currentPlayer !== exoPlayer) return@launch
+                            if (target != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+                                if (snapshot.positionMs > 0L) savePlaybackPosition(context, target.video.path, snapshot.positionMs)
+                                else clearPlaybackPosition(context, target.video.path)
+                                exoPlayer.pause()
+                                playerRuntime.decoderSelector.engineMode = PlaybackEngineMode.HARDWARE
+                                playbackRecovery.resetForNewVideo()
+                                castReturnPausedPath = if (mayResumeAfterStop(true,
+                                    snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING,
+                                    snapshot.positionMs, activity?.hasWindowFocus() == true)) null else target.video.path
+                                currentMediaType = target.type
+                                currentVideo = target.video
+                                onPlayNext(target)
+                            } else {
+                                Toast.makeText(context, "The television movie is no longer available locally.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        exoPlayer.seekTo(snapshot.positionMs)
+                        if (mayResumeAfterStop(true,
+                                snapshot.status == com.sole.cinevault.casting.CastSessionOwner.ReceiverStatus.PLAYING,
+                                snapshot.positionMs, activity?.hasWindowFocus() == true)) {
+                            exoPlayer.play()
+                        } else exoPlayer.pause()
+                    }
+                },
             )
-    
+
             // Picture enhancement panel (draws nothing while closed).
             PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
-    
+
             // Slice 60: all non-main-control overlay surfaces are now hosted
             // together: lock/Auto-Sync/delete feedback, Subtitle Studio surfaces,
             // and the AI subtitle panels. State remains owned by this screen.
@@ -1653,7 +2082,7 @@ fun VideoPlayerScreen(
                 onPendingDualAiLanguageChanged = { pendingDualAiLanguage = it },
                 onDualSecondaryColorHexChanged = { dualSecondaryColorHex = it },
             )
-    
+
             PlaybackInfoOverlayHost(
                 snapshot = playbackRecovery.playbackDiagnosticsSnapshot,
                 compatibilityRecorder = playbackCompatibilityRecorder,

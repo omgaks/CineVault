@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D5-3 — live player input bridge.
+ * Live player input bridge.
  *
  * Converts the D5 capability policy and D5-2 ownership router into simple
  * booleans/callback gates that PlayerPlaybackGestureLayer can consume without

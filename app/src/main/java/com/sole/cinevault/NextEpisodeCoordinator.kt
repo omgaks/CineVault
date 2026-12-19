@@ -19,11 +19,13 @@ class NextEpisodeCoordinator(
     private val setCurrentMediaType: (String) -> Unit,
     private val setCurrentVideo: (VideoFile) -> Unit,
     private val onPlayNext: (VideoWithMetadata) -> Unit,
+    private val canAdvance: () -> Boolean = { true },
 ) {
     fun shouldRunCountdown(): Boolean =
         getShowNextEpisodeOverlay() && getPendingNextEpisode() != null
 
     fun playPendingNextEpisode() {
+        if (!canAdvance() || !getShowNextEpisodeOverlay()) return
         val next = getPendingNextEpisode() ?: return
 
         setShowNextEpisodeOverlay(false)

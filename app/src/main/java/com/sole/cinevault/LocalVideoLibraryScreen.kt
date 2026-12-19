@@ -6,7 +6,6 @@ import com.sole.cinevault.smb.*
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -376,13 +375,11 @@ fun LocalVideoLibraryScreen(
         } catch (_: Exception) { null }
     }
 
+    val deletion = com.sole.cinevault.glasses.display.rememberDeletionPrompt()
     fun deleteVideoFile(item: VideoWithMetadata) {
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
-        AlertDialog.Builder(context)
-            .setTitle("Delete File")
-            .setMessage("Delete \"${item.title}\"?\n\nThis cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+        deletion(item.title) {
                 // FIX: this used to unconditionally do File(item.video.path)
                 // and a MediaStore DATA-column lookup, both of which only
                 // make sense for a real local filesystem path — a
@@ -445,8 +442,7 @@ fun LocalVideoLibraryScreen(
                 }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+
     }
 
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -530,7 +526,13 @@ fun LocalVideoLibraryScreen(
     val copyCounts = remember(foldPlan) { foldPlan.groupsByMain.mapValues { it.value.size } }
 
     val searching = searchQuery.isNotBlank() || searchFilters.anyOn
-    val searchResults = remember(foldedVideos, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths) {
+    val completedPaths by produceState<Set<String>>(emptySet(), foldedVideos, CompletedTitles.revision,
+        com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
+        value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            CompletedTitles.matches(context, foldedVideos.map { it.video.path })
+        }
+    }
+    val searchResults = remember(foldedVideos, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths, completedPaths) {
         if (!searching) emptyList() else {
             val scored = foldedVideos.mapNotNull { v ->
                 val hit = if (searchQuery.isBlank()) SearchHit(SearchMatch.Title, 0) else searchDocument(
@@ -549,7 +551,7 @@ fun LocalVideoLibraryScreen(
                     isFilm = v.type.equals("movie", ignoreCase = true),
                     rating = v.rating,
                     fileName = v.video.name,
-                    watched = v.video.path in watchedPaths,
+                    watched = v.video.path in watchedPaths || v.video.path in completedPaths,
                     favourite = favoritePaths.contains(v.video.path)
                 )
                 if (ok) v to hit else null

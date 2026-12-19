@@ -11,14 +11,15 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.sole.cinevault.glasses.ExternalDisplayInfo
 
 /**
- * D7-3 — live owner for the shared external CineVault renderer.
+ * Live owner for the shared external CineVault renderer.
  *
  * This activates the existing unified renderer/lifecycle stack. It creates no
  * second player, subtitle tree, FFmpeg path, studio, navigation stack, or
  * glasses-specific feature UI.
  */
 @Composable
-fun rememberSharedCineVaultExternalRuntime(
+internal fun rememberSharedCineVaultExternalRuntime(
+    session: com.sole.cinevault.glasses.AppGlassesSession,
     activity: Activity?,
     externalDisplay: ExternalDisplayInfo,
     enabled: Boolean,
@@ -30,8 +31,8 @@ fun rememberSharedCineVaultExternalRuntime(
         )
     }
 
-    val renderer = remember(activity) {
-        CineVaultExternalComposeRenderer(activity)
+    val renderer = remember(activity, session) {
+        CineVaultExternalComposeRenderer(activity, session)
     }
     val runtime = remember(renderer) {
         UnifiedGlassesDisplayRuntime(renderer)

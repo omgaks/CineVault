@@ -99,4 +99,13 @@ class HaloPlayerGestureRouterTest {
         assertEquals(0.20f, HaloPlayerGestureGeometry.SIDE_FRACTION)
         assertEquals(0.50f, HaloPlayerGestureGeometry.TOP_SEEK_FRACTION)
     }
+
+    @Test fun smallHorizontalDriftAndDiagonalScrollNeverArmSeek() {
+        for (x in listOf(.1f, .5f, .9f)) for (sign in listOf(-1f, 1f)) {
+            val start = HaloVector(x, .25f)
+            for (end in listOf(HaloVector(x + sign * .049f, .25f), HaloVector(x + sign * .07f, .15f))) {
+                assertTrue(HaloPlayerGestureRouter.classifyDrag(start, end) !is HaloPlayerGestureIntent.Seek)
+            }
+        }
+    }
 }

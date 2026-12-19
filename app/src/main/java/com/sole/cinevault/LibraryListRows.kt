@@ -98,7 +98,7 @@ internal fun LibraryDetailsRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (meta.isNotEmpty()) {
-                Text(text = meta, color = TextMuted, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = meta, color = TextMuted, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (imdb != null || rt != null || tmdb != null) {
                 androidx.compose.foundation.layout.FlowRow(
@@ -190,7 +190,7 @@ internal fun LibraryCompactRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (facts.isNotEmpty()) {
-                Text(text = facts, color = TextMuted, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = facts, color = TextMuted, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (watchedPercent > 0f) {
                 ProgressBar(progress = watchedPercent, compact = true)

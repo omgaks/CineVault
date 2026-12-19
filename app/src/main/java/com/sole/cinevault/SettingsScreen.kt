@@ -367,6 +367,8 @@ fun SettingsScreen(
                     onClick = onOpenNetworkHub
                 )
             }
+            SessionRemote()
+            TraktPanel()
             if (smbShares.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -408,6 +410,14 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             val settingsContext = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { StereoModePrefs.load(settingsContext) }
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { session ->
+                CineChip(text = if (session.nodEnabled) "Double nod to play/pause · On" else "Double nod to play/pause · Off",
+                    selected = session.nodEnabled, onClick = {
+                        session.nodEnabled = !session.nodEnabled
+                        settingsContext.getSharedPreferences("cinema_input", 0).edit()
+                            .putBoolean("double_nod", session.nodEnabled).apply()
+                    })
+            }
             com.sole.cinevault.glasses.capture.CaptureButton()
             Text(text = "Glasses screen size", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
@@ -482,6 +492,9 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = "Glasses intro and set-up", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { connected ->
+                if (connected.display.isConnected) CineChip("Change display type", false, { connected.reclassify = true })
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Show the welcome tile again, or run the glasses size check again (it appears on the glasses).",
@@ -537,6 +550,8 @@ fun SettingsScreen(
             icon = Icons.Filled.MusicNote,
             accent = GelViolet
         ) {
+            com.sole.cinevault.glasses.audio.AudioOutputButton()
+            RefreshControl()
             Text(
                 text = "Open any film and use the controls inside the player to change subtitles, audio and picture. Reset below puts those choices back to defaults.",
                 color = TextMuted,

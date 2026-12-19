@@ -50,9 +50,9 @@ private enum class PicturePage { MAIN, FINE }
 
 @Composable
 fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp = 120.dp) {
-    val configuration = LocalConfiguration.current
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
     // Initial composition, projection and fallback are surface changes, not a rotation.
-    val geometry = Triple(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp)
+    val geometry = Triple(configuration.isPortrait, configuration.widthDp.value.toInt(), configuration.heightDp.value.toInt())
     var previous by remember(controller) { mutableStateOf(geometry) }
     val local = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
         com.sole.cinevault.glasses.display.CineVaultRenderDestination.HOST_DISPLAY
@@ -299,7 +299,7 @@ private fun MainPage(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            if (settings.content == PictureContent.AUTO) "AUTO · ${controller.detected.label.uppercase()}"
+            if (settings.content == PictureContent.AUTO) "AUTO · ${if (controller.detected == PictureContent.AUTO) "UNCLASSIFIED" else controller.detected.label.uppercase()}"
             else settings.content.label.uppercase(),
             color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold,
         )
@@ -459,7 +459,7 @@ private fun Chip(
     val shape = RoundedCornerShape(50)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.height(34.dp).clip(shape)
+        modifier = modifier.heightIn(min = 48.dp).clip(shape)
             .background(if (selected) AmberGlow.copy(alpha = .26f) else Color.Transparent)
             .border(1.dp, if (selected) AmberCore.copy(alpha = .85f) else Color.White.copy(alpha = .16f), shape)
             .clickable(enabled = enabled, onClick = onClick),
@@ -471,8 +471,8 @@ private fun Chip(
                 selected -> AmberCore
                 else -> TextBright
             },
-            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, textAlign = TextAlign.Center,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, textAlign = TextAlign.Center,
         )
     }
 }

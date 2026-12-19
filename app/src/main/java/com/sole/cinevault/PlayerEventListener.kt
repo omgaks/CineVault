@@ -55,6 +55,7 @@ internal fun PlayerEventListener(
         subtitleUri: android.net.Uri?,
     ) -> Unit,
 ) {
+    val completion = androidx.compose.runtime.remember(player, currentVideoPath) { CompletionLatch() }
     DisposableEffect(
         player, currentVideoPath, currentMediaType, isStreamMedia, episodeList,
         autoPlayEnabled, errorRetryCount, playbackEngineMode,
@@ -89,16 +90,23 @@ internal fun PlayerEventListener(
                         }
                     }
                 }
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && completion.accept(
+                        local = player.receiverTransport()?.remote != true,
+                        validItem = player.currentMediaItem != null && player.duration > 0L,
+                        error = player.playerError != null,
+                    )) {
                     com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
                     if (!isStreamMedia) {
-                        com.sole.cinevault.library.clearPlaybackPosition(context, currentVideoPath)
-                        recordWatchHistory(context, currentVideoPath, cleanVideoTitle(currentVideoPath))
+                        recordCompletion(context, currentVideoPath)
                     }
                     onVideoEndedChanged(true)
-                    if (autoPlayEnabled && episodeList.isNotEmpty()) {
-                        val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
-                        val next = nextPlaylistIndex(index, episodeList.size)?.let { episodeList[it] }
+                    val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
+                    val nextIndex = completedNextIndex(autoPlayEnabled, index, episodeList.size)
+                    if (nextIndex == null) {
+                        player.pause()
+                        player.seekTo(0L)
+                    } else {
+                        val next = episodeList.getOrNull(nextIndex)
                         if (next != null) {
                             // A collection-page marathon gets the same "Up next" countdown TV episodes
                             // do (Cancel / Play now), instead of jumping straight to the next film.
@@ -127,10 +135,19 @@ internal fun PlayerEventListener(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && player.receiverTransport()?.remote == true) {
+                    player.pause()
+                    return
+                }
+                if (isPlaying) {
+                    completion.playing()
+                    onVideoEndedChanged(false)
+                }
                 onPlayingChanged(isPlaying)
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (player.receiverTransport()?.remote == true) return
                 com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the

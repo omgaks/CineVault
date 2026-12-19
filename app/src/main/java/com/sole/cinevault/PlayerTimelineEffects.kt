@@ -119,14 +119,14 @@ internal fun PlayerTimelineEffects(
         }
     }
 
-    LaunchedEffect(videoPath, isStreamMedia) {
+    LaunchedEffect(player, videoPath, isStreamMedia) {
         while (true) {
             delay(5000)
             val current = player.currentPosition.coerceAtLeast(0L)
             val total = player.duration.coerceAtLeast(1L)
 
             if (
-                !isStreamMedia &&
+                !isStreamMedia && player.receiverTransport()?.remote != true &&
                 player.playbackState == androidx.media3.common.Player.STATE_READY &&
                 current > 5000L &&
                 current < total - 5000L

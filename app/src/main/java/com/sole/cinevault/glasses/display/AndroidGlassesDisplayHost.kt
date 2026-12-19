@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-7: concrete lifecycle host used at the Android integration boundary.
+ * Concrete lifecycle host used at the Android integration boundary.
  *
  * Presentation creation/dismissal is intentionally injected as operations.
  * That lets the current working glasses Presentation remain the fallback while

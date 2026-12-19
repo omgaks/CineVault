@@ -112,10 +112,13 @@ fun DetailScreen(
     onMetadataUpdated: (VideoWithMetadata) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val fullPath = item.video.path.replace("%20", " ")
-    val resolutionBadge = detectResolution(item.video.name)
-    val audioBadge = detectAudioFormat(item.video.name)
-    val savedPosition = remember { loadPlaybackPosition(context, item.video.path) }
+    val fullPath = detailLocation(item.video.path)
+    val tracks by key(item.video.path) {
+        produceState<List<String>>(emptyList(), item.video.path) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { detailTracks(item.video.path) }
+        }
+    }
+    val savedPosition = remember(item.video.path) { loadPlaybackPosition(context, item.video.path) }
     val hasResumePosition = savedPosition > 15_000L
     val trailerSearchUrl = remember(item.title) { "https://www.youtube.com/results?search_query=${Uri.encode("${item.title} official trailer")}" }
 
@@ -305,9 +308,13 @@ fun DetailScreen(
                 // Tech badges — uniform height, glowing amber-glass border, small icon per type
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     TechBadge(text = item.type.uppercase(), icon = if (item.type.equals("tv", ignoreCase = true)) Icons.Rounded.Tv else Icons.Rounded.Movie)
-                    if (resolutionBadge.isNotBlank()) TechBadge(text = resolutionBadge, icon = Icons.Rounded.Videocam)
-                    if (audioBadge.isNotBlank()) TechBadge(text = audioBadge, icon = Icons.Rounded.Audiotrack)
-                    TechBadge(text = item.video.name.substringAfterLast(".").uppercase(), icon = Icons.Rounded.InsertDriveFile)
+                    detailExtension(item.video.name)?.let {
+                        TechBadge(text = it, icon = Icons.Rounded.InsertDriveFile)
+                    }
+                }
+                if (tracks.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(tracks.joinToString("\n"), color = TextMuted, fontSize = 15.sp, lineHeight = 22.sp)
                 }
 
                 // Genre chips — tappable into a filtered library view of everything
@@ -595,7 +602,9 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.height(28.dp))
                 Text(text = "File", color = TextFaint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 16.sp)
+                Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 19.sp)
+                MovieIdentityExport(item)
+                TraktPanel(item)
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }
@@ -633,26 +642,6 @@ fun DetailScreen(
                 }
             )
         }
-    }
-}
-
-// Shared breathing glow animation reused by all pills/badges on this screen so
-// they all pulse in sync with the same rhythm as the player's rating capsule.
-// Alpha range pushed much higher than the player's subtle version — this was
-// reported as "not visible", so it needs to read clearly at rest, not just at
-// its peak.
-@Composable
-private fun detectResolution(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when { lower.contains("2160p") || lower.contains("4k") || lower.contains("uhd") -> "4K"; lower.contains("1080p") -> "1080p"; lower.contains("720p") -> "720p"; lower.contains("480p") -> "480p"; else -> "" }
-}
-
-private fun detectAudioFormat(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when {
-        lower.contains("truehd") && lower.contains("atmos") -> "TrueHD Atmos"; lower.contains("atmos") -> "Atmos"; lower.contains("truehd") -> "TrueHD"
-        lower.contains("dts-hd") || lower.contains("dtshd") -> "DTS-HD"; lower.contains("dts") -> "DTS"; lower.contains("ddp") || lower.contains("dd+") || lower.contains("eac3") -> "DD+"
-        lower.contains("aac") -> "AAC"; lower.contains("ac3") -> "AC3"; else -> ""
     }
 }
 

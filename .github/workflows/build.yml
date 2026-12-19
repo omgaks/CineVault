@@ -4,17 +4,29 @@ name: Build & Release CineVault APK
 # test-coverage.yml and do not publish an APK or GitHub Release.
 on:
   workflow_dispatch:
+    inputs:
+      architecture:
+        description: ARM64 default, ARM32 compatibility or both
+        required: true
+        type: choice
+        default: arm64
+        options: [arm64, arm32, universal]
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
+    env:
+      ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
+      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -55,7 +67,8 @@ jobs:
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Signing key required" >&2
+            exit 1
           fi
 
       - name: Decode signing keystore
@@ -72,14 +85,6 @@ jobs:
           CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Retain R8 mapping for this exact build
-        uses: actions/upload-artifact@v6
-        with:
-          name: r8-mapping-${{ github.run_number }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: error
-          retention-days: 90
-
       - name: Extract version info
         id: version
         run: |
@@ -91,15 +96,28 @@ jobs:
           echo "date=${BUILD_DATE}" >> $GITHUB_OUTPUT
           echo "tag=v${VERSION_NAME}-b${VERSION_CODE}-r${{ github.run_number }}" >> $GITHUB_OUTPUT
 
-      - name: Find and rename APK
+      - name: Verify release identity and native libraries
+        id: verified
         run: |
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          mv "$APK" app/build/outputs/apk/release/CineVault-${{ steps.version.outputs.name }}.apk
+          python3 scripts/verify_apk.py app/build/outputs/apk/release "$ORG_GRADLE_PROJECT_cinevaultArch"
+          apk=$(find app/build/outputs/apk/release -name 'CineVault-*.apk' -print -quit)
+          bash scripts/check-signed.sh "$apk"
 
-      - name: Verify APK is signed
+      - name: Protect paired R8 record
+        env:
+          KEY: ${{ secrets.CINEVAULT_MAPPING_PASSWORD }}
         run: |
-          APK_PATH="app/build/outputs/apk/release/CineVault-${{ steps.version.outputs.name }}.apk"
-          jarsigner -verify "$APK_PATH"
+          set -euo pipefail
+          test "${#KEY}" -ge 24
+          test -s app/build/outputs/mapping/release/mapping.txt
+          7z a -t7z -mhe=on -p"$KEY" mapping.7z app/build/outputs/mapping/release/mapping.txt build-record.json
+          7z t -p"$KEY" mapping.7z
+      - uses: actions/upload-artifact@v6
+        with:
+          name: encrypted-r8-${{ inputs.architecture }}-b${{ env.CINEVAULT_BUILD_NUMBER }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: mapping.7z
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -116,7 +134,7 @@ jobs:
 
             ---
             *Install: Download the APK below, transfer to your Android device, and install.*
-          files: app/build/outputs/apk/release/CineVault-${{ steps.version.outputs.name }}.apk
+          files: ${{ steps.verified.outputs.apk }}
           draft: false
           prerelease: false
         env:

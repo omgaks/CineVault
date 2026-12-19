@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D2-3 — orientation-aware Halo mapping.
+ * Orientation-aware Halo mapping.
  *
  * The touch surface and rendered CineVault display can independently be
  * portrait or landscape. We rotate the normalised input into the target

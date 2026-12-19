@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.abs
 
 /**
- * D2-19 — direction-aware geometry router for the agreed glasses player
+ * Direction-aware geometry router for the agreed glasses player
  * gestures.
  *
  * Same CineVault player, another display.
@@ -64,7 +64,7 @@ object HaloPlayerGestureRouter {
         }
 
         val horizontal =
-            absX > absY * HaloPlayerGestureGeometry.DIRECTION_DOMINANCE
+            absX >= 0.05f && absX > absY * 2f
         val vertical =
             absY > absX * HaloPlayerGestureGeometry.DIRECTION_DOMINANCE
 
@@ -104,7 +104,7 @@ object HaloPlayerGestureRouter {
 object HaloPlayerGestureGeometry {
     const val SIDE_FRACTION = 0.20f
 
-    // D2-19: expanded from 30% to the locked 50% seek-eligible surface.
+    // Expanded from 30% to the locked 50% seek-eligible surface.
     const val TOP_SEEK_FRACTION = 0.50f
 
     // Normalized surface travel required before a player action can arm.
@@ -135,4 +135,14 @@ sealed interface HaloPlayerGestureIntent {
     ) : HaloPlayerGestureIntent
 
     data object CanonicalUi : HaloPlayerGestureIntent
+}
+
+internal class PendingHaloSeek {
+    private var target: Long? = null
+    fun preview(position: Long) { target = position }
+    fun finish(commit: Boolean, remote: Boolean): Long? {
+        val value = target
+        target = null
+        return value?.takeIf { commit && !remote }
+    }
 }

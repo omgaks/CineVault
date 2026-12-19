@@ -83,3 +83,27 @@ Physical matrix: Xiaomi Pad 7 (736dp smallest width), Vivo X300 Pro, Samsung TV,
 - Security/privacy and regression checks; physical tests outstanding.
 - Remaining blockers and next coherent milestone.
 - Explicit confirmation of main/release/APK status. Never claim a feature shipped unless verified.
+## Physical-device test delivery
+- Require explicit owner approval for signing and delivery. Keep production publishing separate. For delivery retries reuse the approved signed APK byte for byte without rebuilding or re-signing.
+- Check repository visibility and actual download access first. Public repository Actions artifacts are accessible to signed-in users. Never upload plaintext test APKs there. Use Actions only when access is restricted to approved testers. Otherwise obtain approval for a private destination such as the owner's My Drive root and verify owner-only permissions. Never enable public or link sharing.
+- Deliver one standard ZIP with a single APK at its root, stored or deflated, without passwords or nested archives. Use a separate standard ZIP for synthetic movies. Keep R8 mappings separately encrypted with their matching commit and APK digest. Never include keys or mapping passwords in artifacts or logs.
+- Verify archive integrity, extracted APK SHA-256, signing certificate, version code and embedded source commit against the signed build record. Check remote integrity and permissions before providing the authenticated download link. Distinguish archive checks from physical Android testing.
+
+## Receiver integration handover
+Review [INTEGRATION.md](INTEGRATION.md) before editing Cast, DLNA, Nearby, playback history or projected transport. Treat the earlier PR 165 inventory as a historical snapshot. Build 1986 and both source branches remain protected.
+- A Nearby source or glasses surface does not own the transport. Keep the host player at a stable call site. Confirm receiver identity and state, cancel stale requests and reject cross-profile returns. Never equate a receiver error, generic STOPPED or a near-end position with EOS.
+- Keep the four Cast scopes explicit. DLNA grants only the current file. Do not advertise local processing on remotely decoded video or use HTTP for secrets. Never expose file paths, capability URLs or credentials in logs, screenshots or bug reports.
+- During the no-APK assignment use the receiver integration workflow against the corrective base. The main-target coverage workflow runs assembleRelease. Require new authorization before packaging. Never publish a test binary in public Actions.
+
+### Receiver hardening checks
+- Keep service shutdown terminal for each runtime. Rotate only within the original grant deadline. Invalidate even an away-and-back profile change. Check media identity before streaming and on each chunk.
+- Run ReceiverOrchestrationTest, ReceiverCompletionSequenceTest and ReceiverSecurityTest with the full receiver workflow. Fake renderer and callback tests cannot certify Android binding, MediaSession delivery or physical output.
+- On a restored Activity, treat a saved receiver flag only as a reason to pause. Never persist a bearer URL, token, or inferred receiver ownership. Confirm stop before local autoplay.
+
+### 18 December 2026 integration programme
+Keep [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) current alongside INTEGRATION.md. Track the eight packages, five glasses slices, CI per commit and physical evidence separately. Design 3 (black, graphite and platinum) is approved for Cinema Void only. Preserve Space Glass elsewhere. Keep automatic captures private to the active profile, excluded from backup, and require an explicit action for public Gallery export. Do not infer hardware capabilities from presentation availability.
+
+### Consolidated engineering register
+Continue [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) as the single register. Original findings use G-, follow-up findings use F- and receiver hardening uses R-. Capture Studio's metallic tablet design is approved. Keep Gallery for files and History for bounded private events. Audio preferences are requests. Separate Android system-route observation, actual decoder evidence and remote ownership. Never log device names, URLs, paths or grants in route events. Keep playback, sender and Presentation lifetimes separate.
+
+Use the consolidated G-, F- and R- IDs in DECEMBER_ROADMAP.md when reporting device evidence. History is private capture activity. Gallery contains saved media.

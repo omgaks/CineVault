@@ -17,6 +17,7 @@ internal fun PlayerRuntimeEffects(
     activity: Activity?,
     scope: CoroutineScope,
     player: ExoPlayer,
+    receiverOwnsPlayback: Boolean,
     trackSelector: DefaultTrackSelector,
     audioFxController: AudioFxController,
     currentVideoPath: String,
@@ -109,6 +110,7 @@ internal fun PlayerRuntimeEffects(
     onHideDualSubsWindow: () -> Unit,
 ) {
     PlayerSessionLifecycle(
+        receiverOwnsPlayback = receiverOwnsPlayback,
         context = context,
         activity = activity,
         player = player,

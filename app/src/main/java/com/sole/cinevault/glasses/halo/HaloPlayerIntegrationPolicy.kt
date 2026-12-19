@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D5-1 — player integration gate for canonical Halo.
+ * Player integration gate for canonical Halo.
  *
  * Keeps the decision about where Halo interaction belongs independent from
  * device names. The only inputs are runtime capabilities/state.

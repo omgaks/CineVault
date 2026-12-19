@@ -13,6 +13,7 @@ import com.sole.cinevault.subtitles.SubtitleStudioNavigationCoordinator
  */
 @Composable
 internal fun rememberPlayerMenuCloseRuntime(
+    closeCompanions: () -> Unit,
     chromeUi: PlayerChromeUiState,
     coreUi: SubtitleCoreUiState,
     driftUi: DriftCorrectionState,
@@ -24,34 +25,38 @@ internal fun rememberPlayerMenuCloseRuntime(
     onStudioCategoryCleared: () -> Unit,
     onShowDualSubsWindowChanged: (Boolean) -> Unit,
     onShowSubtitleBehaviourWindowChanged: (Boolean) -> Unit,
-): PlayerMenuCloseCoordinator = remember {
-    PlayerMenuCloseCoordinator(
-        closeAudioSelector = { chromeUi.showAudioSelector = false },
-        closeAudioFxDashboard = { onShowAudioFxDashboardChanged(false) },
-        closeSettings = { coreUi.showSettings = false },
-        closeDriftDialog = { driftUi.showDialog = false },
-        closeDialogueSync = {
-            coreUi.dialogueSyncArmed = false
-            coreUi.dialogueSyncReferenceMs = null
-        },
-        closeSpeedMenu = { chromeUi.showSpeedMenu = false },
-        closeSleepMenu = { chromeUi.showSleepMenu = false },
-        closeSrtBrowser = { chromeUi.showSrtBrowser = false },
-        closeSubtitleDock = { onShowSubtitleDockChanged(false) },
-        closeSubtitleBloom = {
-            onShowSubtitleBloomChanged(false)
-            onStudioCategoryCleared()
-        },
-        closeDualSubsWindow = { onShowDualSubsWindowChanged(false) },
-        closeSubtitleBehaviourWindow = { onShowSubtitleBehaviourWindowChanged(false) },
-        closeSubtitleSurfaces = {
-            subtitleStudioNavigation.closeSubtitleSurfaces(
-                clearPendingImportCandidates = { searchUi.pendingImportCandidates = null },
-                setShowFallback = { searchUi.showFallback = it },
-                setShowEmbeddedBrowser = { searchUi.showEmbeddedBrowser = it },
-                setShowDualSubsWindow = onShowDualSubsWindowChanged,
-            )
-        },
-        closeConnect = { PlayerConnectUi.visible = false },
-    )
+): PlayerMenuCloseCoordinator {
+    val latest = androidx.compose.runtime.rememberUpdatedState(closeCompanions)
+    return remember(chromeUi, coreUi, subtitleStudioNavigation) {
+        PlayerMenuCloseCoordinator(
+            closeAudioSelector = { chromeUi.showAudioSelector = false },
+            closeAudioFxDashboard = { onShowAudioFxDashboardChanged(false) },
+            closeSettings = { coreUi.showSettings = false },
+            closeDriftDialog = { driftUi.showDialog = false },
+            closeDialogueSync = {
+                coreUi.dialogueSyncArmed = false
+                coreUi.dialogueSyncReferenceMs = null
+            },
+            closeSpeedMenu = { chromeUi.showSpeedMenu = false },
+            closeSleepMenu = { chromeUi.showSleepMenu = false },
+            closeSrtBrowser = { chromeUi.showSrtBrowser = false },
+            closeSubtitleDock = { onShowSubtitleDockChanged(false) },
+            closeSubtitleBloom = {
+                onShowSubtitleBloomChanged(false)
+                onStudioCategoryCleared()
+            },
+            closeDualSubsWindow = { onShowDualSubsWindowChanged(false) },
+            closeSubtitleBehaviourWindow = { onShowSubtitleBehaviourWindowChanged(false) },
+            closeSubtitleSurfaces = {
+                subtitleStudioNavigation.closeSubtitleSurfaces(
+                    clearPendingImportCandidates = { searchUi.pendingImportCandidates = null },
+                    setShowFallback = { searchUi.showFallback = it },
+                    setShowEmbeddedBrowser = { searchUi.showEmbeddedBrowser = it },
+                    setShowDualSubsWindow = onShowDualSubsWindowChanged,
+                )
+            },
+            closeCompanions = { latest.value() },
+            closeConnect = { PlayerConnectUi.visible = false },
+        )
+    }
 }

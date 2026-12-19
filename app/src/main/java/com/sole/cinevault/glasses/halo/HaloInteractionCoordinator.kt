@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 /**
  * Central Halo interaction stream.
  *
- * D4-10 promotes focus confidence into the canonical interaction frame.
+ * The coordinator promotes focus confidence into the canonical interaction frame.
  * Confidence remains descriptive only: it never clicks, snaps, captures
  * Compose focus, or changes drag/click ownership.
  */
@@ -59,6 +59,7 @@ class HaloInteractionCoordinator(
                 pressed = sample.pressed,
                 eventTimeMillis = eventTimeMillis,
                 precisionStable = precisionAtPressDown,
+                raw = HaloVector(sample.xFraction, sample.yFraction),
             )
         }
 

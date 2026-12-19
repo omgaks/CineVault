@@ -112,7 +112,7 @@ internal fun AudioFxDashboard(
             Text(
                 text = "Turn Enabled on to adjust the sound for this file.",
                 color = TextMuted,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
             )
         }
 
@@ -269,7 +269,7 @@ internal fun AudioFxDashboard(
         Text(
             text = "↺  Reset All",
             color = LumenViolet,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -343,10 +343,10 @@ private fun PresetsSection(controller: AudioFxController) {
         OutlinedTextField(
             value = newPresetName,
             onValueChange = { newPresetName = it },
-            placeholder = { Text("Preset name", fontSize = 10.sp, color = TextFaint) },
+            placeholder = { Text("Preset name", fontSize = 12.sp, color = TextFaint) },
             singleLine = true,
             textStyle = TextStyle(fontSize = 12.sp, color = TextBright),
-            modifier = Modifier.weight(1f).height(52.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = LumenViolet.copy(alpha = 0.6f),
                 unfocusedBorderColor = LumenViolet.copy(alpha = 0.25f)
@@ -362,7 +362,7 @@ private fun PresetsSection(controller: AudioFxController) {
         Text(
             text = "Save",
             color = Color.Black,
-            fontSize = 10.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Black,
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
@@ -412,7 +412,7 @@ private fun AutoSwitchSection(controller: AudioFxController) {
         color = TextMuted, fontSize = 9.5.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 6.dp)
     )
     if (controller.presets.isEmpty()) {
-        Text(text = "Save a preset above first.", color = TextFaint, fontSize = 10.sp)
+        Text(text = "Save a preset above first.", color = TextFaint, fontSize = 12.sp)
         return
     }
     AudioOutputProfile.entries.forEach { profile ->
@@ -420,7 +420,7 @@ private fun AutoSwitchSection(controller: AudioFxController) {
         Text(
             text = profile.label,
             color = if (profile == controller.currentOutputProfile) LumenViolet else Color(0xFFC9A765),
-            fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 6.dp, bottom = 3.dp)
         )
         androidx.compose.foundation.layout.FlowRow(
@@ -468,7 +468,7 @@ private fun SpectrumVisualizer(fft: ByteArray, waveform: ByteArray) {
             Text(
                 text = "Waiting for playback…",
                 color = TextFaint,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center)
             )
             return@Box
@@ -527,7 +527,7 @@ private fun FxSliderRow(valueText: String, value: Float, range: ClosedFloatingPo
             modifier = Modifier.weight(1f).height(28.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = valueText, color = LumenViolet, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
+        Text(text = valueText, color = LumenViolet, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
     }
 }
 

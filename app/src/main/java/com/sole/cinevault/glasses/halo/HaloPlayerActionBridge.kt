@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.roundToLong
 
 /**
- * D2-12 — bridge from D2-11 Halo player intents to the EXISTING CineVault
+ * Bridge from Halo player intents to the EXISTING CineVault
  * player actions.
  *
  * This class deliberately owns no brightness, volume, playback or UI state.
@@ -99,7 +99,7 @@ class HaloPlayerActionBridge(
 /**
  * Adapter contract implemented at the existing VideoPlayerScreen boundary.
  *
- * D2-12 intentionally reuses the player's established actions/HUDs:
+ * The bridge reuses the player's established actions/HUDs:
  * - onBrightnessDrag -> existing brightness logic + circle
  * - onVolumeDrag     -> existing volume logic + circle
  * - onSeekTo         -> existing ExoPlayer seek path / seek UI

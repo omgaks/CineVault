@@ -1,0 +1,250 @@
+# 18 December 2026 development register
+
+Draft [#179](https://github.com/omgaks/CineVault/pull/179), branch development/dec18-session-connectivity. Parent 979bfb6e (#177), comparison base 41868ace (#176). The comparison includes the receiver history. Review December changes with git diff 979bfb6e...HEAD. Keep #165 and #174–178 separate. No APK or release. All new hardware behavior awaits physical verification.
+
+## WP2 defect register
+
+Reconciled against the complete 18 December DOCX. The report describes a pre-host-player design. At this baseline the Activity owns the film and PlayerOutput projects its view. The missing session context still affected the external app, but losing a Presentation does not prove the host player was destroyed. “Changed” records source work only.
+
+| Slice | ID | Evidence and remaining check |
+|---|---|---|
+|1|C1|b034a2ac shares session, activity and host state with the external composition. Check recursive launch and single ownership under repeated attach.|
+|1|C2|b034a2ac foreground host and Presentation wake flags. Check screen timeout and flag release.|
+|1|I2|b034a2ac audio device callback. Test BLE, wired, USB and reconnect during playback.|
+|1|I10|b034a2ac opt-in debounced double nod. Confirm default off and sensor noise behavior.|
+|1|I1|b034a2ac dim pad only, restore window value. Check system auto brightness and player overrides.|
+|2|C3|Shared host player retained. e9f16bd1 pauses on observed sink loss. Test tracks, timeline and background recovery.|
+|2|C4|Host projection retained. Verify live attach, detach and same-display recreation, including Cast. Physical removal and mode-switch removal may be indistinguishable.|
+|2|I5|PlayerOutput projects the full host view. Verify live plug-in parity before retiring residual mirror code. C3 also skips the external splash in b034a2ac.|
+|2|I6|b034a2ac generation and expiry checks on film requests. Exercise rapid profile switch.|
+|3|C5|b034a2ac temporary five-finger return and Back to Glasses. Check navigation while playing.|
+|3|C6|b5439400 and e9f16bd1 in-window dialogs, menus, alerts and sheets. Check nested focus, keyboard, scroll, back and destructive cancellation. Audit remaining popup APIs before closure.|
+|3|I7|8e5d1bc6 projects a single host-controlled intro before calibration, with pad input. First install, replay and interrupted onboarding pending.|
+|4|C7|28f56ed6 raw displacement, touchscreen events and activation feedback. 70 ms is the second-finger gate, increasing it risks pointer lag. Verify hit rate on hardware.|
+|4|I3|28f56ed6 5% and 2:1 horizontal intent, preview and release commit. Verify cancellation and reversed scroll.|
+|5|I4|c488e290 known names and host chooser. Product key is model-level only. Reclassify in Settings. Unknown sinks without a key prompt per connection.|
+|5|I8|b034a2ac shared profile library and host startup. Count scans and test updates on a large library.|
+|5|I9|b034a2ac measured keyboard padding and 1c5f839b current-window layout. Verify text fields in stereo.|
+
+Preserve the existing renderer, session, lifecycle decisions and Halo policy seams until parity is demonstrated. Move window effects into a single controller only after teardown, multi-window, navigation and cancellation tests. Keep distinct click qualification, dispatch and result feedback until equivalent traces exist. No deletion target. Inspect dynamic references and instrumentation before retiring mirrored paths.
+
+## Remaining packages
+
+- WP1. [Receiver architecture and limitations](INTEGRATION.md). Existing Cast and DLNA discovery, restricted temporary grants, local HTTP, sharing, controls and restoration still need receiver tests. 1505a9d8 and 0066c918 add Settings → Network controls for active sender sessions, revision checks and IR capability reporting. No IR transmission. Dedicated paired device remote, profiles, licensed codes, browser/QR consent, safe remux, cross-protocol deduplication and network recovery validation remain open. No assumption of Samsung protocol support or offline Cast.
+- WP3. 139d1d9e and 0066c918 implement Design 3 with native controls over Halo. Original uses the supported source fit instead of forcing 16:9. No fabricated Wi-Fi or battery indicators. Compare on-device with the reference, especially compact scrolling, font scaling, center clearance and reduced motion.
+- WP4. 145066ff reads local track facts off-main, keys resume by path and hides remote addresses. No remote probing. Artwork, metadata correction, series navigation and missing data need end-to-end checks.
+- WP5. c7fa3944 saves completed images, silent clips and traces in private Gallery with old cache migration. Explicit Android Gallery export. Keep secure/HDR restrictions and existing recording limits. Verify storage exhaustion, interrupted saves, sharing and private profile separation. Proposed future layout retains Gallery below large capture actions with one live status line and preview. Separate visual approval required. No claim of menu, subtitle or optical capture.
+- WP6. 1c5f839b adopts actual Compose window dimensions in navigation, width classification, collections, artwork, picture and subtitles. Remaining full tablet pass includes home, search, player, audio, settings, network and overlays.
+- WP7. Do not import #178 wholesale. Its trace handling informed c7fa3944. Review old audio #151, picture #107/#100/#95, episode #70, FFmpeg #44 and manual-details-names for unique behavior only. Still open: user-authorized Trakt, safe NFO interchange, opt-in display rate matching and complete accessibility/onboarding review.
+- WP8. Run APK-free checks on PR #179. Inspect release lint, dependency review, secret guard, instrumentation compilation, R8 schema, native and shader results independently. Never treat CI as optical acceptance.
+
+## Evidence
+
+- #177 reference 1,634 tests, line 17.415%, branch 19.801%, instruction 12.684%.
+- [50219975965](https://github.com/omgaks/CineVault/actions/runs/50219975965) failed. Removed duplicate settings insertion. [50220315565](https://github.com/omgaks/CineVault/actions/runs/50220315565) passed at 28f56ed6. Verified report digest, 1,640 tests, no failures or skips, line 17.422%, branch 19.809%, instruction 12.676%.
+
+## Physical acceptance — all pending
+
+Use Xiaomi Pad 7 and Vivo X300 Pro. Record model, OS, build SHA, output mode and time. Reproduce with public test media only.
+
+1. Launch five times without glasses. Check unfinished resume, exact EOF, Replay, autoplay cancellation, multiple episodes, parsing error, PiP, normal lock, local brightness and controls.
+2. Attach XRGF39 before launch and mid-film. Choose Glasses for unknown models, test TV and Monitor opt-out and Settings → Glasses → Change display type. Check one tutorial then calibration, splash, auto brightness restore, screen awake beyond timeout, headphones added/removed, double nod off/on.
+3. In Cinema Void tap Capture → Record trace only before opening a film. Select a title, pause, resume and stop the trace. Check private Gallery after restart. Repeat with 2D and packed 3D screenshots and clips, pause/resume, background, disconnect, storage and thermal limits. Check protected sources denied, no silent public copy, Save to Gallery, rename, preview, share, deletion and profile changes.
+4. Run external 2D and SBS for 30 minutes each. Verify both eyes, swap, top-bottom, independent geometry, zoom rail and reset, subtitles, audio tracks, Picture, Audio FX and no duplicate audio. Repeat five disconnect cycles while playing and paused, hardware mode switches, Android reauthorization, lock and app switch. Verify position, no stale launch or unintended resume.
+5. Use Tablet and five-finger spread, navigate library and return. Check Halo taps, missed targets, drag, back, pinch, levels, seek preview, cancellation and release. Try Fix Match, artwork, duplicates, network, browser choices, collection editing and Cancel delete. Verify focus, keyboard, scroll, Back and no interaction through modal.
+6. Test compact, portrait, landscape, split screen, large font, reduced motion, TalkBack and D-pad. Check metadata, unknown formats and local/remote privacy. Verify a single library scan and updates across screens.
+7. Test Google TV, Chromecast and a compatible Samsung DLNA renderer. Repeat on Wi-Fi and each device hotspot with and without internet. Check CONNECT labels, handover from tablet and glasses, Settings → Network → Smart Remote, confirmation, mute, volume, seek, background and return paused. Reject stale receiver commands. Test Nearby independently.
+8. Exercise selected, folder and eligible library scopes, empty selection, private, restricted and child profiles, expiry, revocation during stream, old receiver, network switch and server cleanup. No tokens, paths or signed URLs in exported evidence.
+
+[50221205514](https://github.com/omgaks/CineVault/actions/runs/50221205514) passed all four jobs at b5439400. Local production shader harness passed. Resume with the newest #179 check suite, reconcile the source audit and validate the high-risk Presentation and capture cases above before closing them.
+
+## Follow-up batch
+
+8ef9f09e recorded the initial roadmap. [50222294893](https://github.com/omgaks/CineVault/actions/runs/50222294893) exposed an implicit layout receiver error in the zoom rail. 496049ab qualifies the enclosing BoxWithConstraints and scopes Gallery state to its profile, with wrapped 56 dp actions. 0ef40ebc protects manually matched movies during sidecar import, rejects malformed or ambiguous XML and adds a host-only movie ID export in Details. Try Library Tools → Import artwork now with a small movie.nfo beside a test file. Verify Fix Match wins, conflicting IDs do nothing and export excludes credentials. Backup passphrases stay on the host. Episode interchange, metadata fields beyond identity and user-controlled cross-device synchronization remain open.
+
+Continue by reading the latest PR #179 check results and PR body against git rev-parse HEAD. If green, prioritize a Presentation instrumentation harness for nested dialog focus, capture persistence across profile changes, and actual senders and receivers. Verify the three DOCX device checks below. Preserve the working branch, use no release workflows and avoid duplicating the receiver history.
+
+## Audit reconciliation and exact continuation
+
+- 8d542eb1 removes asNavigation, its unused wrapper type and rememberGlassesDisplayModeState after whole-tree reference checks. Six other named candidates have multiple source/test references. SubtitleOverlay and subtitle runtime effects still use ExternalPlayerViewRegistry. ExternalFlatControlsLayer in ExternalCanonicalVideoLayer.kt is live. Do not delete these files as a group.
+- Keep the window lifecycle decision, runtime and Android adapter separate until a replacement controller passes the same tests. Retain the six Halo policy seams until instrumentation validates activation outcomes. Avoid conflating a dispatched event with an actual UI action.
+- C3 and C4 depend on MainActivity.onStop, the host movie route, shared browse snapshot and projection. Verify Home, lock and background resume paused outside PiP. Deep navigation outside mirrored tabs, titles and series still needs validation. I4 uses public model evidence rather than persisting Android display IDs. I7 replay must remain reachable after Use Tablet.
+- Run ProjectedWindowsTest on an Android target. Test the Pad untouched for at least three minutes, record handled versus missed results for five fast and five slow taps on the same Home target, then rest a thumb on the upper half during playback. Expected results are awake dim pad, ten intentional actions and no seek. Record observed counts separately.
+- [Native verification](https://github.com/omgaks/CineVault/actions/runs/50222287485) passed on 8ef9f09e. Later edits do not touch JNI, native FFmpeg or shader sources.
+
+[50222751317](https://github.com/omgaks/CineVault/actions/runs/50222751317) passed all four jobs at 452665ad. Next batch includes 8e5d1bc6 tutorial, 8d542eb1 cleanup, 53bf82d7 migration and instrumentation, 5cdc760e adaptive gesture strip and measured battery, and 3b7c95a1 stale window cleanup protection. Use the [live PR checks](https://github.com/omgaks/CineVault/pull/179/checks) for the exact latest revision and PR description for its coverage snapshot. Never infer that a superseded revision validates the next one.
+
+## Consolidated assignment • WP01–14
+
+Checkpoint [4b51aa25](https://github.com/omgaks/CineVault/actions/runs/50223687005) passed APK-free gates with 1,651 debug tests. The original DOCX matches the reference pack byte for byte. Prefix each original row above with G- and retain its commit and source notes. The follow-up summary uses F-. C issues are P0 and I issues are P1 unless a P0 package elevates them. This register supersedes the earlier pending visual approval for Capture Studio.
+
+### Original register crosswalk
+
+All G rows have device checks outstanding. Automated evidence is limited to the listed contracts. No percentage inferred.
+
+| ID | Source and reconciliation at #179 | Classification |
+|---|---|---|
+| G-C1 | AppGlassesSession, CineVaultExternalComposeRenderer, PlayerOutput. Missing session corrected. The premise of a second external decoder is obsolete. | Implemented, physical pending |
+| G-C2 | AppGlassesSession, CineVaultExternalPresentation. Host and Presentation flags. | Implemented, physical pending |
+| G-C3 | MainActivity.onStop, SharedCineVaultExternalRuntime. Pauses outside PiP. Deep routes and process death need more work. | Partial |
+| G-C4 | VideoPlayerScreen, ExternalDisplayLifecyclePolicy. DisplayChoiceTest checks the sink-loss rule. | Implemented, physical pending |
+| G-C5 | AppCinemaVoidPad. Temporary tablet mode and return. | Implemented, physical pending |
+| G-C6 | ProjectedWindows and ProjectedWindowsTest. Platform permissions and sensitive passphrases stay on host. | Partial |
+| G-C7 | AppPadTouch, HaloTouch, HaloCanonicalCineVaultSurface, HaloPrecisionTest. Dispatch result does not prove target action. | Partial |
+| G-I1 | AppGlassesSession brightness effect. | Implemented, physical pending |
+| G-I2 | PlayerGlassesMode and CineAudioRouteController. See WP03. | Partial |
+| G-I3 | PlayerPlaybackGestureLayer and HaloPlayerGestureRouter. 36/36 measured branches at checkpoint. | Intent policy automatically verified, interaction pending |
+| G-I4 | DisplayChoice and DisplayChoiceTest. Stable model keys only. | Partial |
+| G-I5 | PlayerOutput. Host-owned projection supersedes a handoff to a second player. Legacy view registry has live dependencies. | Superseded architecture |
+| G-I6 | GlassesFilmOwner and SessionGuardTest. Generation, profile and expiry. | Automatically verified policy |
+| G-I7 | MainActivity and CineVaultExternalComposeRenderer. | Implemented, physical pending |
+| G-I8 | MainActivity shared library state. Artwork and metadata requests need measurement. | Partial |
+| G-I9 | CineVaultExternalComposeRenderer measured keyboard. | Implemented, physical pending |
+| G-I10 | VideoPlayerScreen and SettingsScreen. SessionGuardTest covers debounce. | Implemented, physical pending |
+
+### Follow-up register
+
+| ID | Mapping, source and change | Status, evidence and outstanding check |
+|---|---|---|
+| F-C1 | G-C4, e9f16bd1 VideoPlayerScreen | Partial. DisplayChoiceTest. Compare exact position, selected tracks and paused state after unplug. |
+| F-C2 | G-I5, 979bfb6e PlayerOutput | Reduced player premise superseded. Check mid-film projection and pad controls. |
+| F-C3 | G-I8, b034a2ac MainActivity | Partial. Measure scans, artwork and metadata requests across both compositions. |
+| F-C4 | G-C5, b034a2ac AppCinemaVoidPad | Implemented, check five fingers and persistent escape in landscape and split screen. |
+| F-C5 | G-C7, 28f56ed6 AppPadTouch | Partial. HaloPrecisionTest. Check corners, movement and cancellation. |
+| F-C6 | G-C6, b5439400 and 53bf82d7 ProjectedWindows | Partial. Run nested Back test, overlay isolation and focus on Android. |
+| F-C7 | G-I3, 0c431d1c PlayerOutput | Partial. RemoteTicketTest. Check remote volume release, interruption and no tablet volume leakage. |
+| F-I1 | G-I7, 8e5d1bc6 GlassesFirstRunTutorial | Implemented, verify Skip and mid-film calibration. |
+| F-I2 | G-I5, 979bfb6e StereoModeChoice | Manual guidance exists. No verified hardware control. Test 2D launch and native SBS. |
+| F-I3 | G-I2, f513b56e CineAudioRouteController | Partial. AudioPreferenceTest. Check headphone hotplug and fallback without a volume jump. |
+| F-I4 | G-C3, 979bfb6e MainActivity | Partial. Check lock, foreground and Activity recreation. |
+| F-I5 | G-C7, 5cdc760e PlatinumPad | Implemented, verify guide reopen and idle thumb. |
+| F-I6 | G-I9, b034a2ac GlassesKeyboard | Partial. Check search, IME inset, dismiss and nested focus. |
+| F-I7 | G-C6, e9f16bd1 ProjectedWindows, ProfileStore | Partial P0. Recheck destructive actions and profile isolation during pointer clicks. |
+| F-I8 | G-C2, b034a2ac AppGlassesSession | Not physically measured. Run benchmark below. |
+| F-I9 | G-I4, c488e290 DisplayChoice | Partial. Verify HDMI classification and simultaneous Bluetooth. |
+| F-I10 | G-I5, 8d542eb1 and 6f92a69a | Partial. Removed unused adapters and ddd after reference scan. Retain tested seams and subtitle registry. |
+
+### WP02–08 architecture and capability decisions
+
+- WP02–05. Preserve host projection. Single player audio preference binding survives window recreation. Release is scoped to its owner. Preserve the 70 ms second-finger wait independently of the 350 ms maximum tap. A delivered touch is distinct from an activated control.
+- WP03 P0, f513b56e. Cinema Void → Audio Output, player OUTPUT and Settings open the host selector. Android reports connected sinks and on API 30+ a system route. These do not prove the sink of the active AudioTrack. Prefer the explicit live sink, then newly inserted headphones in projected mode, then the existing glasses/HDMI policy. Ordinary playback defaults to Android. No permanent device ID. Manual choice is session-only. Check USB, HDMI, wired, Classic, BLE, speaker, automatic fallback, separate local sync and effects. Receiver playback owns its audio. No local duplicate decoding. FFmpeg through Media3 uses the same player. Independent sinks, passthrough and OEM latency require hardware evidence. Keep audio focus and decoder policies unchanged.
+- WP06 P0. PlayerVideoSurface waits for the requested eye layout to match the installed shader. Nonconvertible mono in a packed display can be masked on protected/HDR or incompatible paths. Switch hardware to 2D for original output. No proof this explains every black screen. Preserve HDR, DRM and per-eye sampling boundaries.
+- WP07 P1. PlatinumPad uses native pills, measured battery, graphite waves, tap hints, rails and film fit controls. Added audio and capture actions. No Wi-Fi simulation or forced 16:9. Verify narrow layout, maximum font and focus with the reference open.
+- WP08 P1, c3802fc6. CapturePanel uses a black metallic action grid. No live mirror. Gallery shows real private files. History uses 200 newest journal entries per profile, with kind and Today filters. No title is persisted, including for eligible movies. Only a saved basename can be opened. Interrupted processes may leave a start without a stop. Existing SDR, secure, thermal, storage and silent video limits remain. Run CaptureHistoryDeviceTest and GlassesClipTest. CaptureHistoryTest protects parsing and retention.
+
+### Receiver hardening, WP09–10
+
+R-H1 to R-H8 reference the supplied #177 report at 979bfb6e and INTEGRATION.md. No independent television browser or universal offline Cast assumption.
+
+| ID | Status and implementation | Remaining check |
+|---|---|---|
+| R-H1 P0 | Partial. 786f9832 CastSessionOwner.awaitBinding and ReceiverOrchestrationTest exercise delayed, duplicate, closed and failed service callbacks. | Android service and Cast SDK execution. |
+| R-H2 P0 | Partial. Same commit resets loss grace on receiver samples. | Network switch, app recreation, service death and lock. |
+| R-H3 P0 | Existing CastMediaAuthorization, CastMediaServer and ProfileStore. Profile, expiry and token checks remain mandatory. | Exercise real concurrent revocation. Use trusted LAN only. HTTP is observable and buffered bytes cannot be recalled. |
+| R-H4 P0 | Partial. DLNA renderer control, discovery, temporary streaming, scoped selection and CONNECT inherited. 0c431d1c gates pad volume by lease. | Samsung model support, hotspot routes, replacement and media compatibility. |
+| R-H5 P0 | Existing CompletionLatch and CompletionPolicy. Never infer completion from DLNA STOPPED or parser failure. | Multiple real episodes and interruption near EOF. |
+| R-H6 P0 | Partial. PlayerOutput and ReceiverTransport separate surface and destination. | Glasses → Cast → glasses while paused, old gestures rejected. |
+| R-H7 P0 | Prior CI and new checks in PR body. | Actual Android execution pending. |
+| R-H8 P1 | Revised register and device plan. | Keep draft until physical review. |
+
+WP09 browser/QR authorization and remux remain unimplemented. Require short-lived consent and bounded processing. WP10 SessionRemote controls active sender sessions. 29028110 adds independent DLNA audio via IndependentAudioRemote and IndependentAudioRemoteTest. Check Settings → Smart Remote on a trusted network, select a permitted device, change volume, verify mute, then disconnect before another change. Discovery repeats before commands. SSDP identity is unauthenticated. IR detection is read-only. No independently authorized TV/soundbar profile, power, input or navigation command is assumed.
+
+### WP11–14 verification plan
+
+- WP11 P1. Compare identical media for 30 minutes each locally and projected. Fix brightness, radio conditions, source, player, audio route and initial thermal state. Record battery charge, temperature, thermal status, app PSS, CPU, dropped frames and active decoder count at 0/10/20/30 minutes. Repeat after cooldown. Separately record capture overhead over a supported clip. Inspect scan count and profile changes. No performance result inferred from source.
+- WP12 P1. DetailTracks reads local descriptors off-main. Full tablet visual comparison remains pending. WP13 P2. Movie-ID NFO is partial. Trakt remains outstanding. 4fcc3ea6 makes seamless Media3 matching explicit with a per-profile opt-out. Android and display support determine actual switching. Verify replayable onboarding and accessibility.
+- WP14 P0. No APK generation. Compile instrumentation only. Use the verified branch SHA and the [PR checks](https://github.com/omgaks/CineVault/pull/179/checks) plus the PR body for latest run evidence. Extended checklist above and GLASSES_ACCEPTANCE.md remain unperformed.
+
+### First 30 minutes on an authorized candidate
+
+1. Minutes 0–5. Start trace before selecting a public movie. Verify first connection, skip, idle for three minutes, five fast and five slow taps, resting thumb and return control.
+2. Minutes 5–10. Plug mid-film, unplug, confirm paused position. Reconnect, change audio route, remove headphones and verify sound, delay and no player restart.
+3. Minutes 10–16. Google TV cast, lock and unlock, pause and return. Verify a single soundtrack.
+4. Minutes 16–22. Repeat on supported Samsung DLNA, seek, mute and interrupt the receiver. Confirm checkpoint and revocation.
+5. Minutes 22–27. Glasses → Chromecast → glasses. Compare 2D, SBS and swap. Check hardware mode guidance.
+6. Minutes 27–30. Save a screenshot, silent clip and trace. Reopen History and Gallery, verify missing-file handling and profile isolation. Record failures and unsupported hardware separately.
+
+### Continuation after the consolidated batch
+
+Start with the draft #179 head and check its matching Actions run before extending the branch. Run the Android audio preference test added in 86546fb5, CaptureHistoryDeviceTest and projected dialog tests on hardware. Check transport replacement during an audio request. Next code task is to cover DLNA control cancellation and stale responses using a fake rendering service. Do not issue IR commands or assume an advertised name verifies device ownership. Use the first 30 minutes above before the extended matrix.
+
+### Continuation from 77f5ff00
+
+- Baseline [50230816373](https://github.com/omgaks/CineVault/actions/runs/50230816373) passed all four checks with 1,661 tests. Use the matching PR head run for the next results.
+- R-H1/H4 15848aac. Cancel pending writes before waiting for the monitor. Reject stale independent audio queries. Test blocked writes and retry after seek failure. A command already transmitted cannot be recalled.
+- WP03 e7751fbc. Exercise controller requests, manual preference, loss, remote ownership and teardown. Confirm actual routes on hardware.
+- WP08 and WP05. Protect encoder cleanup, check History filtering, interruption, deleted references and failed journal writes. Reopen projected dialogs after teardown. Android execution, process kill and physical display replacement pending.
+
+### Verification and second batch
+
+[dcf3e8b4 CI](https://github.com/omgaks/CineVault/actions/runs/50242198734) passed all four jobs. 1,666 tests passed without skips. JaCoCo line 17.451%, branch 19.829%, instruction 12.611%. Controller requests exercised 49/64 lines and 37/46 branches. Android tests compiled only.
+
+WP04/07 7a75b8cb adds continuous spread and drift tests, repeated stale dismissals and accessibility state. WP06 checks swap gating on display replacement. WP09 separates original-file container warnings from decoder, audio and subtitle constraints. No remux, browser listener or new authorization endpoint. Next exercise independent remote command sequencing with a fake RenderingControl service, then design profile-bound one-use browser approval and revocation before enabling any browser access. Run device checklist separately. Latest results follow the matching PR check.
+
+### Independent RenderingControl continuation
+
+019c8141 passed [50243425761](https://github.com/omgaks/CineVault/actions/runs/50243425761), 1,671 tests. WP10 separates read, change and verification in RenderingControl. Test non-cooperative delayed responses at each boundary, cancellation, replacement, ambiguous write and read-only recovery. Commands already received cannot be withdrawn. Test volume and mute on a trusted LAN and hotspot before claiming compatibility.
+
+### Receiver, metadata and device continuation from 019c8141
+
+- WP10 a321a034 passed [50247962881](https://github.com/omgaks/CineVault/actions/runs/50247962881), 1,674 JVM tests, zero skipped or failed. JaCoCo line 17.516%, branch 19.971%, instruction 12.702%. Physical TV/soundbar testing pending. No licensed IR profiles or vendor control added.
+- WP09 14370bcb BrowserApproval implements a 90-second HTTPS fragment invitation, two-sided consent and 30-minute revocable scope with live privacy checks. Core only. No trusted browser-facing transport has been provisioned. Before opening access require authenticated TLS, binding to a proven receiver session, same-origin POST, CSRF protection and per-range privacy validation. No HTTP secret fallback.
+- WP09 05eb5e76 direct first, bounded API 28+ sample copy for exactly AVC and AAC only. No extra tracks dropped. Cooperative 30-second budget, single concurrent copy, 128 MiB limit. Android-only blue/silent synthetic MKV fixture. Execute ReceiverCopyDeviceTest before enabling fallback. No live route wired. Check revoked streams, process-death leftovers, codec stalls, A/V sync and HDR rejection.
+- WP13 8dc39301 series ID and numbered episode export via details, scoped file-specific missing title import. Rename episode.nfo to the video basename plus .nfo. Trakt requires registered app and verified provider authorization. No sync active.
+- WP11/12 a88774ac Settings action readability and numerical playback sampler. Synthetic parsing checks passed. See GLASSES_ACCEPTANCE.md. No measured device results. Remaining adaptive surfaces require review at large text.
+- Continue at latest green draft head. Test denied/revoked browser lifecycle before connecting any receiver UI. Keep independent delivery protocols separate. PR body records exact matching head checks.
+
+### Browser HTTPS integration from 9646d428
+
+WP09. Quick Connect → Browser receiver on eligible local playback. Requires a dedicated split-DNS hostname resolving to a single private IPv4 on this device, a matching Android KeyChain server certificate (exact DNS SAN and serverAuth) and trust on both devices. Never bypass warnings. Use only a trusted LAN, with no other services on the hostname. Browser must support Fetch Metadata, secure cookies, JS, HTML5 media and scanning the QR directly. Compare the code on both screens before approving. The receiver uses native video controls. Keep sender panel foreground. Local playback pauses, close revokes access and returns paused. Browser status samples once per second. A 20-second heartbeat loss expires access and requires a fresh invite. Previously buffered bytes cannot be recalled. No background service or receiver watch-history completion. Test profile change and revocation during seek. Real certificate selection, browser video decode, hotspot isolation and Samsung support unverified.
+
+### Verification from 9646d428
+
+- WP09 27b25ecd. [First CI](https://github.com/omgaks/CineVault/actions/runs/50386372138) passed guards and minified pairing schema. The test client accidentally wrapped TLS twice. Corrected to use one TLS layer over a TCP socket. Five local BrowserApprovalTest and BrowserReceiverTest cases passed on Java 21 with HTTPS endpoint identification, consent, ranges and heartbeat expiry. Production Android key selection and actual browser playback still require device testing.
+- WP10 2d78682e. User-approved DLNA session selection. Use Play or Pause only if both current state and GetCurrentTransportActions allow it. Check return state after the command. No vendor power, input, D-pad or IR profile. SSDP remains unauthenticated.
+- WP09 2fa2027c. VERIFIED_RECEIVER_COPY remains false. Run ReceiverCopyDeviceTest for both track timelines, ftyp and cancellation cleanup. No SDK platform or device available locally.
+- WP13 14109552. Optional local.properties TRAKT_CLIENT_ID (registered public client ID only). See Trakt's official device authorization and rate-limiting guides. Network settings → Trakt → authorize, then public movie Details → Trakt. Explicit outbound updates only. Per-profile encrypted records excluded from backups. No sign-in or upload with default configuration. Provider testing, remote reconciliation, durable retries and refresh remain open. No automatic history replay after ambiguous delivery.
+- WP12 a113b235. Adaptive Search, roomier Home and Library, details, audio presets and Network Hub text. Shared Lumen rows, slider semantics and focus visibility. Validate actual Subtitle Master and Picture Enhance panels at 200% font size. No optical or layout acceptance claimed.
+
+### Receiver and sync follow-up
+
+[0011e686 CI](https://github.com/omgaks/CineVault/actions/runs/50387803239) passed 1,687 JVM tests, lint, instrumentation compilation, dependency and secret checks. R8 rejected the non-local return in TraktPanel. 45bc08b8 changes it to conditional composition and adapts Subtitle Studio, Picture and Network Hub. Keep minification enabled.
+
+WP09 local verification. Twice exercised the production BrowserReceiver, HTML and JS over HTTPS with an isolated Chromium trust store, ephemeral localhost certificate, synthetic WebM and simulated Android approval. Received 202 pending, then 206 media, resumed at 2 seconds, advanced past 4 seconds, changed volume to 30 percent and returned paused at 11 seconds with matching sender state. 67ebfa12 revokes before dispatching TLS closure off the UI thread and guards local media keys. No physical browser, Android KeyChain or optical verification. Never distribute the test trust root. Generated private material removed.
+
+WP13 12df2968. Read-only comparison of recent 25 movies per Trakt list, optional missing checkpoint restoration, no automatic replacement of local progress. Encrypted retries by explicit request only, five per attempt, skip changed progress and never retry uncertain history. Optional TRAKT_REDIRECT must match the registered HTTPS redirect for single-use token refresh. Review [device authorization](https://github.com/trakt/trakt-api/blob/master/projects/developer/src/lib/guides/authentication-oauth.md) and [429 handling](https://github.com/trakt/trakt-api/blob/master/projects/developer/src/lib/guides/rate-limiting.md). No real provider access tested. No series sync, bulk history merge or background worker.
+
+Next start at the verified PR head. First test trusted Android certificate selection, cancellation and profile switching while a range is open. Then run ReceiverCopyDeviceTest before considering any gate change. Check Trakt with a registered test account and verify handset layouts and focus at 200 percent. No APK authorized.
+
+### Physical Round 1 • Xiaomi Pad 7 API 36, b2 at 5b91a550
+
+User observed CONNECT/Network crashes at 2026-12-19 18:48:11.300 and 19:00:46.993 +1300. R1-01 P0: MediaRouter 1.8.1 MediaRouterThemeHelper.java:177–179 uses AppCompat colorPrimary; the platform-only theme lacks it. Scope CastRouteTheme to PlayerConnectQuickSheet and retain CastButtonFactory setup. Settings Network Hub has no route button. Run CastRouteButtonTest and select a receiver on the affected tablet. No APK authorized.
+
+## F-R1 · b2 physical acceptance corrections · 19 December
+
+- [Physical register](GLASSES_ACCEPTANCE.md) records b2 5b91a550 observations separately from engineering checks. [Studio audit](STUDIO_AUDIT.md) records 15 findings, risks and protected paths.
+- F-R1-01 ed00fb99 scoped AppCompat Cast selector and retry. [APK-free CI](https://github.com/omgaks/CineVault/actions/runs/50452681341) passed all four jobs. Android view execution remains pending.
+- F-R1-02 8d08712b and 5ab5d949 coordinate menus, host dialogs and Back. F-R1-03 ab0cff18 uses exact-path evidence and runtime Auto tuning. F-R1-15 protects explicit folder eligibility. F-R1-04 6262efc5 separates reported output from preferences. Final pill styling pending selection.
+- Four focused JVM tests passed locally. For the combined commit check the matching [receiver workflow](https://github.com/omgaks/CineVault/pull/179/checks) by SHA. Resume with CastRouteButtonTest on API 36 and the round-one device checklist. No physical sign-off, new APK or broad Studio redesign.
+
+[02abafd6 CI](https://github.com/omgaks/CineVault/actions/runs/50453719892) passed minification, dependency review and secret checks. Release lint detected two API 34 route-type reads. Guard the entire type switch on API 34 and retain observed names with a generic icon on API 30–33. Below 30 keep the selector available without inferring a route. Verify both API boundaries on device.
+
+## R-ARM · Android and Fire TV compatibility
+
+[9e402dbf verification](https://github.com/omgaks/CineVault/actions/runs/50457952034) passed all five jobs including three unsigned minified package checks. ARM64, ARM32 and Universal included six native libraries per ABI. No APK uploaded. Further changes include Fire TV feature detection, Google service gating, smaller memory budgets, exact Nearby selection and live revocation, focus identity, speech fallback and protected manual workflows. The [device matrix](DEVICE_COMPATIBILITY.md) describes workflow configuration, limits and physical gates. Resume with the final head's receiver checks, then authorized hardware testing. No signed build or release requested.
+
+## R-Speech · ABI and binding baseline
+
+[CI c0569e71](https://github.com/omgaks/CineVault/actions/runs/50458765743) passed five jobs, 1,698 JVM tests and three unsigned ARM packages. Both Sherpa JNI and ONNX binaries matched official Sherpa 1.13.4 AAR entries for both ABIs. ONNX reports 1.27.0. Bindings moved unchanged to the package root, retaining R8 rules. CI checks nested source roots. See assets/licenses for upstream notices. Verify model licensing separately before distribution. Device loading and Fire OS remain untested.
+
+### R-Speech runtime and verification
+
+[9c42f1cf structural CI](https://github.com/omgaks/CineVault/actions/runs/50459820467) passed all five jobs including three unsigned minified variants. All nine Kotlin moves were byte-identical. The runtime batch retains 38 Kotlin native declarations and the existing R8 keep block. CI rejects signature and backup-rule drift. GigaSpeech Zipformer encoder, decoder, joiner and tokens match the non-mobile 2024-01-01 archive. Silero matches the upstream asr-models digest. Notices are under app/src/main/assets/licenses.
+
+Confirmed risks addressed include zero or released handles, native release racing a stream operation, premature wake restart, delayed release on the main thread, pre-verification deletion of the destination, stale per-process verification and cancellation converted to download failure. Existing paths and selected model preferences are retained. Tiny is recommended under memory pressure. Model sizes match upstream file records, all token hashes were checked and existing SHA-256 pins remain enforced. Five local JVM storage/recommendation tests passed. Native inference cannot be interrupted inside a blocking JNI call. Cancellation is checked at operation boundaries.
+
+Next device gate on API 24+ ARM32 and ARM64, including Fire OS where available
+- Run DeviceCompatibilityTest and SpeechRuntimeTest. The Whisper case requires an installed verified model. The PCM fixture is synthesized with FFmpeg Flite SLT in androidTest assets only.
+- Confirm upgrade preserves existing models and selection. Try insufficient space, offline recovery, cancellation and repair using a disposable test profile. Check backups exclude all four model directories.
+- Repeat Subtitle Master generation, stop, Auto-Sync, wake listener stop/restart and voice commands while checking audio ownership and native memory. Test 2D, packed 3D, replug and background playback.
+- Android execution is pending. CI compilation and ABI checks do not constitute physical acceptance.

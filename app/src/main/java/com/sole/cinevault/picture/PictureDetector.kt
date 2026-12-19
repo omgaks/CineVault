@@ -30,7 +30,7 @@ object PictureContentDetector {
      */
     private val japaneseAnimationTitleHint = Regex(
         "\\b(" +
-            "mononoke|" +
+            "demon slayer|kimetsu no yaiba|mononoke|" +
             "nausicaa|" +
             "totoro|" +
             "ponyo|" +
@@ -59,6 +59,33 @@ object PictureContentDetector {
         ")\\b",
         RegexOption.IGNORE_CASE,
     )
+
+    // AUTO as a result means no reliable classification. Never persist this as an override.
+    fun classify(
+        fileName: String, title: String = "", genres: List<String> = emptyList(),
+        type: String = "", tmdbId: Int? = null, language: String? = null,
+        keywords: List<String> = emptyList(),
+    ): PictureContent {
+        val tags = genres.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val matched = type in setOf("movie", "tv") && (tmdbId ?: 0) > 0
+        val name = "$title $fileName".replace(Regex("[._-]+"), " ")
+        val anime = "anime" in tags || keywords.any { it.equals("anime", true) }
+        val animated = "animation" in tags || anime || keywords.any { it.equals("animation", true) }
+        val japaneseTitle = japaneseAnimationTitleHint.containsMatchIn(name)
+        val animeHint = japaneseTitle || animeReleaseGroups.containsMatchIn(name)
+        val japanese = language?.substringBefore('-').equals("ja", true)
+        val knownAnimation = Regex("""\b(into the spider verse|toy story)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        return when {
+            animated && (animeHint || japanese || (anime && (matched || tags.size > 1))) -> PictureContent.ANIME
+            animated && (matched || tags.size > 1 || knownAnimation) -> PictureContent.ANIMATION
+            animated -> PictureContent.AUTO
+            matched && type == "movie" && knownAnimation && tmdbId in setOf(324857, 862) -> PictureContent.ANIMATION
+            matched && japaneseTitle && ((type == "movie" && tmdbId == 129) ||
+                (type == "tv" && tmdbId == 85937)) -> PictureContent.ANIME
+            matched && tags.isNotEmpty() && !knownAnimation && !animeHint -> PictureContent.FILM
+            else -> PictureContent.AUTO
+        }
+    }
 
     fun detect(fileName: String, genres: List<String>): PictureContent {
         val hasJapanese = fileName.any {

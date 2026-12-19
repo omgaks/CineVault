@@ -9,7 +9,7 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 ## A. Connect and first run
 | # | Check | Status | Notes |
 |---|-------|--------|-------|
-| A1 | Plug glasses in: intro tile appears on the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
+| A1 | Plug glasses in: intro appears on the glasses, controlled from the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
 | A2 | Calibration card shows (Settings > Glasses Mode > Recalibrate brings it back), can finish it, and also closes by itself after ~25 s or via "Skip for now" | NOT TESTED | |
 | A3 | Glasses show the same app as the tablet (home, tabs) | NOT TESTED | |
 | A4 | Tablet becomes the Cinema Void touchpad with guide visible | NOT TESTED | |
@@ -190,3 +190,28 @@ Capture uses PixelCopy on the app-owned external SurfaceView. It excludes other 
 
 ## Release rule
 Treat Glasses Mode as unverified until all applicable cases in A through L pass on the reference hardware. Record any exclusions and reasons.
+
+## WP11 battery and memory sampling (NOT TESTED)
+
+On a trusted workstation with the already authorized candidate installed, enable ADB for the test only. Prefer wireless ADB over USB charging. Set ANDROID_SERIAL when multiple devices are present. Start the movie, then run `python3 scripts/playback-sample.py > local.csv`. Repeat after cooldown as projected.csv and receiver.csv. Match source, brightness, audio, network, battery state and duration. Record the build, power source and decoder separately. Each run samples 0, 10, 20 and 30 minutes. Blank columns mean unavailable. Battery temperature is not GPU temperature. PSS is the app process snapshot. Do not infer video frame pacing from UI frames. Compare capture overhead in a separate supported short clip. Do not commit device results or raw dumps. Revoke debugging access after testing.
+
+## 19 December 2026 · F-R1 · user physical evidence
+
+Xiaomi Pad 7, Android 16 API 36, CineVault 2.0 b2, 5b91a5508de81bfce3db5e3e635ae4a117672874. These observations apply only to that binary.
+
+- Passed initially on device — ordinary 2D playback, Picture processing, network playback via Settings and selected folders with approximately ten-second clips.
+- F-R1-01 — CONNECT crashed at 18:48:11.300 and 19:00:46.993 +1300. Both stacks reached ColorUtils through MediaRouter at PlayerConnectQuickSheet.kt:265.
+- F-R1-02 — Speed stayed visible with Picture. F-R1-03 — Spider-Verse detected as Film and all sampled titles appeared to report Film. F-R1-04 — Output duplicated controls and was overwhelming.
+
+### Corrective candidate · all unchecked
+
+- [ ] Run CastRouteButtonTest on Android. Open CONNECT repeatedly from a playing movie in dark and light environments, projected mode and after rotation. Verify discovery, retry, receiver selection, disconnect, return and Settings network playback.
+- [ ] Open Speed, select 1.5x, then Picture. Only Picture remains and speed persists. Reverse the order. Repeat with all primary controls listed in STUDIO_AUDIT.md. Back closes the child then panel before exiting. Reopen during dismiss animation.
+- [ ] Compare Auto before and after enrichment and restart. Endgame should show Film, Spider-Verse and Toy Story Animation, Demon Slayer and Spirited Away Anime with corroborating metadata. Unknown clip should show Unclassified. Check manual choice, presets, live processing, SBS independence and protected HDR bypass.
+- [ ] Compare the output pill to Android and actual sound. Switch Bluetooth, USB glasses, wired, HDMI and local speaker. Select Automatic. Test rejected preferences, Cast return, volume gestures, EQ and unchanged video destination.
+- [ ] Select a mixed folder with a 10-second clip, long movie and unmatched clip. Verify all playable entries after rescan and restart. Verify restricted visibility.
+- [ ] Repeat with Halo, Use Tablet, reconnect and 2D/3D changes. Validate with TalkBack and large fonts. Additional optical findings pending.
+
+## R-ARM · cross-device regression
+
+Follow [device acceptance](DEVICE_COMPATIBILITY.md) alongside the b2 checklist. Physical ARM32, Fire TV, cross-device streaming and current ARM64 regression results remain pending. Keep b2 and 1986 unchanged. Verify Use Tablet, CONNECT, stereo output, Halo focus, capture and independent audio routes on capable hardware.

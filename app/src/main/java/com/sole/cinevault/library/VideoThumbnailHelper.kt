@@ -42,6 +42,11 @@ object VideoThumbnailHelper {
     // whatever preview frames happen to already be cached from seeking.
     // Regenerates on demand afterward — nothing here is lost permanently,
     // just freed early.
+    internal fun applyBudget(budget: com.sole.cinevault.DeviceBudget) {
+        previewMemoryCache.resize(budget.previewKb)
+        localThumbnailCache.resize(budget.thumbnailKb)
+    }
+
     fun clearPreviewCache() {
         previewMemoryCache.evictAll()
     }

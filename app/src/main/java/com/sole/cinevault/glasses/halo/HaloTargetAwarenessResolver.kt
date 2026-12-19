@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-13 — combines canonical focus confidence with root-surface presence.
+ * Combines canonical focus confidence with root-surface presence.
  *
  * This is still descriptive. It does not register individual controls, snap the
  * Halo, auto-click, or capture Compose focus.

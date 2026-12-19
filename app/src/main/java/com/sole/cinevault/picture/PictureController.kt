@@ -58,7 +58,7 @@ class PictureEnhanceController(
     /** Where the split-view divider sits (0..1 across the picture); the user can drag it. */
     var splitPosition by mutableStateOf(0.5f)
         private set
-    var detected by mutableStateOf(PictureContent.FILM)
+    var detected by mutableStateOf(PictureContent.AUTO)
         private set
     var availability by mutableStateOf<PictureAvailability>(PictureAvailability.Available)
         private set
@@ -235,9 +235,21 @@ class PictureEnhanceController(
 
     // ── Video binding ────────────────────────────────────────────────────────────
 
-    fun bindVideo(path: String, fileName: String, genres: List<String>) {
-        detected = PictureContentDetector.detect(fileName, genres)
-        if (path == currentPath) return
+    private fun tuneAuto() {
+        if (settings.content == PictureContent.AUTO && settings.preset != PicturePreset.OFF &&
+            settings.preset != PicturePreset.CUSTOM) {
+            settings = PictureProfiles.withPreset(settings, settings.preset, detected)
+        }
+    }
+
+    fun bindVideo(path: String, classification: PictureContent) {
+        val changed = detected != classification
+        detected = classification
+        if (path == currentPath) {
+            if (changed) tuneAuto()
+            refreshLive()
+            return
+        }
         currentPath = path
         // A retained SDR effect must never be carried into a different title.
         // The new title is prepared by its own session owner.
@@ -263,6 +275,7 @@ class PictureEnhanceController(
         live.performanceScale = 1f
         updatePerformanceSource()
         settings = PictureMemory.load(context, path) ?: PictureSettings()
+        tuneAuto()
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             lastPreset = settings.preset
         }
@@ -539,7 +552,7 @@ class PictureEnhanceController(
 
     private fun refreshLive() {
         updatePerformancePlan()
-        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition)
+        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected)
     }
 
     private fun updatePerformanceSource() {

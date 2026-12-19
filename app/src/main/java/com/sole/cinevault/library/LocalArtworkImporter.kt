@@ -119,11 +119,28 @@ object LocalArtworkImporter {
                 val nfoChild = kids.firstOrNull { it.name == nfoName }
                 val id = nfoChild?.let { readHead(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.docId)) }
                     ?.let(::parseNfoTmdbId)
-                if (id != null && id != current.tmdbId) {
+                if (id != null && id != current.tmdbId &&
+                    com.sole.cinevault.metadata.findManualMatch(context, item.video.path, item.video.name) == null) {
                     val candidate = candidateFromTmdbId(context, id)
                     if (candidate != null) {
                         current = runCatching { applyRematch(context, current, candidate) }.getOrDefault(current)
                         if (current !== item) nfo++
+                    }
+                }
+            }
+
+            // Fill a missing title from the exact file only, never a sibling or series-wide NFO.
+            if (isTv && current.subtitle.substringAfter("•", "").isBlank() &&
+                current.subtitle.substringBefore("•").trim().matches(Regex("S[0-9]+E[0-9]+"))) {
+                val info = extractEpisodeInfo(item.video.name)
+                val name = loc.fileName.substringBeforeLast('.') + ".nfo"
+                val sidecar = children(tree, safDocumentId(loc.volume, loc.dir))
+                    .singleOrNull { !it.isDir && it.name.equals(name, true) }
+                if (info != null && sidecar != null) {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, sidecar.docId)
+                    readHead(resolver, uri)?.let { episodeTitle(it, info) }?.let { title ->
+                        current = current.copy(subtitle = current.subtitle.substringBefore("•").trim() + " • " + title)
+                        nfo++
                     }
                 }
             }
@@ -178,12 +195,18 @@ object LocalArtworkImporter {
         out
     }.getOrDefault(emptyList())
 
-    /** First 64 KB as text; NFO files are tiny and nothing else is ever read. */
+    /** Reject oversized sidecars, including providers that return partial reads. */
     private fun readHead(resolver: ContentResolver, uri: Uri): String? = runCatching {
         resolver.openInputStream(uri)?.use { input ->
-            val buffer = ByteArray(64 * 1024)
-            val n = input.read(buffer)
-            if (n <= 0) null else String(buffer, 0, n, Charsets.UTF_8)
+            val buffer = ByteArray(64 * 1024 + 1)
+            var n = 0
+            while (n < buffer.size) {
+                val read = input.read(buffer, n, buffer.size - n)
+                if (read < 0) break
+                if (read == 0) return@use null
+                n += read
+            }
+            if (n <= 0 || n == buffer.size) null else String(buffer, 0, n, Charsets.UTF_8)
         }
     }.getOrNull()
 }

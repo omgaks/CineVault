@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CineVault receiver</title>
+<style>
+body{background:#08090d;color:#fff;font:clamp(20px,2.5vw,42px) system-ui;text-align:center;margin:3vh auto;width:94%}
+h1{font-size:1.15em;letter-spacing:.1em}button{background:#232833;color:white;border:1px solid #aaa;border-radius:2em;padding:.6em 1.2em;font:inherit}
+:focus{outline:5px solid #ffbe54}video{width:100%;max-height:70vh}p{margin:.5em}
+</style><h1>CineVault</h1>
+<p id="status" role="status">Only connect to a sender you trust. This device will report playback status and position.</p>
+<button id="join" autofocus>Allow this movie</button>
+<video hidden controls playsinline></video>
+<button id="leave" hidden>Return to device</button>
+<noscript>JavaScript and HTML5 video are required.</noscript>
+<script src="/app.js"></script></html>

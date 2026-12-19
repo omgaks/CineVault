@@ -11,8 +11,13 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
-import java.io.FileInputStream
-import java.security.MessageDigest
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -125,13 +130,13 @@ object WhisperModelManager {
                 ModelFile(
                     "base-encoder.int8.onnx",
                     hf("sherpa-onnx-whisper-base", "base-encoder.int8.onnx"),
-                    29_000_000L,
+                    29_120_534L,
                     "0b8fb1304b6109976038efff5ace81720e00386f3ff6b54ee8c75291ca0a1e11",
                 ),
                 ModelFile(
                     "base-decoder.int8.onnx",
                     hf("sherpa-onnx-whisper-base", "base-decoder.int8.onnx"),
-                    130_000_000L,
+                    130_672_026L,
                     "9759d217388a01b3a4c7c15533201067b48ae819c4daafc8624e64b9409dc02d",
                 ),
                 ModelFile(
@@ -154,13 +159,13 @@ object WhisperModelManager {
                 ModelFile(
                     "small-encoder.int8.onnx",
                     hf("sherpa-onnx-whisper-small", "small-encoder.int8.onnx"),
-                    111_000_000L,
+                    112_442_483L,
                     "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9",
                 ),
                 ModelFile(
                     "small-decoder.int8.onnx",
                     hf("sherpa-onnx-whisper-small", "small-decoder.int8.onnx"),
-                    261_000_000L,
+                    262_226_114L,
                     "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee",
                 ),
                 ModelFile(
@@ -173,16 +178,15 @@ object WhisperModelManager {
         ),
     ).associateBy { it.id }
 
-    // A model is SHA-256 checked before installation. We also verify it on
-    // first recognizer creation in each app process; later transcription jobs
-    // reuse that successful verification instead of hashing hundreds of MB
-    // again every time the user generates subtitles.
-    private val verifiedThisProcess = mutableSetOf<ModelId>()
+    private val gates = ModelId.entries.associateWith { Mutex() }
+    private val damaged = ConcurrentHashMap.newKeySet<ModelId>()
+    private val changes = java.util.concurrent.atomic.AtomicLong()
+    internal val revision: Long get() = changes.get()
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
 
@@ -207,6 +211,10 @@ object WhisperModelManager {
 
     fun modelCatalog(context: Context): List<ModelInfo> {
         val selected = selectedModel(context)
+        val info = android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(info)
+        val recommended = if (recommendTiny(com.sole.cinevault.DeviceCapabilities.budget(context).compact,
+                info.availMem, android.os.Process.is64Bit())) ModelId.TINY_INT8 else ModelId.BASE_INT8
         return ModelId.entries.map { id ->
             val s = spec(id)
             ModelInfo(
@@ -214,7 +222,11 @@ object WhisperModelManager {
                 displayName = s.displayName,
                 tierLabel = s.tierLabel,
                 sizeLabel = s.sizeLabel,
-                description = s.description,
+                description = when {
+                    id in damaged -> "Verification failed. Download again to repair."
+                    id == recommended -> "Recommended for current memory. " + s.description
+                    else -> s.description
+                },
                 installed = isModelInstalledFast(context, id),
                 selected = selected == id,
             )
@@ -240,22 +252,16 @@ object WhisperModelManager {
         isModelInstalledFast(context, id)
 
     private fun isModelInstalledFast(context: Context, id: ModelId): Boolean {
+        if (id in damaged) return false
         val dir = modelDir(context, id)
         return spec(id).files.all { fileSpec ->
             val file = File(dir, fileSpec.name)
-            file.isFile && file.length() >= fileSpec.expectedBytes
+            file.isFile && file.length() == fileSpec.expectedBytes
         }
     }
 
-    private fun isModelCryptographicallyVerified(context: Context, id: ModelId): Boolean {
-        val dir = modelDir(context, id)
-        return spec(id).files.all { fileSpec ->
-            val file = File(dir, fileSpec.name)
-            file.isFile &&
-                file.length() >= fileSpec.expectedBytes &&
-                sha256(file).equals(fileSpec.sha256, ignoreCase = true)
-        }
-    }
+    private fun verify(context: Context, id: ModelId): Boolean =
+        spec(id).files.all { matchesSpeechFile(File(modelDir(context, id), it.name), it.expectedBytes, it.sha256) }
 
     fun modelDisplayName(context: Context): String =
         spec(selectedModel(context)).displayName
@@ -280,144 +286,110 @@ object WhisperModelManager {
         id: ModelId,
         onProgress: (DownloadProgress) -> Unit,
     ): DownloadResult = withContext(Dispatchers.IO) {
+        val gate = gates.getValue(id)
+        if (!gate.tryLock()) return@withContext DownloadResult.Failed("Model is busy. Retry shortly.")
         val model = spec(id)
-        val dir = modelDir(context, id).apply { mkdirs() }
-        val totalExpected = model.files.sumOf { it.expectedBytes }
-        var completedBytes = 0L
-
+        val dir = modelDir(context, id)
+        val jobContext = coroutineContext
+        val checkActive = { jobContext.ensureActive() }
         try {
-            for (fileSpec in model.files) {
-                coroutineContext.ensureActive()
-                val finalFile = File(dir, fileSpec.name)
-
-                if (
-                    finalFile.isFile &&
-                    finalFile.length() >= fileSpec.expectedBytes &&
-                    sha256(finalFile).equals(fileSpec.sha256, ignoreCase = true)
-                ) {
-                    completedBytes += fileSpec.expectedBytes
-                    onProgress(
-                        DownloadProgress(
-                            id,
-                            fileSpec.name,
-                            ((completedBytes * 100L) / totalExpected).toInt().coerceIn(0, 100),
-                        )
-                    )
-                    continue
+            if (!dir.isDirectory && !dir.mkdirs()) return@withContext DownloadResult.Failed("Model storage unavailable.")
+            val missing = model.files.filter {
+                File(dir, it.name + ".part").delete()
+                !matchesSpeechFile(File(dir, it.name), it.expectedBytes, it.sha256, checkActive)
+            }
+            val required = missing.sumOf { it.expectedBytes }
+            if (missing.isNotEmpty()) {
+                damaged.add(id)
+                changes.incrementAndGet()
+                if (!hasModelSpace(dir.usableSpace, required)) {
+                    return@withContext DownloadResult.Failed("Free space for the model plus 16 MiB and retry.")
                 }
-
-                if (finalFile.exists()) finalFile.delete()
-                val partFile = File(dir, "${fileSpec.name}.part")
-                if (partFile.exists()) partFile.delete()
-
-                val request = Request.Builder()
-                    .url(fileSpec.url)
-                    .header("User-Agent", "CineVault/2.0")
-                    .build()
-
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        partFile.delete()
-                        return@withContext DownloadResult.Failed(
-                            "Couldn't download ${fileSpec.name} (HTTP ${response.code})."
-                        )
-                    }
-
-                    val body = response.body
-                        ?: return@withContext DownloadResult.Failed(
-                            "Empty response while downloading ${fileSpec.name}."
-                        )
-
-                    body.byteStream().use { input ->
-                        partFile.outputStream().buffered().use { output ->
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            var fileBytes = 0L
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                fileBytes += read
-                                val overall =
-                                    completedBytes + fileBytes.coerceAtMost(fileSpec.expectedBytes)
-                                onProgress(
-                                    DownloadProgress(
-                                        id,
-                                        fileSpec.name,
-                                        ((overall * 100L) / totalExpected).toInt().coerceIn(0, 99),
-                                    )
-                                )
-                            }
+            }
+            val total = model.files.sumOf { it.expectedBytes }
+            var completed = total - required
+            for (file in missing) {
+                checkActive()
+                val request = Request.Builder().url(file.url).header("User-Agent", "CineVault/2.0").build()
+                val call = httpClient.newCall(request)
+                val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { call.cancel() }
+                }
+                try {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) return@withContext DownloadResult.Failed("Download failed (HTTP "+response.code+").")
+                        val body = response.body ?: throw IOException("Empty model")
+                        if (body.contentLength() !in listOf(-1L, file.expectedBytes)) throw IOException("Invalid size")
+                        var last = -1
+                        installSpeechFile(File(dir, file.name), body.byteStream(), file.expectedBytes,
+                            file.sha256, checkActive) { written ->
+                            val percent = ((completed + written) * 100L / total).toInt().coerceAtMost(99)
+                            if (last != percent) onProgress(DownloadProgress(id, file.name, percent))
+                            last = percent
                         }
                     }
+                } finally {
+                    cancellation.cancel()
                 }
-
-                if (partFile.length() < fileSpec.expectedBytes) {
-                    partFile.delete()
-                    return@withContext DownloadResult.Failed(
-                        "${fileSpec.name} downloaded incompletely."
-                    )
-                }
-
-                val actualHash = sha256(partFile)
-                if (!actualHash.equals(fileSpec.sha256, ignoreCase = true)) {
-                    partFile.delete()
-                    return@withContext DownloadResult.Failed(
-                        "Security check failed for ${fileSpec.name}. SHA-256 did not match; the file was deleted."
-                    )
-                }
-
-                if (finalFile.exists()) finalFile.delete()
-                if (!partFile.renameTo(finalFile)) {
-                    partFile.delete()
-                    return@withContext DownloadResult.Failed(
-                        "Couldn't install ${fileSpec.name}."
-                    )
-                }
-
-                completedBytes += fileSpec.expectedBytes
+                completed += file.expectedBytes
             }
-
+            checkActive()
+            damaged.remove(id)
+            changes.incrementAndGet()
+            selectModel(context, id)
             onProgress(DownloadProgress(id, "Verified", 100))
-            if (isModelCryptographicallyVerified(context, id)) {
-                synchronized(verifiedThisProcess) { verifiedThisProcess.add(id) }
-                selectModel(context, id)
-                DownloadResult.Success
-            } else {
-                DownloadResult.Failed(
-                    "Download finished but model verification failed."
-                )
-            }
-        } catch (e: Exception) {
-            DownloadResult.Failed(e.message ?: "Model download failed.")
+            DownloadResult.Success
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            checkActive()
+            DownloadResult.Failed("Download or integrity check failed. Check storage and connection, then retry.")
+        } catch (_: SecurityException) {
+            DownloadResult.Failed("Model storage access denied.")
+        } finally {
+            gate.unlock()
         }
     }
 
-    fun deleteModel(context: Context): Boolean =
-        deleteModel(context, selectedModel(context))
+    fun deleteModel(context: Context): Boolean = deleteModel(context, selectedModel(context))
 
-    fun deleteModel(context: Context, id: ModelId): Boolean =
-        try {
-            synchronized(verifiedThisProcess) { verifiedThisProcess.remove(id) }
+    fun deleteModel(context: Context, id: ModelId): Boolean {
+        val gate = gates.getValue(id)
+        if (!gate.tryLock()) return false
+        return try {
+            changes.incrementAndGet()
+            damaged.remove(id)
             modelDir(context, id).deleteRecursively()
-        } catch (_: Exception) {
+        } catch (_: SecurityException) {
             false
+        } finally {
+            gate.unlock()
         }
+    }
 
     fun recommendedThreadCount(): Int =
         Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
 
     fun createRecognizer(context: Context, language: String = ""): OfflineRecognizer? {
         val id = selectedModel(context)
-        val verified = synchronized(verifiedThisProcess) {
-            if (id in verifiedThisProcess) true
-            else {
-                val ok = isModelCryptographicallyVerified(context, id)
-                if (ok) verifiedThisProcess.add(id)
-                ok
+        val gate = gates.getValue(id)
+        if (!gate.tryLock()) return null
+        try {
+            if (!com.sole.cinevault.DeviceCapabilities.speechAvailable) return null
+            if (!verify(context, id)) {
+                damaged.add(id)
+                return null
             }
+            damaged.remove(id)
+            return openVerified(context, id, language)
+        } catch (_: IOException) {
+            return null
+        } finally {
+            gate.unlock()
         }
-        if (!verified) return null
+    }
+
+    private fun openVerified(context: Context, id: ModelId, language: String): OfflineRecognizer? {
         val s = spec(id)
         val dir = modelDir(context, id)
 
@@ -441,6 +413,8 @@ object WhisperModelManager {
                     decodingMethod = "greedy_search",
                 )
             )
+        } catch (_: LinkageError) {
+            null
         } catch (_: Exception) {
             null
         }
@@ -449,19 +423,7 @@ object WhisperModelManager {
     fun setupInstructions(context: Context): String {
         val id = selectedModel(context)
         val s = spec(id)
+        if (id in damaged) return "Verify or repair ${s.displayName} by downloading it again."
         return "Speech model is not installed. Download ${s.displayName} (${s.sizeLabel}) in Speech → Subtitles."
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

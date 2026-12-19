@@ -46,4 +46,17 @@ class EyePresentationTest {
         assertNull(swapPreferenceKey("https://example.org/movie"))
         assertNull(swapPreferenceKey(null))
     }
+
+    @Test fun displayReplacementRequiresFreshEffectBeforeSwap() {
+        for (mode in listOf(StereoPlaybackMode.SIDE_BY_SIDE, StereoPlaybackMode.TOP_BOTTOM)) {
+            val ready = EyePresentation(mode, true, true)
+            assertTrue(ready.canSwap)
+            val host = ready.copy(dual = false, effectMatches = false)
+            assertFalse(host.canSwap)
+            val pending = host.copy(dual = true)
+            assertFalse(pending.canSwap)
+            assertTrue(pending.copy(effectMatches = true).canSwap)
+            assertFalse(ready.copy(mode = StereoPlaybackMode.NORMAL_2D).canSwap)
+        }
+    }
 }

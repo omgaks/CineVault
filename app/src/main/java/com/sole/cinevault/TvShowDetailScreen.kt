@@ -3,7 +3,6 @@ package com.sole.cinevault
 import com.sole.cinevault.library.*
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.net.Uri
 import android.os.Build
@@ -205,13 +204,11 @@ fun TvShowDetailScreen(
         } catch (_: Exception) { null }
     }
 
+    val deletion = com.sole.cinevault.glasses.display.rememberDeletionPrompt()
     fun deleteVideoFile(item: VideoWithMetadata) {
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
-        AlertDialog.Builder(context)
-            .setTitle("Delete File")
-            .setMessage("Delete \"${item.title}\"?\n\nThis cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+        deletion(item.title) {
                 // FIX: same gap as LocalVideoLibraryScreen.kt's identical
                 // duplicate of this function — File(item.video.path) and a
                 // MediaStore DATA-column lookup only make sense for a real
@@ -268,8 +265,7 @@ fun TvShowDetailScreen(
                 }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+
     }
 
     Box(modifier = Modifier.fillMaxSize().background(SpaceBlack)) {

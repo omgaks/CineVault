@@ -35,43 +35,74 @@ import androidx.media3.common.Player
  * them still safely falls through to the app's existing "No next video" /
  * "No previous video" handling rather than doing anything wrong.
  */
-class CineVaultForwardingPlayer(player: Player) : ForwardingPlayer(player) {
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class CineVaultForwardingPlayer(private val delegatePlayer: Player) : ForwardingPlayer(delegatePlayer) {
+    private val remote get() = delegatePlayer.receiverTransport()
+    override fun isPlaying(): Boolean = remote?.takeIf { it.remote }?.playing ?: super.isPlaying()
+    override fun getPlayWhenReady(): Boolean = remote?.takeIf { it.remote }?.playing ?: super.getPlayWhenReady()
+    override fun getCurrentPosition(): Long = remote?.takeIf { it.remote }?.let { it.positionMs ?: 0L }
+        ?: super.getCurrentPosition()
+    override fun getDuration(): Long = remote?.takeIf { it.remote }?.let { it.durationMs ?: androidx.media3.common.C.TIME_UNSET }
+        ?: super.getDuration()
+    override fun play() { if (remote?.play() != true) super.play() }
+    override fun pause() { if (remote?.pause() != true) super.pause() }
+    override fun setPlayWhenReady(value: Boolean) {
+        if (value) play() else pause()
+    }
+    override fun seekTo(positionMs: Long) { if (remote?.seek(positionMs) != true) super.seekTo(positionMs) }
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (remote?.seek(positionMs) != true) super.seekTo(mediaItemIndex, positionMs)
+    }
+    override fun seekBack() { if (remote?.skip(-seekBackIncrement) != true) super.seekBack() }
+    override fun seekForward() { if (remote?.skip(seekForwardIncrement) != true) super.seekForward() }
+
+
+    private val supportsEpisodes get() = when (remote?.destination) {
+        PlaybackDestination.DLNA, PlaybackDestination.CONFLICT -> false
+        else -> true
+    }
 
     override fun getAvailableCommands(): Player.Commands {
-        return super.getAvailableCommands().buildUpon()
-            .add(Player.COMMAND_SEEK_TO_NEXT)
-            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            .build()
-    }
-
-    override fun isCommandAvailable(command: Int): Boolean {
-        return when (command) {
-            Player.COMMAND_SEEK_TO_NEXT,
-            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_PREVIOUS,
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
-            else -> super.isCommandAvailable(command)
+        val commands = super.getAvailableCommands().buildUpon()
+        if (supportsEpisodes) {
+            commands.add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS).add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        } else {
+            commands.remove(Player.COMMAND_SEEK_TO_NEXT).remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .remove(Player.COMMAND_SEEK_TO_PREVIOUS).remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         }
+        if (remote?.remote == true) {
+            // A controller cannot replace the paused host playlist or stop its decoder on behalf of the TV.
+            commands.remove(Player.COMMAND_SET_MEDIA_ITEM).remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .remove(Player.COMMAND_STOP)
+        }
+        return commands.build()
     }
 
-    override fun hasNextMediaItem(): Boolean = true
-    override fun hasPreviousMediaItem(): Boolean = true
+    override fun isCommandAvailable(command: Int): Boolean = when (command) {
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> supportsEpisodes
+        Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_STOP ->
+            remote?.remote != true && super.isCommandAvailable(command)
+        else -> super.isCommandAvailable(command)
+    }
+
+    override fun hasNextMediaItem(): Boolean = supportsEpisodes
+    override fun hasPreviousMediaItem(): Boolean = supportsEpisodes
 
     override fun seekToNext() {
-        CineVaultPlayerHolder.onNextRequested?.invoke()
+        if (remote?.episode(1) != true) CineVaultPlayerHolder.onNextRequested?.invoke()
     }
 
     override fun seekToNextMediaItem() {
-        CineVaultPlayerHolder.onNextRequested?.invoke()
+        if (remote?.episode(1) != true) CineVaultPlayerHolder.onNextRequested?.invoke()
     }
 
     override fun seekToPrevious() {
-        CineVaultPlayerHolder.onPreviousRequested?.invoke()
+        if (remote?.episode(-1) != true) CineVaultPlayerHolder.onPreviousRequested?.invoke()
     }
 
     override fun seekToPreviousMediaItem() {
-        CineVaultPlayerHolder.onPreviousRequested?.invoke()
+        if (remote?.episode(-1) != true) CineVaultPlayerHolder.onPreviousRequested?.invoke()
     }
 }
