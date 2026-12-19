@@ -54,6 +54,7 @@ internal fun BoxScope.PlayerTopControlCluster(
     onSpeedClick: () -> Unit,
     onSleepClick: () -> Unit,
     onPipClick: () -> Unit,
+    onPictureClick: () -> Unit,
     onConnectClick: () -> Unit,
     onClusterHeightMeasured: (Float) -> Unit,
     ownerPhase: com.sole.cinevault.casting.CastSessionOwner.Phase = com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE,
@@ -82,6 +83,7 @@ internal fun BoxScope.PlayerTopControlCluster(
         onSpeedClick = onSpeedClick,
         onSleepClick = onSleepClick,
         onPipClick = onPipClick,
+        onPictureClick = onPictureClick,
         onConnectClick = onConnectClick,
         modifier = Modifier
             .align(Alignment.TopEnd)

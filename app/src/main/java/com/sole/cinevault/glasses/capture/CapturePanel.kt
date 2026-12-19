@@ -29,7 +29,8 @@ import java.util.Date
 
 @Composable
 internal fun CaptureButton() {
-    if (!ParentalPolicy.isKids) CineChip("Glasses Capture · tablet", false, { GlassesCapture.open = true })
+    val session = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    if (!ParentalPolicy.isKids) CineChip("Glasses Capture · tablet", false, { session?.openCapture() })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,7 +68,8 @@ internal fun CapturePanel(connected: Boolean) {
     }
     val directory = state.directory(context)
     var section by remember(directory) { mutableStateOf("Capture Studio") }
-    val close = { state.open = false }
+    val opening = state.opening
+    val close = { if (opening == state.opening) state.open = false }
     val back: () -> Unit = { if (section == "Capture Studio") close() else section = "Capture Studio" }
     androidx.compose.ui.window.Dialog(onDismissRequest = back,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {

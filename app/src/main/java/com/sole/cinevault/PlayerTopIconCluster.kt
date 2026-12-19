@@ -97,6 +97,7 @@ internal fun TopIconCluster(
     onSpeedClick: () -> Unit,
     onSleepClick: () -> Unit,
     onPipClick: () -> Unit,
+    onPictureClick: () -> Unit,
     onConnectClick: () -> Unit = { PlayerConnectUi.visible = !PlayerConnectUi.visible },
     modifier: Modifier = Modifier,
     ownerPhase: CastSessionOwner.Phase = CastSessionOwner.Phase.IDLE,
@@ -290,7 +291,7 @@ internal fun TopIconCluster(
                 highlighted = pictureActive || picture.suggestionPending,
                 iconModifier = Modifier.graphicsLayer { translationX = drift.dp.toPx() },
                 bobPhaseMs = 1350,
-                onClick = { picture.togglePanel() },
+                onClick = onPictureClick,
             )
         }
 

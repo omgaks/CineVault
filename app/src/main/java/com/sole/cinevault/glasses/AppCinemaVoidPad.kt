@@ -204,7 +204,7 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 GlassPill("Back to Glasses") { selectTablet(false) }
                 if (!com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) {
-                        com.sole.cinevault.glasses.capture.GlassesCapture.open = true
+                        session.openCapture()
                     }
                 }
             }

@@ -22,6 +22,7 @@ class PlayerMenuCloseCoordinator(
     private val closeSubtitleBehaviourWindow: () -> Unit,
     private val closeSubtitleSurfaces: () -> Unit,
     private val closeConnect: () -> Unit = {},
+    private val closeCompanions: () -> Unit = {},
 ) {
     fun closeAll() {
         closeAudioSelector()
@@ -38,5 +39,6 @@ class PlayerMenuCloseCoordinator(
         closeSubtitleBehaviourWindow()
         closeSubtitleSurfaces()
         closeConnect()
+        closeCompanions()
     }
 }

@@ -112,7 +112,7 @@ internal fun BoxScope.PlayerConnectWindow(
     val visible = PlayerConnectUi.visible
     val television = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-    BackHandler(enabled = television && visible) { PlayerConnectUi.visible = false }
+    BackHandler(enabled = visible) { PlayerConnectUi.visible = false }
     LaunchedEffect(visible) {
         while (visible) {
             keepControlsVisible()

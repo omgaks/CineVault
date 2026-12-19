@@ -116,7 +116,15 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
 internal object GlassesCapture {
     internal var source by mutableStateOf<Source?>(null)
     var window: Window? = null
-    var open by mutableStateOf(false)
+    var opening by androidx.compose.runtime.mutableStateOf(0L)
+        private set
+    private var showing by mutableStateOf(false)
+    var open: Boolean
+        get() = showing
+        set(value) {
+            if (value) opening++
+            showing = value
+        }
     var active by mutableStateOf<CaptureKind?>(null)
         private set
     var paused by mutableStateOf(false)

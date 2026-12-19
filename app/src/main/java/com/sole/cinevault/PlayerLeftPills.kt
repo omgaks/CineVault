@@ -111,7 +111,7 @@ internal fun PlayerLeftPills(
         if (audioSession != null) NeonPill(
             icon = Icons.Rounded.Audiotrack, label = "OUTPUT", accent = PillSky,
             contentDescription = "Audio Output on tablet", compact = isLandscape,
-            onClick = { audioSession.audioOpen = true },
+            onClick = { audioSession.openOutput() },
         )
         NeonPill(
             icon = Icons.Rounded.Subtitles,

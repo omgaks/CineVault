@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -32,7 +33,24 @@ internal class AppGlassesSession(
     val disable: () -> Unit,
 ) {
     var output by mutableStateOf<com.sole.cinevault.glasses.audio.CineAudioRouteController?>(null)
+    var closePlayerPanels: (() -> Unit)? = null
     var audioOpen by mutableStateOf(false)
+    var panelRevision by mutableLongStateOf(0L)
+        private set
+
+    fun openOutput() {
+        closePlayerPanels?.invoke()
+        com.sole.cinevault.glasses.capture.GlassesCapture.open = false
+        panelRevision++
+        audioOpen = true
+    }
+
+    fun openCapture() {
+        closePlayerPanels?.invoke()
+        audioOpen = false
+        panelRevision++
+        com.sole.cinevault.glasses.capture.GlassesCapture.open = true
+    }
     var reclassify by mutableStateOf(false)
     var active by mutableStateOf(false)
     var showTutorial by mutableStateOf(false)
@@ -119,5 +137,10 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
     com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
-    if (session.audioOpen) com.sole.cinevault.glasses.audio.OutputPanel(session.output) { session.audioOpen = false }
+    if (session.audioOpen) {
+        val ticket = session.panelRevision
+        com.sole.cinevault.glasses.audio.OutputPanel(session.output) {
+            if (session.panelRevision == ticket) session.audioOpen = false
+        }
+    }
 }

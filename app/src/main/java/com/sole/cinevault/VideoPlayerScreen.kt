@@ -505,7 +505,14 @@ fun VideoPlayerScreen(
     // Player slicing S3: transient-menu close wiring now lives in one small
     // runtime. The existing PlayerMenuCloseCoordinator remains the single
     // behavioural close contract; this screen only supplies state setters.
+    val panelHost = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     val playerMenuCloseCoordinator = rememberPlayerMenuCloseRuntime(
+        closeCompanions = {
+            if (pictureController.panelOpen) pictureController.closePanel()
+            hwInfoOpen = false
+            panelHost?.audioOpen = false
+            com.sole.cinevault.glasses.capture.GlassesCapture.open = false
+        },
         chromeUi = chromeUi,
         coreUi = coreUi,
         driftUi = driftUi,
@@ -519,6 +526,13 @@ fun VideoPlayerScreen(
         onShowSubtitleBehaviourWindowChanged = { showSubtitleBehaviourWindow = it },
     )
 
+    DisposableEffect(panelHost, playerMenuCloseCoordinator) {
+        val close = playerMenuCloseCoordinator::closeAll
+        panelHost?.closePlayerPanels = close
+        onDispose {
+            if (panelHost?.closePlayerPanels === close) panelHost?.closePlayerPanels = null
+        }
+    }
     var pendingSrtUri by remember { mutableStateOf<Uri?>(null) }
 
     // Slice 62: playback session actions, sleep ticking, navigation, and
@@ -1702,7 +1716,9 @@ fun VideoPlayerScreen(
             hwNeedsAttention = shouldShowPlaybackStatusPill(playbackRecovery.playbackDiagnosticsSnapshot),
             hwSoftware = playbackRecovery.activeVideoDecoderStatus.kind == ActiveVideoDecoderKind.SOFTWARE,
             onHwClick = {
-                hwInfoOpen = !hwInfoOpen
+                val opening = !hwInfoOpen
+                playerMenuCloseCoordinator.closeAll()
+                hwInfoOpen = opening
                 com.sole.cinevault.glasses.GlassesTrace.event(
                     "video info=$hwInfoOpen state=${exoPlayer.playbackState} surface=${localPlayerView?.isAttachedToWindow}")
             },
@@ -1760,6 +1776,7 @@ fun VideoPlayerScreen(
             onAudioCenterMeasured = { audioIconX = it },
             onAudioFxClick = panel@{
                 if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
                     PlayerConnectUi.visible = true
                     return@panel
                 }
@@ -1777,6 +1794,7 @@ fun VideoPlayerScreen(
             },
             onSubtitleClick = panel@{
                 if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
                     PlayerConnectUi.visible = true
                     return@panel
                 }
@@ -1798,6 +1816,7 @@ fun VideoPlayerScreen(
             },
             onSubtitleLongClick = panel@{
                 if (transport.remote) {
+                    playerMenuCloseCoordinator.closeAll()
                     PlayerConnectUi.visible = true
                     return@panel
                 }

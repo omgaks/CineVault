@@ -206,6 +206,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 onShowSleepMenuChanged(!wasOpen)
                 onShowControlsChanged(true)
             },
+            onPictureClick = {
+                val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                val wasOpen = picture?.panelOpen == true
+                playerMenuCloseCoordinator.closeAll()
+                if (!wasOpen) picture?.togglePanel()
+                onShowControlsChanged(true)
+            },
             onConnectClick = {
                 val wasOpen = PlayerConnectUi.visible
                 playerMenuCloseCoordinator.closeAll()

@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun AudioOutputButton() {
     val session = LocalAppGlassesSession.current ?: return
-    OutlinedButton(onClick = { session.audioOpen = true }, modifier = Modifier.heightIn(min = 56.dp)) {
+    OutlinedButton(onClick = { session.openOutput() }, modifier = Modifier.heightIn(min = 56.dp)) {
         Icon(Icons.Outlined.VolumeUp, null, tint = Color.White)
         Text(" Audio Output", color = Color.White)
     }

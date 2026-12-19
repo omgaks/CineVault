@@ -107,7 +107,7 @@ internal fun PlatinumPad(
                 Key("Use Tablet", Icons.Outlined.Tablet, true, onTablet)
                 Key("Zoom", Icons.Outlined.ZoomIn, zoom, onZoom)
                 Key("Keyboard", Icons.Outlined.Keyboard) { GlassesKeyboardState.toggleManual() }
-                Key("Audio Output", Icons.Outlined.VolumeUp) { session?.audioOpen = true }
+                Key("Audio Output", Icons.Outlined.VolumeUp) { session?.openOutput() }
                 Key("3D", Icons.Outlined.ViewInAr, stereo, onStereo)
             }
             if (expanded) FlowRow(
@@ -145,7 +145,7 @@ internal fun PlatinumPad(
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            if (!ParentalPolicy.isKids) Key(GlassesCapture.indicator, Icons.Outlined.CameraAlt) { GlassesCapture.open = true }
+            if (!ParentalPolicy.isKids) Key(GlassesCapture.indicator, Icons.Outlined.CameraAlt) { session?.openCapture() }
             if (guide && !manual && !expanded && wide) {
                 Row(Modifier.weight(1f, false).platinum().padding(14.dp, 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
