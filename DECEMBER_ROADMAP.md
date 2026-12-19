@@ -219,3 +219,10 @@ Next start at the verified PR head. First test trusted Android certificate selec
 ### Physical Round 1 • Xiaomi Pad 7 API 36, b2 at 5b91a550
 
 User observed CONNECT/Network crashes at 2026-12-19 18:48:11.300 and 19:00:46.993 +1300. R1-01 P0: MediaRouter 1.8.1 MediaRouterThemeHelper.java:177–179 uses AppCompat colorPrimary; the platform-only theme lacks it. Scope CastRouteTheme to PlayerConnectQuickSheet and retain CastButtonFactory setup. Settings Network Hub has no route button. Run CastRouteButtonTest and select a receiver on the affected tablet. No APK authorized.
+
+## F-R1 · b2 physical acceptance corrections · 19 December
+
+- [Physical register](GLASSES_ACCEPTANCE.md) records b2 5b91a550 observations separately from engineering checks. [Studio audit](STUDIO_AUDIT.md) records 15 findings, risks and protected paths.
+- F-R1-01 ed00fb99 scoped AppCompat Cast selector and retry. [APK-free CI](https://github.com/omgaks/CineVault/actions/runs/50452681341) passed all four jobs. Android view execution remains pending.
+- F-R1-02 8d08712b and 5ab5d949 coordinate menus, host dialogs and Back. F-R1-03 ab0cff18 uses exact-path evidence and runtime Auto tuning. F-R1-15 protects explicit folder eligibility. F-R1-04 6262efc5 separates reported output from preferences. Final pill styling pending selection.
+- Four focused JVM tests passed locally. For the combined commit check the matching [receiver workflow](https://github.com/omgaks/CineVault/pull/179/checks) by SHA. Resume with CastRouteButtonTest on API 36 and the round-one device checklist. No physical sign-off, new APK or broad Studio redesign.
