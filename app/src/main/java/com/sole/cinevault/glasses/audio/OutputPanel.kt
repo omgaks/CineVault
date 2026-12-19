@@ -1,7 +1,9 @@
 package com.sole.cinevault.glasses.audio
 
-import android.content.Intent
-import android.media.AudioManager
+import android.media.MediaRouter2
+import android.media.MediaRoute2Info
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sole.cinevault.glasses.LocalAppGlassesSession
-import kotlinx.coroutines.delay
+
 
 @Composable
 internal fun AudioOutputButton() {
@@ -28,21 +30,8 @@ internal fun AudioOutputButton() {
 
 @Composable
 internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Unit) {
-    val context = LocalContext.current
-    val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
     val receiver = controller?.receiver
-    val system by produceState<String?>(null, receiver, context) {
-        if (receiver == null && Build.VERSION.SDK_INT >= 30) {
-            try {
-                val router = android.media.MediaRouter2.getInstance(context)
-                while (true) {
-                    value = router.systemController.selectedRoutes.joinToString { it.name.toString() }.ifBlank { null }
-                    delay(1500)
-                }
-            } catch (_: SecurityException) { value = null }
-        }
-    }
-    var unavailable by remember { mutableStateOf(false) }
+    val system = reportedOutput(receiver)
     AlertDialog(onDismissRequest = close, containerColor = Color(0xff161619),
         title = { Text("Audio Output", color = Color.White) },
         confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
@@ -53,8 +42,8 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                         Text(receiver)
                         Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
                     } else {
-                        Text("Android system route · " + (system ?: "Not reported"))
-                        Text("The system route may differ from the player. Media3 preferences are requests, not confirmation.")
+                        Text("Android system route · " + system.name)
+                        Text("Player preferences can differ from the system route.")
                         if (controller != null) {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Text("Automatic", Modifier.weight(1f))
@@ -69,32 +58,55 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                                 }
                             }
                             if (controller.feedback.isNotBlank()) Text(controller.feedback)
-                            Text("Audio sync · ${controller.syncMs} ms")
-                            Row {
-                                for (delta in listOf(-50, 0, 50)) TextButton(onClick = {
-                                    if (controller.receiver == null) controller.adjust(if (delta == 0) 0 else
-                                        (controller.syncMs + delta).coerceIn(-2000, 2000))
-                                }) { Text(if (delta == 0) "Reset" else "$delta ms", color = Color.White) }
-                            }
-                            Text("Audio FX depend on the active decoder and output. Passthrough may bypass processing.")
-                        } else Text("Start local playback to request a specific device.")
-                        if (audio != null && !audio.isVolumeFixed) Row {
-                            for (step in listOf(AudioManager.ADJUST_LOWER, AudioManager.ADJUST_RAISE)) {
-                                TextButton(onClick = {
-                                    if (controller?.receiver == null) try {
-                                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, step, AudioManager.FLAG_SHOW_UI)
-                                    } catch (_: SecurityException) { unavailable = true }
-                                }) { Text(if (step < 0) "Volume −" else "Volume +", color = Color.White) }
-                            }
-                        }
-                        TextButton(onClick = {
-                            try { context.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) }
-                            catch (_: android.content.ActivityNotFoundException) { unavailable = true }
-                            catch (_: SecurityException) { unavailable = true }
-                        }) { Text("Android sound settings", color = Color.White) }
-                        if (unavailable) Text("System control unavailable")
+                        } else Text("Start local playback to choose a device.")
                     }
                 }
             }
         })
+}
+
+internal data class OutputLabel(val name: String, val icon: ImageVector)
+
+// A preference can be rejected by the device. Never present it as an observed route.
+@Composable
+internal fun reportedOutput(receiver: String?): OutputLabel {
+    if (receiver != null) return OutputLabel(receiver, Icons.Rounded.CastConnected)
+    val fallback = OutputLabel("Audio Output", Icons.Rounded.VolumeUp)
+    if (Build.VERSION.SDK_INT < 30) return fallback
+    val context = LocalContext.current.applicationContext
+    var observed by remember(context) { mutableStateOf(fallback) }
+    DisposableEffect(context) {
+        var active = true
+        val router = try { MediaRouter2.getInstance(context) } catch (_: SecurityException) { null }
+        fun update() {
+            if (!active) return
+            val route = try { router?.systemController?.selectedRoutes?.firstOrNull() }
+                catch (_: SecurityException) { null }
+            observed = if (route == null) fallback else OutputLabel(
+                route.name.toString().ifBlank { fallback.name },
+                when (route.type) {
+                    MediaRoute2Info.TYPE_BLUETOOTH_A2DP -> Icons.Rounded.BluetoothAudio
+                    MediaRoute2Info.TYPE_USB_DEVICE, MediaRoute2Info.TYPE_USB_HEADSET -> Icons.Rounded.Usb
+                    MediaRoute2Info.TYPE_WIRED_HEADSET, MediaRoute2Info.TYPE_WIRED_HEADPHONES -> Icons.Rounded.Headphones
+                    MediaRoute2Info.TYPE_HDMI -> Icons.Rounded.Tv
+                    MediaRoute2Info.TYPE_BUILTIN_SPEAKER -> Icons.Rounded.Speaker
+                    else -> if (Build.VERSION.SDK_INT >= 31 && route.type == MediaRoute2Info.TYPE_BLE_HEADSET)
+                        Icons.Rounded.BluetoothAudio else Icons.Rounded.VolumeUp
+                }
+            )
+        }
+        val callback = object : MediaRouter2.ControllerCallback() {
+            override fun onControllerUpdated(controller: MediaRouter2.RoutingController) = update()
+        }
+        val registered = try {
+            router?.registerControllerCallback(context.mainExecutor, callback)
+            router != null
+        } catch (_: SecurityException) { false }
+        update()
+        onDispose {
+            active = false
+            if (registered) router?.unregisterControllerCallback(callback)
+        }
+    }
+    return observed
 }

@@ -471,6 +471,7 @@ internal fun NeonPill(
             fontSize = if (compact) 9.sp else 10.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             maxLines = 1,
         )
     }

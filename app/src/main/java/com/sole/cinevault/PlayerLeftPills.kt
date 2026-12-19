@@ -2,6 +2,8 @@ package com.sole.cinevault
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Audiotrack
@@ -108,11 +110,16 @@ internal fun PlayerLeftPills(
             bobPhaseMs = 1550,
             onClick = onAudioFxClick,
         )
-        if (audioSession != null) NeonPill(
-            icon = Icons.Rounded.Audiotrack, label = "OUTPUT", accent = PillSky,
-            contentDescription = "Audio Output on tablet", compact = isLandscape,
-            onClick = { audioSession.openOutput() },
-        )
+        if (audioSession != null) {
+            val output = com.sole.cinevault.glasses.audio.reportedOutput(audioSession.output?.receiver)
+            NeonPill(
+                icon = output.icon, label = output.name, accent = PillSky,
+                modifier = Modifier.widthIn(max = if (isLandscape) 152.dp else 136.dp),
+                contentDescription = "Choose audio output. Reported route: ${output.name}",
+                compact = isLandscape,
+                onClick = { audioSession.openOutput() },
+            )
+        }
         NeonPill(
             icon = Icons.Rounded.Subtitles,
             label = "SUBS",
