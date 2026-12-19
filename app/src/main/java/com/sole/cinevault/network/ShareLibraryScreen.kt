@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,9 +46,17 @@ fun ShareLibraryScreen(
     val scope = rememberCoroutineScope()
     val connectState by runtime.connectState.collectAsState()
     val state = connectState.sharing
-    var folders by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var selectedFolders by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedOnly by remember { mutableStateOf(false) }
+    val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+    var catalogue by remember(profile) { mutableStateOf<List<CineVaultDirectMedia>>(emptyList()) }
+    val folders = remember(catalogue) {
+        catalogue.mapNotNull { it.folderId?.takeIf(String::isNotBlank) }.distinct().sorted()
+    }
+    var movies by remember(profile) { mutableStateOf(emptySet<String>()) }
+    var search by remember(profile) { mutableStateOf("") }
+    var page by remember(profile) { mutableIntStateOf(0) }
+    var mode by remember(profile) { mutableStateOf(SharedLibraryScope.SELECTED_MOVIES) }
+    var selectedFolders by remember(profile) { mutableStateOf<Set<String>>(emptySet()) }
+
     var error by remember { mutableStateOf<String?>(null) }
     var ignoringBattery by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var tipDismissed by remember { mutableStateOf(isSharingBatteryTipDismissed(context)) }
@@ -61,7 +72,9 @@ fun ShareLibraryScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) { folders = runtime.availableFolders() }
+    LaunchedEffect(profile, state.running) {
+        if (!state.running) catalogue = runtime.eligibleNearbyMedia()
+    }
     LaunchedEffect(state.running) {
         while (runtime.connectState.value.sharing.running) {
             // Always refresh from the runtime's latest sharing state. Capturing `state`
@@ -90,21 +103,38 @@ fun ShareLibraryScreen(
 
             Spacer(Modifier.height(22.dp))
             ShareCard("What can be shared", Icons.Rounded.FolderShared) {
-                ShareChoice("Entire library", "Vault / Restricted content is always excluded.", !selectedOnly) {
-                    selectedOnly=false; selectedFolders=emptySet()
-                }
-                Spacer(Modifier.height(8.dp))
-                ShareChoice("Selected folders", "Choose exactly which normal folders are visible.", selectedOnly) {
-                    selectedOnly=true
-                }
-                if (selectedOnly) {
-                    Spacer(Modifier.height(10.dp))
-                    folders.forEach { (id,name) ->
-                        val chosen=id in selectedFolders
-                        ShareChoice(name, if(chosen) "Included" else "Not shared", chosen) {
-                            selectedFolders = if(chosen) selectedFolders-id else selectedFolders+id
+                if (state.running) {
+                    Text("Stop sharing before changing access.", color = TextBright)
+                } else {
+                    ShareChoice("Entire library", "Eligible local files only", mode == SharedLibraryScope.ENTIRE_LIBRARY) {
+                        mode = SharedLibraryScope.ENTIRE_LIBRARY
+                    }
+                    ShareChoice("Selected folders", "Choose folders", mode == SharedLibraryScope.SELECTED_FOLDERS) {
+                        mode = SharedLibraryScope.SELECTED_FOLDERS
+                    }
+                    ShareChoice("Selected movies", "${movies.size} selected", mode == SharedLibraryScope.SELECTED_MOVIES) {
+                        mode = SharedLibraryScope.SELECTED_MOVIES
+                    }
+                    if (mode == SharedLibraryScope.SELECTED_FOLDERS) folders.forEach { id ->
+                        val chosen = id in selectedFolders
+                        ShareChoice(java.io.File(id).name, id, chosen) {
+                            selectedFolders = if (chosen) selectedFolders - id else selectedFolders + id
                         }
-                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (mode == SharedLibraryScope.SELECTED_MOVIES) {
+                        OutlinedTextField(search, { search = it; page = 0 }, singleLine = true,
+                            label = { Text("Find a movie") }, modifier = Modifier.fillMaxWidth())
+                        val results = remember(search, catalogue) { catalogue.filter { it.title.contains(search, true) } }
+                        results.asSequence().drop(page * 8).take(8).forEach { movie ->
+                            val chosen = movie.id in movies
+                            ShareChoice(movie.title, movie.file.name, chosen) {
+                                movies = if (chosen) movies - movie.id else movies + movie.id
+                            }
+                        }
+                        Row {
+                            TextButton(onClick = { page-- }, enabled = page > 0) { Text("Previous") }
+                            TextButton(onClick = { page++ }, enabled = results.size > (page + 1) * 8) { Text("Next") }
+                        }
                     }
                 }
             }
@@ -115,9 +145,7 @@ fun ShareLibraryScreen(
                     ShareButton("START SHARING") {
                         scope.launch {
                             runCatching {
-                                val selection = if(selectedOnly)
-                                    runtime.selectionForFolders(selectedFolders)
-                                else ShareLibrarySelection(SharedLibraryScope.ENTIRE_LIBRARY)
+                                val selection = ShareLibrarySelection(mode, selectedFolders, movies)
                                 runtime.startSharing(selection)
                             }.onFailure { error=it.message ?: "Could not start Nearby sharing." }
                         }
@@ -218,10 +246,13 @@ private fun ShareCard(
 }
 @Composable
 private fun ShareChoice(title:String, subtitle:String, selected:Boolean, onClick:()->Unit) {
-    Row(Modifier.fillMaxWidth()
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .then(if (focused) Modifier.border(3.dp, Color.White, RoundedCornerShape(16.dp)) else Modifier)
         .background(if(selected) AmberCore.copy(alpha=.10f) else Color.White.copy(alpha=.035f), RoundedCornerShape(16.dp))
         .border(1.dp,if(selected) AmberCore.copy(alpha=.45f) else Color.Transparent,RoundedCornerShape(16.dp))
-        .clickable(onClick=onClick).padding(13.dp), verticalAlignment=Alignment.CenterVertically) {
+        .clickable(interaction, LocalIndication.current, onClick = onClick).padding(13.dp), verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)){ Text(title,color=TextBright,fontSize=14.sp,fontWeight=FontWeight.SemiBold); Text(subtitle,color=TextMuted,fontSize=12.sp) }
         Text(if(selected)"SELECTED" else "SELECT",color=if(selected)AmberCore else TextFaint,fontSize=10.sp,fontWeight=FontWeight.Bold)
     }

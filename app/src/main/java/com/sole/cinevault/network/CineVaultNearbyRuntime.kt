@@ -14,6 +14,11 @@ import java.net.NetworkInterface
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.UUID
+import com.sole.cinevault.profiles.ProfileStore
+import com.sole.cinevault.profiles.ParentalPolicy
+import com.sole.cinevault.library.secretVisibilityRevision
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class CineVaultSharingState(
     val running: Boolean = false,
@@ -32,14 +37,17 @@ class CineVaultNearbyRuntime(context: Context) {
     private val discovery = CineVaultLanDiscoveryProvider(app)
     private val directClient = CineVaultDirectClient()
     private val reconnectStore = CineVaultReconnectStore(app)
-    private var selection = ShareLibrarySelection(SharedLibraryScope.ENTIRE_LIBRARY)
+    private val startLock = Mutex()
+    @Volatile private var scopeLive: () -> Boolean = { false }
+    @Volatile private var selection = ShareLibrarySelection(SharedLibraryScope.ENTIRE_LIBRARY)
     private val server = CineVaultDirectServer(
         authorization = authorization,
         mediaProvider = { mediaSnapshot },
+        scopeLive = { scopeLive() },
         selectionProvider = { selection },
         onActivity = sharingLocks::onActivity,
     )
-    private var mediaSnapshot: List<CineVaultDirectMedia> = emptyList()
+    @Volatile private var mediaSnapshot: List<CineVaultDirectMedia> = emptyList()
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var discoveryJob: Job? = null
     private var pairingJob: Job? = null
@@ -72,10 +80,25 @@ class CineVaultNearbyRuntime(context: Context) {
     }
 
     suspend fun startSharing(newSelection: ShareLibrarySelection): CineVaultSharingState =
-        withContext(Dispatchers.IO) {
+        startLock.withLock {
+            check(!server.isRunning()) { "Stop sharing before changing access." }
+            val owner = ReceiverProfileGrant(ProfileStore.activeProfileId(), ProfileStore.receiverProfileRevision)
+            val revision = secretVisibilityRevision.get()
+            val live = { owner.permits(ProfileStore.activeProfileId(), ParentalPolicy.isKids,
+                ProfileStore.receiverProfileRevision) && secretVisibilityRevision.get() == revision }
+            val requested = newSelection.copy(folderIds = newSelection.folderIds.toSet(),
+                movieIds = newSelection.movieIds.toSet())
+            val candidates = eligibleNearbyMedia()
+            val allowed = filterShareableLibrary(candidates.map {
+                ShareableLibraryItem(it.id, it.file.absolutePath, it.folderId, it.isVaultOrSecret)
+            }, requested).mapTo(hashSetOf()) { it.id }
+            require(allowed.isNotEmpty()) { "Select at least one eligible local movie." }
+            withContext(Dispatchers.IO) {
             runCatching {
-                selection = newSelection
-                mediaSnapshot = loadShareableMedia()
+                check(live()) { "Profile or privacy changed. Select movies again." }
+                scopeLive = live
+                selection = requested
+                mediaSnapshot = candidates.filter { it.id in allowed }
                 val port = server.start()
                 val host = localIpv4Address() ?: run {
                     server.stop()
@@ -107,6 +130,7 @@ class CineVaultNearbyRuntime(context: Context) {
                 update { it.withError(failure.message ?: "Could not start CineVault sharing.") }
                 throw failure
             }
+            }
         }
 
     private fun startHostApprovalWatcher() {
@@ -116,6 +140,10 @@ class CineVaultNearbyRuntime(context: Context) {
                 val current = _connectState.value.sharing
                 if (!current.running || !server.isRunning()) break
 
+                if (!scopeLive()) {
+                    stopSharing()
+                    break
+                }
                 val requests = runCatching { server.pendingRequests() }.getOrDefault(emptyList())
                 val request = requests.firstOrNull { it.inviteNonce == current.invite?.nonce }
                     ?: requests.firstOrNull()
@@ -156,6 +184,7 @@ class CineVaultNearbyRuntime(context: Context) {
     }
 
     fun stopSharing(): CineVaultSharingState {
+        scopeLive = { false }
         stopHostApprovalWatcher()
         advertiser.stop()
         server.stop()
@@ -334,10 +363,9 @@ class CineVaultNearbyRuntime(context: Context) {
 
     fun selectionForFolders(folderIds: Set<String>) = shareSelectionForFolders(folderIds)
 
-    suspend fun availableFolders(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
-        loadLibraryCache(app)?.videos.orEmpty().filterNot(::isRestrictedFolderItem).mapNotNull { item ->
-            item.video.folderPath.takeIf(String::isNotBlank)?.let { it to File(it).name.ifBlank { it } }
-        }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    /** Reuse local-file privacy filtering without initializing any Cast services. */
+    internal suspend fun eligibleNearbyMedia(): List<CineVaultDirectMedia> = withContext(Dispatchers.IO) {
+        availableCastMedia().distinctBy { it.id }.sortedBy { it.title.lowercase() }
     }
 
     /** Read-only catalogue for Cast; does not start or modify Nearby sharing. */
@@ -385,19 +413,6 @@ class CineVaultNearbyRuntime(context: Context) {
         }
         predicate
     }
-
-    private suspend fun loadShareableMedia(): List<CineVaultDirectMedia> =
-        loadLibraryCache(app)?.videos.orEmpty().mapNotNull { item ->
-            val file = File(item.video.path)
-            if (!file.isFile) null else CineVaultDirectMedia(
-                id = stableNetworkSourceId(NetworkType.CINEVAULT_GATEWAY, file.absolutePath),
-                title = item.title.ifBlank { item.video.name },
-                file = file,
-                folderId = item.video.folderPath,
-                posterRemoteUrl = item.posterUrl,
-                isVaultOrSecret = isRestrictedFolderItem(item),
-            )
-        }
 
     private fun localIpv4Address(): String? =
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().asSequence()

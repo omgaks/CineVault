@@ -157,6 +157,40 @@ internal fun BoxScope.PlayerConnectWindow(
                 TextButton(onClick = { onDlnaMute(!dlnaMuted) }) { Text(if (dlnaMuted) "Unmute TV" else "Mute TV") }
             }
         }
+        if (visible && state.sharing.running) {
+            state.sharing.pending?.let { request ->
+                val code = com.sole.cinevault.network.formatMatchCode(com.sole.cinevault.network.pairingCode(request.inviteNonce))
+                Text("Approve ${request.remoteDeviceName} only if the code matches · $code", color = TextBright)
+                Row {
+                    TextButton(onClick = { runtime.approve(state.sharing) }) { Text("Approve") }
+                    TextButton(onClick = { runtime.deny(state.sharing) }) { Text("Deny") }
+                }
+            }
+            TextButton(onClick = { runtime.stopSharing() }) { Text("Stop Nearby sharing") }
+        } else if (visible && currentPlayback != null && activeMediaId == null && !dlnaBusy &&
+            !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            var sharing by remember { mutableStateOf(false) }
+            var shareNote by remember { mutableStateOf<String?>(null) }
+            TextButton(enabled = !sharing, onClick = {
+                val path = currentPlayback().path
+                sharing = true
+                hostPlayer.pause()
+                activationScope.launch {
+                    try {
+                        val id = com.sole.cinevault.casting.castFileId(java.io.File(path).absolutePath)
+                        runtime.startSharing(com.sole.cinevault.network.ShareLibrarySelection(
+                            com.sole.cinevault.network.SharedLibraryScope.SELECTED_MOVIES, movieIds = setOf(id)))
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        shareNote = "Could not share. Choose an eligible local library movie and check Wi-Fi."
+                    } finally {
+                        sharing = false
+                    }
+                }
+            }) { Text("Pause and share this movie with CineVault") }
+            shareNote?.let { Text(it, color = TextMuted) }
+        }
         ConnectContent(runtime, state, castState, currentPlayback.takeIf { eligible && !dlnaBusy }, ownerPhase, preparing, activationError, owner, activeMediaId, switchingMovie,
             onSwitchMovie = { movie ->
                 if (!switchingMovie) {

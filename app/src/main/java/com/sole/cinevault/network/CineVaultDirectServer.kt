@@ -21,6 +21,7 @@ class CineVaultDirectServer(
     private val authorization: CineVaultDirectAuthorization,
     private val mediaProvider: () -> List<CineVaultDirectMedia>,
     private val selectionProvider: () -> ShareLibrarySelection,
+    private val scopeLive: () -> Boolean = { true },
     private val gson: Gson = Gson(),
     /** Called on authorized requests and while media bytes stream, so the host can stay awake. */
     private val onActivity: () -> Unit = {},
@@ -76,13 +77,14 @@ class CineVaultDirectServer(
 
     fun pendingRequests(): List<NearbyPairingRequest> = pending.values.toList()
 
+    @Synchronized
     fun approve(
         invite: NearbyPairingInvite,
         request: NearbyPairingRequest,
         policy: NearbyPairingPolicy,
     ): NearbyPairingSession? {
         val key = requestKey(request.remoteDeviceId, request.inviteNonce)
-        if (pending[key] == null) return null
+        if (!running.get() || !scopeLive() || pending[key] != request) return null
         val session = policy.approve(invite, request, userApproved = true) ?: return null
         authorization.grant(session)
         approvals[key] = session
@@ -96,9 +98,10 @@ class CineVaultDirectServer(
      * nonce is the correlation key; approval creates the same short-lived
      * bearer session used by QR pairing.
      */
+    @Synchronized
     fun approveDiscovered(request: NearbyPairingRequest, ttlMs: Long = 60 * 60 * 1000L): NearbyPairingSession? {
         val key = requestKey(request.remoteDeviceId, request.inviteNonce)
-        if (pending[key] == null) return null
+        if (!running.get() || !scopeLive() || pending[key] != request) return null
         val tokenBytes = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
         val token = tokenBytes.joinToString("") { "%02x".format(it) }
         val session = NearbyPairingSession(
@@ -217,16 +220,21 @@ class CineVaultDirectServer(
             ?: query["token"]
                 ?.takeIf { it.length >= 32 }
                 ?.let { authorization.authorize("Bearer $it") }
-        if (authorizedSession == null) {
+        if (authorizedSession == null || !scopeLive()) {
             return respond(client, 401, "Unauthorized")
         }
+        val lease = authorization.streamLease(authorizedSession)
+        val valid = { running.get() && lease() && scopeLive() }
         onActivity()
 
         when {
             path == CineVaultLanProtocol.LIBRARY_PATH ->
-                respond(client, 200, catalogueJson(), "application/json", method == "HEAD")
+                catalogueJson().let { json ->
+                    if (valid()) respond(client, 200, json, "application/json", method == "HEAD")
+                    else respond(client, 401, "Unauthorized")
+                }
             path.startsWith("/v1/media/") ->
-                serveMediaRoute(client, path, headers["range"], method == "HEAD")
+                serveMediaRoute(client, path, headers["range"], method == "HEAD", valid)
             else -> respond(client, 404, "Not Found")
         }
     }
@@ -247,28 +255,29 @@ class CineVaultDirectServer(
         return media.filter { it.id in allowed }
     }
 
-    private fun serveMediaRoute(client: Socket, path: String, rangeHeader: String?, headOnly: Boolean) {
+    private fun serveMediaRoute(client: Socket, path: String, rangeHeader: String?, headOnly: Boolean, valid: () -> Boolean) {
         val rest = path.removePrefix("/v1/media/")
         val segments = rest.split('/')
         val id = java.net.URLDecoder.decode(segments.firstOrNull().orEmpty(), Charsets.UTF_8.name())
         val media = allowedMedia().firstOrNull { it.id == id } ?: return respond(client, 404, "Not Found")
         when {
-            segments.size == 1 -> serveFile(client, media.file, media.mimeType, rangeHeader, headOnly)
+            segments.size == 1 -> serveFile(client, media.file, media.mimeType, rangeHeader, headOnly, valid)
             segments.size == 2 && segments[1] == "artwork" -> {
                 val artwork = media.posterFile?.takeIf(File::isFile) ?: return respond(client, 404, "Not Found")
-                serveFile(client, artwork, "image/*", rangeHeader, headOnly)
+                serveFile(client, artwork, "image/*", rangeHeader, headOnly, valid)
             }
             segments.size == 3 && segments[1] == "subtitle" -> {
                 val index = segments[2].toIntOrNull() ?: return respond(client, 404, "Not Found")
                 val subtitle = media.subtitleFiles.getOrNull(index)?.takeIf(File::isFile)
                     ?: return respond(client, 404, "Not Found")
-                serveFile(client, subtitle, subtitleMime(subtitle), rangeHeader, headOnly)
+                serveFile(client, subtitle, subtitleMime(subtitle), rangeHeader, headOnly, valid)
             }
             else -> respond(client, 404, "Not Found")
         }
     }
 
-    private fun serveFile(client: Socket, file: File, mime: String, rangeHeader: String?, headOnly: Boolean) {
+    private fun serveFile(client: Socket, file: File, mime: String, rangeHeader: String?, headOnly: Boolean, valid: () -> Boolean) {
+        if (!valid()) return respond(client, 401, "Unauthorized")
         if (!file.isFile) return respond(client, 404, "Not Found")
         val length = file.length()
         val requestedRange = parseHttpRange(rangeHeader, length)
@@ -296,7 +305,7 @@ class CineVaultDirectServer(
             val buffer = ByteArray(64 * 1024)
             while (remaining > 0) {
                 val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                if (read <= 0) break
+                if (read <= 0 || !valid()) break
                 out.write(buffer, 0, read)
                 remaining -= read
                 onActivity() // throttled by the caller; keeps long streams awake

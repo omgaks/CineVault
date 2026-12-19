@@ -33,6 +33,12 @@ class CineVaultDirectAuthorization(
         return session
     }
 
+    /** Compute the map key once per request, then check identity and expiry on each chunk. */
+    internal fun streamLease(session: NearbyPairingSession): () -> Boolean {
+        val key = tokenKey(session.sessionToken)
+        return { sessions[key] === session && session.expiresAtEpochMs > nowMs() }
+    }
+
     fun revoke(sessionToken: String) {
         sessions.remove(tokenKey(sessionToken))
     }
