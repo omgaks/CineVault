@@ -228,3 +228,7 @@ User observed CONNECT/Network crashes at 2026-12-19 18:48:11.300 and 19:00:46.99
 - Four focused JVM tests passed locally. For the combined commit check the matching [receiver workflow](https://github.com/omgaks/CineVault/pull/179/checks) by SHA. Resume with CastRouteButtonTest on API 36 and the round-one device checklist. No physical sign-off, new APK or broad Studio redesign.
 
 [02abafd6 CI](https://github.com/omgaks/CineVault/actions/runs/50453719892) passed minification, dependency review and secret checks. Release lint detected two API 34 route-type reads. Guard the entire type switch on API 34 and retain observed names with a generic icon on API 30–33. Below 30 keep the selector available without inferring a route. Verify both API boundaries on device.
+
+## R-ARM · Android and Fire TV compatibility
+
+[9e402dbf verification](https://github.com/omgaks/CineVault/actions/runs/50457952034) passed all five jobs including three unsigned minified package checks. ARM64, ARM32 and Universal included six native libraries per ABI. No APK uploaded. Further changes include Fire TV feature detection, Google service gating, smaller memory budgets, exact Nearby selection and live revocation, focus identity, speech fallback and protected manual workflows. The [device matrix](DEVICE_COMPATIBILITY.md) describes workflow configuration, limits and physical gates. Resume with the final head's receiver checks, then authorized hardware testing. No signed build or release requested.

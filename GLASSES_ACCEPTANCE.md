@@ -211,3 +211,7 @@ Xiaomi Pad 7, Android 16 API 36, CineVault 2.0 b2, 5b91a5508de81bfce3db5e3e635ae
 - [ ] Compare the output pill to Android and actual sound. Switch Bluetooth, USB glasses, wired, HDMI and local speaker. Select Automatic. Test rejected preferences, Cast return, volume gestures, EQ and unchanged video destination.
 - [ ] Select a mixed folder with a 10-second clip, long movie and unmatched clip. Verify all playable entries after rescan and restart. Verify restricted visibility.
 - [ ] Repeat with Halo, Use Tablet, reconnect and 2D/3D changes. Validate with TalkBack and large fonts. Additional optical findings pending.
+
+## R-ARM · cross-device regression
+
+Follow [device acceptance](DEVICE_COMPATIBILITY.md) alongside the b2 checklist. Physical ARM32, Fire TV, cross-device streaming and current ARM64 regression results remain pending. Keep b2 and 1986 unchanged. Verify Use Tablet, CONNECT, stereo output, Halo focus, capture and independent audio routes on capable hardware.

@@ -9,7 +9,7 @@ import zipfile
 
 ELF = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40)}
 TARGETS = {"arm64": {"arm64-v8a"}, "arm32": {"armeabi-v7a"}, "universal": set(ELF)}
-REQUIRED = {"libffmpegJNI.so", "libonnxruntime.so", "libsherpa-onnx-jni.so",
+REQUIRED = {"libandroidx.graphics.path.so", "libffmpegJNI.so", "libonnxruntime.so", "libsherpa-onnx-jni.so",
             "liblanguage_id_l2c_jni.so", "libtranslate_jni.so"}
 
 

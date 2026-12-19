@@ -265,7 +265,7 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
 ## Requirements
 
 - Android 7.0 / API 24 or newer
-- ARM64 device currently required
+- ARM64 (default), ARM32 or Universal ARM package. See [device compatibility and Fire TV setup](DEVICE_COMPATIBILITY.md) for limits.
 - Storage access or user-selected folder access for local media
 - Internet connection for online metadata, subtitle, artwork, and internet-stream services
 - Local-network connectivity for LAN sources and CineVault Nearby
