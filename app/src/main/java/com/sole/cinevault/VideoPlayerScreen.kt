@@ -1099,11 +1099,13 @@ fun VideoPlayerScreen(
     val currentMeta = episodeRuntime.currentMeta
     val libraryRows = panelHost?.library?.value
     val livePictureMeta = remember(currentVideo.path, libraryRows, currentMeta) {
-        libraryRows?.firstOrNull { it.video.path == currentVideo.path }
-            ?: currentMeta?.takeIf { it.video.path == currentVideo.path }
+        val row = libraryRows?.firstOrNull { it.video.path == currentVideo.path }
+        val episode = currentMeta?.takeIf { it.video.path == currentVideo.path }
+        if (row?.genres.isNullOrEmpty() && !episode?.genres.isNullOrEmpty() &&
+            (row?.tmdbId == null || row.tmdbId == episode?.tmdbId)) episode else row ?: episode
     }
     val picturePath = currentVideo.path
-    val cachedPicture by produceState<VideoWithMetadata?>(null, picturePath, livePictureMeta) {
+    val cachedPicture by produceState<VideoWithMetadata?>(null, picturePath, livePictureMeta, isStreamMedia) {
         value = null
         if (livePictureMeta?.genres.isNullOrEmpty() && !isStreamMedia) {
             value = withContext(Dispatchers.IO) {

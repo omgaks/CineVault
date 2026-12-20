@@ -14,6 +14,15 @@ class PlaybackClassificationTest {
             "Your.Name.2016.mkv", type = "movie", tmdbId = 42))
     }
 
+    @Test fun normalizedMetadataWithoutTitleHints() {
+        assertEquals(PictureContent.ANIME, PictureContentDetector.classify(
+            "001.mkv", genres = listOf("Family|Animation"), language = "ja_JP"))
+        assertEquals(PictureContent.ANIMATION, PictureContentDetector.classify(
+            "002.mkv", type = " Movie ", tmdbId = 11, keywords = listOf(" animation ")))
+        assertEquals(PictureContent.FILM, PictureContentDetector.classify(
+            "003.mkv", type = "movie", tmdbId = 12, genres = listOf("Drama"), language = "ja"))
+    }
+
     @Test fun matchedTitles() {
         fun movie(title: String, id: Int, genre: String) = PictureContentDetector.classify(
             "movie.SBS.mkv", title, listOf(genre), "movie", id)

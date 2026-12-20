@@ -74,3 +74,12 @@ internal fun shouldSplitForEyes(display3dOn: Boolean, fullFrame3dFilm: Boolean):
 /** A 2D film in the glasses' 3D mode reaches one eye only; worth a note on how to go back. */
 internal fun shouldShowReturnTo2dNote(display3dActive: Boolean, filmShown: Boolean, fullFrame3dFilm: Boolean): Boolean =
     display3dActive && filmShown && !fullFrame3dFilm
+
+/** Active output timing can be wide before the Presentation has been remeasured.
+ * Neither signal proves a manufacturer's internal optical state. */
+internal fun outputLooksStereo(modeWidth: Int, modeHeight: Int, windowWidth: Int, windowHeight: Int,
+                               previous: Boolean): Boolean {
+    if (looksLikeDualEyeDisplay(modeWidth, modeHeight)) return true
+    if (windowWidth > 0 && windowHeight > 0) return looksLikeDualEyeDisplay(windowWidth, windowHeight)
+    return resolveDualEyeDisplay(modeWidth, modeHeight, previous)
+}

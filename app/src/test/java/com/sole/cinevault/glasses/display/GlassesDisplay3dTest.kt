@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GlassesDisplay3dTest {
+    @Test fun timingBeforeLayoutAndReconnection() {
+        assertTrue(outputLooksStereo(3840, 1080, 1920, 1080, false))
+        assertTrue(outputLooksStereo(0, 0, 0, 0, true))
+        assertFalse(outputLooksStereo(1920, 1080, 0, 0, true))
+        assertFalse(outputLooksStereo(1920, 1080, 1920, 1080, true))
+        assertTrue(outputLooksStereo(0, 0, 3840, 1080, false))
+    }
+
     @Test
     fun appIsSplitOnlyWhenDisplay3dIsOnAndNoFullFrame3dFilm() {
         assertTrue(shouldSplitForEyes(display3dOn = true, fullFrame3dFilm = false))

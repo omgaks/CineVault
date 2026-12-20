@@ -125,6 +125,15 @@ private class CineVaultExternalPresentation(
     ActivityResultRegistryOwner {
 
     private var generation = -1L
+    private var timing by mutableStateOf(display.mode)
+
+    override fun onDisplayChanged() {
+        super.onDisplayChanged()
+        if (display.isValid && lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+            timing = display.mode
+        }
+    }
+
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
 
@@ -171,6 +180,7 @@ private class CineVaultExternalPresentation(
         GlassesScreenSize.bind(context, display.name)
         com.sole.cinevault.glasses.halo.PadScrollPrefs.load(context)
         GlassesDisplay3d.load(context)
+        GlassesDisplay3d.wideDetected = looksLikeDualEyeDisplay(timing.physicalWidth, timing.physicalHeight)
         com.sole.cinevault.glasses.stereo.StereoModePrefs.load(context)
         GlassesBackBridge.handler = { backDispatcher.onBackPressed() }
 
@@ -217,15 +227,19 @@ private class CineVaultExternalPresentation(
                             // The glasses' own 3D mode makes their screen twice as wide. Watch for
                             // that so the app stays normal-looking without any switch to flip.
                             val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-                            val dualEyeWindow = resolveDualEyeDisplay(
+                            val dualEyeWindow = outputLooksStereo(
+                                timing.physicalWidth, timing.physicalHeight,
                                 windowSize.width,
                                 windowSize.height,
                                 GlassesDisplay3d.wideDetected,
                             )
                             val display3dActive = GlassesDisplay3d.enabled ||
                                 (GlassesDisplay3d.autoDetect && dualEyeWindow)
+                            androidx.compose.runtime.LaunchedEffect(timing, windowSize, display3dActive) {
+                                GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} window=$windowSize dual=$display3dActive")
+                            }
                             androidx.compose.runtime.SideEffect {
-                                GlassesDisplay3d.wideDetected = dualEyeWindow
+                                if (GlassesFilmOwner.isCurrent(generation)) GlassesDisplay3d.wideDetected = dualEyeWindow
                             }
                             val filmActive = GlassesFilmOwner.externalShowsPlayer ||
                                 com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null

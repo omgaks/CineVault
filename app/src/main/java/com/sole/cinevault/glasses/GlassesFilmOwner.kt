@@ -29,6 +29,7 @@ internal object GlassesFilmOwner {
         request = null
         return ++generation
     }
+    fun isCurrent(window: Long) = window == generation
     fun end(window: Long): Boolean {
         if (window != generation) return false
         begin()

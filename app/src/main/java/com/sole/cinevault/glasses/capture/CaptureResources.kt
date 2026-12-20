@@ -103,3 +103,10 @@ internal fun migrateGallery(old: File, dir: File) {
             }
         }
 }
+
+/** Stream the digest during the existing copy. Renaming a capture must not publish it twice. */
+internal fun copyForGallery(file: File, out: java.io.OutputStream): Pair<Long, String> {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val bytes = java.security.DigestInputStream(file.inputStream(), digest).use { it.copyTo(out) }
+    return bytes to digest.digest().joinToString("") { "%02x".format(it) }
+}

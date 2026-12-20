@@ -160,6 +160,8 @@ internal object GlassesCapture {
         val privacyRevision = secretVisibilityRevision.get()
         val app = context.applicationContext
         val dir = directory(app)
+        val autoPublish = target != null && Build.VERSION.SDK_INT >= 29 &&
+            gallerySettings(app).getBoolean("auto", true)
         val original = target?.size
         val size = selection ?: original?.fit(3840, 2160)
         val mode = GlassesDisplay3d.active
@@ -300,7 +302,7 @@ internal object GlassesCapture {
                     preview = file
                 }
                 status = "Saved privately · ${file.name}"
-                if (target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
+                if (autoPublish && target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
                     gallerySettings(app).getBoolean("auto", true) && target === source && target.valid()) {
                     try {
                         if (target.allowed(app) && target === source && target.valid()) {

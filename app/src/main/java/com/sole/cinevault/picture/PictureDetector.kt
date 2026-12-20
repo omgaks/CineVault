@@ -66,7 +66,7 @@ object PictureContentDetector {
         type: String = "", tmdbId: Int? = null, language: String? = null,
         keywords: List<String> = emptyList(),
     ): PictureContent {
-        val tags = genres.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val tags = genres.flatMap { it.split(',', '|') }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val mediaType = type.trim().lowercase()
         val matched = mediaType in setOf("movie", "tv") && (tmdbId ?: 0) > 0
         val name = "$title $fileName".replace(Regex("[.:_ -]+"), " ").trim()
@@ -76,11 +76,11 @@ object PictureContentDetector {
             if (!Regex("""\b$words\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)) return false
             return matched || Regex("""\b$year\b""").containsMatchIn(name)
         }
-        val anime = "anime" in tags || keywords.any { it.equals("anime", true) }
-        val animated = "animation" in tags || anime || keywords.any { it.equals("animation", true) }
+        val anime = "anime" in tags || keywords.any { it.trim().equals("anime", true) }
+        val animated = "animation" in tags || anime || keywords.any { it.trim().equals("animation", true) }
         val japaneseTitle = japaneseAnimationTitleHint.containsMatchIn(name)
         val animeHint = japaneseTitle || animeReleaseGroups.containsMatchIn(name)
-        val japanese = language?.substringBefore('-').equals("ja", true)
+        val japanese = language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_') in setOf("ja", "jpn")
         val knownAnimation = Regex("""\b(into the spider verse|toy story)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)
         return when {
             !animated && identified("avengers endgame", 2019, 299534) -> PictureContent.FILM
@@ -89,9 +89,9 @@ object PictureContentDetector {
             animated && (animeHint || japanese || (anime && (matched || tags.size > 1))) -> PictureContent.ANIME
             animated && (matched || tags.size > 1 || knownAnimation) -> PictureContent.ANIMATION
             animated -> PictureContent.AUTO
-            matched && type == "movie" && knownAnimation && tmdbId in setOf(324857, 862) -> PictureContent.ANIMATION
-            matched && japaneseTitle && ((type == "movie" && tmdbId == 129) ||
-                (type == "tv" && tmdbId == 85937)) -> PictureContent.ANIME
+            matched && mediaType == "movie" && knownAnimation && tmdbId in setOf(324857, 862) -> PictureContent.ANIMATION
+            matched && japaneseTitle && ((mediaType == "movie" && tmdbId == 129) ||
+                (mediaType == "tv" && tmdbId == 85937)) -> PictureContent.ANIME
             matched && tags.isNotEmpty() && !knownAnimation && !animeHint -> PictureContent.FILM
             else -> PictureContent.AUTO
         }
