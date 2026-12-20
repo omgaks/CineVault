@@ -123,6 +123,7 @@ internal fun PlayerRuntimeEffects(
     )
 
     PlayerEventListener(
+        audioFxController = audioFxController,
         context = context,
         scope = scope,
         player = player,

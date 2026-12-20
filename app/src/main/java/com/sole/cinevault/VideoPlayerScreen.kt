@@ -1529,9 +1529,21 @@ fun VideoPlayerScreen(
             smallMenuMaxHeight = playerLayout.smallMenuMaxHeight,
             onShowControls = { chromeUi.showControls = true },
             onBack = onBack,
+            retryWithoutFx = (audioFxController.bypassed || audioFxController.enabled) &&
+                exoPlayer.playerError?.let { it.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+                    attributePlaybackFailure(it).isAudioRendererFailure } == true,
             onRetry = {
                 playbackHealth.errorRetryCount = 0
-                replaySubtitlePreservingTiming(retryCheckpoint(position, exoPlayer.playerError))
+                val error = exoPlayer.playerError
+                if (exoPlayer.receiverTransport()?.remote == true) return@PlayerAuxiliarySurfaces
+                if (error != null &&
+                    (audioFxController.bypassed || audioFxController.enabled) &&
+                    (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+                        attributePlaybackFailure(error).isAudioRendererFailure)) {
+                    audioFxController.bypass("manual_retry")
+                    playbackHealth.playerErrorMessage = null
+                    exoPlayer.prepare()
+                } else replaySubtitlePreservingTiming(retryCheckpoint(position, error))
             },
             onSpeedSelected = { playerSessionActionsCoordinator.setPlaybackSpeed(it) },
             onDismissSpeedMenu = { chromeUi.showSpeedMenu = false },

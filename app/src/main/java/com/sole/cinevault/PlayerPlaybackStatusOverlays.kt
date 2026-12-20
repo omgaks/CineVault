@@ -71,6 +71,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
     translationSuccessLanguage: String?,
     translationSuccessBottomPadding: Dp,
     onBack: () -> Unit,
+    retryWithoutFx: Boolean,
     onRetry: () -> Unit,
 ) {
     AnimatedVisibility(
@@ -289,7 +290,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 )
                 Text(
-                    text = "Retry",
+                    text = if (retryWithoutFx) "Retry without FX" else "Retry",
                     color = Color.Black,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,

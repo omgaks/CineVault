@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun PlayerEventListener(
+    audioFxController: com.sole.cinevault.audiofx.AudioFxController,
     context: Context,
     scope: CoroutineScope,
     player: ExoPlayer,
@@ -151,10 +152,17 @@ internal fun PlayerEventListener(
             override fun onPlayerError(error: PlaybackException) {
                 if (player.receiverTransport()?.remote == true) return
                 com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
+                val writeFailed = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+                if (writeFailed && audioFxController.enabled) {
+                    val format = player.audioFormat
+                    com.sole.cinevault.glasses.GlassesTrace.log(context,
+                        "write failed FX on channels=${format?.channelCount} rate=${format?.sampleRate} route=${audioFxController.currentOutputProfile?.name}")
+                    audioFxController.bypass("sink_write")
+                }
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the
                 // normal retry / software-fallback / error-screen logic must not run.
-                if (com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                if (!writeFailed && com.sole.cinevault.picture.PictureEnhanceRegistry.current
                         ?.consumeEffectFailure(error) == true
                 ) {
                     return

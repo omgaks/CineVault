@@ -53,6 +53,7 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
     smallMenuMaxHeight: Dp,
     onShowControls: () -> Unit,
     onBack: () -> Unit,
+    retryWithoutFx: Boolean,
     onRetry: () -> Unit,
     onSpeedSelected: (Float) -> Unit,
     onDismissSpeedMenu: () -> Unit,
@@ -89,6 +90,7 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
             translationSuccessLanguage = translationSuccessLanguage,
             translationSuccessBottomPadding = translationSuccessBottomPadding,
             onBack = onBack,
+            retryWithoutFx = retryWithoutFx,
             onRetry = onRetry,
         )
 
