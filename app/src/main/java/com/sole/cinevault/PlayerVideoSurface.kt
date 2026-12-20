@@ -80,18 +80,26 @@ internal fun PlayerVideoSurface(
     val topBottomRequested = request.vertical
     val nativeSbsRequested = request.native
     val monoEyeRequested = request.dual
+    val aspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
+    val windowGeneration = com.sole.cinevault.glasses.LocalWindowGeneration.current
+    val target = androidx.compose.runtime.remember(windowGeneration) {
+        androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+    }
     if (externalOwner && pictureOwner != null) {
-        val token = androidx.compose.runtime.remember(pictureOwner) { Any() }
+        val token = androidx.compose.runtime.remember(pictureOwner, windowGeneration) { Any() }
         androidx.compose.runtime.DisposableEffect(token) {
             onDispose { pictureOwner.unproject(token) }
         }
-        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested) {
+        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested, target.value, aspect) {
+            val size = target.value
+            if (monoEyeRequested && (size.width < 2 || size.height <= 0)) return@LaunchedEffect
+            ExternalViewportSessionState.eyeAspect = aspect
+            if (monoEyeRequested) ExternalViewportSessionState.outputAspect = size.width.toFloat() / size.height / 2f
             pictureOwner.project(token, monoEyeRequested, topBottomRequested, nativeSbsRequested)
         }
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
     val eyes = request.applied(matchingEyeOutput)
-    val aspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
     androidx.compose.runtime.LaunchedEffect(request, aspect, stereoRuntime.media.height, eyes, display.wideDetected, display.enabled) {
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect
@@ -105,13 +113,19 @@ internal fun PlayerVideoSurface(
     // Report only the installed layout matching the current request.
     if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
         val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
-        val protectedHdr = format != null &&
-            com.sole.cinevault.picture.PictureHdrRouting.decide(format).route ==
+        val hdr = format?.let { com.sole.cinevault.picture.PictureHdrRouting.decide(it) }
+        val drm = format?.drmInitData != null || player.currentMediaItem?.localConfiguration?.drmConfiguration != null
+        val protectedHdr = hdr?.route ==
             com.sole.cinevault.picture.PictureHdrPolicy.Route.HDR_PASSTHROUGH
-        val notice = if (eyes.maskSingleEye && (pictureOwner == null || protectedHdr)) {
+        val notice = if (eyes.maskSingleEye && (pictureOwner == null || protectedHdr || drm)) {
             com.sole.cinevault.glasses.stereo.StereoNotice(
-                "Original playback protected",
-                "Eye conversion is unavailable for this playback path. Switch the glasses to 2D for the original picture.",
+                "Eye conversion unavailable",
+                when {
+                    drm -> "DRM signalling detected."
+                    hdr?.hdrDetected == true -> "HDR passthrough preserves the original colours."
+                    protectedHdr -> "SDR colour transfer could not be confirmed."
+                    else -> "This playback engine has no eye conversion stage."
+                } + " Switch the glasses to 2D for the original picture.",
             )
         } else com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
             stereoRenderPlan,
@@ -119,7 +133,7 @@ internal fun PlayerVideoSurface(
             hardware3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.active,
         )
         val fullFrame3d = dualEyeVideo
-        val swapAvailable = eyes.canSwap && !protectedHdr
+        val swapAvailable = eyes.canSwap && !protectedHdr && !drm
         androidx.compose.runtime.SideEffect {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sourceMode = stereoRenderPlan.mode
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = nativeStereoOutput
@@ -176,14 +190,10 @@ internal fun PlayerVideoSurface(
         }
 
     val resolvedResizeMode =
-        if (nativeStereoOutput || (externalOwner && !request.dual && ExternalViewportSessionState.fit == com.sole.cinevault.glasses.display.ScreenFit.STRETCH)) {
+        if (dualEyeVideo || (externalOwner && !request.dual && ExternalViewportSessionState.fit == com.sole.cinevault.glasses.display.ScreenFit.STRETCH)) {
             // RayNeo native 3D consumes one full-width SBS frame. FILL expands
             // half-SBS sources across that frame while full-SBS remains full.
             AspectRatioFrameLayout.RESIZE_MODE_FILL
-        } else if (dualEyeVideo) {
-            // The GPU output already has the combined aspect ratio of both eyes.
-            // Fit rather than stretch or crop across the eye boundary.
-            AspectRatioFrameLayout.RESIZE_MODE_FIT
         } else if (isZoomMode && !externalOwner) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         } else {
@@ -208,8 +218,7 @@ internal fun PlayerVideoSurface(
                         renderDestination ==
                             CineVaultRenderDestination.EXTERNAL_DISPLAY
                     ) {
-                        if (size.width > 0 && size.height > 0)
-                            ExternalViewportSessionState.outputAspect = size.width.toFloat() / size.height / 2f
+                        target.value = size
                         ExternalViewportSessionState.updateViewportSize(
                             widthPx = size.width,
                             heightPx = size.height,
@@ -231,7 +240,6 @@ internal fun PlayerVideoSurface(
                 com.sole.cinevault.glasses.GlassesTrace.event("surface attach dest=$renderDestination")
                 StereoSubtitlePlayerView(context).apply {
                     duplicateSubtitleEyes = dualEyeVideo
-                    this.player = if (cinemaVoidHost) null else player
                     useController = false
                     // Black shutter until the first frame: a transparent shutter let the window
                     // behind the video flash for a split second when a movie opened. Subtitle
@@ -240,18 +248,18 @@ internal fun PlayerVideoSurface(
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     resizeMode = resolvedResizeMode
                     subtitleView?.setViewType(SubtitleView.VIEW_TYPE_CANVAS)
+                    if (externalOwner) observeSurface(windowGeneration)
                     onPlayerViewChanged(this)
                 }
             },
             update = { playerView ->
+                playerView.duplicateSubtitleEyes = dualEyeVideo
+                playerView.resizeMode = resolvedResizeMode
                 if (!cinemaVoidHost && playerView.player !== player) {
                     playerView.player = player
                 } else if (cinemaVoidHost && playerView.player != null) {
                     playerView.player = null
                 }
-
-                playerView.duplicateSubtitleEyes = dualEyeVideo
-                playerView.resizeMode = resolvedResizeMode
 
                 onResizeModeChanged(playerView.resizeMode)
                 onPlayerViewChanged(playerView)
@@ -287,38 +295,64 @@ internal fun shouldUseCinemaVoidPlayerSurface(
  */
 @OptIn(UnstableApi::class)
 private class StereoSubtitlePlayerView(context: android.content.Context) : PlayerView(context) {
+    fun observeSurface(window: Long) {
+        val surface = videoSurfaceView as? android.view.SurfaceView ?: return
+        surface.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            private var generation = 0
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) { generation++ }
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                com.sole.cinevault.glasses.GlassesTrace.event("window=$window surface=$generation destroyed")
+            }
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                val timing = surface.display?.mode
+                val eye = if (duplicateSubtitleEyes) width / 2 else width
+                com.sole.cinevault.glasses.GlassesTrace.event(
+                    "window=$window surface=$generation timing=${timing?.physicalWidth}x${timing?.physicalHeight}@${timing?.refreshRate} " +
+                        "root=${rootView.width}x${rootView.height} buffer=${width}x$height eyeWidth=$eye rightX=$eye resize=$resizeMode")
+            }
+        })
+    }
+
     var duplicateSubtitleEyes: Boolean = false
         set(value) {
             if (field == value) return
             field = value
-            requestLayout()
-            invalidate()
+            subtitleEyes?.requestLayout()
+            subtitleEyes?.invalidate()
         }
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        if (!duplicateSubtitleEyes) return
-        val subtitles = subtitleView ?: return
-        val halfWidth = subtitles.width / 2
-        if (halfWidth <= 0) return
-        subtitles.measure(
-            android.view.View.MeasureSpec.makeMeasureSpec(halfWidth, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(subtitles.height, android.view.View.MeasureSpec.EXACTLY),
-        )
-        subtitles.layout(subtitles.left, subtitles.top, subtitles.left + halfWidth, subtitles.bottom)
-    }
+    // Duplicate at the immediate parent so an invalidated cue redraws both
+    // eyes in one display list, even when PlayerView itself is cached.
+    private val subtitleEyes = subtitleView?.let { cues ->
+        val parent = cues.parent as android.view.ViewGroup
+        val index = parent.indexOfChild(cues)
+        val params = cues.layoutParams
+        parent.removeViewAt(index)
+        val eyes = object : android.widget.FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                if (duplicateSubtitleEyes) {
+                    cues.measure(
+                        MeasureSpec.makeMeasureSpec(measuredWidth / 2, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+                    )
+                }
+            }
 
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        super.dispatchDraw(canvas)
-        if (!duplicateSubtitleEyes) return
-        val subtitles = subtitleView ?: return
-        if (subtitles.visibility != android.view.View.VISIBLE || subtitles.width <= 0) return
-        val bounds = android.graphics.Rect(0, 0, subtitles.width, subtitles.height)
-        offsetDescendantRectToMyCoords(subtitles, bounds)
-        val saved = canvas.save()
-        canvas.translate(bounds.left.toFloat() + width / 2f, bounds.top.toFloat())
-        canvas.clipRect(0, 0, subtitles.width, subtitles.height)
-        subtitles.draw(canvas)
-        canvas.restoreToCount(saved)
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                if (!duplicateSubtitleEyes) return super.dispatchDraw(canvas)
+                repeat(2) { eye ->
+                    val saved = canvas.save()
+                    canvas.translate(eye * (width / 2f), 0f)
+                    canvas.clipRect(0, 0, width / 2, height)
+                    super.dispatchDraw(canvas)
+                    canvas.restoreToCount(saved)
+                }
+            }
+        }
+        eyes.layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+        eyes.addView(cues, android.widget.FrameLayout.LayoutParams(-1, -1, android.view.Gravity.START))
+        parent.addView(eyes, index, params)
+        eyes
     }
 }

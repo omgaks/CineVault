@@ -145,7 +145,10 @@ fun DraggableStudioWindow(
             // Stay invisible for the one frame before the window has been measured, so an
             // anchored window never flashes at the wrong spot.
             .graphicsLayer(alpha = if (!measured) 0f else 1f)
-            .offset { IntOffset(shownX.roundToInt(), shownY.roundToInt()) }
+            .offset {
+                if (stereo) IntOffset(effective.x.roundToInt(), effective.y.roundToInt())
+                else IntOffset(shownX.roundToInt(), shownY.roundToInt())
+            }
     ) {
         content(dragModifier)
     }

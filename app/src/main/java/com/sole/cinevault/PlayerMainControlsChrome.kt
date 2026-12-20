@@ -132,6 +132,9 @@ internal fun BoxScope.PlayerMainControlsChrome(
     val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
     val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
     val recoveryStatus = castOwner?.recoveryStatus?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE
+    val stereoDock = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -139,7 +142,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             driftDialogVisible ||
             appearanceStudioVisible ||
             dialogueSyncArmed ||
-            showSubtitleDock ||
+            (showSubtitleDock && !stereoDock) ||
             showSubtitleBloom ||
             showDualSubsWindow ||
             showSubtitleBehaviourWindow ||

@@ -62,7 +62,9 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
         else -> null
     }
     val media = remember(revision, item, format, size) {
-        TechnicalMedia(size.width, size.height, size.pixelWidthHeightRatio,
+        val source = SourceGeometry(format?.width ?: 0, format?.height ?: 0, format?.pixelWidthHeightRatio ?: 1f)
+            .oriented(format?.rotationDegrees ?: 0, SourceGeometry(size.width, size.height, size.pixelWidthHeightRatio))
+        TechnicalMedia(source.width, source.height, source.par,
             format?.sampleMimeType, format?.colorInfo?.colorTransfer, declared,
             listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "))
     }

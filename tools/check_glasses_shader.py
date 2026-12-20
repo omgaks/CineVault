@@ -56,6 +56,25 @@ for width in (1920, 3840):
     assert np.array_equal(enhanced[:, :mid], render(False, 1.)[:, :mid])
     assert np.array_equal(enhanced[:, :mid], render(True, 1.)[:, mid:])
     print(width, height, 'swap and seam isolation passed, sharpen changed channels', difference)
+    # A common calibration grid plus independent L/R fiducials. Check
+    # relative coordinates and the active rectangle after ultrawide fit.
+    frame.fill(0)
+    for eye in (0, 1):
+        tile = frame[:, eye * mid:(eye + 1) * mid]
+        tile[:, :, eye * 2] = 128
+        tile[::90, :, 1] = 255
+        tile[:, ::mid // 12, 1] = 255
+    fit = (16/9)/(1920/800)
+    grid = render(False, 0., viewport=(1.,fit,0.,0.))
+    assert np.array_equal(grid[:, :mid, 1], grid[:, mid:, 1])
+    assert grid[:, :mid, 2].max() == grid[:, mid:, 0].max() == 0
+    for eye in (0, 1):
+        mask = grid[:, eye * mid:(eye + 1) * mid, eye * 2] > 0
+        rows = np.flatnonzero(mask.any(axis=1))
+        assert len(rows) == 800 and rows[0] == 140 and mask.all(axis=0).sum() == 0
+        assert mask[rows].all()
+    assert np.array_equal(render(True, 0., viewport=(1.,fit,0.,0.)), np.roll(grid, mid, axis=1))
+    print(width, 'L/R grid and centered 2.40:1 fit passed')
     tex.release()
     target.release()
 
