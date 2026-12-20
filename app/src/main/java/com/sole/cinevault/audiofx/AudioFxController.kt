@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import com.sole.cinevault.receiverTransport
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
@@ -362,6 +363,7 @@ internal class AudioFxController(private val context: Context) {
         guard.reject()
         bypassed = true
         enabled = false
+        StudioDownmix.requested = false
         putBool(KEY_ENABLED, false)
         com.sole.cinevault.glasses.GlassesTrace.event("Audio FX rollback reason=$reason session=$attachedSessionId")
         // Preserve attenuation, title settings and the selected output. Never reset volume on failure.
@@ -383,12 +385,55 @@ internal class AudioFxController(private val context: Context) {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (currentPlayer?.audioSessionId == audioSessionId) attach(audioSessionId)
         }
+
+        // A file opened with Audio Studio already on can reach the audio output before this
+        // controller has bound to it. Catch that once per file when playback is ready.
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) reopenForStereoIfNeeded("ready")
+        }
+    }
+
+    /** Channels Android's effects will see: stereo once the downmix is active. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun effectChannelCount(): Int =
+        if (StudioDownmix.configuredActive || (StudioDownmix.requested &&
+                stereoDownmixMatrix(StudioDownmix.lastInputChannels) != null)) 2
+        else (currentPlayer?.audioFormat?.channelCount ?: 2).coerceIn(1, 8)
+
+    private var stereoReopenedPath: String? = null
+
+    /**
+     * Reopens the audio output once (same position, same play/pause intent) so a multichannel
+     * track is folded to stereo before Android's effects run on it. Never while a receiver owns
+     * playback, and never twice for the same file, so it cannot loop.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun reopenForStereoIfNeeded(reason: String) {
+        val player = currentPlayer ?: return
+        val path = boundPath ?: return
+        if (!enabled || stereoReopenedPath == path) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        if (player.receiverTransport()?.remote == true) return
+        if (!needsDownmixReopen(StudioDownmix.requested, StudioDownmix.lastInputChannels,
+                StudioDownmix.configuredActive)) return
+        stereoReopenedPath = path
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "Audio FX stereo reopen reason=$reason channels=${StudioDownmix.lastInputChannels}")
+        val position = player.currentPosition.coerceAtLeast(0L)
+        try {
+            player.stop()
+            player.prepare()
+            if (player.isCurrentMediaItemSeekable) player.seekTo(position)
+        } catch (failure: RuntimeException) {
+            bypass("stereo_reopen_${failure.javaClass.simpleName}")
+        }
     }
 
     fun attachToPlayer(player: ExoPlayer) {
         if (currentPlayer !== player) {
             currentPlayer?.let { detachFromPlayer(it) }
             currentPlayer = player
+            stereoReopenedPath = null
             player.addListener(playerListener)
         }
         attach(player.audioSessionId)
@@ -590,10 +635,13 @@ internal class AudioFxController(private val context: Context) {
         }
 
         if (dynamicsProcessingAvailable) {
+            // Configure every channel the track really carries. A 1-channel config on a
+            // stereo or 5.1 session left the other channels unprocessed or rejected.
+            val channels = effectChannelCount()
             val dp = runCatching {
                 val config = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    1,
+                    channels,
                     false, 0,
                     true, 6,
                     false, 0,
@@ -603,6 +651,7 @@ internal class AudioFxController(private val context: Context) {
             }.getOrNull()
             dynamicsProcessing = dp
             if (dp != null) {
+                dynamicsChannels = channels
                 check(dp.setEnabled(shouldEnable) == 0)
                 applyCompressorAmount(dp, compressorAmount)
                 applyLimiterEnabled(dp, limiterEnabled)
@@ -631,23 +680,32 @@ internal class AudioFxController(private val context: Context) {
         // 1:1 (no compression) up to 4:1 at amount=100 — gentle-to-
         // noticeable, not a brick-wall setting.
         val ratio = 1f + 3f * fraction
-        for (band in 0..5) {
-            runCatching {
-                val mbcBand = dp.getMbcBandByChannelIndex(0, band) ?: return@runCatching
-                mbcBand.threshold = thresholdDb
-                mbcBand.ratio = ratio
-                dp.setMbcBandByChannelIndex(0, band, mbcBand)
+        // Every channel, or the right channel stays uncompressed and the image leans left.
+        for (channel in 0 until dynamicsChannels) {
+            for (band in 0..5) {
+                runCatching {
+                    val mbcBand = dp.getMbcBandByChannelIndex(channel, band) ?: return@runCatching
+                    mbcBand.threshold = thresholdDb
+                    mbcBand.ratio = ratio
+                    dp.setMbcBandByChannelIndex(channel, band, mbcBand)
+                }
             }
         }
     }
 
     private fun applyLimiterEnabled(dp: DynamicsProcessing, isOn: Boolean) {
-        runCatching {
-            val limiter = dp.getLimiterByChannelIndex(0) ?: return@runCatching
-            limiter.isEnabled = isOn
-            dp.setLimiterByChannelIndex(0, limiter)
+        for (channel in 0 until dynamicsChannels) {
+            runCatching {
+                val limiter = dp.getLimiterByChannelIndex(channel) ?: return@runCatching
+                limiter.isEnabled = isOn
+                dp.setLimiterByChannelIndex(channel, limiter)
+            }
         }
     }
+
+    /** Channels the live DynamicsProcessing was built for (recorded, not queried: API 28). */
+    private var dynamicsChannels = 1
+
 
     fun updateAdaptiveAudioEnabled(value: Boolean) {
         adaptiveAudioEnabled = value
@@ -769,14 +827,25 @@ internal class AudioFxController(private val context: Context) {
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun updateEnabled(value: Boolean) {
+    fun updateEnabled(value: Boolean) = updateEnabled(value, fromUser = true)
+
+    /**
+     * [fromUser] is false when a file's saved state is restored: that file's audio output is
+     * still being created, so it already starts with the right layout and needs no reopen.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun updateEnabled(value: Boolean, fromUser: Boolean) {
         if (value) {
             guard.reset()
             bypassed = false
         }
         enabled = value
         putBool(KEY_ENABLED, value)
+        // Stereo stays in place after turning off until the file reopens: reopening the
+        // output just to restore surround would interrupt the film a second time.
+        StudioDownmix.requested = value
         if (value) currentPlayer?.let { attach(it.audioSessionId) } else release()
+        if (value && fromUser) reopenForStereoIfNeeded("enabled")
         if (!value) {
             // Master off means master off: undo the automatic loudness change too.
             currentPlayer?.volume = 1f
@@ -948,6 +1017,7 @@ internal class AudioFxController(private val context: Context) {
         guard.reset()
         bypassed = false
         boundPath = path
+        stereoReopenedPath = null
         titleKey = soundTitleKey(path)
         lastMeasuredLufs = null
         lastAppliedGainDb = null
@@ -970,7 +1040,7 @@ internal class AudioFxController(private val context: Context) {
 
     /** Writes the current values into the live effects (used when the file changes). */
     private fun pushStateToEffects() {
-        updateEnabled(enabled)
+        updateEnabled(enabled, fromUser = false)
         equalizer?.let { eq ->
             bandLevelsDb.forEachIndexed { index, db ->
                 runCatching { eq.setBandLevel(index.toShort(), (db * 100).toShort()) }

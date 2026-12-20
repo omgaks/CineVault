@@ -79,7 +79,12 @@ class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) 
             .setAudioCapabilities(
                 androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES
             )
-            .setAudioProcessors(arrayOf(com.sole.cinevault.audiofx.PcmTapAudioProcessor()))
+            // Downmix first (inactive unless Audio Studio asks for stereo), so the spectrum
+            // tap and Android's effects see the same stereo signal the listener hears.
+            .setAudioProcessors(arrayOf(
+                com.sole.cinevault.audiofx.StudioStereoDownmixProcessor(),
+                com.sole.cinevault.audiofx.PcmTapAudioProcessor(),
+            ))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()
