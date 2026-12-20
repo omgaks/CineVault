@@ -29,6 +29,10 @@ import androidx.compose.ui.unit.sp
 import com.sole.cinevault.ui.theme.AmberCore
 import com.sole.cinevault.ui.theme.TextBright
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
+import com.sole.cinevault.ui.theme.TextMuted
 
 /**
  * What the glasses show on top of the film besides the picture and subtitles.
@@ -137,6 +141,31 @@ internal fun ExternalStereoNoticeOverlay(modifier: Modifier = Modifier) {
                     Text(n.detail, color = TextBright, fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GesturePill(label: String, value: String?, progress: Int?) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.7f))
+            .padding(horizontal = 28.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, color = TextMuted, fontSize = 13.sp)
+        if (value != null) {
+            Text(value, color = AmberCore, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { (progress / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.width(180.dp).height(4.dp).clip(RoundedCornerShape(50)),
+                color = AmberCore,
+                trackColor = Color.White.copy(alpha = 0.22f),
+            )
         }
     }
 }
