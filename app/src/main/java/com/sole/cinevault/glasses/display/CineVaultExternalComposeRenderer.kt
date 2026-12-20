@@ -71,8 +71,37 @@ internal class CineVaultExternalComposeRenderer(
     override fun attach(displayId: Int) {
         if (attachedDisplayId == displayId && presentation?.isShowing == true) return
         detach()
-        val display = findDisplay(displayId) ?: return
-        if (!display.isValid || activity.isFinishing || activity.isDestroyed) return
+        val window = openWindow(displayId) ?: return
+        com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
+        GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        GlassesTrace.log(activity, "presentation shown display=$displayId")
+        presentation = window
+        attachedDisplayId = displayId
+        GlassesWindowRepair.handler = ::rebuild
+    }
+
+    /**
+     * Replace the glasses window with a fresh one on the same display, the way unlocking the
+     * tablet does, but WITHOUT ending the glasses session: the new window is shown before the
+     * old one closes, so the film never hands back to the tablet and nothing pauses.
+     */
+    internal fun rebuild(reason: String) {
+        val id = attachedDisplayId ?: return
+        val old = presentation ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        GlassesTrace.log(activity, "presentation rebuild display=$id reason=$reason")
+        val window = openWindow(id) ?: return
+        com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
+        GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        presentation = window
+        // The old window's dismiss listener ignores it (it is no longer current), and its
+        // stale generation leaves the shared glasses state to the new window.
+        old.dismiss()
+    }
+
+    private fun openWindow(displayId: Int): CineVaultExternalPresentation? {
+        val display = findDisplay(displayId) ?: return null
+        if (!display.isValid || activity.isFinishing || activity.isDestroyed) return null
         val window = CineVaultExternalPresentation(activity, display, session)
         window.setOnDismissListener {
             // A queued dismissal from the previous display must not clear its successor.
@@ -88,16 +117,13 @@ internal class CineVaultExternalComposeRenderer(
             // The display vanished between enumeration and WindowManager.addView.
             window.dismiss()
             android.util.Log.w("CineVaultDisplay", "External display removed during attach")
-            return
+            return null
         }
-        com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
-        GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
-        GlassesTrace.log(activity, "presentation shown display=$displayId")
-        presentation = window
-        attachedDisplayId = displayId
+        return window
     }
 
     override fun detach() {
+        if (GlassesWindowRepair.handler == ::rebuild) GlassesWindowRepair.handler = null
         if (presentation != null) GlassesTrace.log(activity, "app detach display=$attachedDisplayId")
         presentation?.dismiss()
         presentation = null

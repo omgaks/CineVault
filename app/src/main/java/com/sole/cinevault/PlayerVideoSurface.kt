@@ -74,17 +74,23 @@ internal fun PlayerVideoSurface(
     // Native stereo output is valid only when the physical display is in dual-eye mode.
     val externalOwner = renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY
     val display = com.sole.cinevault.glasses.display.GlassesDisplay3d
-    val request = com.sole.cinevault.glasses.stereo.OutputRequest(stereoRenderPlan.mode, externalOwner && display.active)
+    val windowGeneration = com.sole.cinevault.glasses.LocalWindowGeneration.current
+    val target = androidx.compose.runtime.remember(windowGeneration) {
+        androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+    }
+    // The measured surface is the most direct evidence of the glasses' screen shape. If it is
+    // the full dual-eye width, lay the film out for two eyes even while the app-wide flag is
+    // still catching up, and repair the window (below) so the controls follow.
+    val surfaceDualEye = externalOwner && com.sole.cinevault.glasses.display.surfaceShowsDualEyeScreen(
+        display.autoDetect, target.value.width, target.value.height)
+    val request = com.sole.cinevault.glasses.stereo.OutputRequest(
+        stereoRenderPlan.mode, externalOwner && (display.active || surfaceDualEye))
     val nativeStereoOutput = request.native
     val pictureOwner = com.sole.cinevault.picture.PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
     val topBottomRequested = request.vertical
     val nativeSbsRequested = request.native
     val monoEyeRequested = request.dual
     val aspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
-    val windowGeneration = com.sole.cinevault.glasses.LocalWindowGeneration.current
-    val target = androidx.compose.runtime.remember(windowGeneration) {
-        androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
-    }
     if (externalOwner && pictureOwner != null) {
         val token = androidx.compose.runtime.remember(pictureOwner, windowGeneration) { Any() }
         androidx.compose.runtime.DisposableEffect(token) {
@@ -104,7 +110,25 @@ internal fun PlayerVideoSurface(
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect
             ExternalViewportSessionState.sourceHeight = stereoRuntime.media.height / if (request.vertical) 2 else 1
-            com.sole.cinevault.glasses.GlassesTrace.event("wide=${display.wideDetected} forced=${display.enabled} request=$request aspect=$aspect installed=$matchingEyeOutput mask=${eyes.maskSingleEye}")
+            com.sole.cinevault.glasses.GlassesTrace.event("wide=${display.wideDetected} forced=${display.enabled} auto=${display.autoDetect} surface=${target.value.width}x${target.value.height} surfaceDual=$surfaceDualEye request=$request packing=${com.sole.cinevault.glasses.stereo.StereoModePrefs.packing} choice=${com.sole.cinevault.glasses.stereo.StereoModePrefs.choice} aspect=$aspect installed=$matchingEyeOutput mask=${eyes.maskSingleEye}")
+        }
+    }
+    // The glasses' screen is dual-eye but the app-wide 3D flag says otherwise (b4/b5: the
+    // packed film shrank into a crossed-eye box until unlocking recreated the window). Give the
+    // flag a moment to catch up, then recreate the window once for this film.
+    val appDualEye = display.active
+    androidx.compose.runtime.LaunchedEffect(surfaceDualEye, appDualEye, windowGeneration) {
+        if (!com.sole.cinevault.glasses.display.needsDualEyeRepair(appDualEye, surfaceDualEye)) return@LaunchedEffect
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "3D mismatch surface=${target.value} wide=${display.wideDetected} window=$windowGeneration: waiting")
+        kotlinx.coroutines.delay(1200)
+        if (display.active) return@LaunchedEffect
+        val film = stereoRuntime.sourcePath
+        if (com.sole.cinevault.glasses.display.GlassesWindowRepair.claim(film)) {
+            val sent = com.sole.cinevault.glasses.display.GlassesWindowRepair.rebuild("surface dual-eye, app 2D")
+            com.sole.cinevault.glasses.GlassesTrace.event("3D mismatch repair requested=$sent")
+        } else {
+            com.sole.cinevault.glasses.GlassesTrace.event("3D mismatch persists after repair; surface layout kept")
         }
     }
     val dualEyeVideo = eyes.packed
