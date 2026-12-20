@@ -146,6 +146,7 @@ fun SettingsScreen(
     onOpenStreamUrl: (String) -> Unit,
     onOpenGlassesGestureTutorial: () -> Unit,
     onOpenLibraryTools: () -> Unit = {},
+    onFolderGranted: (RestrictedFolder) -> Unit = {},
     onReplayWelcome: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -154,7 +155,7 @@ fun SettingsScreen(
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showNameDialog by remember { mutableStateOf(false) }
-    var selectedGroup by remember { mutableStateOf(SettingsGroup.You) }
+    var selectedGroup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsGroup.You) }
 
     var smbShares by remember { mutableStateOf(loadSmbShares(context)) }
     var showSmbDialog by remember { mutableStateOf(false) }
@@ -180,11 +181,20 @@ fun SettingsScreen(
     val restrictedFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name?.takeIf { it.isNotBlank() } ?: "Folder"
-            addRestrictedFolder(context, name, uri.toString())
-            restrictedFolders = loadRestrictedFolders(context)
+        selectedGroup = SettingsGroup.Library
+        if (uri != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name
+                    ?.takeIf { it.isNotBlank() } ?: "Folder"
+                addRestrictedFolder(context, name, uri.toString())
+                restrictedFolders = loadRestrictedFolders(context)
+                restrictedFolders.firstOrNull { it.treeUri == uri.toString() }?.let(onFolderGranted)
+            } catch (_: SecurityException) {
+                Toast.makeText(context, "Read access was not retained. Choose the folder again.", Toast.LENGTH_LONG).show()
+            } catch (_: IllegalArgumentException) {
+                Toast.makeText(context, "Choose a folder from a supported storage provider.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     BackHandler(enabled = folderPendingRemoval != null) { folderPendingRemoval = null }
@@ -564,7 +574,14 @@ fun SettingsScreen(
     val foldersSection: @Composable () -> Unit = {
         GlassSectionCard(title = "Select folders", subtitle = "Kept out of Home & Continue Watching. Still visible in Library and Search.", icon = Icons.Rounded.Folder, accent = AccentSupport) {
             TvFocusableSlot(isTelevision = isTelevision, shape = CircleShape, onActivate = { restrictedFolderPicker.launch(null) }) {
-                AddFolderGlowPill { restrictedFolderPicker.launch(null) }
+                AddFolderGlowPill {
+                    selectedGroup = SettingsGroup.Library
+                    try {
+                        restrictedFolderPicker.launch(null)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, "No system folder picker is available.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             if (restrictedFolders.isEmpty()) {
@@ -583,7 +600,7 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(text = "Touch and hold a folder to remove it. After adding a folder, go to Library and rescan to pull its files in.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
+                Text(text = "Touch and hold a folder to remove it. Added folders scan automatically, including short clips.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
             }
         }
     }

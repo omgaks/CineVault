@@ -1183,6 +1183,33 @@ fun CineVaultApp() {
                         3 -> if (com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                             com.sole.cinevault.profiles.KidsLockedScreen()
                         } else SettingsScreen(
+                            onFolderGranted = { folder ->
+                                scope.launch {
+                                    val incoming = scanRestrictedFolder(context, folder)
+                                    if (com.sole.cinevault.profiles.ParentalPolicy.isKids ||
+                                        loadRestrictedFolders(context).none { it.id == folder.id }) return@launch
+                                    val existing = allLibraryVideos.associateBy { it.video.path }
+                                    val updates = incoming.distinctBy { it.video.path }.map { row ->
+                                        existing[row.video.path]?.copy(video = row.video) ?: row
+                                    }
+                                    val paths = updates.mapTo(hashSetOf()) { it.video.path }
+                                    allLibraryVideos = allLibraryVideos.filterNot { it.video.path in paths } + updates
+                                    val message = try {
+                                        if (updates.isNotEmpty()) withContext(Dispatchers.IO) {
+                                            val gson = com.google.gson.Gson()
+                                            LibraryCacheDatabase.getInstance(context.applicationContext)
+                                                .libraryCacheDao().appendFolder(updates.map {
+                                                    LibraryCacheVideoEntity(it.video.path, gson.toJson(it))
+                                                })
+                                        }
+                                        if (updates.isEmpty()) "No readable videos found. Check folder access."
+                                        else "Folder scanned · ${updates.size} videos"
+                                    } catch (_: android.database.sqlite.SQLiteException) {
+                                        "Folder added. Rescan Library when storage is available."
+                                    }
+                                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            },
                             onOpenScanSources = { switchTab(1) },
                             onOpenNetworkHub = { push(Destination.NetworkHub) },
                             onOpenGlassesGestureTutorial = { push(Destination.GlassesGestureTutorial) },
