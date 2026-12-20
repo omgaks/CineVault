@@ -19,14 +19,18 @@ concurrency:
 
 jobs:
   debug-apk:
+    if: github.actor == 'omgaks' && github.ref == 'refs/heads/ci/private-b4-device'
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
-      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
+      CINEVAULT_BUILD_NUMBER: "4"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+        with:
+          ref: 66b721fc75f8369d29e6f56fb5b9f57562ac749c
+          persist-credentials: false
       - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -45,9 +49,58 @@ jobs:
           text = path.read_text()
           original = 'applicationId = "com.sole.cinevault"'
           assert text.count(original) == 1, "Unexpected application ID configuration"
-          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.anime4ktest"'))
+          text = text.replace('android {', 'android {\n    packaging.jniLibs.useLegacyPackaging = targetArchitecture == "universal"', 1)
+          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.testb4"'))
           PY
-      - name: Build device-test APK
-        run: bash gradlew assembleDebug --no-daemon
-      - name: Verify device package without distribution
-        run: python3 scripts/verify_apk.py app/build/outputs/apk/debug "$ORG_GRADLE_PROJECT_cinevaultArch"
+      - name: Build and encrypt both b4 debug packages
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = 66b721fc75f8369d29e6f56fb5b9f57562ac749c
+          cat > "$RUNNER_TEMP/public.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID+zCCAmOgAwIBAgIUYsU3D/dJ2POa/o7xVtmCuAug5MMwDQYJKoZIhvcNAQEL
+          BQAwDTELMAkGA1UEAwwCYjQwHhcNMjYxMjIwMDMyMTUzWhcNMjYxMjI1MDMyMTUz
+          WjANMQswCQYDVQQDDAJiNDCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGB
+          AKKd2tSnUMQA/mPNQzkk/8JdnnGAP1WEwmoZNFAEEOumRApv8PW7nHTAP2oBTcxj
+          JAOUxVyPx6G7RrQBXwAIndul1+fyLqMrA3Js956RpJyTJXNRMXNleFuyZGKn7OCK
+          eS2uGTI+TsL+ubrjukzKKTk42NuLqlihsPVJYx5vsdw+SI0n2Y9TEAsZMREkREpi
+          IGopug/NiIwjLlMBcacI20/hp9e0p/1hSBYlNIya0HG6eLeLruLC6vOqFDG4XoB7
+          URP75UHOA0TCJmX3lw6oTQ5iP0vcMcox6zmqE5vNvCTqTyXfjbk/ghypiO/by2ph
+          DehUj4IElJCVwPOTMDI4rfQiuWrioRIz37qOsRkU+ro4ENjjK4meKN4U5sO47rI3
+          JPYyGo0DHd6iX6Zyvz87a+c1Hw4jZFS/XsDBE24hwXG97sECdunl2xSLlwR2BykW
+          CqDCdO16K3NRmONPz0+g3bxciW7MTeE0qXTftpBkJ/ViBfc7J7xTr6yBZspgNKq/
+          jQIDAQABo1MwUTAdBgNVHQ4EFgQUcsak+pLApn7Kd0FhouzBwiw7XeQwHwYDVR0j
+          BBgwFoAUcsak+pLApn7Kd0FhouzBwiw7XeQwDwYDVR0TAQH/BAUwAwEB/zANBgkq
+          hkiG9w0BAQsFAAOCAYEAGK9Fdivw1vywxWQdbGZRa4koG5BfwUx3XPGBsCTvG2Zk
+          7EbK4+AABoMwQq2pth4l5d7wavkfaTzF2OV6Q8zmZHCkv/REd1xD5FHIU595lIbe
+          P2GaOS9bPXjgNnVm85hSYbvUhj8kkR/1JPsucb2tj42qPDdLfIdpp6gb3BXqr2r7
+          0tWOKMFk0zNRhIBTE6JhKYKENMl3kM5VWH/NvRieFzbPc/DT+B66lcEF39o+umyM
+          SyhCGuPXxEWV626JtxRQzziHou5dQyr5QOBsS8f8pHjJTwn/RSEIVJykU1zD3c2A
+          9JDTgOtqL1tUPxWjLOcIPxNj+bX4bvKbiOYV/MaX+bwSmPf/09L8TroKLIn8OwZW
+          cNEBPRUe/MwEKy11sUt7v3g4iw7lqN+X6aWLr2KIcdCXxfqqD1VzWzF38U0uNIar
+          QkOad6RzRW5qDZLbB/ePA9bpkyX982lBsbT4mrxeHllQWviuufQ0q129oq6r/iAK
+          s36Egu87oWuoACgqwMjg
+          -----END CERTIFICATE-----
+          CERT
+          mkdir protected
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for arch in arm64 universal; do
+            export ORG_GRADLE_PROJECT_cinevaultArch="$arch"
+            bash gradlew :app:assembleDebug
+            dir=app/build/outputs/apk/debug
+            python3 scripts/verify_apk.py "$dir" "$arch"
+            apk="$dir/$(jq -r .file build-record.json)"
+            test "$(jq -r .application build-record.json)" = com.sole.cinevault.testb4
+            "$(dirname "$tools")/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -E "^package: name='com[.]sole[.]cinevault[.]testb4' versionCode='4' versionName='2[.]0'" "$RUNNER_TEMP/badging"
+            "$tools" verify --print-certs "$apk"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "protected/$arch.cms" "$RUNNER_TEMP/public.pem"
+            mv "$apk" "$RUNNER_TEMP/$arch.apk"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: b4-encrypted
+          path: protected/*.cms
+          retention-days: 1
+          if-no-files-found: error
