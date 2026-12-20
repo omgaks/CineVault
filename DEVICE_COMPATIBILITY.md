@@ -12,9 +12,7 @@ One application ID, one source tree, Android 7.0 (API 24) minimum. Select by **A
 
 ## Building and installing
 
-On an authorized revision use Actions → Build & Release CineVault APK for an explicitly approved production release on main only. Use Private signed CineVault device check for an approved test ref, supplying the exact SHA and reserved positive version code. Select arm64 (default), arm32 or universal. New manual workflows require availability on the GitHub default branch before dispatch. Do not switch to an unreviewed ref. The Anime4K workflow is a separate debug application and validates locally on its runner without uploading a plaintext APK.
-
-Configure signing credentials and the private-device environment with restricted reviewers before use. The signed workflows require CINEVAULT_MAPPING_PASSWORD and private tests also require a distinct CINEVAULT_TEST_PASSWORD, both high-entropy secrets of at least 24 characters. Retain keys privately. Neither signed workflow was run for this change. The private artifact is encrypted in public Actions. For Android delivery an approved owner must extract privately and use a restricted download location. Never upload a plaintext APK to public Actions. Verify build-record.json, signing certificate, SHA-256 and source before installation.
+For an explicitly approved production release the architecture selector is independent of private testing. For all future private physical builds follow [the b4 signing gate](B4_ENGINEERING.md). Deliver a single Universal APK through owner-only My Drive after verifying both ABIs. The historic Anime4K runner and private production-signing workflow do not establish b4 update continuity. Do not use either as a replacement signer.
 
 Local unsigned verification on a clean machine without a release keystore uses `bash gradlew :app:assembleRelease -PcinevaultArch=arm32` or the other choices. Unsigned outputs cannot be installed. CI independently checks each ABI set, shared object type, ELF class and machine, version code and embedded commit. Package names use CineVault-2.0-bBUILD-ARCH-SHA.apk. Unsigned checks use an ephemeral CI number, not a release reservation.
 
