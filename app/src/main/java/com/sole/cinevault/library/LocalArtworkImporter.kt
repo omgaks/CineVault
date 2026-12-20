@@ -117,8 +117,9 @@ object LocalArtworkImporter {
                 val kids = children(tree, safDocumentId(loc.volume, dir))
                 val nfoName = SidecarNames.pick(kids.filter { !it.isDir }.map { it.name }, SidecarNames.nfoNames(loc.fileName, generic), listOf("nfo"))
                 val nfoChild = kids.firstOrNull { it.name == nfoName }
-                val id = nfoChild?.let { readHead(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.docId)) }
-                    ?.let(::parseNfoTmdbId)
+                val evidence = nfoChild?.let { readHead(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.docId)) }
+                    ?.let(::parseMovieEvidence)
+                val id = evidence?.id
                 if (id != null && id != current.tmdbId &&
                     com.sole.cinevault.metadata.findManualMatch(context, item.video.path, item.video.name) == null) {
                     val candidate = candidateFromTmdbId(context, id)
@@ -126,6 +127,12 @@ object LocalArtworkImporter {
                         current = runCatching { applyRematch(context, current, candidate) }.getOrDefault(current)
                         if (current !== item) nfo++
                     }
+                }
+                if (evidence != null && id == current.tmdbId) {
+                    current = current.copy(
+                        genres = current.genres.orEmpty().ifEmpty { evidence.genres },
+                        originalLanguage = current.originalLanguage ?: evidence.originalLanguage,
+                    )
                 }
             }
 

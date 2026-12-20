@@ -70,29 +70,18 @@ object PictureContentDetector {
         val mediaType = type.trim().lowercase()
         val matched = mediaType in setOf("movie", "tv") && (tmdbId ?: 0) > 0
         val name = "$title $fileName".replace(Regex("[.:_ -]+"), " ").trim()
-        // Require corroborating title and movie ID or release year for sparse rows.
-        fun identified(words: String, year: Int, id: Int): Boolean {
-            if (matched && (mediaType != "movie" || tmdbId != id)) return false
-            if (!Regex("""\b$words\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)) return false
-            return matched || Regex("""\b$year\b""").containsMatchIn(name)
-        }
-        val anime = "anime" in tags || keywords.any { it.trim().equals("anime", true) }
-        val animated = "animation" in tags || anime || keywords.any { it.trim().equals("animation", true) }
-        val japaneseTitle = japaneseAnimationTitleHint.containsMatchIn(name)
-        val animeHint = japaneseTitle || animeReleaseGroups.containsMatchIn(name)
-        val japanese = language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_') in setOf("ja", "jpn")
-        val knownAnimation = Regex("""\b(into the spider verse|toy story)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        val keys = keywords.map { it.lowercase().trim() }.toSet()
+        val explicitAnime = "anime" in tags || "anime" in keys
+        val animated = "animation" in tags || "animation" in keys
+        val japanese = language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_') in setOf("ja", "jpn", "japanese")
+        val release = animeReleaseGroups.containsMatchIn(name) || animeWord.containsMatchIn(name)
+        val liveGenre = tags.any { it in setOf("action", "adventure", "drama", "documentary",
+            "comedy", "romance", "thriller", "horror", "science fiction", "crime", "history", "war") }
         return when {
-            !animated && identified("avengers endgame", 2019, 299534) -> PictureContent.FILM
-            (tags.isEmpty() || animated) && identified("spider man into the spider verse", 2018, 324857) -> PictureContent.ANIMATION
-            (tags.isEmpty() || animated) && identified("your name", 2016, 372058) -> PictureContent.ANIME
-            animated && (animeHint || japanese || (anime && (matched || tags.size > 1))) -> PictureContent.ANIME
-            animated && (matched || tags.size > 1 || knownAnimation) -> PictureContent.ANIMATION
-            animated -> PictureContent.AUTO
-            matched && mediaType == "movie" && knownAnimation && tmdbId in setOf(324857, 862) -> PictureContent.ANIMATION
-            matched && japaneseTitle && ((mediaType == "movie" && tmdbId == 129) ||
-                (mediaType == "tv" && tmdbId == 85937)) -> PictureContent.ANIME
-            matched && tags.isNotEmpty() && !knownAnimation && !animeHint -> PictureContent.FILM
+            explicitAnime || (animated && (japanese || release)) -> PictureContent.ANIME
+            animated -> PictureContent.ANIMATION
+            release && tags.isEmpty() -> PictureContent.ANIME
+            "live action" in keys || "live-action" in keys || (liveGenre && (matched || mediaType == "movie")) -> PictureContent.FILM
             else -> PictureContent.AUTO
         }
     }

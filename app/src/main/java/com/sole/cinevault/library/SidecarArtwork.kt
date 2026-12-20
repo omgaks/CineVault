@@ -73,14 +73,20 @@ fun treeCovers(treeDocId: String, volume: String, dir: String): Boolean {
 }
 
 /** Bounded Kodi metadata only. No document types, entity declarations, network or file resolution. */
-fun parseNfoTmdbId(text: String): Int? {
+fun parseNfoTmdbId(text: String): Int? = parseMovieEvidence(text)?.id
+
+internal data class MovieEvidence(val id: Int?, val genres: List<String>, val originalLanguage: String?)
+
+internal fun parseMovieEvidence(text: String): MovieEvidence? {
     if (text.length > 65536 || "<!" in text) return null
     val data = text.trim().removePrefix("\uFEFF").trim()
     val url = Regex("""https?://(?:www\.)?themoviedb\.org/movie/([0-9]{1,9})(?:[-/?#][^\s]*)?""",
         RegexOption.IGNORE_CASE).matchEntire(data)
-    if (url != null) return url.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
+    if (url != null) return url.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { MovieEvidence(it, emptyList(), null) }
     if (!data.startsWith('<')) return null
     val ids = mutableSetOf<Int>()
+    val genres = linkedSetOf<String>()
+    val languages = linkedSetOf<String>()
     val value = StringBuilder()
     val handler = object : org.xml.sax.helpers.DefaultHandler() {
         var depth = 0
@@ -92,7 +98,8 @@ fun parseNfoTmdbId(text: String): Int? {
             val id = qName.equals("tmdbid", true) ||
                 (qName.equals("uniqueid", true) && attributes.getValue("type").equals("tmdb", true))
             if (depth == 1 && !id && !qName.equals("movie", true)) throw org.xml.sax.SAXException("Not a movie")
-            reading = id && depth <= 2
+            reading = (id && depth <= 2) || (depth == 2 &&
+                qName.lowercase() in setOf("genre", "originallanguage", "original_language"))
             value.setLength(0)
         }
         override fun characters(ch: CharArray, start: Int, length: Int) {
@@ -101,8 +108,14 @@ fun parseNfoTmdbId(text: String): Int? {
         override fun endElement(uri: String?, localName: String?, qName: String?) {
             if (reading) {
                 val raw = value.toString().trim()
-                if (!raw.matches(Regex("[0-9]{1,9}"))) throw org.xml.sax.SAXException("Invalid ID")
-                ids.add(raw.toInt())
+                when (qName?.lowercase()) {
+                    "genre" -> if (raw.length in 1..64 && genres.size < 32) genres.add(raw)
+                    "originallanguage", "original_language" -> if (raw.length in 1..24) languages.add(raw)
+                    else -> {
+                        if (!raw.matches(Regex("[0-9]{1,9}"))) throw org.xml.sax.SAXException("Invalid ID")
+                        ids.add(raw.toInt())
+                    }
+                }
             }
             reading = false
             depth--
@@ -111,7 +124,8 @@ fun parseNfoTmdbId(text: String): Int? {
     return try {
         javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser()
             .parse(org.xml.sax.InputSource(java.io.StringReader(data)), handler)
-        ids.singleOrNull()?.takeIf { it > 0 }
+        if (ids.size > 1 || 0 in ids) null
+        else MovieEvidence(ids.singleOrNull(), genres.toList(), languages.singleOrNull())
     } catch (_: org.xml.sax.SAXException) {
         null
     } catch (_: javax.xml.parsers.ParserConfigurationException) {

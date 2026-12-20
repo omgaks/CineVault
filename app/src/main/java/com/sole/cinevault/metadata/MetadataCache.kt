@@ -1,5 +1,6 @@
 package com.sole.cinevault.metadata
 
+import androidx.room.withTransaction
 import com.sole.cinevault.BuildConfig
 import com.sole.cinevault.library.EpisodeOverrides
 import com.sole.cinevault.library.extractEpisodeInfo
@@ -167,7 +168,15 @@ suspend fun saveCachedVideoMetadata(
             curatedCollections = item.curatedCollections,
             cast = item.cast
         )
-    CachedVideoMetadataDatabase.getInstance(context).cachedVideoMetadataDao().upsert(cached)
+    val database = CachedVideoMetadataDatabase.getInstance(context)
+    database.withTransaction {
+        database.cachedVideoMetadataDao().upsert(cached)
+        val evidence = database.animationMetadataDao()
+        if ((item.tmdbId ?: 0) > 0 && item.video.path == videoPath) {
+            evidence.upsert(AnimationMetadata(videoPath, item.tmdbId, item.originalLanguage,
+                item.metadataKeywords, source = item.type, updatedAt = System.currentTimeMillis()))
+        } else evidence.deleteByPath(videoPath)
+    }
 }
 
 // Upgrades any backdrop URL that still points at TMDB's oversized "original"

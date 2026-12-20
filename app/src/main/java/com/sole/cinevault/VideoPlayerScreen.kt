@@ -1107,13 +1107,30 @@ fun VideoPlayerScreen(
     val picturePath = currentVideo.path
     val cachedPicture by produceState<VideoWithMetadata?>(null, picturePath, livePictureMeta, isStreamMedia) {
         value = null
-        if (livePictureMeta?.genres.isNullOrEmpty() && !isStreamMedia) {
+        if (!isStreamMedia && (livePictureMeta?.genres.isNullOrEmpty() ||
+                livePictureMeta?.originalLanguage.isNullOrBlank() || livePictureMeta?.metadataKeywords.isNullOrEmpty())) {
             value = withContext(Dispatchers.IO) {
                 try {
-                    LibraryCacheDatabase.getInstance(context.applicationContext).libraryCacheDao()
+                    val app = context.applicationContext
+                    val row = LibraryCacheDatabase.getInstance(app).libraryCacheDao()
                         .videoForPlayback(picturePath)?.let {
                             com.google.gson.Gson().fromJson(it, VideoWithMetadata::class.java)
                         }?.takeIf { it.video?.path == picturePath }
+                    val base = livePictureMeta ?: row ?: return@withContext null
+                    val metadata = com.sole.cinevault.metadata.CachedVideoMetadataDatabase.getInstance(app)
+                    val match = metadata.cachedVideoMetadataDao().getByPath(picturePath)
+                    val id = base.tmdbId ?: row?.tmdbId ?: match?.tmdbId
+                    val same = row?.takeIf { it.tmdbId == id && it.type == base.type }
+                    val saved = match?.takeIf { it.tmdbId == id && it.type == base.type }
+                    val extra = id?.let { metadata.animationMetadataDao().getByPath(picturePath) }
+                        ?.takeIf { it.tmdbId == id && it.source == base.type }
+                    base.copy(
+                        tmdbId = id.takeIf { base.tmdbId != null || same != null || saved != null },
+                        genres = base.genres.orEmpty().ifEmpty { same?.genres.orEmpty() }.ifEmpty { saved?.genres.orEmpty() },
+                        originalLanguage = base.originalLanguage ?: same?.originalLanguage ?: extra?.originalLanguage,
+                        metadataKeywords = base.metadataKeywords.orEmpty().ifEmpty { same?.metadataKeywords.orEmpty() }
+                            .ifEmpty { extra?.keywords.orEmpty() },
+                    )
                 } catch (_: com.google.gson.JsonParseException) {
                     null
                 } catch (_: android.database.sqlite.SQLiteException) {
@@ -1123,14 +1140,17 @@ fun VideoPlayerScreen(
         }
     }
     val pictureMeta = cachedPicture?.takeIf { it.video.path == picturePath &&
-        livePictureMeta?.genres.isNullOrEmpty() && !it.genres.isNullOrEmpty() &&
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
-        pictureController.bindVideo(currentVideo.path, com.sole.cinevault.picture.PictureContentDetector.classify(
+        val classification = com.sole.cinevault.picture.PictureContentDetector.classify(
             currentVideo.name, pictureMeta?.title.orEmpty(), pictureMeta?.genres.orEmpty(),
             pictureMeta?.type.orEmpty(), pictureMeta?.tmdbId, pictureMeta?.originalLanguage,
             pictureMeta?.metadataKeywords.orEmpty(),
-        ))
+        )
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "picture auto=$classification matched=${pictureMeta?.tmdbId != null} cache=${pictureMeta != null && pictureMeta === cachedPicture} " +
+                "genres=${pictureMeta?.genres.orEmpty().size} keywords=${pictureMeta?.metadataKeywords.orEmpty().size} language=${!pictureMeta?.originalLanguage.isNullOrBlank()}")
+        pictureController.bindVideo(currentVideo.path, classification)
     }
     val activeSmartSegment = episodeRuntime.activeSmartSegment
     val exactSceneSegment = episodeRuntime.exactSceneSegment

@@ -23,6 +23,7 @@ fun forgetDeletedVideoAsync(context: Context, path: String) {
             deleteManualMatch(app, path)
             clearManualArtworkChoices(app, path)
             CachedVideoMetadataDatabase.getInstance(app).cachedVideoMetadataDao().deleteByPath(path)
+            CachedVideoMetadataDatabase.getInstance(app).animationMetadataDao().deleteByPath(path)
             SeekIndexStore.delete(path)
         }
     }

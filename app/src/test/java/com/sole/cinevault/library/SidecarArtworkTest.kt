@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SidecarArtworkTest {
+    @Test fun movieEvidenceIgnoresDubLanguageAndRejectsAmbiguousIdentity() {
+        val xml = "<movie><genre>Animation</genre><original_language>ja</original_language>" +
+            "<audio><language>en</language><genre>Drama</genre></audio><tmdbid>12</tmdbid></movie>"
+        assertEquals(MovieEvidence(12, listOf("Animation"), "ja"), parseMovieEvidence(xml))
+        assertNull(parseMovieEvidence(xml.replace("</movie>", "<tmdbid>34</tmdbid></movie>")))
+        assertNull(parseMovieEvidence("<!DOCTYPE movie>" + xml))
+    }
+
     @Test fun specificPosterBeatsGeneric() {
         val names = SidecarNames.posterNames("Heat.1995.mkv", allowGeneric = true)
         assertEquals("Heat.1995-poster.jpg", SidecarNames.pick(listOf("folder.jpg", "Heat.1995-poster.jpg"), names))
