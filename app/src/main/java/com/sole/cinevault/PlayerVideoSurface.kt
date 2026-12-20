@@ -115,17 +115,16 @@ internal fun PlayerVideoSurface(
         val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
         val hdr = format?.let { com.sole.cinevault.picture.PictureHdrRouting.decide(it) }
         val drm = format?.drmInitData != null || player.currentMediaItem?.localConfiguration?.drmConfiguration != null
-        val protectedHdr = hdr?.route ==
-            com.sole.cinevault.picture.PictureHdrPolicy.Route.HDR_PASSTHROUGH
+        // Matches PictureController: only a real HDR signal blocks the colour-neutral eye stage.
+        val protectedHdr = format != null && !com.sole.cinevault.picture.PictureHdrRouting.eyeCopySafe(format)
         val notice = if (eyes.maskSingleEye && (pictureOwner == null || protectedHdr || drm)) {
             com.sole.cinevault.glasses.stereo.StereoNotice(
-                "Eye conversion unavailable",
+                GLASSES_3D_BLOCKED_TITLE,
                 when {
-                    drm -> "DRM signalling detected."
-                    hdr?.hdrDetected == true -> "HDR passthrough preserves the original colours."
-                    protectedHdr -> "SDR colour transfer could not be confirmed."
-                    else -> "This playback engine has no eye conversion stage."
-                } + " Switch the glasses to 2D for the original picture.",
+                    drm -> "This video is copy-protected."
+                    hdr?.hdrDetected == true || protectedHdr -> "This video is HDR, which 3D mode can't copy to both eyes yet."
+                    else -> "The picture engine isn't available for this video."
+                } + " " + GLASSES_SWITCH_TO_2D,
             )
         } else com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
             stereoRenderPlan,
@@ -279,6 +278,11 @@ internal fun PlayerVideoSurface(
         }
     }
 }
+
+/** One wording for every "can't show this in the glasses' 3D mode" message. */
+internal const val GLASSES_3D_BLOCKED_TITLE = "Can't show this video in 3D mode"
+internal const val GLASSES_SWITCH_TO_2D =
+    "Switch the glasses to 2D to watch it (RayNeo: press brightness and volume together)."
 
 internal fun shouldUseCinemaVoidPlayerSurface(
     externalDisplayActive: Boolean,

@@ -291,9 +291,9 @@ internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Dual-eye video unavailable", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(com.sole.cinevault.GLASSES_3D_BLOCKED_TITLE, color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Switch the glasses to 2D and turn off any forced 3D setting to see the original picture.",
+                com.sole.cinevault.GLASSES_SWITCH_TO_2D,
                 color = TextBright,
                 fontSize = 13.sp,
             )

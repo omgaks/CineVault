@@ -589,9 +589,12 @@ class PictureEnhanceController(
                 if (reason == null) PictureAvailability.Available else PictureAvailability.Unavailable(reason)
             if (next != availability) availability = next
         }
+        // Detach only for a real HDR signal. An untagged file keeps its colour-neutral eye
+        // stage (enhancement is already off for it), avoiding a restart and a black picture.
         if (pipelineInstalled && player.videoFormat != null &&
             PictureHdrRouting.decide(player.videoFormat!!).route ==
-                PictureHdrPolicy.Route.HDR_PASSTHROUGH
+                PictureHdrPolicy.Route.HDR_PASSTHROUGH &&
+            !PictureHdrRouting.eyeCopySafe(player.videoFormat!!)
         ) {
             // Only at an SDR -> protected HDR boundary: detach the incompatible
             // shader and reprepare once, preserving position and playback intent.
@@ -623,9 +626,12 @@ class PictureEnhanceController(
         val format = player.videoFormat
         val verifiedSdr = format != null &&
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
-        val mono = monoEyeRequested && verifiedSdr &&
+        // The eye stage is colour-neutral, so files without any HDR signal may use it even
+        // when their transfer is untagged. Enhancement itself still requires verified SDR.
+        val eyeSafe = format != null && PictureHdrRouting.eyeCopySafe(format)
+        val mono = monoEyeRequested && eyeSafe &&
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
-        if (failureHandled || setupFailed || !verifiedSdr || released) return
+        if (failureHandled || setupFailed || released || !(verifiedSdr || mono)) return
         if (reusePicturePass(pipelineInstalled, installedUpscale != null,
                 monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested) &&
             (nativeSbsInstalled || (nativeSbsRequested && mono))) {
@@ -699,7 +705,8 @@ class PictureEnhanceController(
             } else {
                 listOf(effect)
             }
-            val mono = monoEyeRequested && !hdr && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
+            val eyeSafe = format != null && PictureHdrRouting.eyeCopySafe(format)
+            val mono = monoEyeRequested && eyeSafe && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
             // SBS already has the correct geometry. Swap and enhance within the same
             // source-sized pass. The swap uniform changes without stopping the decoder.
             player.setVideoEffects(if (mono && !nativeSbsRequested)

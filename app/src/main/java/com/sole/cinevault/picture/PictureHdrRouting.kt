@@ -52,6 +52,27 @@ object PictureHdrRouting {
      * True when the file clearly says it is 8-bit (container bit depth, or the codec string:
      * HEVC Main, AVC 8-bit profiles, VP9 profile 0, AV1 8-bit) and carries no HDR metadata.
      */
+    /**
+     * The glasses eye stage only moves pixels (copy to both eyes, eye swap, per-eye fit); it
+     * never changes colour. It is therefore safe for any file that does not signal HDR: no
+     * PQ/HLG transfer, no Dolby Vision, no HDR mastering metadata and no BT.2020 primaries.
+     *
+     * Untagged 10-bit x265 encodes are the common case this admits. Picture Enhancement keeps
+     * the strict [decide] rule; only the colour-neutral eye copy uses this one. Without it, those
+     * files showed a black picture with sound while the glasses were in their 3D mode.
+     */
+    @OptIn(UnstableApi::class)
+    fun eyeCopySafe(format: Format): Boolean {
+        val decision = decide(format)
+        if (decision.route == PictureHdrPolicy.Route.SDR_ENHANCEMENT) return true
+        if (decision.hdrDetected) return false
+        val colorInfo = format.colorInfo
+        return colorInfo?.hdrStaticInfo == null &&
+            colorInfo?.colorSpace != C.COLOR_SPACE_BT2020 &&
+            format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION &&
+            format.codecs?.lowercase()?.let { it.startsWith("dvh") || it.startsWith("dvav") } != true
+    }
+
     @OptIn(UnstableApi::class)
     internal fun isPlainEightBit(format: Format): Boolean {
         val colorInfo = format.colorInfo
