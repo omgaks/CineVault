@@ -229,7 +229,12 @@ private class CineVaultExternalPresentation(
                             }
                             val filmActive = GlassesFilmOwner.externalShowsPlayer ||
                                 com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null
-                            val fullFrameFilm = display3dActive && filmActive && ExternalPlayerHudState.fullFrame3d
+                            // A projected SurfaceView always owns the entire packed window.
+                            // Unsupported transitions are masked by PlayerVideoSurface. Never
+                            // wrap the movie in the browsing UI's half-width duplication layer.
+                            val fullFrameFilm = com.sole.cinevault.glasses.stereo.ownsPackedWindow(
+                                display3dActive, com.sole.cinevault.glasses.PlayerOutput.external != null,
+                                filmActive, ExternalPlayerHudState.fullFrame3d)
 
                             val eyeOutput = GlassesEyeOutputPolicy.resolve(
                                 hardware3d = display3dActive,

@@ -39,7 +39,7 @@ private fun Modifier.platinum(lit: Boolean = false): Modifier {
 private fun Key(label: String, image: ImageVector, lit: Boolean = false, action: () -> Unit) {
     Row(Modifier.platinum(lit).semantics {
         if (label == "In" || label == "Out") contentDescription = "Zoom $label"
-        if (label in listOf("Fit", "Fill", "Original", "3D", "Zoom")) selected = lit
+        if (label in listOf("Fit", "Fill", "Original", "3D", "Zoom", "Swap Eyes")) selected = lit
     }.clickable(role = Role.Button, onClick = action)
         .sizeIn(minHeight = 56.dp, minWidth = 56.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -105,6 +105,12 @@ internal fun PlatinumPad(
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 6.dp)) {
                 Key("Use Tablet", Icons.Outlined.Tablet, true, onTablet)
+                if (movie && ExternalPlayerHudState.swapAvailable) {
+                    val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
+                    Key("Swap Eyes", Icons.Outlined.SwapHoriz, prefs.swapEyesSelected) {
+                        if (ExternalPlayerHudState.swapAvailable) prefs.setSwapEyes(context, !prefs.swapEyesSelected)
+                    }
+                }
                 Key("Zoom", Icons.Outlined.ZoomIn, zoom, onZoom)
                 Key("Keyboard", Icons.Outlined.Keyboard) { GlassesKeyboardState.toggleManual() }
                 Key("Audio Output", Icons.Outlined.VolumeUp) { session?.openOutput() }

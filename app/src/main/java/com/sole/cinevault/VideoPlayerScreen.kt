@@ -1098,10 +1098,31 @@ fun VideoPlayerScreen(
     )
     val currentMeta = episodeRuntime.currentMeta
     val libraryRows = panelHost?.library?.value
-    val pictureMeta = remember(currentVideo.path, libraryRows, currentMeta) {
+    val livePictureMeta = remember(currentVideo.path, libraryRows, currentMeta) {
         libraryRows?.firstOrNull { it.video.path == currentVideo.path }
             ?: currentMeta?.takeIf { it.video.path == currentVideo.path }
     }
+    val picturePath = currentVideo.path
+    val cachedPicture by produceState<VideoWithMetadata?>(null, picturePath, livePictureMeta) {
+        value = null
+        if (livePictureMeta?.genres.isNullOrEmpty() && !isStreamMedia) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    LibraryCacheDatabase.getInstance(context.applicationContext).libraryCacheDao()
+                        .videoForPlayback(picturePath)?.let {
+                            com.google.gson.Gson().fromJson(it, VideoWithMetadata::class.java)
+                        }?.takeIf { it.video?.path == picturePath }
+                } catch (_: com.google.gson.JsonParseException) {
+                    null
+                } catch (_: android.database.sqlite.SQLiteException) {
+                    null
+                }
+            }
+        }
+    }
+    val pictureMeta = cachedPicture?.takeIf { it.video.path == picturePath &&
+        livePictureMeta?.genres.isNullOrEmpty() && !it.genres.isNullOrEmpty() &&
+        (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
         pictureController.bindVideo(currentVideo.path, com.sole.cinevault.picture.PictureContentDetector.classify(
             currentVideo.name, pictureMeta?.title.orEmpty(), pictureMeta?.genres.orEmpty(),
@@ -2017,7 +2038,7 @@ fun VideoPlayerScreen(
                 showControls = chromeUi.showControls,
                 externalDisplayActive = false,
                 isLandscape = playerLayout.isLandscape,
-                containerWidth = playerMaxWidth,
+                containerWidth = if (stereoSecondaryMenus) playerMaxWidth / 2 else playerMaxWidth,
                 containerHeight = playerMaxHeight,
                 bottomDockPadding = playerLayout.bottomDockPadding,
                 playButton = playerLayout.playButton,

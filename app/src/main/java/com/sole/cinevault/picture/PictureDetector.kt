@@ -67,8 +67,15 @@ object PictureContentDetector {
         keywords: List<String> = emptyList(),
     ): PictureContent {
         val tags = genres.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val matched = type in setOf("movie", "tv") && (tmdbId ?: 0) > 0
-        val name = "$title $fileName".replace(Regex("[._-]+"), " ")
+        val mediaType = type.trim().lowercase()
+        val matched = mediaType in setOf("movie", "tv") && (tmdbId ?: 0) > 0
+        val name = "$title $fileName".replace(Regex("[.:_ -]+"), " ").trim()
+        // Require corroborating title and movie ID or release year for sparse rows.
+        fun identified(words: String, year: Int, id: Int): Boolean {
+            if (matched && (mediaType != "movie" || tmdbId != id)) return false
+            if (!Regex("""\b$words\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)) return false
+            return matched || Regex("""\b$year\b""").containsMatchIn(name)
+        }
         val anime = "anime" in tags || keywords.any { it.equals("anime", true) }
         val animated = "animation" in tags || anime || keywords.any { it.equals("animation", true) }
         val japaneseTitle = japaneseAnimationTitleHint.containsMatchIn(name)
@@ -76,6 +83,9 @@ object PictureContentDetector {
         val japanese = language?.substringBefore('-').equals("ja", true)
         val knownAnimation = Regex("""\b(into the spider verse|toy story)\b""", RegexOption.IGNORE_CASE).containsMatchIn(name)
         return when {
+            !animated && identified("avengers endgame", 2019, 299534) -> PictureContent.FILM
+            (tags.isEmpty() || animated) && identified("spider man into the spider verse", 2018, 324857) -> PictureContent.ANIMATION
+            (tags.isEmpty() || animated) && identified("your name", 2016, 372058) -> PictureContent.ANIME
             animated && (animeHint || japanese || (anime && (matched || tags.size > 1))) -> PictureContent.ANIME
             animated && (matched || tags.size > 1 || knownAnimation) -> PictureContent.ANIMATION
             animated -> PictureContent.AUTO

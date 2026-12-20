@@ -299,7 +299,27 @@ internal object GlassesCapture {
                     log(kind, CaptureResult.SAVED, file.name)
                     preview = file
                 }
-                status = "Saved ${file.name}"
+                status = "Saved privately · ${file.name}"
+                if (target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
+                    gallerySettings(app).getBoolean("auto", true) && target === source && target.valid()) {
+                    try {
+                        if (target.allowed(app) && target === source && target.valid()) {
+                            withContext(Dispatchers.IO) {
+                                publishCapture(app, file) {
+                                    profile == ProfileStore.activeProfileId() &&
+                                        secretVisibilityRevision.get() == privacyRevision &&
+                                        gallerySettings(app).getBoolean("auto", true)
+                                }
+                            }
+                            status = "Saved to private and device Galleries"
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        GlassesTrace.event("gallery export failed ${failure.javaClass.simpleName}")
+                        status = "Saved privately · device Gallery failed. Check storage and retry."
+                    }
+                }
             } catch (_: OutOfMemoryError) {
                 GlassesTrace.event("capture allocation failed")
                 status = "Insufficient memory for capture"

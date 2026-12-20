@@ -1,0 +1,33 @@
+package com.sole.cinevault
+
+import com.sole.cinevault.glasses.stereo.ownsPackedWindow
+import org.junit.Assert.*
+import org.junit.Test
+
+class PlaybackRepairTest {
+    @Test fun onlyLocalWriteFailureConsumesRetry() {
+        val budget = SinkRepair()
+        assertFalse(budget.claim(false, true, false))
+        assertFalse(budget.claim(true, false, false))
+        assertFalse(budget.claim(true, true, true))
+        assertTrue(budget.claim(true, true, false))
+        repeat(5) { assertFalse(budget.claim(true, true, false)) }
+    }
+
+    @Test fun unlockRequiresSamePlayingLocalProjection() {
+        assertTrue(mayResumeProjection(true, true, true, true, false))
+        assertFalse(mayResumeProjection(false, true, true, true, false))
+        assertFalse(mayResumeProjection(true, false, true, true, false))
+        assertFalse(mayResumeProjection(true, true, false, true, false))
+        assertFalse(mayResumeProjection(true, true, true, false, false))
+        assertFalse(mayResumeProjection(true, true, true, true, true))
+    }
+
+    @Test fun hudResetsCannotRepackProjectedMovie() {
+        for (hud in listOf(true, false, true)) {
+            assertTrue(ownsPackedWindow(true, true, true, hud))
+            assertFalse(ownsPackedWindow(false, true, true, hud))
+            assertFalse(ownsPackedWindow(true, false, false, hud))
+        }
+    }
+}

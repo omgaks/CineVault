@@ -36,3 +36,7 @@ internal class EyeOrder {
         revision++
     }
 }
+
+/** Browsing duplicates the UI. A projected player owns its own packing and masking. */
+internal fun ownsPackedWindow(dual: Boolean, projected: Boolean, film: Boolean, packed: Boolean) =
+    dual && (projected || (film && packed))

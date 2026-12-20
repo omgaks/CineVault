@@ -43,6 +43,8 @@ internal fun friendlyPlaybackErrorForCode(
     causeMessage: String? = null,
     httpStatusDetail: String? = null,
 ): String {
+    if (errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
+        return "Audio output stopped accepting sound. Reconnect the audio device or select another track, then retry."
     val detail = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
             "File not found. It may have been moved, renamed, or the drive " +

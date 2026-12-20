@@ -124,6 +124,8 @@ internal fun PlayerVideoSurface(
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sourceMode = stereoRenderPlan.mode
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = nativeStereoOutput
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = swapAvailable
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput || convertedStereo
         }
         androidx.compose.runtime.DisposableEffect(player) {
             onDispose {
@@ -134,9 +136,10 @@ internal fun PlayerVideoSurface(
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
             }
         }
-        androidx.compose.runtime.LaunchedEffect(fullFrame3d, nativeStereoOutput, convertedStereo) {
-            com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
-            com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput || convertedStereo
+        val controls = com.sole.cinevault.glasses.display.ExternalPlayerHudState.controlsVisible
+        androidx.compose.runtime.LaunchedEffect(controls, eyes, aspect, protectedHdr) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "controls=$controls output=$eyes eyeAspect=$aspect protectedHdr=$protectedHdr swapAvailable=$swapAvailable")
         }
         androidx.compose.runtime.LaunchedEffect(notice) {
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = notice

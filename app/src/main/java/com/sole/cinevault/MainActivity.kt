@@ -198,6 +198,29 @@ class MainActivity : FragmentActivity() {
     // PiP remains a visible playback mode and is allowed to continue.
     private var stallProbe: kotlinx.coroutines.Job? = null
 
+    private var projectedBeforePause = false
+    private var resumeProjection: (() -> Boolean)? = null
+    private var unlockJob: kotlinx.coroutines.Job? = null
+
+    override fun onPause() {
+        unlockJob?.cancel()
+        projectedBeforePause = com.sole.cinevault.glasses.PlayerOutput.external != null
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val restore = resumeProjection ?: return
+        resumeProjection = null
+        unlockJob = lifecycleScope.launch {
+            repeat(40) {
+                if (restore()) return@launch
+                delay(125)
+            }
+            com.sole.cinevault.glasses.GlassesTrace.event("unlock projection unavailable; retained pause")
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         stallProbe = com.sole.cinevault.glasses.monitorForeground()
@@ -208,7 +231,28 @@ class MainActivity : FragmentActivity() {
         stallProbe = null
         com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
-            CineVaultPlayerHolder.currentPlayer?.pause()
+            resumeProjection = null
+            val player = CineVaultPlayerHolder.currentPlayer
+            val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
+                getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+            if (locked && projectedBeforePause && player != null && player.isPlaying &&
+                player.receiverTransport()?.remote != true && player.currentMediaItem != null) {
+                val item = player.currentMediaItem
+                val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+                resumeProjection = restore@{
+                    if (CineVaultPlayerHolder.currentPlayer !== player || player.currentMediaItem != item ||
+                        player.playerError != null || player.playWhenReady || player.receiverTransport()?.remote == true ||
+                        profile != com.sole.cinevault.profiles.ProfileStore.activeProfileId()) return@restore true
+                    if (!mayResumeProjection(true, player.currentMediaItem == item,
+                        getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false,
+                        com.sole.cinevault.glasses.PlayerOutput.external != null,
+                        player.receiverTransport()?.remote == true)) return@restore false
+                    com.sole.cinevault.glasses.GlassesTrace.event("unlock projection restored")
+                    player.play()
+                    true
+                }
+            }
+            player?.pause()
         }
         // Keep the home-screen widget's films current once playback has saved its position.
         com.sole.cinevault.widget.ContinueWatchingWidgetProvider.refresh(this)

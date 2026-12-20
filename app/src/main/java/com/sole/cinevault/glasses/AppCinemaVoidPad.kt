@@ -170,13 +170,13 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     }
                 }
 
-                if (externalFilmPlaying && (ExternalPlayerHudState.sbs || ExternalPlayerHudState.swapAvailable)) {
-                    val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
-                    if (ExternalPlayerHudState.swapAvailable) {
-                        GlassPill("Swap Eyes — L ↔ R", selected = prefs.swapEyesSelected) {
-                            prefs.setSwapEyes(traceContext, !prefs.swapEyesSelected)
-                        }
-                    } else Text("Swap unavailable · requires supported SDR output", color = AmberCore)
+                if (externalFilmPlaying && formats && !ExternalPlayerHudState.swapAvailable) {
+                    Text(when {
+                        !GlassesDisplay3d.active -> "Swap Eyes · switch glasses to hardware 3D first"
+                        ExternalPlayerHudState.sourceMode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D ->
+                            "Swap Eyes · select an SBS or top/bottom movie"
+                        else -> "Swap Eyes requires an active, compatible SDR stereo processor. HDR stays protected."
+                    }, color = AmberCore)
                 }
                 GlassesDisplayModePill(traceContext)
                 GlassSizeCapsule(

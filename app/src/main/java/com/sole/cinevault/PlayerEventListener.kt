@@ -55,6 +55,7 @@ internal fun PlayerEventListener(
         subtitleUri: android.net.Uri?,
     ) -> Unit,
 ) {
+    val sinkRepair = androidx.compose.runtime.remember(player, currentVideoPath) { SinkRepair() }
     val completion = androidx.compose.runtime.remember(player, currentVideoPath) { CompletionLatch() }
     DisposableEffect(
         player, currentVideoPath, currentMediaType, isStreamMedia, episodeList,
@@ -159,6 +160,16 @@ internal fun PlayerEventListener(
                 }
                 val positionAtError = player.currentPosition.coerceAtLeast(0L)
                 val attribution = attributePlaybackFailure(error)
+                // A supported decoder can still lose AudioTrack during a route change.
+                // Reprepare the same item once, without replacing tracks or the player.
+                if (sinkRepair.claim(error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+                        player.currentMediaItem != null, player.receiverTransport()?.remote == true)) {
+                    com.sole.cinevault.glasses.GlassesTrace.log(context,
+                        "audio sink write failed session=${player.audioSessionId} position=$positionAtError retry=1")
+                    if (player.isCurrentMediaItemSeekable) player.seekTo(positionAtError)
+                    player.prepare() // preserves playWhenReady and selector overrides
+                    return
+                }
 
                 // D15-R1: a bad/unsupported subtitle must not take the movie down
                 // with it. Media3 reports subtitle decoder failures as renderer

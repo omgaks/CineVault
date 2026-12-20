@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlaybackClassificationTest {
+    @Test fun sparseMetadataRequiresCorroboration() {
+        fun local(name: String) = PictureContentDetector.classify(name)
+        assertEquals(PictureContent.FILM, local("Avengers.Endgame.2019.1080p.mkv"))
+        assertEquals(PictureContent.ANIMATION, local("Spider-Man.Into.the.Spider-Verse.2018.mp4"))
+        assertEquals(PictureContent.ANIME, local("Your.Name.(2016).mkv"))
+        assertEquals(PictureContent.AUTO, local("Your Name.mkv"))
+        assertEquals(PictureContent.AUTO, PictureContentDetector.classify(
+            "Your.Name.2016.mkv", type = "movie", tmdbId = 42))
+    }
+
     @Test fun matchedTitles() {
         fun movie(title: String, id: Int, genre: String) = PictureContentDetector.classify(
             "movie.SBS.mkv", title, listOf(genre), "movie", id)

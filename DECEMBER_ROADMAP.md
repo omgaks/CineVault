@@ -248,3 +248,11 @@ Next device gate on API 24+ ARM32 and ARM64, including Fire OS where available
 - Confirm upgrade preserves existing models and selection. Try insufficient space, offline recovery, cancellation and repair using a disposable test profile. Check backups exclude all four model directories.
 - Repeat Subtitle Master generation, stop, Auto-Sync, wake listener stop/restart and voice commands while checking audio ownership and native memory. Test 2D, packed 3D, replug and background playback.
 - Android execution is pending. CI compilation and ABI checks do not constitute physical acceptance.
+
+## b3 physical follow-up — PR 179
+- Verified both b3 debug records from run 50465505548 against e6bc128ec80274205948e76a5516a55878f018fa. Separate test ID com.sole.cinevault.testb3. Device installation identity still needs About confirmation.
+- Observed depth/size changes on controls, missing swap, runaway Subtitle Master, E-AC3 sink write failure, dark projection after unlock and sparse picture classification. Device reports establish symptoms only.
+- Keep projected movie outside browsing duplication even during HUD reset. Bound floating subtitle windows to one eye, snap stereo rail motion and expose installed SDR swap directly. Log controls, packing and aspect. Preserve manual hardware selection and wide detection. No verified RayNeo command or readback.
+- Retry AudioTrack write once per player/title using the same player before existing fallback. Recheck projection after unlock. Use exact path Room lookup for sparse classification and corroborated title evidence. Keep enhancement algorithms unchanged.
+- API 29+ eligible captures default to device Gallery with a profile switch, private history and trace retention. Check opt-out, interrupted capture, restrictions, duplicate export and low storage on hardware.
+- Acceptance pending on matched build. Toggle controls during Half/Full SBS, check both subtitle eyes, SDR swap and HDR bypass, reconnect, lock playing and paused, test Hindi E-AC3 and Bluetooth, compare film/animation/anime. No new device APK authorized. CI verification only.

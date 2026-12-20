@@ -102,14 +102,17 @@ fun DraggableStudioWindow(
             if (outside) userMoved = false
         }
     }
+    val stereo = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
     val shownX by animateFloatAsState(
         targetValue = effective.x,
-        animationSpec = if (dragging || !measured) snap() else tween(250),
+        animationSpec = if (stereo || dragging || !measured) snap() else tween(250),
         label = "windowSnapX",
     )
     val shownY by animateFloatAsState(
         targetValue = effective.y,
-        animationSpec = if (dragging || !measured) snap() else tween(250),
+        animationSpec = if (stereo || dragging || !measured) snap() else tween(250),
         label = "windowSnapY",
     )
 

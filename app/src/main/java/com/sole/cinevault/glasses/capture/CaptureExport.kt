@@ -8,11 +8,18 @@ import com.sole.cinevault.profiles.ParentalPolicy
 import java.io.File
 import java.io.IOException
 
+internal fun gallerySettings(context: Context) =
+    context.getSharedPreferences("gallery_" + GlassesCapture.directory(context).name, Context.MODE_PRIVATE)
+
+@Synchronized
 @RequiresApi(29)
-internal fun publishCapture(context: Context, file: File) {
-    fun eligible() = !ParentalPolicy.isKids && file.parentFile == GlassesCapture.directory(context) &&
+internal fun publishCapture(context: Context, file: File, stillEligible: () -> Boolean = { true }) {
+    fun eligible() = stillEligible() && !ParentalPolicy.isKids && file.parentFile == GlassesCapture.directory(context) &&
         file.extension in setOf("png", "mp4")
     if (!eligible()) throw IOException("Capture unavailable")
+    val settings = gallerySettings(context)
+    val marker = "published_" + file.name
+    if (settings.contains(marker)) return
     val video = file.extension == "mp4"
     val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
     val values = ContentValues().apply {
@@ -31,6 +38,7 @@ internal fun publishCapture(context: Context, file: File) {
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         saved = resolver.update(uri, values, null, null) == 1
         if (!saved) throw IOException("Gallery unavailable")
+        settings.edit().putBoolean(marker, true).apply()
     } finally {
         if (!saved) resolver.delete(uri, null, null)
     }

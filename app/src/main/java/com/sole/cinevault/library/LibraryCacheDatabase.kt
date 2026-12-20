@@ -50,6 +50,9 @@ interface LibraryCacheDao {
     @Query("SELECT videoJson FROM library_cache_videos")
     suspend fun getAllVideoJson(): List<String>
 
+    @Query("SELECT videoJson FROM library_cache_videos WHERE videoPath = :path LIMIT 1")
+    suspend fun videoForPlayback(path: String): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVideos(videos: List<LibraryCacheVideoEntity>)
 

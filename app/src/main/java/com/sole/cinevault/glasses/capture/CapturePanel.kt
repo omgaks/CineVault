@@ -119,7 +119,17 @@ internal fun CapturePanel(connected: Boolean) {
                                     Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.White)
                                     Text("  Gallery   ·   Saved images, videos and traces", color = Color.White)
                                 }
-                                Text("Auto Save on  ·  Private to this profile")
+                                Text("Private Gallery and History · always saved")
+                                if (Build.VERSION.SDK_INT >= 29 && !ParentalPolicy.isKids) {
+                                    val settings = remember(directory) { gallerySettings(context) }
+                                    var enabled by remember(directory) { mutableStateOf(settings.getBoolean("auto", true)) }
+                                    CaptureAction("Auto-save to device Gallery", enabled) {
+                                        enabled = !enabled
+                                        settings.edit().putBoolean("auto", enabled).apply()
+                                    }
+                                    Text(if (enabled) "Eligible photos and videos are also visible outside CineVault."
+                                        else "Device Gallery off · traces stay private")
+                                }
                                 if (free && ready) {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         CaptureAction("Attach trace", logs) { logs = !logs }
