@@ -768,6 +768,7 @@ internal class AudioFxController(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 28) { dispose(dynamicsProcessing); dynamicsProcessing = null }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun updateEnabled(value: Boolean) {
         if (value) {
             guard.reset()
