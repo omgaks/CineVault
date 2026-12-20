@@ -1,14 +1,14 @@
-name: Anime4K Device Test APK
+name: CineVault Test private b5 unsigned transfer
 
 on:
   workflow_dispatch:
     inputs:
       architecture:
-        description: ARM64 default, ARM32 compatibility or both
+        description: Permanent test package, Universal only
         required: true
         type: choice
-        default: arm64
-        options: [arm64, arm32, universal]
+        default: universal
+        options: [universal]
 
 permissions:
   contents: read
@@ -19,14 +19,19 @@ concurrency:
 
 jobs:
   debug-apk:
+    if: inputs.architecture == 'universal' && github.actor == 'omgaks' && github.ref == 'refs/heads/ci/private-b5-device'
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
-      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
+      CINEVAULT_BUILD_NUMBER: "5"
+      CINEVAULT_PRIVATE_TEST: "true"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+        with:
+          ref: ab53961477b28ecf42c10bd37938e001924473d0
+          persist-credentials: false
       - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -45,9 +50,61 @@ jobs:
           text = path.read_text()
           original = 'applicationId = "com.sole.cinevault"'
           assert text.count(original) == 1, "Unexpected application ID configuration"
-          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.anime4ktest"'))
+          text = text.replace('android {', 'android {\n    packaging.jniLibs.useLegacyPackaging = targetArchitecture == "universal"', 1)
+          text = text.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig = null; isDebuggable = false }', 1)
+          for name in ("app/src/main/AndroidManifest.xml", "app/src/main/res/values/strings.xml"):
+              resource = Path(name)
+              resource.write_text(resource.read_text().replace('android:label="CineVault"', 'android:label="CineVault Test"').replace('name="app_name">CineVault<', 'name="app_name">CineVault Test<'))
+          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.test"'))
           PY
-      - name: Build device-test APK
-        run: bash gradlew assembleDebug --no-daemon
-      - name: Verify device package without distribution
-        run: python3 scripts/verify_apk.py app/build/outputs/apk/debug "$ORG_GRADLE_PROJECT_cinevaultArch"
+      - name: Build and encrypt one unsigned Universal b5 package
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = ab53961477b28ecf42c10bd37938e001924473d0
+          cat > "$RUNNER_TEMP/public.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEDTCCAnWgAwIBAgIURJ73ykSA0Uab9H9/tMAI9URHjAMwDQYJKoZIhvcNAQEL
+          BQAwFjEUMBIGA1UEAwwLYjUtdHJhbnNmZXIwHhcNMjYxMjIwMDYxNTI0WhcNMjYx
+          MjI3MDYxNTI0WjAWMRQwEgYDVQQDDAtiNS10cmFuc2ZlcjCCAaIwDQYJKoZIhvcN
+          AQEBBQADggGPADCCAYoCggGBAMPwZEgH8+NLRPlfn6Kl/a6XUkUsglD/eWbzieGs
+          46e3AIxXtAMcLsj7Zk+cqZabOaRBlh1nqv/15C3p9iJN2rHiaaTEcmiI3J+h4xEa
+          fQymY14rw/wLnMUSJUDGwS7l9sq7oPEFvVFrDGlEeYqm8tvVYyhYDENZqeNCVV2G
+          RKbEX+5/8Fyt74VhBVqh8D+aFEZbanw2Lq7d9x9FdzVEBMy30TXByBH4RgI/g2Gm
+          Wgn8M5JEqPSdemlg0MTV4kJmPmSvuXi6CsdOHeAS0vUuL26fRVbXHrhzTwcg+O/I
+          r1943lbWx/cxcDCmrxUEuym4PErzsBPTzMu5LEE6oxONSbmgRmiuTs8AAYImK8CN
+          PAk8BFzXmOxB22X+bcMNUXUazQrQyOvyPWjl55K8U2FXZRMmk9uu3QbcNMUY4A68
+          DqE5XpZSNbt2yMJpR3pya9GPNcJ2Bod1gS1fzmDZxJ7ySgkjQFH3pFs6PpAsUCko
+          rSAjtgB1ir3MONK1/WgzOAkUvQIDAQABo1MwUTAdBgNVHQ4EFgQUH7X13c3QRhf0
+          U1ou9axvKgEsUsEwHwYDVR0jBBgwFoAUH7X13c3QRhf0U1ou9axvKgEsUsEwDwYD
+          VR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEABXmdz5MSgsdNmNlw0Ks4
+          +WR36GCaAPTLCNNiOd4kluppBzN0hUfeBpzh13qDcsX13zH8PGZR08qaxXBr+Vho
+          0fGOju7oMCO3jLfa8yrU45yHCfnVXDBaZ8hF0VNI1U6lZV694MHtaa1maFzRptBz
+          KY2cZpabgDd6gerM3bA3DNysuOau65f1QEUxjGHYFoHPYqHFKerZvnNEgCd1Fx7g
+          oL3LAvfGNAa5oubkqFGUN9HWCwOKy0KWqRyLkKkUd4C+x7F8vEyJYUNC0FDONm+w
+          tQIMvkEcu1MQ6zJLyA7cOODUalBU7mlga7pE1l/rG27H3ozzOBkAZujpBRRjjq9x
+          l8Q8ggGTxfeOG2UMQWJhkkQQVJAOzTPwDqOdFdGZxel9+7qOz+HZEePIEkCBrnCt
+          p6U3oMRudb5GSkQHH3/coPv8ybSUsvPPtkxWe8t9IE5BBdww8nN/9YEa7SvnQDD2
+          Cvficy9ri0jiY/WXS1gGAbHpak1KFW0r4l/rT/Cf/cQL
+          -----END CERTIFICATE-----
+          CERT
+          mkdir protected
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for arch in universal; do
+            export ORG_GRADLE_PROJECT_cinevaultArch="$arch"
+            bash gradlew :app:assembleDebug
+            dir=app/build/outputs/apk/debug
+            python3 scripts/verify_apk.py "$dir" "$arch"
+            apk="$dir/$(jq -r .file build-record.json)"
+            test "$(jq -r .application build-record.json)" = com.sole.cinevault.test
+            "$(dirname "$tools")/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -E "^package: name='com[.]sole[.]cinevault[.]test' versionCode='5' versionName='2[.]0'" "$RUNNER_TEMP/badging"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "protected/$arch.cms" "$RUNNER_TEMP/public.pem"
+            mv "$apk" "$RUNNER_TEMP/$arch.apk"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: b5-encrypted
+          path: protected/*.cms
+          retention-days: 1
+          if-no-files-found: error
