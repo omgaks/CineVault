@@ -142,7 +142,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             driftDialogVisible ||
             appearanceStudioVisible ||
             dialogueSyncArmed ||
-            (showSubtitleDock && !stereoDock) ||
+            (showSubtitleDock && !stereoDock && com.sole.cinevault.glasses.PlayerOutput.external == null) ||
             showSubtitleBloom ||
             showDualSubsWindow ||
             showSubtitleBehaviourWindow ||

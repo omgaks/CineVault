@@ -67,10 +67,6 @@ internal fun looksLikeDualEyeDisplay(widthPx: Int, heightPx: Int): Boolean =
 internal fun resolveDualEyeDisplay(widthPx: Int, heightPx: Int, previous: Boolean): Boolean =
     if (widthPx <= 0 || heightPx <= 0) previous else looksLikeDualEyeDisplay(widthPx, heightPx)
 
-/** The app is drawn once per eye except while a 3D film owns the full frame. */
-internal fun shouldSplitForEyes(display3dOn: Boolean, fullFrame3dFilm: Boolean): Boolean =
-    display3dOn && !fullFrame3dFilm
-
 /** A 2D film in the glasses' 3D mode reaches one eye only; worth a note on how to go back. */
 internal fun shouldShowReturnTo2dNote(display3dActive: Boolean, filmShown: Boolean, fullFrame3dFilm: Boolean): Boolean =
     display3dActive && filmShown && !fullFrame3dFilm

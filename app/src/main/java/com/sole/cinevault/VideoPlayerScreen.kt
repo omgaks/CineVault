@@ -1875,7 +1875,9 @@ fun VideoPlayerScreen(
                     coreUi.showAppearanceStudio
                 playerMenuCloseCoordinator.closeAll()
                 showSubtitleDock = !wasOpen
-                if (showSubtitleDock && !stereoSecondaryMenus) {
+                // On the glasses the dock sits above the controls, like Audio Studio's window.
+                if (showSubtitleDock && !stereoSecondaryMenus &&
+                    com.sole.cinevault.glasses.PlayerOutput.external == null) {
                     chromeUi.showControls = false
                     chromeUi.showTopBar = false
                 } else {
@@ -1892,8 +1894,9 @@ fun VideoPlayerScreen(
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 playerMenuCloseCoordinator.closeAll()
                 showSubtitleDock = true
-                chromeUi.showControls = stereoSecondaryMenus
-                chromeUi.showTopBar = stereoSecondaryMenus
+                val keepChrome = stereoSecondaryMenus || com.sole.cinevault.glasses.PlayerOutput.external != null
+                chromeUi.showControls = keepChrome
+                chromeUi.showTopBar = keepChrome
             },
             onSubtitleCenterMeasured = { subIconX = it },
             onDraggingSeekbarChanged = { chromeUi.isDraggingSeekbar = it },

@@ -16,14 +16,6 @@ class GlassesDisplay3dTest {
     }
 
     @Test
-    fun appIsSplitOnlyWhenDisplay3dIsOnAndNoFullFrame3dFilm() {
-        assertTrue(shouldSplitForEyes(display3dOn = true, fullFrame3dFilm = false))
-        assertFalse(shouldSplitForEyes(display3dOn = true, fullFrame3dFilm = true))
-        assertFalse(shouldSplitForEyes(display3dOn = false, fullFrame3dFilm = false))
-        assertFalse(shouldSplitForEyes(display3dOn = false, fullFrame3dFilm = true))
-    }
-
-    @Test
     fun pointerWidthIsHalfWhileSplit() {
         HaloSurfaceBounds.widthFraction = 0.5f
         assertEquals(960, HaloSurfaceBounds.projectedWidthPx(1920))
