@@ -1143,13 +1143,21 @@ fun VideoPlayerScreen(
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
         val classification = com.sole.cinevault.picture.PictureContentDetector.classify(
-            currentVideo.name, pictureMeta?.title.orEmpty(), pictureMeta?.genres.orEmpty(),
-            pictureMeta?.type.orEmpty(), pictureMeta?.tmdbId, pictureMeta?.originalLanguage,
-            pictureMeta?.metadataKeywords.orEmpty(),
+            com.sole.cinevault.picture.PictureEvidence(
+                fileName = currentVideo.name, title = pictureMeta?.title.orEmpty(),
+                genres = pictureMeta?.genres.orEmpty(), type = pictureMeta?.type.orEmpty(),
+                tmdbId = pictureMeta?.tmdbId, language = pictureMeta?.originalLanguage,
+                keywords = pictureMeta?.metadataKeywords.orEmpty(),
+            ),
         )
+        // Privacy-safe: counts and decision only, no file names, titles or paths.
         com.sole.cinevault.glasses.GlassesTrace.event(
-            "picture auto=$classification matched=${pictureMeta?.tmdbId != null} cache=${pictureMeta != null && pictureMeta === cachedPicture} " +
-                "genres=${pictureMeta?.genres.orEmpty().size} keywords=${pictureMeta?.metadataKeywords.orEmpty().size} language=${!pictureMeta?.originalLanguage.isNullOrBlank()}")
+            "picture auto=${classification.content} confidence=${classification.confidence} source=${classification.source} " +
+                "reason=\"${classification.reason}\" conflict=${classification.conflict != null} " +
+                "metadata=${if (pictureMeta == null) "none" else if (pictureMeta === cachedPicture) "cache" else "library"} " +
+                "matched=${pictureMeta?.tmdbId != null} stream=$isStreamMedia " +
+                "genres=${pictureMeta?.genres.orEmpty().size} keywords=${pictureMeta?.metadataKeywords.orEmpty().size} " +
+                "language=${!pictureMeta?.originalLanguage.isNullOrBlank()}")
         pictureController.bindVideo(currentVideo.path, classification)
     }
     val activeSmartSegment = episodeRuntime.activeSmartSegment

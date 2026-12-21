@@ -299,9 +299,8 @@ private fun MainPage(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            if (settings.content == PictureContent.AUTO) "AUTO · ${if (controller.detected == PictureContent.AUTO) "UNCLASSIFIED" else controller.detected.label.uppercase()}"
-            else settings.content.label.uppercase(),
-            color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+            pictureClassificationLabel(controller.effectiveClassification),
+            color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
     }
 
@@ -581,3 +580,11 @@ private fun Modifier.blockTaps(): Modifier = composed {
         onClick = {},
     )
 }
+
+/**
+ * Honest one-line label: "AUTO · FILM — LIBRARY", "AUTO · FILM — SAFE FALLBACK",
+ * "MANUAL · ANIME". Never claims recognition that did not happen.
+ */
+internal fun pictureClassificationLabel(result: PictureClassification): String =
+    if (result.source == PictureEvidenceSource.MANUAL) "MANUAL · ${result.content.label.uppercase()}"
+    else "AUTO · ${result.content.label.uppercase()} — ${result.source.label.uppercase()}"

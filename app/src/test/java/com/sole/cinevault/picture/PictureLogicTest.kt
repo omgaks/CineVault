@@ -11,7 +11,7 @@ class PictureLogicTest {
     fun detect_knownRomanisedAnimeFilm_isAnime() {
         assertEquals(
             PictureContent.ANIME,
-            PictureContentDetector.detect("Spirited Away (2001).mkv", listOf("Animation", "Fantasy")),
+            PictureContentDetector.classify(PictureEvidence("Spirited Away (2001).mkv", genres = listOf("Animation", "Fantasy"))).content,
         )
     }
 
@@ -19,7 +19,7 @@ class PictureLogicTest {
     fun detect_animationGenreWithReleaseGroup_isAnime() {
         assertEquals(
             PictureContent.ANIME,
-            PictureContentDetector.detect("[SubsPlease] Frieren - 01 (1080p).mkv", listOf("Animation", "Drama")),
+            PictureContentDetector.classify(PictureEvidence("[SubsPlease] Frieren - 01 (1080p).mkv", genres = listOf("Animation", "Drama"))).content,
         )
     }
 
@@ -27,11 +27,11 @@ class PictureLogicTest {
     fun detect_noGenres_usesFilenameHint() {
         assertEquals(
             PictureContent.ANIME,
-            PictureContentDetector.detect("[SubsPlease] Frieren - 01.mkv", emptyList()),
+            PictureContentDetector.classify(PictureEvidence("[SubsPlease] Frieren - 01.mkv", genres = emptyList())).content,
         )
         assertEquals(
             PictureContent.FILM,
-            PictureContentDetector.detect("Random.Movie.2020.mkv", emptyList()),
+            PictureContentDetector.classify(PictureEvidence("Random.Movie.2020.mkv", genres = emptyList())).content,
         )
     }
 
@@ -39,11 +39,11 @@ class PictureLogicTest {
     fun detect_nonAnimationGenresWinOverJapaneseFilename() {
         assertEquals(
             PictureContent.FILM,
-            PictureContentDetector.detect("\u5343\u3068\u5343\u5C0B.mkv", listOf("Drama")),
+            PictureContentDetector.classify(PictureEvidence("\u5343\u3068\u5343\u5C0B.mkv", genres = listOf("Drama"))).content,
         )
         assertEquals(
             PictureContent.FILM,
-            PictureContentDetector.detect("Parasite 2019 1080p.mkv", listOf("Thriller", "Drama")),
+            PictureContentDetector.classify(PictureEvidence("Parasite 2019 1080p.mkv", genres = listOf("Thriller", "Drama"))).content,
         )
     }
 

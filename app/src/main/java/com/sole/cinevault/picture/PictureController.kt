@@ -58,8 +58,15 @@ class PictureEnhanceController(
     /** Where the split-view divider sits (0..1 across the picture); the user can drag it. */
     var splitPosition by mutableStateOf(0.5f)
         private set
-    var detected by mutableStateOf(PictureContent.AUTO)
+    /** The Auto classifier's structured answer for the current title (never "unclassified"). */
+    var classification by mutableStateOf(PictureClassification.SAFE_FALLBACK)
         private set
+    /** Profile Auto resolved to; always Film, Anime or Animation. */
+    val detected: PictureContent get() = classification.content
+    /** What actually drives processing: the manual choice when set, else Auto's answer. */
+    val effectiveClassification: PictureClassification
+        get() = if (settings.content == PictureContent.AUTO) classification
+            else PictureClassification.manual(settings.content)
     var availability by mutableStateOf<PictureAvailability>(PictureAvailability.Available)
         private set
     /** Explains an automatic pause ("Phone is hot…"), shown in the panel. */
@@ -242,9 +249,9 @@ class PictureEnhanceController(
         }
     }
 
-    fun bindVideo(path: String, classification: PictureContent) {
-        val changed = detected != classification
-        detected = classification
+    fun bindVideo(path: String, classification: PictureClassification) {
+        val changed = this.classification.content != classification.content
+        this.classification = classification
         if (path == currentPath) {
             if (changed) tuneAuto()
             refreshLive()
@@ -552,7 +559,8 @@ class PictureEnhanceController(
 
     private fun refreshLive() {
         updatePerformancePlan()
-        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected)
+        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected,
+            conservative = effectiveClassification.conservative)
     }
 
     private fun updatePerformanceSource() {
@@ -680,8 +688,8 @@ class PictureEnhanceController(
             // Keep the existing enhancement as the first pass. Upscaling is allowed only
             // for confirmed SDR anime with a verified 4K output capability.
             val format = player.videoFormat
-            val content = PictureProfiles.resolveContent(settings.content, detected)
-            val anime = content == PictureContent.ANIME
+            // Heavy anime stages need real evidence (or your manual choice), never a guess.
+            val anime = effectiveClassification.heavyAnimeEligible
             val hdr = format == null ||
                 PictureHdrRouting.decide(format).route != PictureHdrPolicy.Route.SDR_ENHANCEMENT
             // Fail closed until the surface owner supplies actual pixel dimensions.

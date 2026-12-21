@@ -1,15 +1,73 @@
 package com.sole.cinevault.picture
 
+/** How sure the classifier is. Only MEDIUM or better may unlock content-specific heavy processing. */
+enum class PictureConfidence { LOW, MEDIUM, HIGH }
+
+/** Where the decision came from, shown to the user as "Auto · Film — Library". */
+enum class PictureEvidenceSource(val label: String) {
+    MANUAL("Manual"),
+    LIBRARY("Library"),
+    VISUAL("Visual analysis"),
+    COMBINED("Combined evidence"),
+    FILENAME("Release name"),
+    FALLBACK("Safe fallback"),
+}
+
 /**
- * Picks the likeliest content type from TMDB genres (when known) and the filename.
+ * One authoritative classification result. [content] is never AUTO: an uncertain result is a
+ * conservative Film fallback with [source] FALLBACK, not an accidental fourth processing mode.
+ */
+data class PictureClassification(
+    val content: PictureContent,
+    val confidence: PictureConfidence,
+    val source: PictureEvidenceSource,
+    /** Short, privacy-safe reason (no paths or titles). */
+    val reason: String,
+    /** Evidence that pointed elsewhere, when any. */
+    val conflict: String? = null,
+) {
+    init { require(content != PictureContent.AUTO) { "Classification must resolve to a profile" } }
+
+    /** Uncertain results get restrained strength. */
+    val conservative: Boolean get() = source == PictureEvidenceSource.FALLBACK || confidence == PictureConfidence.LOW
+
+    /** Anime-only heavy stages (Anime4K upscale) need at least MEDIUM confidence or a manual choice. */
+    val heavyAnimeEligible: Boolean
+        get() = content == PictureContent.ANIME &&
+            (source == PictureEvidenceSource.MANUAL || confidence != PictureConfidence.LOW)
+
+    companion object {
+        val SAFE_FALLBACK = PictureClassification(
+            PictureContent.FILM, PictureConfidence.LOW, PictureEvidenceSource.FALLBACK, "no reliable evidence yet")
+
+        fun manual(content: PictureContent) = PictureClassification(
+            content, PictureConfidence.HIGH, PictureEvidenceSource.MANUAL, "chosen by you")
+    }
+}
+
+/** Everything the classifier may consider. All fields are optional evidence. */
+data class PictureEvidence(
+    val fileName: String,
+    val title: String = "",
+    val genres: List<String> = emptyList(),
+    val type: String = "",
+    val tmdbId: Int? = null,
+    val language: String? = null,
+    val keywords: List<String> = emptyList(),
+)
+
+/**
+ * The single content classifier (it replaces the old classify()/detect() pair, of which only
+ * classify() was reachable). Decision order:
  *
- * P4 closure rule:
- * - Non-animation TMDB metadata always wins -> Film.
- * - Explicit Anime metadata/release-group/Japanese-script signals -> Anime.
- * - For animation titles whose local filename is an English/romanised release, use a
- *   conservative Japanese-animation title signal. This fixes classic anime films that TMDB
- *   exposes only as "Animation" without turning every Disney/Pixar/CGI title into Anime.
- * - Otherwise Animation stays Animation for the separate P5 engine.
+ * 1. Library metadata with a verified TMDB identity is reliable: no Animation genre means Film,
+ *    including Japanese live action and live-action remakes.
+ * 2. Animation metadata splits into Anime (Japanese origin, explicit "anime", or corroborating
+ *    release/script/title evidence) and Animation (everything else). Chinese and Korean
+ *    animation stays Animation at MEDIUM confidence: style varies and visual analysis decides.
+ * 3. Without metadata, a known anime fansub release group is MEDIUM anime evidence; Japanese
+ *    script, "anime" in a name and known titles only corroborate and never decide alone.
+ * 4. Otherwise: a conservative Film fallback that says so honestly.
  */
 object PictureContentDetector {
 
@@ -22,105 +80,106 @@ object PictureContentDetector {
     private val animeWord = Regex("\\banime\\b", RegexOption.IGNORE_CASE)
 
     /**
-     * Conservative fallback for well-known Japanese animated films that are commonly stored
-     * with plain English/romanised filenames, so neither Japanese script nor a fansub tag exists.
-     *
-     * Keep this intentionally narrow: it is only consulted when metadata already says Animation.
-     * Generic words such as "princess", "castle", "ghost", "garden", etc. are deliberately absent.
+     * Well-known Japanese animated titles often stored under English/romanised names, where no
+     * Japanese script or fansub tag exists. Corroboration only, never decisive on its own.
      */
     private val japaneseAnimationTitleHint = Regex(
-        "\\b(" +
-            "demon slayer|kimetsu no yaiba|mononoke|" +
-            "nausicaa|" +
-            "totoro|" +
-            "ponyo|" +
-            "kiki'?s delivery service|" +
-            "spirited away|" +
-            "howl'?s moving castle|" +
-            "castle in the sky|" +
-            "grave of the fireflies|" +
-            "the wind rises|" +
-            "porco rosso|" +
-            "only yesterday|" +
-            "whisper of the heart|" +
-            "the cat returns|" +
-            "tale of the princess kaguya|" +
-            "when marnie was there|" +
-            "akira|" +
-            "perfect blue|" +
-            "paprika|" +
-            "ghost in the shell|" +
-            "your name|" +
-            "weathering with you|" +
-            "suzume|" +
-            "wolf children|" +
-            "summer wars|" +
-            "a silent voice" +
-        ")\\b",
+        "\\b(demon slayer|kimetsu no yaiba|mononoke|nausicaa|totoro|ponyo|kiki'?s delivery service|" +
+            "spirited away|howl'?s moving castle|castle in the sky|grave of the fireflies|the wind rises|" +
+            "porco rosso|only yesterday|whisper of the heart|the cat returns|tale of the princess kaguya|" +
+            "when marnie was there|akira|perfect blue|paprika|ghost in the shell|your name|" +
+            "weathering with you|suzume|wolf children|summer wars|a silent voice)\\b",
         RegexOption.IGNORE_CASE,
     )
 
-    // AUTO as a result means no reliable classification. Never persist this as an override.
-    fun classify(
-        fileName: String, title: String = "", genres: List<String> = emptyList(),
-        type: String = "", tmdbId: Int? = null, language: String? = null,
-        keywords: List<String> = emptyList(),
-    ): PictureContent {
-        val tags = genres.flatMap { it.split(',', '|') }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val mediaType = type.trim().lowercase()
-        val matched = mediaType in setOf("movie", "tv") && (tmdbId ?: 0) > 0
-        val name = "$title $fileName".replace(Regex("[.:_ -]+"), " ").trim()
-        val keys = keywords.map { it.lowercase().trim() }.toSet()
-        val explicitAnime = "anime" in tags || "anime" in keys
-        val animated = "animation" in tags || "animation" in keys
-        val japanese = language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_') in setOf("ja", "jpn", "japanese")
-        val release = animeReleaseGroups.containsMatchIn(name) || animeWord.containsMatchIn(name)
-        val liveGenre = tags.any { it in setOf("action", "adventure", "drama", "documentary",
-            "comedy", "romance", "thriller", "horror", "science fiction", "crime", "history", "war") }
-        return when {
-            explicitAnime || (animated && (japanese || release)) -> PictureContent.ANIME
-            animated -> PictureContent.ANIMATION
-            release && tags.isEmpty() -> PictureContent.ANIME
-            "live action" in keys || "live-action" in keys || (liveGenre && (matched || mediaType == "movie")) -> PictureContent.FILM
-            else -> PictureContent.AUTO
+    private val liveActionKeywords = setOf("live action", "live-action", "live action remake", "live action adaptation")
+    private val animeKeywords = setOf("anime", "japanese animation")
+    private val animationKeywords = setOf(
+        "animation", "computer animation", "2d animation", "3d animation", "adult animation",
+        "stop motion", "stop-motion", "hand-drawn animation", "cartoon", "donghua",
+    )
+    private val eastAsianNonJapanese = setOf("zh", "cn", "chi", "zho", "cmn", "yue", "ko", "kor")
+
+    /**
+     * Splits TMDB genre text into comparable words. TV genres arrive combined ("Action &
+     * Adventure", "Sci-Fi & Fantasy", "War & Politics"); older records use "," or "|".
+     */
+    fun normalizeGenres(genres: List<String>): Set<String> =
+        genres.asSequence()
+            .flatMap { it.split(',', '|', '&', '/').asSequence() }
+            .map { it.trim().lowercase().replace(Regex("\\s+"), " ") }
+            .map { if (it == "sci-fi" || it == "scifi") "science fiction" else it }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    private fun languageCode(language: String?): String? =
+        language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotEmpty() }
+
+    fun classify(evidence: PictureEvidence): PictureClassification {
+        val tags = normalizeGenres(evidence.genres)
+        val keys = evidence.keywords.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val type = evidence.type.trim().lowercase()
+        val verifiedIdentity = type in setOf("movie", "tv") && (evidence.tmdbId ?: 0) > 0
+        val name = "${evidence.title} ${evidence.fileName}".replace(Regex("[._]+"), " ").trim()
+        val lang = languageCode(evidence.language)
+        val japanese = lang in setOf("ja", "jpn", "japanese")
+        val eastAsian = lang in eastAsianNonJapanese
+
+        val animatedMeta = "animation" in tags || "anime" in tags || keys.any { it in animationKeywords || it in animeKeywords }
+        val explicitAnime = "anime" in tags || keys.any { it in animeKeywords }
+        val liveActionMeta = keys.any { it in liveActionKeywords }
+
+        val fansub = animeReleaseGroups.containsMatchIn(name)
+        val japaneseScript = name.any { it in '\u3040'..'\u30FF' }
+        val corroboration = listOfNotNull(
+            "anime release group".takeIf { fansub },
+            "Japanese script".takeIf { japaneseScript },
+            "\"anime\" in name".takeIf { animeWord.containsMatchIn(name) },
+            "known anime title".takeIf { japaneseAnimationTitleHint.containsMatchIn(name) },
+        )
+
+        // 1-2. Metadata says animated.
+        if (animatedMeta && !liveActionMeta) {
+            val source = if (corroboration.isEmpty()) PictureEvidenceSource.LIBRARY else PictureEvidenceSource.COMBINED
+            return when {
+                explicitAnime || japanese -> PictureClassification(
+                    PictureContent.ANIME, PictureConfidence.HIGH, source,
+                    if (explicitAnime) "library marks it as anime" else "animated, Japanese original language")
+                corroboration.isNotEmpty() && !eastAsian -> PictureClassification(
+                    PictureContent.ANIME, PictureConfidence.MEDIUM, PictureEvidenceSource.COMBINED,
+                    "animated, with ${corroboration.joinToString()}")
+                eastAsian -> PictureClassification(
+                    PictureContent.ANIMATION, PictureConfidence.MEDIUM, PictureEvidenceSource.LIBRARY,
+                    "animated, Chinese or Korean origin", conflict = "art style varies; may look like anime")
+                else -> PictureClassification(
+                    PictureContent.ANIMATION,
+                    if (verifiedIdentity) PictureConfidence.HIGH else PictureConfidence.MEDIUM,
+                    PictureEvidenceSource.LIBRARY, "library marks it as animation")
+            }
         }
-    }
 
-    fun detect(fileName: String, genres: List<String>): PictureContent {
-        val hasJapanese = fileName.any {
-            it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF'
+        // 1. Reliable non-animation metadata: Film, whatever the language or file name says.
+        if (tags.isNotEmpty() || liveActionMeta) {
+            val conflict = corroboration.takeIf { it.isNotEmpty() }?.let { "name hints at anime (${it.joinToString()})" }
+            return PictureClassification(
+                PictureContent.FILM,
+                if (verifiedIdentity || liveActionMeta) PictureConfidence.HIGH else PictureConfidence.MEDIUM,
+                PictureEvidenceSource.LIBRARY,
+                if (liveActionMeta) "library marks it as live action" else "library genres are not animation",
+                conflict,
+            )
         }
 
-        val explicitAnimeGenre = genres.any { it.equals("Anime", ignoreCase = true) }
-        val animationGenre = genres.any {
-            it.equals("Animation", ignoreCase = true) || it.equals("Anime", ignoreCase = true)
+        // 3. No usable metadata. A dedicated anime release group is identity-grade evidence.
+        if (fansub) {
+            return PictureClassification(
+                PictureContent.ANIME, PictureConfidence.MEDIUM, PictureEvidenceSource.FILENAME,
+                "anime release group in the file name")
         }
 
-        val strongAnimeHint =
-            explicitAnimeGenre ||
-                animeReleaseGroups.containsMatchIn(fileName) ||
-                animeWord.containsMatchIn(fileName) ||
-                hasJapanese
-
-        val romanisedAnimeFilmHint =
-            animationGenre && japaneseAnimationTitleHint.containsMatchIn(fileName)
-
-        val result = when {
-            // Protect live action, including Japanese live action.
-            genres.isNotEmpty() && !animationGenre -> PictureContent.FILM
-
-            strongAnimeHint || romanisedAnimeFilmHint -> PictureContent.ANIME
-
-            // Keep western/CGI/general animation on the P5 path.
-            animationGenre -> PictureContent.ANIMATION
-
-            // Filename-only anime evidence is still useful when metadata has not arrived yet.
-            strongAnimeHint -> PictureContent.ANIME
-
-            else -> PictureContent.FILM
-        }
-
-        PictureAnimeRoutingPolicy.updateDetected(result)
-        return result
+        // 4. Corroboration alone (Japanese script, known title, "anime" word) is not enough.
+        return if (corroboration.isEmpty()) PictureClassification.SAFE_FALLBACK
+        else PictureClassification.SAFE_FALLBACK.copy(
+            reason = "no library match yet", conflict = "name hints at anime (${corroboration.joinToString()})")
     }
 }

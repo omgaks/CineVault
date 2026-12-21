@@ -27,6 +27,8 @@ data class PictureShaderParams(
 }
 
 object PictureProfiles {
+    /** Strength multiplier while Auto is only falling back safely (uncertain evidence). */
+    const val CONSERVATIVE_STRENGTH=0.7f
     data class Tune(val sharpen:Float,val deband:Float,val colour:Float,val grain:Float)
     fun tune(preset:PicturePreset,content:PictureContent):Tune {
         val base=when(preset){
@@ -53,11 +55,14 @@ object PictureProfiles {
         active:Boolean,
         splitView:Boolean=false,
         splitPosition:Float=.5f,
-        detectedContent:PictureContent=PictureAnimeRoutingPolicy.currentDetected(),
+        detectedContent:PictureContent=PictureContent.FILM,
+        /** An uncertain Auto result: same engines, restrained strength. */
+        conservative:Boolean=false,
     ):PictureShaderParams {
         if(!active||settings.preset==PicturePreset.OFF)return PictureShaderParams.OFF
+        val strength=settings.intensity.coerceIn(0f,1f)*(if(conservative)CONSERVATIVE_STRENGTH else 1f)
         return PictureShaderParams(
-            amount=if(comparing)0f else settings.intensity.coerceIn(0f,1f),
+            amount=if(comparing)0f else strength,
             sharpen=settings.sharpen.coerceIn(0f,1f),deband=settings.deband.coerceIn(0f,1f),
             colour=settings.colour.coerceIn(0f,1f),grain=settings.grain.coerceIn(0f,1f),
             split=if(splitView&&!comparing)splitPosition.coerceIn(.05f,.95f) else 0f,
