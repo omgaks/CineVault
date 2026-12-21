@@ -98,9 +98,11 @@ class BoundedNativeCallTest {
         caller.cancel()
         caller.join()
         assertTrue(abandoned.get())
-        assertEquals("queued job removed at once", 0, outstanding.get())
+        // Until the worker reaches it, the cancelled job still counts, so new work stays refused.
+        assertNull(runBoundedNative(scope, 1_000L, AtomicBoolean(false), outstanding) { ran.set(true); 2 })
         gate.countDown()
-        delay(100L)
+        // When the worker frees, the cancelled job completes without running its body.
+        withTimeout(2_000L) { while (outstanding.get() != 0) delay(10L) }
         assertFalse("a cancelled caller's queued work never runs", ran.get())
     }
 }

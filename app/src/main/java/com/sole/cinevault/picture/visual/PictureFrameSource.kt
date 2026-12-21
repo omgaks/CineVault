@@ -153,8 +153,9 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
  * - nothing is submitted while [outstanding] shows earlier work still on the worker;
  * - a timed-out call marks the resource [abandoned], so nothing more is queued for it and a
  *   still-queued call becomes a no-op;
- * - if the caller is cancelled, its job is cancelled too (a queued job never runs) and the
- *   resource is abandoned; the cancellation is rethrown, never swallowed.
+ * - if the caller is cancelled, its job is cancelled too: a queued job never runs its body (it
+ *   completes once the worker reaches it, keeping new work refused until then) and the resource
+ *   is abandoned; the cancellation is rethrown, never swallowed.
  * A call already running native code keeps its thread until it returns (it cannot be interrupted).
  */
 internal suspend fun <T> runBoundedNative(
