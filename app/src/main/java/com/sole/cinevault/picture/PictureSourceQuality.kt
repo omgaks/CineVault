@@ -41,6 +41,7 @@ object PictureSourceQualityProfiler {
         else -> PictureGrain.HEAVY
     }
 
+    @OptIn(UnstableApi::class) // MimeTypes.VIDEO_MP4V is marked unstable.
     fun codecLabel(sampleMimeType: String?): String? = when (sampleMimeType) {
         MimeTypes.VIDEO_H264 -> "H.264"
         MimeTypes.VIDEO_H265 -> "HEVC"
