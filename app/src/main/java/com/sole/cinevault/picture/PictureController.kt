@@ -227,6 +227,10 @@ class PictureEnhanceController(
             evaluateAvailability()
         }
 
+        override fun onRenderedFirstFrame() {
+            firstFrameShown = true
+        }
+
         // Calm moments for a finished visual result to change the picture.
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) applyPendingClassification()
@@ -297,17 +301,43 @@ class PictureEnhanceController(
     }
 
     /** Container bitrate estimate (file size over duration, audio included) for local files. */
-    private fun estimatedBitrate(): Long? {
-        val path = currentPath ?: return null
-        val seconds = player.duration.takeIf { it > 0 }?.div(1000.0) ?: return null
-        if (!path.startsWith("/")) return null
-        val bytes = runCatching { java.io.File(path).length() }.getOrDefault(0L).takeIf { it > 0 } ?: return null
-        return (bytes * 8 / seconds).toLong()
+    /** File size supplied by the player (read off the UI thread); used only for the bitrate band. */
+    private var sourceFileBytes = 0L
+    private var pendingSourceQuality: PictureSourceQualityProfile? = null
+    /** Set when the first frame of the current title is on screen; before that, changes are free. */
+    private var firstFrameShown = false
+
+    fun setSourceFileBytes(path: String, bytes: Long) {
+        if (path != currentPath || bytes <= 0L || bytes == sourceFileBytes) return
+        sourceFileBytes = bytes
+        refreshSourceQuality()
     }
+
+    private fun estimatedBitrate(): Long? {
+        val seconds = player.duration.takeIf { it > 0 }?.div(1000.0) ?: return null
+        return sourceFileBytes.takeIf { it > 0 }?.let { (it * 8 / seconds).toLong() }
+    }
+
+    /** True when a change would be visible right now and must wait for a calm moment. */
+    private fun mustWait(changesPicture: Boolean) = PictureTransitionPolicy.mustWait(
+        changesPicture = changesPicture, active = isActive, playing = player.isPlaying,
+        panelOpen = panelOpen, firstFrameShown = firstFrameShown,
+    )
 
     private fun refreshSourceQuality() {
         val next = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise)
-        if (next == sourceQuality) return
+        if (next == (pendingSourceQuality ?: sourceQuality)) return
+        val namedPreset = settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM
+        val changesPicture = namedPreset && qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next)
+        if (mustWait(changesPicture)) {
+            pendingSourceQuality = next
+            return
+        }
+        applySourceQuality(next)
+    }
+
+    private fun applySourceQuality(next: PictureSourceQualityProfile) {
+        pendingSourceQuality = null
         sourceQuality = next
         tuneAuto()
         refreshLive()
@@ -329,6 +359,9 @@ class PictureEnhanceController(
             pendingClassification = null
             visualStatus = null
             sourceQuality = PictureSourceQualityProfile.UNKNOWN
+            pendingSourceQuality = null
+            sourceFileBytes = 0L
+            firstFrameShown = false
         }
         libraryClassification = classification
         val resolved = PictureClassificationCombiner.combine(classification, visualVerdict)
@@ -390,8 +423,8 @@ class PictureEnhanceController(
         visualVerdict = verdict
         refreshSourceQuality()
         val combined = PictureClassificationCombiner.combine(libraryClassification, verdict)
-        val invisible = combined.content == classification.content && combined.conservative == classification.conservative
-        if (immediate || invisible || !isActive || panelOpen || !player.isPlaying) applyClassification(combined)
+        val changesPicture = combined.content != classification.content || combined.conservative != classification.conservative
+        if (immediate || !mustWait(changesPicture)) applyClassification(combined)
         else pendingClassification = combined
     }
 
@@ -403,7 +436,9 @@ class PictureEnhanceController(
         refreshLive()
     }
 
+    /** One calm moment applies every waiting change together: content and source quality. */
     private fun applyPendingClassification() {
+        pendingSourceQuality?.let(::applySourceQuality)
         pendingClassification?.let(::applyClassification)
     }
 

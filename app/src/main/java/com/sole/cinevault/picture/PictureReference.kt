@@ -36,6 +36,9 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sole.cinevault.ui.theme.AmberCore
 import com.sole.cinevault.ui.theme.TextBright
@@ -71,6 +74,17 @@ object PictureSeriesMemory {
         if (content == PictureContent.AUTO) editor.remove(seriesKey) else editor.putString(seriesKey, content.name)
         editor.apply()
     }
+}
+
+/**
+ * When an automatic change (content profile, grain or source quality) may reach the screen.
+ * A change that alters the picture waits while enhancement is visibly running mid-playback;
+ * it applies before the first frame, while paused, on a seek, or with the Studio open.
+ * Custom slider values are never touched by these changes in the first place.
+ */
+object PictureTransitionPolicy {
+    fun mustWait(changesPicture: Boolean, active: Boolean, playing: Boolean, panelOpen: Boolean, firstFrameShown: Boolean): Boolean =
+        changesPicture && active && playing && !panelOpen && firstFrameShown
 }
 
 /** Pure series-inheritance rules, shared by the controller and its tests. */
@@ -142,15 +156,19 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                 .background(TextMuted.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (reference?.artwork != null) {
+            val artwork = reference?.artwork
+            // Reset per title, so a failure on one film never hides the next film's artwork.
+            var failed by remember(artwork) { mutableStateOf(false) }
+            if (artwork != null && !failed) {
                 val context = LocalContext.current
-                // Cached artwork only: the library already downloaded it; never fetch here.
-                val request = remember(reference.artwork) {
-                    ImageRequest.Builder(context).data(reference.artwork)
+                // Cached artwork only: the library already downloaded it; never fetch or capture here.
+                val request = remember(artwork) {
+                    ImageRequest.Builder(context).data(artwork)
                         .networkCachePolicy(CachePolicy.DISABLED).build()
                 }
                 AsyncImage(model = request, contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.size(width = 34.dp, height = 50.dp))
+                    contentScale = ContentScale.Crop, onError = { failed = true },
+                    modifier = Modifier.size(width = 34.dp, height = 50.dp))
             } else {
                 Icon(Icons.Rounded.Movie, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
             }

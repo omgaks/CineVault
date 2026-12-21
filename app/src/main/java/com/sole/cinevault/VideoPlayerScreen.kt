@@ -1169,6 +1169,12 @@ fun VideoPlayerScreen(
             seriesKey = pictureMeta?.tmdbId?.takeIf { episode && it > 0 }?.let { "tv$it" },
         )
         pictureController.bindVideo(currentVideo.path, classification, reference)
+        // File size for the bitrate band, read off the UI thread (local files and SAF documents).
+        val bytes = withContext(Dispatchers.IO) {
+            com.sole.cinevault.picture.visual.VisualIdentity.read(
+                context, currentVideo.path, com.sole.cinevault.picture.visual.PictureFrameLayout.FLAT, 0L).size
+        }
+        pictureController.setSourceFileBytes(currentVideo.path, bytes)
     }
     // Experimental (Settings › Quick switches): background visual check, local files only.
     com.sole.cinevault.picture.visual.PictureVisualAnalysisEffect(
