@@ -69,6 +69,15 @@ class PictureEnhanceController(
     /** Short status while the experimental visual check runs, for the Studio's reference row. */
     var visualStatus by mutableStateOf<String?>(null)
         internal set
+    /** The title the Studio is tuning, for its compact reference row. */
+    var reference by mutableStateOf<PictureReference?>(null)
+        private set
+    /** True right after a manual content choice on an episode: offer "whole series". */
+    var offerSeriesScope by mutableStateOf(false)
+        private set
+
+    fun isCurrentTitle(path: String) = path == currentPath
+
     /** What the source is like (resolution, bitrate band, grain...), separate from content type. */
     var sourceQuality by mutableStateOf(PictureSourceQualityProfile.UNKNOWN)
         private set
@@ -293,8 +302,11 @@ class PictureEnhanceController(
         refreshLive()
     }
 
-    fun bindVideo(path: String, classification: PictureClassification) {
+    fun bindVideo(path: String, classification: PictureClassification, reference: PictureReference? = null) {
+        // Never keep the previous film's row during autoplay.
+        this.reference = reference?.takeIf { it.path == path }
         if (path != currentPath) {
+            offerSeriesScope = false
             visualVerdict = null
             pendingClassification = null
             visualStatus = null
@@ -334,6 +346,12 @@ class PictureEnhanceController(
         live.performanceScale = 1f
         updatePerformanceSource()
         settings = PictureMemory.load(context, path) ?: PictureSettings()
+        // A series-wide manual choice applies only where this episode has no choice of its own.
+        if (settings.content == PictureContent.AUTO) {
+            reference?.seriesKey?.let { PictureSeriesMemory.load(context, it) }?.let {
+                settings = settings.copy(content = it)
+            }
+        }
         tuneAuto()
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             lastPreset = settings.preset
@@ -417,6 +435,7 @@ class PictureEnhanceController(
 
     fun setContent(content: PictureContent) {
         settings = settings.copy(content = content)
+        offerSeriesScope = reference?.seriesKey != null
         // A named preset follows the content type; Custom keeps the user's sliders.
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             settings = PictureProfiles.withPreset(
@@ -428,6 +447,13 @@ class PictureEnhanceController(
         }
         persist()
         refreshLive()
+    }
+
+    /** Applies the current manual (or Auto) choice to every episode of this series, this profile only. */
+    fun applyContentToSeries() {
+        val key = reference?.seriesKey ?: return
+        PictureSeriesMemory.save(context, key, settings.content)
+        offerSeriesScope = false
     }
 
     fun setIntensity(value: Float) {

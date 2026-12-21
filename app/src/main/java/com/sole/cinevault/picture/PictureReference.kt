@@ -1,0 +1,188 @@
+package com.sole.cinevault.picture
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.sole.cinevault.ui.theme.AmberCore
+import com.sole.cinevault.ui.theme.TextBright
+import com.sole.cinevault.ui.theme.TextMuted
+
+/**
+ * The film or episode the Studio is tuning. [artwork] is an already-cached library image
+ * (poster for films, still or poster for episodes); no new downloads or frame captures.
+ */
+data class PictureReference(
+    val path: String,
+    val title: String,
+    val detail: String?,
+    val artwork: String?,
+    /** Profile-local series identity ("tv<tmdbId>") for an episode, else null. */
+    val seriesKey: String?,
+)
+
+/**
+ * Optional series-wide manual content choice, per profile. Only saved when the user picks
+ * "Whole series"; an episode's own saved choice always wins over it.
+ */
+object PictureSeriesMemory {
+    private const val PREFS = "cinevault_picture_series"
+
+    fun load(context: Context, seriesKey: String): PictureContent? =
+        com.sole.cinevault.profiles.ProfileStore.prefsFor(context, PREFS).getString(seriesKey, null)
+            ?.let { runCatching { PictureContent.valueOf(it) }.getOrNull() }
+            ?.takeIf { it != PictureContent.AUTO }
+
+    fun save(context: Context, seriesKey: String, content: PictureContent) {
+        val editor = com.sole.cinevault.profiles.ProfileStore.prefsFor(context, PREFS).edit()
+        if (content == PictureContent.AUTO) editor.remove(seriesKey) else editor.putString(seriesKey, content.name)
+        editor.apply()
+    }
+}
+
+/** "1080p · HEVC · 10-bit · 24 fps", from verified media facts only; null when nothing is known. */
+internal fun pictureSourceFacts(profile: PictureSourceQualityProfile): String? {
+    val resolution = when (profile.resolution) {
+        PictureSourceResolution.SD -> "SD"
+        PictureSourceResolution.HD -> "720p"
+        PictureSourceResolution.FULL_HD -> "1080p"
+        PictureSourceResolution.QHD -> "1440p"
+        PictureSourceResolution.UHD -> "4K"
+        PictureSourceResolution.UNKNOWN -> null
+    }
+    val parts = listOfNotNull(
+        resolution,
+        profile.codec,
+        profile.bitDepth?.takeIf { it > 8 }?.let { "$it-bit" },
+        profile.frameRate?.let { "${kotlin.math.round(it).toInt()} fps" },
+        "HDR".takeIf { profile.hdr },
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** "Film · Library · high", "Film · Safe fallback", "Anime · Manual". */
+internal fun pictureProfileLine(result: PictureClassification): String = buildString {
+    append(result.content.label)
+    append(" · ")
+    append(result.source.label)
+    if (result.source != PictureEvidenceSource.MANUAL && result.source != PictureEvidenceSource.FALLBACK) {
+        append(" · ")
+        append(result.confidence.name.lowercase())
+    }
+}
+
+/**
+ * Compact reference row at the top of the Studio: small artwork, title, source facts and the
+ * active profile with where it came from. Shown only for the title that is actually playing,
+ * so autoplay never shows the previous film's artwork.
+ */
+@Composable
+internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier: Modifier = Modifier) {
+    val reference = controller.reference?.takeIf { controller.isCurrentTitle(it.path) }
+    val profileLine = pictureProfileLine(controller.effectiveClassification)
+    val facts = pictureSourceFacts(controller.sourceQuality)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            contentDescription = listOfNotNull(reference?.title, reference?.detail, facts, profileLine).joinToString(", ")
+        },
+    ) {
+        Box(
+            Modifier.size(width = 34.dp, height = 50.dp).clip(RoundedCornerShape(6.dp))
+                .background(TextMuted.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (reference?.artwork != null) {
+                val context = LocalContext.current
+                // Cached artwork only: the library already downloaded it; never fetch here.
+                val request = remember(reference.artwork) {
+                    ImageRequest.Builder(context).data(reference.artwork)
+                        .networkCachePolicy(CachePolicy.DISABLED).build()
+                }
+                AsyncImage(model = request, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.size(width = 34.dp, height = 50.dp))
+            } else {
+                Icon(Icons.Rounded.Movie, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(reference?.title ?: "Now playing", color = TextBright, fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val second = listOfNotNull(reference?.detail?.takeIf { it.isNotBlank() }, facts).joinToString(" · ")
+            if (second.isNotEmpty()) {
+                Text(second, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(profileLine, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                controller.visualStatus?.let { status ->
+                    Spacer(Modifier.width(6.dp))
+                    CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(status, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * After a manual content choice on an episode: apply it to this episode only (the default,
+ * already saved) or to the whole series. Never assigned series-wide without this tap.
+ */
+@Composable
+internal fun PictureSeriesScopeRow(controller: PictureEnhanceController, modifier: Modifier = Modifier) {
+    if (!controller.offerSeriesScope) return
+    val content = controller.settings.content
+    val label = if (content == PictureContent.AUTO) "Use Auto for the whole series" else "Use ${content.label} for the whole series"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp),
+    ) {
+        Text("Saved for this episode.", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(AmberCore.copy(alpha = 0.14f))
+                .clickable(role = Role.Button) { controller.applyContentToSeries() }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+

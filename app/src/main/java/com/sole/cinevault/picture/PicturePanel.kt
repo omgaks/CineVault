@@ -279,6 +279,8 @@ private fun MainPage(
         }
     }
 
+    PictureReferenceRow(controller, Modifier.padding(top = 8.dp))
+
     val unavailable = controller.availability as? PictureAvailability.Unavailable
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -297,10 +299,6 @@ private fun MainPage(
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            pictureClassificationLabel(controller.effectiveClassification),
-            color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
     }
 
@@ -325,12 +323,13 @@ private fun MainPage(
     PictureMasterPill(on, available) { controller.setEnabled(it) }
 
     val selectedFamily = PictureExperienceBridge.selectedFamily(settings)
-    val sourceProfile = remember(controller.detected) {
+    val quality = controller.sourceQuality
+    val sourceProfile = remember(controller.detected, quality) {
         PictureSourceProfile(
             content = controller.detected,
-            resolution = PictureSourceResolution.UNKNOWN,
-            quality = PictureSourceQuality.UNKNOWN,
-            scalingNeed = PictureSourceScalingNeed.UNKNOWN,
+            resolution = quality.resolution,
+            quality = quality.quality,
+            scalingNeed = quality.scalingNeed,
         )
     }
     val recommendation = PictureExperienceRecommender.recommend(
@@ -349,6 +348,7 @@ private fun MainPage(
             if (!on) controller.setEnabled(true)
         },
     )
+    PictureSeriesScopeRow(controller)
 
     SectionLabel("QUALITY")
     PictureQualityRail(
@@ -580,11 +580,3 @@ private fun Modifier.blockTaps(): Modifier = composed {
         onClick = {},
     )
 }
-
-/**
- * Honest one-line label: "AUTO · FILM — LIBRARY", "AUTO · FILM — SAFE FALLBACK",
- * "MANUAL · ANIME". Never claims recognition that did not happen.
- */
-internal fun pictureClassificationLabel(result: PictureClassification): String =
-    if (result.source == PictureEvidenceSource.MANUAL) "MANUAL · ${result.content.label.uppercase()}"
-    else "AUTO · ${result.content.label.uppercase()} — ${result.source.label.uppercase()}"

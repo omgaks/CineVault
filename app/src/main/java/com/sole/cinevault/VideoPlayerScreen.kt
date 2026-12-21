@@ -1158,7 +1158,17 @@ fun VideoPlayerScreen(
                 "matched=${pictureMeta?.tmdbId != null} stream=$isStreamMedia " +
                 "genres=${pictureMeta?.genres.orEmpty().size} keywords=${pictureMeta?.metadataKeywords.orEmpty().size} " +
                 "language=${!pictureMeta?.originalLanguage.isNullOrBlank()}")
-        pictureController.bindVideo(currentVideo.path, classification)
+        val episode = pictureMeta?.type.equals("tv", ignoreCase = true)
+        val reference = com.sole.cinevault.picture.PictureReference(
+            path = currentVideo.path,
+            title = pictureMeta?.title?.takeIf { it.isNotBlank() } ?: currentVideo.name.substringBeforeLast('.'),
+            detail = pictureMeta?.subtitle?.takeIf { it.isNotBlank() },
+            // Cached library artwork only: episode still, else poster, else backdrop.
+            artwork = (if (episode) pictureMeta?.episodeStill else null)
+                ?: pictureMeta?.posterUrl ?: pictureMeta?.backdropUrl,
+            seriesKey = pictureMeta?.tmdbId?.takeIf { episode && it > 0 }?.let { "tv$it" },
+        )
+        pictureController.bindVideo(currentVideo.path, classification, reference)
     }
     // Experimental (Settings › Quick switches): background visual check, local files only.
     com.sole.cinevault.picture.visual.PictureVisualAnalysisEffect(
