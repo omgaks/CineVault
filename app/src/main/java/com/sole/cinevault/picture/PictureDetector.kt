@@ -6,6 +6,8 @@ enum class PictureConfidence { LOW, MEDIUM, HIGH }
 /** Where the decision came from, shown to the user as "Auto · Film — Library". */
 enum class PictureEvidenceSource(val label: String) {
     MANUAL("Manual"),
+    /** A manual choice the user applied to the whole series; inherited by this episode. */
+    SERIES("Series choice"),
     LIBRARY("Library"),
     VISUAL("Visual analysis"),
     COMBINED("Combined evidence"),
@@ -31,10 +33,17 @@ data class PictureClassification(
     /** Uncertain results get restrained strength. */
     val conservative: Boolean get() = source == PictureEvidenceSource.FALLBACK || confidence == PictureConfidence.LOW
 
-    /** Anime-only heavy stages (Anime4K upscale) need at least MEDIUM confidence or a manual choice. */
+    /**
+     * Anime-only heavy stages (Anime4K upscale) need explicit user choice, or corroborated
+     * reliable evidence: library metadata (alone or combined) at MEDIUM or better. A release
+     * group in the file name alone, or a visual-only result, never qualifies.
+     */
     val heavyAnimeEligible: Boolean
-        get() = content == PictureContent.ANIME &&
-            (source == PictureEvidenceSource.MANUAL || confidence != PictureConfidence.LOW)
+        get() = content == PictureContent.ANIME && when (source) {
+            PictureEvidenceSource.MANUAL, PictureEvidenceSource.SERIES -> true
+            PictureEvidenceSource.LIBRARY, PictureEvidenceSource.COMBINED -> confidence != PictureConfidence.LOW
+            PictureEvidenceSource.FILENAME, PictureEvidenceSource.VISUAL, PictureEvidenceSource.FALLBACK -> false
+        }
 
     companion object {
         val SAFE_FALLBACK = PictureClassification(
@@ -42,6 +51,9 @@ data class PictureClassification(
 
         fun manual(content: PictureContent) = PictureClassification(
             content, PictureConfidence.HIGH, PictureEvidenceSource.MANUAL, "chosen by you")
+
+        fun series(content: PictureContent) = PictureClassification(
+            content, PictureConfidence.HIGH, PictureEvidenceSource.SERIES, "chosen by you for the whole series")
     }
 }
 
@@ -125,8 +137,13 @@ object PictureContentDetector {
         val japanese = lang in setOf("ja", "jpn", "japanese")
         val eastAsian = lang in eastAsianNonJapanese
 
-        val animatedMeta = "animation" in tags || "anime" in tags || keys.any { it in animationKeywords || it in animeKeywords }
-        val explicitAnime = "anime" in tags || keys.any { it in animeKeywords }
+        // Genres are the reliable signal. Keywords decide only when genres are missing: a
+        // live-action adaptation may carry an "anime" keyword while its genres are not animation.
+        val animatedGenre = "animation" in tags || "anime" in tags
+        val animatedKeyword = keys.any { it in animationKeywords || it in animeKeywords }
+        val animatedMeta = animatedGenre || (tags.isEmpty() && animatedKeyword)
+        val explicitAnime = "anime" in tags || (keys.any { it in animeKeywords } && animatedMeta)
+        val keywordConflict = tags.isNotEmpty() && !animatedGenre && animatedKeyword
         val liveActionMeta = keys.any { it in liveActionKeywords }
 
         val fansub = animeReleaseGroups.containsMatchIn(name)
@@ -160,7 +177,10 @@ object PictureContentDetector {
 
         // 1. Reliable non-animation metadata: Film, whatever the language or file name says.
         if (tags.isNotEmpty() || liveActionMeta) {
-            val conflict = corroboration.takeIf { it.isNotEmpty() }?.let { "name hints at anime (${it.joinToString()})" }
+            val conflict = listOfNotNull(
+                "animation keyword without an Animation genre".takeIf { keywordConflict },
+                corroboration.takeIf { it.isNotEmpty() }?.let { "name hints at anime (${it.joinToString()})" },
+            ).joinToString("; ").ifEmpty { null }
             return PictureClassification(
                 PictureContent.FILM,
                 if (verifiedIdentity || liveActionMeta) PictureConfidence.HIGH else PictureConfidence.MEDIUM,
@@ -178,9 +198,14 @@ object PictureContentDetector {
         }
 
         // 4. Corroboration alone (Japanese script, known title, "anime" word) is not enough.
-        return if (corroboration.isEmpty()) PictureClassification.SAFE_FALLBACK
-        else PictureClassification.SAFE_FALLBACK.copy(
-            reason = "no library match yet", conflict = "name hints at anime (${corroboration.joinToString()})")
+        //    Say honestly whether the library match is missing or only incomplete.
+        val reason = when {
+            verifiedIdentity -> "library match has no genres yet"
+            else -> "no library match yet"
+        }
+        val conflict = corroboration.takeIf { it.isNotEmpty() }?.let { "name hints at anime (${it.joinToString()})" }
+        return if (!verifiedIdentity && conflict == null) PictureClassification.SAFE_FALLBACK
+        else PictureClassification.SAFE_FALLBACK.copy(reason = reason, conflict = conflict)
     }
 }
 
@@ -200,7 +225,7 @@ object PictureClassificationCombiner {
         library: PictureClassification,
         visual: com.sole.cinevault.picture.visual.VisualVerdict?,
     ): PictureClassification {
-        if (library.source == PictureEvidenceSource.MANUAL) return library
+        if (library.source == PictureEvidenceSource.MANUAL || library.source == PictureEvidenceSource.SERIES) return library
         val seen = visual?.content ?: return if (visual?.mixed == true)
             library.copy(conflict = library.conflict ?: "picture frames were mixed") else library
         val looks = "picture looks like ${seen.label.lowercase()}"

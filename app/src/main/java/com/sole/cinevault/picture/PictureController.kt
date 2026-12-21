@@ -85,8 +85,14 @@ class PictureEnhanceController(
     val detected: PictureContent get() = classification.content
     /** What actually drives processing: the manual choice when set, else Auto's answer. */
     val effectiveClassification: PictureClassification
-        get() = if (settings.content == PictureContent.AUTO) classification
-            else PictureClassification.manual(settings.content)
+        get() = when {
+            settings.content == PictureContent.AUTO -> classification
+            seriesInherited == settings.content -> PictureClassification.series(settings.content)
+            else -> PictureClassification.manual(settings.content)
+        }
+
+    /** The series-wide choice this episode is currently following (not its own choice). */
+    private var seriesInherited by mutableStateOf<PictureContent?>(null)
     var availability by mutableStateOf<PictureAvailability>(PictureAvailability.Available)
         private set
     /** Explains an automatic pause ("Phone is hot…"), shown in the panel. */
@@ -353,12 +359,15 @@ class PictureEnhanceController(
         live.performanceScale = 1f
         updatePerformanceSource()
         settings = PictureMemory.load(context, path) ?: PictureSettings()
-        // A series-wide manual choice applies only where this episode has no choice of its own.
-        if (settings.content == PictureContent.AUTO) {
-            reference?.seriesKey?.let { PictureSeriesMemory.load(context, it) }?.let {
-                settings = settings.copy(content = it)
-            }
-        }
+        // A series-wide manual choice applies only where this episode has no choice of its own:
+        // neither a specific content type nor an explicit Auto.
+        val (content, inherited) = PictureSeriesPolicy.resolve(
+            saved = settings.content,
+            explicitAuto = PictureMemory.isExplicitAuto(context, path),
+            series = reference?.seriesKey?.let { PictureSeriesMemory.load(context, it) },
+        )
+        settings = settings.copy(content = content)
+        seriesInherited = inherited
         tuneAuto()
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             lastPreset = settings.preset
@@ -442,7 +451,12 @@ class PictureEnhanceController(
 
     fun setContent(content: PictureContent) {
         settings = settings.copy(content = content)
-        offerSeriesScope = reference?.seriesKey != null
+        // An explicit choice on this title: it no longer follows the series, and an explicit
+        // Auto on an episode is remembered so a series choice cannot override it later.
+        seriesInherited = null
+        val episode = reference?.seriesKey != null
+        if (currentPath.isNotEmpty()) PictureMemory.setExplicitAuto(context, currentPath, episode && content == PictureContent.AUTO)
+        offerSeriesScope = episode
         // A named preset follows the content type; Custom keeps the user's sliders.
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             settings = PictureProfiles.withPreset(
@@ -460,6 +474,10 @@ class PictureEnhanceController(
     fun applyContentToSeries() {
         val key = reference?.seriesKey ?: return
         PictureSeriesMemory.save(context, key, settings.content)
+        // This episode now follows the series again (later series changes reach it too).
+        if (currentPath.isNotEmpty()) PictureMemory.setExplicitAuto(context, currentPath, false)
+        seriesInherited = settings.content.takeIf { it != PictureContent.AUTO }
+        persist()
         offerSeriesScope = false
     }
 
@@ -669,7 +687,10 @@ class PictureEnhanceController(
     // ── Internals ────────────────────────────────────────────────────────────────
 
     private fun persist() {
-        if (currentPath.isNotEmpty()) PictureMemory.save(context, currentPath, settings)
+        if (currentPath.isEmpty()) return
+        // An inherited series choice is saved as "follow the series" (Auto), never pinned here.
+        PictureMemory.save(context, currentPath,
+            settings.copy(content = PictureSeriesPolicy.contentToSave(settings.content, seriesInherited)))
     }
 
     private fun refreshLive() {

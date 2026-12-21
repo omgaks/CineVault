@@ -73,6 +73,21 @@ object PictureSeriesMemory {
     }
 }
 
+/** Pure series-inheritance rules, shared by the controller and its tests. */
+object PictureSeriesPolicy {
+    /**
+     * What an episode opens with: its own saved choice wins; an explicit Auto stays Auto; only an
+     * episode with no choice of its own follows a series-wide choice. Returns (content, inherited).
+     */
+    fun resolve(saved: PictureContent, explicitAuto: Boolean, series: PictureContent?): Pair<PictureContent, PictureContent?> =
+        if (saved == PictureContent.AUTO && !explicitAuto && series != null && series != PictureContent.AUTO) series to series
+        else saved to null
+
+    /** What to save for the episode: an unchanged inherited choice is saved as "follow the series". */
+    fun contentToSave(current: PictureContent, inherited: PictureContent?): PictureContent =
+        if (inherited != null && current == inherited) PictureContent.AUTO else current
+}
+
 /** "1080p · HEVC · 10-bit · 24 fps", from verified media facts only; null when nothing is known. */
 internal fun pictureSourceFacts(profile: PictureSourceQualityProfile): String? {
     val resolution = when (profile.resolution) {
@@ -98,7 +113,8 @@ internal fun pictureProfileLine(result: PictureClassification): String = buildSt
     append(result.content.label)
     append(" · ")
     append(result.source.label)
-    if (result.source != PictureEvidenceSource.MANUAL && result.source != PictureEvidenceSource.FALLBACK) {
+    if (result.source != PictureEvidenceSource.MANUAL && result.source != PictureEvidenceSource.SERIES &&
+        result.source != PictureEvidenceSource.FALLBACK) {
         append(" · ")
         append(result.confidence.name.lowercase())
     }
