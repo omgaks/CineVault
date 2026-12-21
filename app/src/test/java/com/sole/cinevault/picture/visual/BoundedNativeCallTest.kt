@@ -3,6 +3,7 @@ package com.sole.cinevault.picture.visual
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -26,12 +27,12 @@ class BoundedNativeCallTest {
     @After fun close() { executor.shutdownNow() }
 
     @Test fun normalCallReturnsItsResult() = runBlocking {
-        assertEquals(7, runBoundedNative(scope, 1_000L, AtomicBoolean(false)) { 7 })
+        assertEquals(7, runBoundedNative(scope, 1_000L, AtomicBoolean(false), AtomicInteger()) { 7 })
     }
 
     @Test fun decoderFailureBecomesNullWithoutAbandoning() = runBlocking {
         val abandoned = AtomicBoolean(false)
-        assertNull(runBoundedNative<Int>(scope, 1_000L, abandoned) { throw IllegalStateException("decoder") })
+        assertNull(runBoundedNative<Int>(scope, 1_000L, abandoned, AtomicInteger()) { throw IllegalStateException("decoder") })
         assertFalse(abandoned.get())
     }
 
@@ -39,11 +40,12 @@ class BoundedNativeCallTest {
         val abandoned = AtomicBoolean(false)
         val gate = CountDownLatch(1)
         val stuckFinished = AtomicBoolean(false)
-        val result = runBoundedNative(scope, 50L, abandoned) { gate.await(); stuckFinished.set(true); 1 }
+        val outstanding = AtomicInteger()
+        val result = runBoundedNative(scope, 50L, abandoned, outstanding) { gate.await(); stuckFinished.set(true); 1 }
         assertNull(result)
         assertTrue(abandoned.get())
         // Nothing more is queued for an abandoned resource.
-        assertNull(runBoundedNative(scope, 1_000L, abandoned) { 2 })
+        assertNull(runBoundedNative(scope, 1_000L, abandoned, outstanding) { 2 })
         // Cleanup queued on the same thread waits for the stuck call, so it is never skipped.
         val released = CompletableDeferred<Boolean>()
         scope.launch { released.complete(stuckFinished.get()) }
@@ -55,7 +57,7 @@ class BoundedNativeCallTest {
         val gate = CountDownLatch(1)
         var completedNormally = false
         val caller = launch {
-            runBoundedNative(scope, 10_000L, AtomicBoolean(false)) { gate.await(); 1 }
+            runBoundedNative(scope, 10_000L, AtomicBoolean(false), AtomicInteger()) { gate.await(); 1 }
             completedNormally = true
         }
         delay(50L)
@@ -64,5 +66,41 @@ class BoundedNativeCallTest {
         assertTrue(caller.isCancelled)
         assertFalse(completedNormally)
         gate.countDown()
+    }
+
+    @Test fun busyWorkerRefusesNewWorkSoNothingQueuesBehindAStuckCall() = runBlocking {
+        val outstanding = AtomicInteger()
+        val gate = CountDownLatch(1)
+        // First resource gets stuck and is abandoned; its job still occupies the worker.
+        assertNull(runBoundedNative(scope, 50L, AtomicBoolean(false), outstanding) { gate.await(); 1 })
+        assertEquals(1, outstanding.get())
+        // A new resource (next film) is refused at once: nothing is submitted, nothing runs later.
+        val ran = AtomicBoolean(false)
+        val next = AtomicBoolean(false)
+        repeat(5) { assertNull(runBoundedNative(scope, 1_000L, next, outstanding) { ran.set(true); 2 }) }
+        assertTrue(next.get())
+        assertEquals("no stale work accumulated", 1, outstanding.get())
+        gate.countDown()
+        withTimeout(2_000L) { while (outstanding.get() != 0) delay(10L) }
+        assertFalse(ran.get())
+    }
+
+    @Test fun cancelledCallerRemovesItsQueuedJob() = runBlocking {
+        val gate = CountDownLatch(1)
+        // Something else holds the worker thread.
+        scope.launch { gate.await() }
+        val outstanding = AtomicInteger()
+        val abandoned = AtomicBoolean(false)
+        val ran = AtomicBoolean(false)
+        val caller = launch { runBoundedNative(scope, 10_000L, abandoned, outstanding) { ran.set(true); 1 } }
+        delay(50L)
+        assertEquals(1, outstanding.get())
+        caller.cancel()
+        caller.join()
+        assertTrue(abandoned.get())
+        assertEquals("queued job removed at once", 0, outstanding.get())
+        gate.countDown()
+        delay(100L)
+        assertFalse("a cancelled caller's queued work never runs", ran.get())
     }
 }

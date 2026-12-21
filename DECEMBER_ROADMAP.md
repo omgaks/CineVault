@@ -344,3 +344,10 @@ Independent review of f8ab671 accepted in principle, with focused corrections. S
 - **Tests:** PictureClassifierHardeningTest, BoundedNativeCallTest (stuck call, ordered cleanup, cancellation), PictureTransitionPolicyTest, and the extended PictureFrameAnalysisTest (cache keys, restoration, runtime stops).
 - **Still device-only:** native timeout behaviour on real decoders, glasses stereo strain thresholds, SAF provider column support, real-film accuracy and timing.
 - **Commits (each pushed alone, all five checks green):** 1cc2f1d classification rules; 433e597 visual pipeline; 0eb96ee transitions and artwork; this register commit last.
+
+### Picture Enhancement hardening follow-up · 21 December (PR 179)
+Final code-review correction on 5eca62b. No other scope.
+- **Combiner provenance:** a FILENAME (release group) Anime result that the picture agrees with previously became COMBINED/HIGH and so Anime4K-eligible. Only LIBRARY or COMBINED evidence can now be raised to COMBINED; a release-name result keeps source FILENAME and MEDIUM, with the agreement noted in its reason. Filename plus visual can never unlock Anime4K; library evidence or a manual/series choice still can.
+- **No stale work on a blocked worker:** `runBoundedNative` now counts outstanding native jobs. While one (possibly stuck) is on the worker, no new decoder is created and nothing new is submitted. A cancelled caller cancels its own job, so queued work never runs later and the resource is abandoned; the cancellation is rethrown. A timed-out resource stays abandoned. A native call already executing still holds the thread until it returns (it cannot be interrupted); at most that call and its own queued release() remain.
+- **Experimental visual detection** stays off by default (`PictureVisualGate.DEFAULT_ENABLED = false`).
+- **Tests:** release name plus a positive visual verdict (every confidence) stays FILENAME/MEDIUM and is not Anime4K-eligible; a busy worker refuses repeated new work with no queue growth; a cancelled caller's queued job is removed and never runs; default-off gate.

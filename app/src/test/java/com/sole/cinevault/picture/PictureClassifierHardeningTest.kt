@@ -90,4 +90,28 @@ class PictureClassifierHardeningTest {
         assertEquals(series, PictureClassificationCombiner.combine(series, null))
         assertNull(series.conflict)
     }
+
+    @Test fun `release name plus a positive visual verdict keeps provenance and never unlocks Anime4K`() {
+        val filenameOnly = classify("[SubsPlease] Show - 01 (1080p).mkv")
+        assertEquals(PictureEvidenceSource.FILENAME, filenameOnly.source)
+        for (confidence in PictureConfidence.values()) {
+            val visual = com.sole.cinevault.picture.visual.VisualVerdict(
+                PictureContent.ANIME, confidence, 6, 0, mapOf(PictureContent.ANIME to 6), "6 of 6 frames agree")
+            val combined = PictureClassificationCombiner.combine(filenameOnly, visual)
+            assertEquals(PictureContent.ANIME, combined.content)
+            assertEquals("$confidence", PictureEvidenceSource.FILENAME, combined.source)
+            assertEquals("$confidence", PictureConfidence.MEDIUM, combined.confidence)
+            assertFalse("$confidence", combined.heavyAnimeEligible)
+        }
+        // Reliable library evidence, or an explicit choice, still can.
+        val library = classify("Show - 01.mkv", listOf("Animation"), "tv", 5, "ja")
+        val agreeing = com.sole.cinevault.picture.visual.VisualVerdict(
+            PictureContent.ANIME, PictureConfidence.MEDIUM, 6, 0, emptyMap(), "x")
+        assertTrue(PictureClassificationCombiner.combine(library, agreeing).heavyAnimeEligible)
+        assertTrue(PictureClassificationCombiner.combine(PictureClassification.manual(PictureContent.ANIME), agreeing).heavyAnimeEligible)
+    }
+
+    @Test fun `experimental visual detection stays off by default`() {
+        assertFalse(com.sole.cinevault.picture.visual.PictureVisualGate.DEFAULT_ENABLED)
+    }
 }

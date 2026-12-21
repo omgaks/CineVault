@@ -218,6 +218,8 @@ object PictureContentDetector {
  * - Medium library evidence that agrees becomes HIGH; disagreement is noted, not acted on.
  * - With no reliable metadata, the picture decides, but only at LOW confidence: restrained
  *   strength, and never the heavy Anime4K stage.
+ * - Release-name evidence keeps its provenance: the picture agreeing never turns it into
+ *   COMBINED evidence, so filename + visual can never unlock Anime4K.
  * - Mixed or inconclusive frames (hybrid productions, stylised films) change nothing.
  */
 object PictureClassificationCombiner {
@@ -239,6 +241,12 @@ object PictureClassificationCombiner {
                 "${visual.reason}; no reliable library match",
                 conflict = library.conflict,
             )
+
+            // Provenance: only reliable library evidence may become COMBINED (Anime4K-eligible).
+            // A release-name answer that the picture agrees with stays a release-name answer.
+            library.source != PictureEvidenceSource.LIBRARY && library.source != PictureEvidenceSource.COMBINED ->
+                if (seen == library.content) library.copy(reason = "${library.reason}; $looks too")
+                else library.copy(conflict = looks)
 
             seen == library.content -> library.copy(
                 confidence = PictureConfidence.HIGH, source = PictureEvidenceSource.COMBINED,

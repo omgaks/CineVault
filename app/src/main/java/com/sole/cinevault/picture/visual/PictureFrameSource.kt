@@ -8,6 +8,8 @@ import android.os.Build
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -54,6 +56,12 @@ internal object PictureVisualWorker {
 
     /** A native call that has not answered by then is abandoned (it keeps the thread until done). */
     const val NATIVE_CALL_TIMEOUT_MS = 4_000L
+
+    /** Native jobs submitted and not yet finished (or removed by cancellation). */
+    val outstanding = AtomicInteger(0)
+
+    /** True while an earlier native call (possibly a stuck one) still occupies the worker. */
+    val busy: Boolean get() = outstanding.get() > 0
 }
 
 /**
@@ -67,8 +75,9 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
         timesMs: List<Long>, maxWidth: Int, layout: PictureFrameLayout,
         mayContinue: suspend () -> Boolean,
     ): List<PictureFrame> {
-        // Revalidate before a decoder exists at all.
-        if (!mayContinue()) return emptyList()
+        // Revalidate before a decoder exists at all, and never open a new decoder while an
+        // earlier (possibly stuck) native call still occupies the worker: no work piles up behind it.
+        if (!mayContinue() || PictureVisualWorker.busy) return emptyList()
         val retriever = MediaMetadataRetriever()
         val abandoned = AtomicBoolean(false)
         val out = ArrayList<PictureFrame>(timesMs.size)
@@ -92,8 +101,9 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
      * Runs [block] on the worker. Null on failure or timeout. On timeout the retriever is marked
      * abandoned so no further call is queued on it. Caller cancellation propagates from await().
      */
-    private suspend fun <T> native(abandoned: AtomicBoolean, block: () -> T?): T? =
-        runBoundedNative(PictureVisualWorker.scope, PictureVisualWorker.NATIVE_CALL_TIMEOUT_MS, abandoned, block)
+    private suspend fun <T> native(abandoned: AtomicBoolean, block: () -> T?): T? = runBoundedNative(
+        PictureVisualWorker.scope, PictureVisualWorker.NATIVE_CALL_TIMEOUT_MS, abandoned,
+        PictureVisualWorker.outstanding, block)
 
     private fun open(retriever: MediaMetadataRetriever) {
         if (path.startsWith("content://")) retriever.setDataSource(context, Uri.parse(path))
@@ -139,19 +149,36 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
 
 /**
  * Runs a blocking native [block] on [scope]'s thread and waits at most [timeoutMs]. Null on
- * failure or timeout. A call that times out keeps running on its thread (native code cannot be
- * interrupted), so [abandoned] is set and no further work is queued for that resource. The
- * caller's cancellation propagates from await(); it is never swallowed.
+ * failure or timeout. Guarantees that no stale work accumulates on a blocked worker:
+ * - nothing is submitted while [outstanding] shows earlier work still on the worker;
+ * - a timed-out call marks the resource [abandoned], so nothing more is queued for it and a
+ *   still-queued call becomes a no-op;
+ * - if the caller is cancelled, its job is cancelled too (a queued job never runs) and the
+ *   resource is abandoned; the cancellation is rethrown, never swallowed.
+ * A call already running native code keeps its thread until it returns (it cannot be interrupted).
  */
 internal suspend fun <T> runBoundedNative(
-    scope: CoroutineScope, timeoutMs: Long, abandoned: AtomicBoolean, block: () -> T?,
+    scope: CoroutineScope, timeoutMs: Long, abandoned: AtomicBoolean, outstanding: AtomicInteger,
+    block: () -> T?,
 ): T? {
     if (abandoned.get()) return null
+    if (outstanding.get() > 0) {
+        abandoned.set(true)
+        return null
+    }
+    outstanding.incrementAndGet()
     val job = scope.async {
         if (abandoned.get()) null
         else try { block() } catch (_: RuntimeException) { null } // native/decoder failure only
     }
-    val result = withTimeoutOrNull(timeoutMs) { job.await() }
-    if (result == null && !job.isCompleted) abandoned.set(true)
-    return result
+    job.invokeOnCompletion { outstanding.decrementAndGet() }
+    try {
+        val result = withTimeoutOrNull(timeoutMs) { job.await() }
+        if (result == null && !job.isCompleted) abandoned.set(true)
+        return result
+    } catch (cancelled: CancellationException) {
+        abandoned.set(true)
+        job.cancel()
+        throw cancelled
+    }
 }

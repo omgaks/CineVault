@@ -28,8 +28,10 @@ import kotlinx.coroutines.withContext
 object PictureVisualGate {
     private const val PREFS = "cinevault_picture_flags"
     private const val KEY = "picture_visual_detection"
+    /** Experimental: stays off until accuracy and device performance are validated. */
+    const val DEFAULT_ENABLED = false
     fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, DEFAULT_ENABLED)
     fun setEnabled(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
     }
