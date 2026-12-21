@@ -57,6 +57,8 @@ data class VisualVerdict(
     val rejected: Int,
     val votes: Map<PictureContent, Int>,
     val reason: String,
+    /** Median smooth-area noise of accepted frames: the grain indicator for source quality. */
+    val medianNoise: Float? = null,
 ) {
     val mixed: Boolean get() = content == null && accepted >= PictureVisualThresholds.MIN_ACCEPTED
 }
@@ -261,15 +263,17 @@ object PictureFrameAnalyzer {
         if (accepted.size < PictureVisualThresholds.MIN_ACCEPTED) {
             return VisualVerdict(null, PictureConfidence.LOW, accepted.size, rejected, votes, "too few usable frames")
         }
+        val noise = accepted.map { it.features.noise }.sorted()[accepted.size / 2]
         val (top, count) = votes.maxByOrNull { it.value }?.toPair() ?: return VisualVerdict(
-            null, PictureConfidence.LOW, accepted.size, rejected, votes, "no frame was clear")
+            null, PictureConfidence.LOW, accepted.size, rejected, votes, "no frame was clear", noise)
         val rival = votes.filterKeys { it != top }.values.maxOrNull() ?: 0
         val share = count.toFloat() / accepted.size
         if (share < 0.6f || rival.toFloat() / accepted.size > 0.3f) {
-            return VisualVerdict(null, PictureConfidence.LOW, accepted.size, rejected, votes, "frames disagree (mixed or hybrid)")
+            return VisualVerdict(null, PictureConfidence.LOW, accepted.size, rejected, votes,
+                "frames disagree (mixed or hybrid)", noise)
         }
         val confidence = if (count >= 4) PictureConfidence.MEDIUM else PictureConfidence.LOW
-        return VisualVerdict(top, confidence, accepted.size, rejected, votes, "$count of ${accepted.size} frames agree")
+        return VisualVerdict(top, confidence, accepted.size, rejected, votes, "$count of ${accepted.size} frames agree", noise)
     }
 
     /**

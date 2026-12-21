@@ -45,8 +45,9 @@ object PictureProfiles {
         }
     }
     fun resolveContent(selected:PictureContent,detected:PictureContent)=if(selected==PictureContent.AUTO)detected else selected
-    fun withPreset(settings:PictureSettings,preset:PicturePreset,resolvedContent:PictureContent):PictureSettings {
-        val x=tune(preset,resolvedContent)
+    fun withPreset(settings:PictureSettings,preset:PicturePreset,resolvedContent:PictureContent,
+                   adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE):PictureSettings {
+        val x=PictureSourceQualityPolicy.apply(tune(preset,resolvedContent),adjust)
         return settings.copy(preset=preset,sharpen=x.sharpen,deband=x.deband,colour=x.colour,grain=x.grain)
     }
     fun toShaderParams(
@@ -69,14 +70,16 @@ object PictureProfiles {
             content=PictureAnimeRoutingPolicy.resolve(settings.content,detectedContent),
         )
     }
-    fun resetFineTune(settings:PictureSettings,resolvedContent:PictureContent,fallback:PicturePreset):PictureSettings {
+    fun resetFineTune(settings:PictureSettings,resolvedContent:PictureContent,fallback:PicturePreset,
+                      adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE):PictureSettings {
         val preset=when(settings.preset){PicturePreset.OFF->PicturePreset.OFF;PicturePreset.CUSTOM->fallback;else->settings.preset}
-        val x=tune(if(preset==PicturePreset.OFF)fallback else preset,resolvedContent)
+        val x=PictureSourceQualityPolicy.apply(tune(if(preset==PicturePreset.OFF)fallback else preset,resolvedContent),adjust)
         return settings.copy(preset=preset,sharpen=x.sharpen,deband=x.deband,colour=x.colour,grain=x.grain)
     }
-    fun resetAll(settings:PictureSettings,detected:PictureContent):PictureSettings {
+    fun resetAll(settings:PictureSettings,detected:PictureContent,
+                 adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE):PictureSettings {
         val fresh=PictureSettings(preset=if(settings.preset!=PicturePreset.OFF)PicturePreset.NATURAL else PicturePreset.OFF,content=PictureContent.AUTO)
-        return resetFineTune(fresh,resolveContent(PictureContent.AUTO,detected),PicturePreset.NATURAL)
+        return resetFineTune(fresh,resolveContent(PictureContent.AUTO,detected),PicturePreset.NATURAL,adjust)
     }
 }
 object PictureSettingsCodec {

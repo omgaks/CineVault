@@ -88,17 +88,19 @@ object PictureVisualCache {
     }
 
     internal fun encode(v: VisualVerdict, savedAt: Long): String =
-        listOf(v.content?.name ?: "-", v.confidence.name, v.accepted, v.rejected, savedAt).joinToString(",")
+        listOf(v.content?.name ?: "-", v.confidence.name, v.accepted, v.rejected, v.medianNoise ?: "-", savedAt)
+            .joinToString(",")
 
     internal fun decode(text: String): VisualVerdict? {
         val p = text.split(',')
-        if (p.size != 5) return null
+        if (p.size != 6) return null
         return runCatching {
             VisualVerdict(
                 content = p[0].takeIf { it != "-" }?.let { PictureContent.valueOf(it) },
                 confidence = PictureConfidence.valueOf(p[1]),
                 accepted = p[2].toInt(), rejected = p[3].toInt(), votes = emptyMap(),
                 reason = "remembered from an earlier analysis",
+                medianNoise = p[4].takeIf { it != "-" }?.toFloat(),
             )
         }.getOrNull()
     }

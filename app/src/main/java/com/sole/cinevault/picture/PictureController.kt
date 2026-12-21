@@ -69,6 +69,9 @@ class PictureEnhanceController(
     /** Short status while the experimental visual check runs, for the Studio's reference row. */
     var visualStatus by mutableStateOf<String?>(null)
         internal set
+    /** What the source is like (resolution, bitrate band, grain...), separate from content type. */
+    var sourceQuality by mutableStateOf(PictureSourceQualityProfile.UNKNOWN)
+        private set
     /** Profile Auto resolved to; always Film, Anime or Animation. */
     val detected: PictureContent get() = classification.content
     /** What actually drives processing: the manual choice when set, else Auto's answer. */
@@ -261,11 +264,33 @@ class PictureEnhanceController(
 
     // ── Video binding ────────────────────────────────────────────────────────────
 
+    private fun resolvedContent() = PictureProfiles.resolveContent(settings.content, detected)
+
+    private fun qualityAdjust(content: PictureContent = resolvedContent()) =
+        PictureSourceQualityPolicy.adjust(content, sourceQuality)
+
+    /** Re-derives a named preset's values for the current content and source. Custom is untouched. */
     private fun tuneAuto() {
-        if (settings.content == PictureContent.AUTO && settings.preset != PicturePreset.OFF &&
-            settings.preset != PicturePreset.CUSTOM) {
-            settings = PictureProfiles.withPreset(settings, settings.preset, detected)
+        if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
+            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust())
         }
+    }
+
+    /** Container bitrate estimate (file size over duration, audio included) for local files. */
+    private fun estimatedBitrate(): Long? {
+        val path = currentPath ?: return null
+        val seconds = player.duration.takeIf { it > 0 }?.div(1000.0) ?: return null
+        if (!path.startsWith("/")) return null
+        val bytes = runCatching { java.io.File(path).length() }.getOrDefault(0L).takeIf { it > 0 } ?: return null
+        return (bytes * 8 / seconds).toLong()
+    }
+
+    private fun refreshSourceQuality() {
+        val next = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise)
+        if (next == sourceQuality) return
+        sourceQuality = next
+        tuneAuto()
+        refreshLive()
     }
 
     fun bindVideo(path: String, classification: PictureClassification) {
@@ -273,6 +298,7 @@ class PictureEnhanceController(
             visualVerdict = null
             pendingClassification = null
             visualStatus = null
+            sourceQuality = PictureSourceQualityProfile.UNKNOWN
         }
         libraryClassification = classification
         val resolved = PictureClassificationCombiner.combine(classification, visualVerdict)
@@ -323,6 +349,7 @@ class PictureEnhanceController(
     fun offerVisual(path: String, verdict: com.sole.cinevault.picture.visual.VisualVerdict, immediate: Boolean) {
         if (path != currentPath) return
         visualVerdict = verdict
+        refreshSourceQuality()
         val combined = PictureClassificationCombiner.combine(libraryClassification, verdict)
         val invisible = combined.content == classification.content && combined.conservative == classification.conservative
         if (immediate || invisible || !isActive || panelOpen || !player.isPlaying) applyClassification(combined)
@@ -382,6 +409,7 @@ class PictureEnhanceController(
             settings,
             preset,
             PictureProfiles.resolveContent(settings.content, detected),
+            qualityAdjust(),
         )
         persist()
         applyEffects()
@@ -395,6 +423,7 @@ class PictureEnhanceController(
                 settings,
                 settings.preset,
                 PictureProfiles.resolveContent(content, detected),
+                qualityAdjust(PictureProfiles.resolveContent(content, detected)),
             )
         }
         persist()
@@ -428,6 +457,7 @@ class PictureEnhanceController(
             settings,
             PictureProfiles.resolveContent(settings.content, detected),
             lastPreset,
+            qualityAdjust(),
         )
         persist()
         refreshLive()
@@ -439,7 +469,7 @@ class PictureEnhanceController(
         // doing so can disturb playback while Split View is active.
         comparing = false
         splitView = false
-        settings = PictureProfiles.resetAll(settings, detected)
+        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected))
         note = null
         if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.NATURAL
         persist()
@@ -620,6 +650,7 @@ class PictureEnhanceController(
         sourceHeight = format.height.coerceAtLeast(0)
         performance.setSource(format.width, format.height, format.frameRate)
         updatePerformancePlan()
+        refreshSourceQuality()
     }
 
     private fun updatePerformancePlan() {
