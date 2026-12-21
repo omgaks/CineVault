@@ -330,3 +330,17 @@ Owner report: Auto always showed "Unclassified". Assignment: one authoritative c
 - Anime4K never starts on a LOW result.
 
 **Commits (each pushed alone, five checks per commit):** P0 5d2358c (pass after one infrastructure re-run); P1 a1ee0fe (compile error) and fix 0f88adf (pass); P2 330ab95 (release-lint opt-in error) and fix efd82d7 (pass); P3 38cfbd5 (pass); P4 is this register commit. No APK built, b6 baseline untouched, no main merge.
+
+### Picture Enhancement final hardening · 21 December (PR 179)
+Independent review of f8ab671 accepted in principle, with focused corrections. Scope unchanged; no APK, no main merge, b6 untouched.
+- **Anime4K evidence:** `heavyAnimeEligible` now means a manual or series choice, or LIBRARY/COMBINED evidence at MEDIUM or better. A release group alone (FILENAME), VISUAL and FALLBACK never qualify. Release groups still drive the ordinary anime engine at MEDIUM.
+- **False positives and incomplete metadata:** animation/anime keywords decide only when genres are missing, so a live-action adaptation tagged "anime" stays Film with a conflict note. Fallback reasons separate "library match has no genres yet" from "no library match yet". "Animal" does not match "anime"; known titles alone never decide.
+- **Series vs episode:** explicit Auto on an episode is stored separately and never overridden by a series choice. An inherited series choice is labelled "Series choice" and saved as follow-the-series (Auto), so later series changes reach it. Series-wide changes still need the explicit tap (`PictureSeriesPolicy`).
+- **Threading and bounds:** retriever calls, pixel copies and release() run on one low-priority worker. Pixel analysis runs on Default; cache, file and SAF queries on IO; player state is read only on main. `runBoundedNative` waits at most 4 s per native call; a stuck call abandons that retriever and release() queues behind it. Caller cancellation propagates (the former `catch (RuntimeException)` could swallow CancellationException).
+- **Revalidation:** eligibility and runtime checks before the decoder opens and before every sample: same title, Auto and enhancement on, foreground, no playback strain (dropped frames or a reduced performance plan, including glasses stereo output), thermal and memory. Low-RAM devices are skipped.
+- **Cache:** the key adds stereo packing and duration; SAF uses provider size and last-modified (DocumentsContract or MediaStore). Classifier version 2. Format v2 keeps votes, reason and noise, so mixed/undecided results restore exactly. A remembered result is found at film start without opening a decoder.
+- **Transitions:** source-quality and grain adjustments use the same calm-moment rule as content (`PictureTransitionPolicy`); one calm moment applies both. The bitrate estimate uses a file size read on IO. Custom sliders stay untouched.
+- **Studio artwork:** load failure shows the generic film icon (reset per title); cached artwork only, no downloads or frame captures.
+- **Tests:** PictureClassifierHardeningTest, BoundedNativeCallTest (stuck call, ordered cleanup, cancellation), PictureTransitionPolicyTest, and the extended PictureFrameAnalysisTest (cache keys, restoration, runtime stops).
+- **Still device-only:** native timeout behaviour on real decoders, glasses stereo strain thresholds, SAF provider column support, real-film accuracy and timing.
+- **Commits (each pushed alone, all five checks green):** 1cc2f1d classification rules; 433e597 visual pipeline; 0eb96ee transitions and artwork; this register commit last.
