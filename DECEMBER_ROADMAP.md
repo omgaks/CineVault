@@ -290,3 +290,43 @@ Owner b5 report: most 2D films in hardware 3D now play; a few show black video (
 - a8b35ad + 739be4e: missing OpenSubtitles/SubDL keys reported as "API key not included in this build"; on glasses the subtitle dock keeps the controls; unreachable ExternalCanonicalVideoLayer, ExternalPlayerHudOverlay, SeekPreview, the old ExternalPlayerControls panel, speed helpers and shouldSplitForEyes removed (GesturePill restored after a8b35ad, it is live). Helpers now in ExternalEyeLayers.kt. 739be4e: all five checks passed after one infrastructure re-run (KSP plugin download).
 - Not yet addressed: 3D start-of-film layout (awaiting trace); HDR in hardware 3D (needs a device-verified tone-map or 2D route); reconnect returns to 2D (glasses firmware; vendor activation unverified); stereo-layout changes still restart the player via installPipeline. No APK built, no main merge.
 - 1104092 (owner unavailable for a trace; approved going ahead): PlayerVideoSurface lays out from a measured 3:1+ surface when the app-wide flag lags, and GlassesWindowRepair rebuilds the Presentation once per film (new window shown before the old is dismissed, so session and pause state persist). Trace adds auto/surface/packing/choice and mismatch/repair events. All five checks passed. Physical check: native SBS and 2D-in-3D start, controls show/hide, lock/unlock, and whether "3D mismatch" appears in the trace.
+
+### Picture Enhancement intelligence · 21 December (PR 179)
+Owner report: Auto always showed "Unclassified". Assignment: one authoritative classifier, metadata fixes, experimental visual analysis (owner chose Option B), source-quality routing, safe fallback, Studio reference row, diagnostics. No APK, no main merge.
+
+**Root causes (production path VideoPlayerScreen → PictureContentDetector.classify → PictureEnhanceController.bindVideo → toShaderParams):**
+- Film required one of 12 genre names. Fantasy, Family, Mystery, Music, Western, TV Movie, Kids, Reality and the combined TV genres ("Action & Adventure", "Sci-Fi & Fantasy", "War & Politics") returned AUTO.
+- No metadata (unmatched files, stream sources, which skip the cache lookup, or library-path mismatches) returned AUTO.
+- AUTO disabled the Film, Anime and Animation engines alike (each engine only ran for its own content), leaving the generic pass without texture/skin protection. This was the "wrong effect" risk.
+- Duplicate classifier: legacy detect() held the Japanese-script check and the known anime title list but had no production caller. Its global PictureAnimeRoutingPolicy state and PictureSourceIntelligence.analyze() were unreachable too.
+- VideoWithMetadata animationSubtype/Confidence/ClassificationSource/Evidence/ClassifierVersion were never written or read (unfinished F2).
+
+**Architecture now:**
+1. Evidence: `PictureEvidence` (genres, language, keywords, verified TMDB identity, title and file name).
+2. Library classification: `PictureContentDetector.classify` → `PictureClassification` (content never AUTO, confidence LOW/MEDIUM/HIGH, source, reason, conflict). Verified non-animation metadata is Film, including Japanese live action and live-action remakes. Animation plus Japanese origin or an explicit anime tag is Anime HIGH; plus corroboration (known title, release group, kana) it is Anime MEDIUM. Chinese/Korean animation is Animation MEDIUM with a style note. Kana, the word "anime" and known titles never decide alone. A dedicated anime release group is MEDIUM anime evidence (owner-visible exception). Otherwise SAFE_FALLBACK (Film, LOW).
+3. Experimental visual verdict (Settings › Quick switches, off by default): `PictureFrameSource` interface; `RetrieverFrameSource` (Option B); Option A (live pipeline readback for network files) is documented, not built. `PictureFrameAnalyzer`: one-eye crop for SBS/TB, letterbox removal, rejection of dark/credits/fade/washed frames, gated votes (ink outlines on clean fills → Anime; grain plus natural traits → Film; clean smooth shading without outlines → Animation; else undecided), majority (≥4 agreeing frames MEDIUM, 3 LOW, splits mixed).
+4. `PictureClassificationCombiner`: HIGH library is never overruled (conflict noted). Library Animation plus a MEDIUM anime picture gives Anime MEDIUM (style resolution). Agreement raises MEDIUM to HIGH. No-metadata visual results are LOW. Mixed frames change nothing. Manual always wins.
+5. Routing: conservative results run the same engines at 0.7× strength. Anime4K requires `heavyAnimeEligible` (manual or ≥ MEDIUM). HDR, DRM and GPU gates unchanged. Visible changes from a visual result wait for a pause, seek or Studio open.
+6. Source quality (`PictureSourceQualityProfile`/`Policy`): resolution, bitrate band (format or file-size estimate), codec, bit depth, frame rate, HDR, grain. It tunes named presets only; Custom is untouched and HDR is unchanged.
+7. Memory: visual verdicts are cached under a hashed key (classifier version, path, size, mtime), bounded to 600 entries and excluded from backup and transfer. Per-title settings are per profile as before. An optional series-wide manual choice (per profile) is saved only on the user's tap; an episode's own choice wins.
+8. Studio: compact reference row (cached artwork only, title, detail, source facts, profile with source and confidence, analysing indicator); the status-row label moved there; the badge uses the real profile.
+9. Diagnostics (trace, privacy-safe): classification decision and metadata origin; visual eligibility, cache hit, accepted/rejected counts, votes, duration and layout; source profile, route, conservative flag and adjustment.
+
+**Validation:** JVM tests cover genre normalisation, all routing rules, the fallback strength, the combiner safeguards, eligibility, sampling positions, letterbox and eye crops, frame rejection, majority/mixed rules, cache keys and format, and the quality rules. Visual votes are verified only on synthetic frames (cel fills with ink → Anime, grain → Film, smooth CGI → Animation; low-grain synthetic film is undecided). **Accuracy, confidence calibration, false-positive anime rate, fallback frequency and timing on real films are pending device runs.** Acceptance references (classification must come from the general pipeline, no title hardcoding): Avengers: Endgame Film; Into the Spider-Verse Animation; Your Name Anime; Spirited Away Anime; Blade Runner 2049 Film; Avatar Film/hybrid.
+
+**Performance (estimates, device measurement pending):** six 256-px frames; the analysis pass is O(pixels) per frame (~37k pixels), well under the retriever decode cost. One analysis app-wide, after 10 s of stable playback, cancelled with the film; stops on thermal ≥ MODERATE or low memory. The retriever runs a second short decoder session; skipped for network, DRM, HDR and >4K.
+
+**Limitations:** thresholds are uncalibrated starting values; clean low-grain digital film often stays undecided; SAF files have no modification-time check for the cache; network files get no visual check until Option A; country of origin is not stored (needs a TMDB fetch change and cache migration); NFO supplies identity only; AnimationMetadata's unused Room columns remain until a migration.
+
+**Device checklist:**
+- With the switch off: matched films, series and anime show "Auto · <type> — Library" and never "Unclassified".
+- Unmatched file: "Film · Safe fallback".
+- With the switch on: the trace shows "picture visual …" after about 10 s plus 6 frames, with no stutter, seek or audio gap; the cache hits on a second open.
+- Packed SBS film: layout=SIDE_BY_SIDE in the trace.
+- Network/HDR/DRM files are skipped with a reason.
+- Manual Anime on an episode offers "whole series"; the next episode follows unless it has its own choice.
+- The Studio row has no stale artwork during autoplay.
+- Glasses: the row renders once per eye with unchanged geometry.
+- Anime4K never starts on a LOW result.
+
+**Commits (each pushed alone, five checks per commit):** P0 5d2358c (pass after one infrastructure re-run); P1 a1ee0fe (compile error) and fix 0f88adf (pass); P2 330ab95 (release-lint opt-in error) and fix efd82d7 (pass); P3 38cfbd5 (pass); P4 is this register commit. No APK built, b6 baseline untouched, no main merge.

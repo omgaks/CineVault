@@ -300,6 +300,13 @@ class PictureEnhanceController(
         sourceQuality = next
         tuneAuto()
         refreshLive()
+        val route = effectiveClassification
+        // Privacy-safe diagnostics: facts and the chosen route only, no names or paths.
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "picture source res=${next.resolution} quality=${next.quality} codec=${next.codec} bits=${next.bitDepth} " +
+                "fps=${next.frameRate?.let { kotlin.math.round(it).toInt() }} hdr=${next.hdr} grain=${next.grain} " +
+                "route=${route.content}/${route.source}/${route.confidence} conservative=${route.conservative} " +
+                "adjust=\"${qualityAdjust().note}\" available=${availability is PictureAvailability.Available}")
     }
 
     fun bindVideo(path: String, classification: PictureClassification, reference: PictureReference? = null) {
