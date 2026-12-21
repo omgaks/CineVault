@@ -237,9 +237,10 @@ object PictureFrameAnalyzer {
         val t = PictureVisualThresholds
         val inkOutlines = f.edgeRatio > t.INK_EDGES && f.darkLineRatio > t.ANIME_INK
         val clean = f.noise < t.CLEAN_NOISE
+        // Parenthesised: "a < b, c > d" inside a call would parse as type arguments.
         val filmTraits = listOf(
-            f.flatRatio < t.FILM_FLAT, f.noise > t.FILM_NOISE,
-            f.paletteRatio > t.FILM_PALETTE, f.skinRatio > t.FILM_SKIN,
+            (f.flatRatio < t.FILM_FLAT), (f.noise > t.FILM_NOISE),
+            (f.paletteRatio > t.FILM_PALETTE), (f.skinRatio > t.FILM_SKIN),
         ).count { it }
         return when {
             inkOutlines && clean && (f.uniformRatio > t.ANIME_UNIFORM || f.paletteRatio < t.ANIME_PALETTE) -> PictureContent.ANIME
