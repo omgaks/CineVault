@@ -1160,6 +1160,9 @@ fun VideoPlayerScreen(
                 "language=${!pictureMeta?.originalLanguage.isNullOrBlank()}")
         pictureController.bindVideo(currentVideo.path, classification)
     }
+    // Experimental (Settings › Quick switches): background visual check, local files only.
+    com.sole.cinevault.picture.visual.PictureVisualAnalysisEffect(
+        pictureController, exoPlayer, currentVideo.path, currentVideo.name, isStreamMedia)
     val activeSmartSegment = episodeRuntime.activeSmartSegment
     val exactSceneSegment = episodeRuntime.exactSceneSegment
     val creditsSegment = episodeRuntime.creditsSegment

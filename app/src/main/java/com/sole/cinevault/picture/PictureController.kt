@@ -61,6 +61,14 @@ class PictureEnhanceController(
     /** The Auto classifier's structured answer for the current title (never "unclassified"). */
     var classification by mutableStateOf(PictureClassification.SAFE_FALLBACK)
         private set
+    /** Library-only answer for the current title, kept so a later visual verdict can merge in. */
+    private var libraryClassification = PictureClassification.SAFE_FALLBACK
+    private var visualVerdict: com.sole.cinevault.picture.visual.VisualVerdict? = null
+    /** A finished visual result waiting for a calm moment (pause, seek, Studio open). */
+    private var pendingClassification: PictureClassification? = null
+    /** Short status while the experimental visual check runs, for the Studio's reference row. */
+    var visualStatus by mutableStateOf<String?>(null)
+        internal set
     /** Profile Auto resolved to; always Film, Anime or Animation. */
     val detected: PictureContent get() = classification.content
     /** What actually drives processing: the manual choice when set, else Auto's answer. */
@@ -195,6 +203,17 @@ class PictureEnhanceController(
             updatePerformanceSource()
             evaluateAvailability()
         }
+
+        // Calm moments for a finished visual result to change the picture.
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) applyPendingClassification()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) applyPendingClassification()
+        }
     }
 
     private val analyticsListener = object : AnalyticsListener {
@@ -250,8 +269,15 @@ class PictureEnhanceController(
     }
 
     fun bindVideo(path: String, classification: PictureClassification) {
-        val changed = this.classification.content != classification.content
-        this.classification = classification
+        if (path != currentPath) {
+            visualVerdict = null
+            pendingClassification = null
+            visualStatus = null
+        }
+        libraryClassification = classification
+        val resolved = PictureClassificationCombiner.combine(classification, visualVerdict)
+        val changed = this.classification.content != resolved.content
+        this.classification = resolved
         if (path == currentPath) {
             if (changed) tuneAuto()
             refreshLive()
@@ -289,10 +315,36 @@ class PictureEnhanceController(
         evaluateAvailability()
     }
 
+    /**
+     * Offers the experimental visual verdict for [path]. A result that changes nothing visible
+     * applies at once; one that would change the picture waits for a pause, a seek or the Studio
+     * opening, so the image never jumps mid-scene. [immediate] is for remembered results at start.
+     */
+    fun offerVisual(path: String, verdict: com.sole.cinevault.picture.visual.VisualVerdict, immediate: Boolean) {
+        if (path != currentPath) return
+        visualVerdict = verdict
+        val combined = PictureClassificationCombiner.combine(libraryClassification, verdict)
+        val invisible = combined.content == classification.content && combined.conservative == classification.conservative
+        if (immediate || invisible || !isActive || panelOpen || !player.isPlaying) applyClassification(combined)
+        else pendingClassification = combined
+    }
+
+    private fun applyClassification(next: PictureClassification) {
+        pendingClassification = null
+        val changed = classification.content != next.content
+        classification = next
+        if (changed) tuneAuto()
+        refreshLive()
+    }
+
+    private fun applyPendingClassification() {
+        pendingClassification?.let(::applyClassification)
+    }
+
     // ── User actions ─────────────────────────────────────────────────────────────
 
     fun togglePanel() {
-        if (panelOpen) closePanel() else { panelOpen = true; suggestionSeen = true }
+        if (panelOpen) closePanel() else { panelOpen = true; suggestionSeen = true; applyPendingClassification() }
     }
 
     fun closePanel() {

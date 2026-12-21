@@ -260,6 +260,20 @@ fun SettingsScreen(
                     saveReduceMotion(context, it)
                 }
             )
+            Spacer(modifier = Modifier.height(16.dp))
+            var visualPictureCheck by remember {
+                mutableStateOf(com.sole.cinevault.picture.visual.PictureVisualGate.isEnabled(context))
+            }
+            SettingsSwitchRow(
+                title = "Picture: look at the film (experimental)",
+                description = "When Picture Enhancement is on Auto, CineVault studies six small frames of a local film in the background to tell film, anime and animation apart. It never pauses or moves your film, and nothing leaves this device. Takes effect from the next film.",
+                checked = visualPictureCheck,
+                isTelevision = isTelevision,
+                onCheckedChange = {
+                    visualPictureCheck = it
+                    com.sole.cinevault.picture.visual.PictureVisualGate.setEnabled(context, it)
+                }
+            )
         }
     }
 

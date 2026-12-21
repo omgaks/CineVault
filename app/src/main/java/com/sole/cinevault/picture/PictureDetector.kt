@@ -183,3 +183,48 @@ object PictureContentDetector {
             reason = "no library match yet", conflict = "name hints at anime (${corroboration.joinToString()})")
     }
 }
+
+/**
+ * Merges the library answer with the experimental visual verdict.
+ *
+ * - Reliable library metadata (HIGH) is never overruled; agreement or disagreement is noted.
+ * - Library Animation + a picture that looks like anime resolves the art style (for example
+ *   Chinese or Korean 2D animation) to Anime at MEDIUM.
+ * - Medium library evidence that agrees becomes HIGH; disagreement is noted, not acted on.
+ * - With no reliable metadata, the picture decides, but only at LOW confidence: restrained
+ *   strength, and never the heavy Anime4K stage.
+ * - Mixed or inconclusive frames (hybrid productions, stylised films) change nothing.
+ */
+object PictureClassificationCombiner {
+    fun combine(
+        library: PictureClassification,
+        visual: com.sole.cinevault.picture.visual.VisualVerdict?,
+    ): PictureClassification {
+        if (library.source == PictureEvidenceSource.MANUAL) return library
+        val seen = visual?.content ?: return if (visual?.mixed == true)
+            library.copy(conflict = library.conflict ?: "picture frames were mixed") else library
+        val looks = "picture looks like ${seen.label.lowercase()}"
+        return when {
+            library.confidence == PictureConfidence.HIGH ->
+                if (seen == library.content) library.copy(source = PictureEvidenceSource.COMBINED)
+                else library.copy(conflict = looks)
+
+            library.source == PictureEvidenceSource.FALLBACK -> PictureClassification(
+                seen, PictureConfidence.LOW, PictureEvidenceSource.VISUAL,
+                "${visual.reason}; no reliable library match",
+                conflict = library.conflict,
+            )
+
+            seen == library.content -> library.copy(
+                confidence = PictureConfidence.HIGH, source = PictureEvidenceSource.COMBINED,
+                reason = "${library.reason}; $looks too")
+
+            library.content == PictureContent.ANIMATION && seen == PictureContent.ANIME &&
+                visual.confidence == PictureConfidence.MEDIUM -> PictureClassification(
+                PictureContent.ANIME, PictureConfidence.MEDIUM, PictureEvidenceSource.COMBINED,
+                "library says animated; $looks")
+
+            else -> library.copy(conflict = looks)
+        }
+    }
+}
