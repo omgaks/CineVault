@@ -1,13 +1,18 @@
 package com.sole.cinevault.picture.visual
 
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import com.sole.cinevault.picture.PictureConfidence
 import com.sole.cinevault.picture.PictureContent
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Whether a title may be analysed, and why not. Pure, so the rules are testable. */
 data class VisualEligibility(val allowed: Boolean, val reason: String)
@@ -15,16 +20,74 @@ data class VisualEligibility(val allowed: Boolean, val reason: String)
 object PictureVisualEligibility {
     fun check(
         path: String, isStream: Boolean, protected: Boolean, hdrSignalled: Boolean,
-        width: Int, height: Int, durationMs: Long,
+        width: Int, height: Int, durationMs: Long, lowRamDevice: Boolean = false,
     ): VisualEligibility = when {
         isStream || !(path.startsWith("/") || path.startsWith("content://")) ->
             VisualEligibility(false, "network or stream source")
         protected -> VisualEligibility(false, "protected content")
         hdrSignalled -> VisualEligibility(false, "HDR source")
         width > 4096 || height > 2160 -> VisualEligibility(false, "resolution above 4K")
+        lowRamDevice -> VisualEligibility(false, "low-memory device")
         durationMs in 1 until 120_000L -> VisualEligibility(false, "clip too short")
         durationMs <= 0L -> VisualEligibility(false, "duration unknown")
         else -> VisualEligibility(true, "eligible")
+    }
+
+    /**
+     * Checked before the decoder opens and between samples: a reason to stop when the title or
+     * setting changed, the app is in the background, playback shows strain (dropped frames,
+     * including glasses stereo output), or the device is warm or low on memory. Null = continue.
+     */
+    fun runtimeStop(
+        sameTitle: Boolean, autoStillOn: Boolean, appVisible: Boolean,
+        playbackUnderPressure: Boolean, devicePressure: String?,
+    ): String? = when {
+        !sameTitle -> "title changed"
+        !autoStillOn -> "Auto or enhancement switched off"
+        !appVisible -> "app in background"
+        playbackUnderPressure -> "playback under pressure"
+        devicePressure != null -> devicePressure
+        else -> null
+    }
+}
+
+/** The file facts a cached verdict belongs to; any change misses the cache. */
+data class VisualIdentity(
+    val path: String, val size: Long, val modified: Long, val layout: PictureFrameLayout, val durationSec: Long,
+) {
+    companion object {
+        /** Reads file or SAF document facts. Must run off the UI thread. */
+        fun read(context: Context, path: String, layout: PictureFrameLayout, durationMs: Long): VisualIdentity {
+            var size = 0L
+            var modified = 0L
+            if (path.startsWith("/")) {
+                val file = File(path)
+                size = file.length()
+                modified = file.lastModified()
+            } else if (path.startsWith("content://")) {
+                val uri = Uri.parse(path)
+                // One column per query: providers reject unknown columns individually.
+                for (column in listOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                        MediaStore.MediaColumns.DATE_MODIFIED)) {
+                    try {
+                        context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { c ->
+                            if (c.moveToFirst() && !c.isNull(0)) when (column) {
+                                OpenableColumns.SIZE -> size = c.getLong(0)
+                                DocumentsContract.Document.COLUMN_LAST_MODIFIED -> modified = c.getLong(0)
+                                else -> if (modified == 0L) modified = c.getLong(0) * 1000L
+                            }
+                        }
+                    } catch (_: IllegalArgumentException) {
+                        // Column not offered by this provider.
+                    } catch (_: SecurityException) {
+                        // Permission lapsed: the identity is weaker, never wrong.
+                    } catch (_: UnsupportedOperationException) {
+                        // Provider does not support queries.
+                    }
+                }
+            }
+            return VisualIdentity(path, size, modified, layout, durationMs / 1000L)
+        }
     }
 }
 
@@ -34,33 +97,36 @@ sealed interface VisualOutcome {
 }
 
 /**
- * Runs one bounded, cancellable background analysis at a time across the whole app.
- * The caller (a composition-scoped effect) cancels it when the film, profile or setting changes.
+ * Runs one bounded, cancellable background analysis at a time across the whole app. Pixel
+ * analysis runs on Dispatchers.Default, cache and file work on Dispatchers.IO, native frame
+ * extraction on [PictureVisualWorker]; nothing heavy on the UI thread.
  */
 object PictureVisualAnalysis {
-    /** Bump when thresholds or rules change: cached results from older rules are recomputed. */
-    const val CLASSIFIER_VERSION = 1
+    /** Bump when thresholds, rules or the cache key change: older results are recomputed. */
+    const val CLASSIFIER_VERSION = 2
     private const val FRAME_WIDTH = 256
     private val single = Mutex()
 
     suspend fun run(
-        context: Context, path: String, durationMs: Long, layout: PictureFrameLayout,
+        context: Context, identity: VisualIdentity, durationMs: Long,
         source: PictureFrameSource, mayContinue: suspend () -> Boolean,
     ): VisualOutcome {
-        PictureVisualCache.load(context, path)?.let { return VisualOutcome.Done(it, 0L, fromCache = true) }
-        // tryLock: never queue behind another title's analysis; this one simply waits its turn
-        // next time rather than piling up work.
+        withContext(Dispatchers.IO) { PictureVisualCache.load(context, identity) }
+            ?.let { return VisualOutcome.Done(it, 0L, fromCache = true) }
+        // Never queue behind another title's analysis.
         if (!single.tryLock()) return VisualOutcome.Skipped("another analysis is running")
         try {
             val started = SystemClock.elapsedRealtime()
             val times = PictureFrameAnalyzer.sampleTimesMs(durationMs)
             if (times.isEmpty()) return VisualOutcome.Skipped("clip too short")
-            val frames = source.frames(times, FRAME_WIDTH, layout, mayContinue)
+            val frames = source.frames(times, FRAME_WIDTH, identity.layout, mayContinue)
             if (frames.size < PictureVisualThresholds.MIN_ACCEPTED) {
                 return VisualOutcome.Skipped(if (frames.isEmpty()) "no frames read" else "stopped early")
             }
-            val verdict = PictureFrameAnalyzer.verdict(frames.map { PictureFrameAnalyzer.read(it, layout) })
-            PictureVisualCache.save(context, path, verdict)
+            val verdict = withContext(Dispatchers.Default) {
+                PictureFrameAnalyzer.verdict(frames.map { PictureFrameAnalyzer.read(it, identity.layout) })
+            }
+            withContext(Dispatchers.IO) { PictureVisualCache.save(context, identity, verdict) }
             return VisualOutcome.Done(verdict, SystemClock.elapsedRealtime() - started, fromCache = false)
         } finally {
             single.unlock()
@@ -69,54 +135,60 @@ object PictureVisualAnalysis {
 }
 
 /**
- * Remembers each analysed film so it is never scanned twice. Keys are hashed (path, size,
- * modification time, classifier version), so no file name is stored, and a changed file or
- * newer rules simply miss the cache. Excluded from backups: it is regenerable.
+ * Remembers each analysed film so it is never scanned twice. Keys are hashed (classifier
+ * version, path, size, modification time, stereo packing, duration), so no file name is stored
+ * and any change simply misses. Excluded from backups: it is regenerable. Call off the UI thread.
  */
 object PictureVisualCache {
     private const val PREFS = "cinevault_picture_visual"
     private const val MAX_ENTRIES = 600
+    private const val FORMAT = "2"
 
-    internal fun key(path: String, size: Long, modified: Long, version: Int = PictureVisualAnalysis.CLASSIFIER_VERSION): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest("$version|$path|$size|$modified".toByteArray())
-        return digest.joinToString("") { "%02x".format(it) }.take(32)
+    internal fun key(identity: VisualIdentity, version: Int = PictureVisualAnalysis.CLASSIFIER_VERSION): String {
+        val raw = "$version|${identity.path}|${identity.size}|${identity.modified}|${identity.layout}|${identity.durationSec}"
+        return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
     }
 
-    private fun keyFor(path: String): String {
-        val file = if (path.startsWith("/")) File(path) else null
-        return key(path, file?.length() ?: 0L, file?.lastModified() ?: 0L)
-    }
-
-    internal fun encode(v: VisualVerdict, savedAt: Long): String =
-        listOf(v.content?.name ?: "-", v.confidence.name, v.accepted, v.rejected, v.medianNoise ?: "-", savedAt)
-            .joinToString(",")
+    /** Keeps content, confidence, counts, votes, reason and noise, so mixed/undecided results survive. */
+    internal fun encode(v: VisualVerdict, savedAt: Long): String = listOf(
+        FORMAT, v.content?.name ?: "-", v.confidence.name, v.accepted, v.rejected, v.medianNoise ?: "-",
+        v.votes.entries.joinToString(";") { "${it.key.name}:${it.value}" }.ifEmpty { "-" },
+        v.reason.replace('|', '/'), savedAt,
+    ).joinToString("|")
 
     internal fun decode(text: String): VisualVerdict? {
-        val p = text.split(',')
-        if (p.size != 6) return null
+        val p = text.split('|')
+        if (p.size != 9 || p[0] != FORMAT) return null
         return runCatching {
             VisualVerdict(
-                content = p[0].takeIf { it != "-" }?.let { PictureContent.valueOf(it) },
-                confidence = PictureConfidence.valueOf(p[1]),
-                accepted = p[2].toInt(), rejected = p[3].toInt(), votes = emptyMap(),
-                reason = "remembered from an earlier analysis",
-                medianNoise = p[4].takeIf { it != "-" }?.toFloat(),
+                content = p[1].takeIf { it != "-" }?.let { PictureContent.valueOf(it) },
+                confidence = PictureConfidence.valueOf(p[2]),
+                accepted = p[3].toInt(), rejected = p[4].toInt(),
+                votes = if (p[6] == "-") emptyMap() else p[6].split(';').associate {
+                    val (k, n) = it.split(':')
+                    PictureContent.valueOf(k) to n.toInt()
+                },
+                reason = p[7],
+                medianNoise = p[5].takeIf { it != "-" }?.toFloat(),
             )
         }.getOrNull()
     }
 
-    fun load(context: Context, path: String): VisualVerdict? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(keyFor(path), null)?.let(::decode)
+    private fun savedAt(text: String): Long = text.substringAfterLast('|').toLongOrNull() ?: 0L
 
-    fun save(context: Context, path: String, verdict: VisualVerdict) {
+    fun load(context: Context, identity: VisualIdentity): VisualVerdict? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(identity), null)?.let(::decode)
+
+    fun save(context: Context, identity: VisualIdentity, verdict: VisualVerdict) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val edit = prefs.edit()
         val all = prefs.all
         if (all.size >= MAX_ENTRIES) {
-            // Drop the oldest tenth rather than growing without bound.
-            all.entries.sortedBy { (it.value as? String)?.substringAfterLast(',')?.toLongOrNull() ?: 0L }
+            // Drop the oldest tenth (older-format entries sort first) rather than growing without bound.
+            all.entries.sortedBy { (it.value as? String)?.let(::savedAt) ?: 0L }
                 .take(MAX_ENTRIES / 10).forEach { edit.remove(it.key) }
         }
-        edit.putString(keyFor(path), encode(verdict, System.currentTimeMillis())).apply()
+        edit.putString(key(identity), encode(verdict, System.currentTimeMillis())).apply()
     }
 }

@@ -78,6 +78,11 @@ class PictureEnhanceController(
 
     fun isCurrentTitle(path: String) = path == currentPath
 
+    /** Playback is showing strain (dropped frames or a reduced performance plan): background work should stop. */
+    val playbackUnderPressure: Boolean
+        get() = badDropWindows > 0 ||
+            performancePlan.load != PictureAdaptivePerformancePolicy.Load.NORMAL
+
     /** What the source is like (resolution, bitrate band, grain...), separate from content type. */
     var sourceQuality by mutableStateOf(PictureSourceQualityProfile.UNKNOWN)
         private set

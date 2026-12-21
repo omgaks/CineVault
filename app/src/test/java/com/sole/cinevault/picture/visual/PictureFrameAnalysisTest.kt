@@ -203,16 +203,52 @@ class PictureFrameAnalysisTest {
         assertEquals(manual, PictureClassificationCombiner.combine(manual, verdict(PictureContent.ANIME)))
     }
 
-    @Test fun `cache keys change with the file and with the rules, and hold no path`() {
-        val base = PictureVisualCache.key("/storage/films/x.mkv", 100L, 5L)
-        assertNotEquals(base, PictureVisualCache.key("/storage/films/x.mkv", 101L, 5L))
-        assertNotEquals(base, PictureVisualCache.key("/storage/films/x.mkv", 100L, 6L))
-        assertNotEquals(base, PictureVisualCache.key("/storage/films/x.mkv", 100L, 5L, version = 99))
+    private fun id(size: Long = 100L, modified: Long = 5L, layout: PictureFrameLayout = PictureFrameLayout.FLAT,
+                   durationSec: Long = 6000L, path: String = "/storage/films/x.mkv") =
+        VisualIdentity(path, size, modified, layout, durationSec)
+
+    @Test fun `cache keys change with the file, packing, duration and rules, and hold no path`() {
+        val base = PictureVisualCache.key(id())
+        assertNotEquals(base, PictureVisualCache.key(id(size = 101L)))
+        assertNotEquals(base, PictureVisualCache.key(id(modified = 6L)))
+        assertNotEquals(base, PictureVisualCache.key(id(layout = PictureFrameLayout.SIDE_BY_SIDE)))
+        assertNotEquals(base, PictureVisualCache.key(id(durationSec = 5999L)))
+        assertNotEquals(base, PictureVisualCache.key(id(), version = 99))
+        assertNotEquals(PictureVisualCache.key(id(path = "content://a/1", size = 0, modified = 0)),
+            PictureVisualCache.key(id(path = "content://a/1", size = 0, modified = 9)))
         assertFalse(base.contains("films"))
-        val v = VisualVerdict(PictureContent.ANIME, PictureConfidence.MEDIUM, 5, 1, emptyMap(), "x")
-        val back = PictureVisualCache.decode(PictureVisualCache.encode(v, 42L))!!
-        assertEquals(PictureContent.ANIME, back.content)
-        assertEquals(PictureConfidence.MEDIUM, back.confidence)
-        assertNull(PictureVisualCache.decode(PictureVisualCache.encode(v.copy(content = null), 1L))!!.content)
+    }
+
+    @Test fun `cached results keep votes, reason and mixed or undecided state`() {
+        val decided = VisualVerdict(PictureContent.ANIME, PictureConfidence.MEDIUM, 5, 1,
+            mapOf(PictureContent.ANIME to 4, PictureContent.FILM to 1), "4 of 5 frames agree", 0.002f)
+        val back = PictureVisualCache.decode(PictureVisualCache.encode(decided, 42L))!!
+        assertEquals(decided, back)
+
+        val mixed = VisualVerdict(null, PictureConfidence.LOW, 6, 0,
+            mapOf(PictureContent.ANIME to 3, PictureContent.FILM to 3), "frames disagree (mixed or hybrid)", 0.004f)
+        val mixedBack = PictureVisualCache.decode(PictureVisualCache.encode(mixed, 1L))!!
+        assertEquals(mixed, mixedBack)
+        assertTrue(mixedBack.mixed)
+
+        val undecided = VisualVerdict(null, PictureConfidence.LOW, 2, 4, emptyMap(), "too few usable frames")
+        val undecidedBack = PictureVisualCache.decode(PictureVisualCache.encode(undecided, 1L))!!
+        assertEquals(undecided, undecidedBack)
+        assertFalse(undecidedBack.mixed)
+
+        // Older-format entries are simply recomputed.
+        assertNull(PictureVisualCache.decode("ANIME,MEDIUM,5,1,0.002,42"))
+    }
+
+    @Test fun `runtime checks stop for title, setting, background, playback strain and device pressure`() {
+        fun stop(same: Boolean = true, auto: Boolean = true, visible: Boolean = true, pressure: Boolean = false, device: String? = null) =
+            PictureVisualEligibility.runtimeStop(same, auto, visible, pressure, device)
+        assertNull(stop())
+        assertEquals("title changed", stop(same = false))
+        assertEquals("Auto or enhancement switched off", stop(auto = false))
+        assertEquals("app in background", stop(visible = false))
+        assertEquals("playback under pressure", stop(pressure = true))
+        assertEquals("device is warm", stop(device = "device is warm"))
+        assertFalse(PictureVisualEligibility.check("/x.mkv", false, false, false, 1920, 1080, 5_400_000L, lowRamDevice = true).allowed)
     }
 }

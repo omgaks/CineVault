@@ -6,10 +6,16 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import java.io.File
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Anything that can supply small frames to the shared [PictureFrameAnalyzer].
@@ -22,16 +28,38 @@ import kotlin.coroutines.coroutineContext
 interface PictureFrameSource {
     /**
      * Frames near [timesMs], each at most [maxWidth] wide (twice that for side-by-side so each
-     * eye keeps full detail). [mayContinue] is asked before every frame; returning false stops
-     * the read immediately. Fewer frames than requested is normal.
+     * eye keeps full detail). [mayContinue] is asked before the decoder opens and before every
+     * frame; false stops at once. Fewer frames than requested is normal. Cancellation of the
+     * caller propagates; it is never swallowed.
      */
     suspend fun frames(timesMs: List<Long>, maxWidth: Int, layout: PictureFrameLayout,
                        mayContinue: suspend () -> Boolean): List<PictureFrame>
 }
 
 /**
+ * One low-priority background thread for every native frame-extraction call in the app.
+ * Serialising them bounds the work (never two decoders for analysis), and it guarantees that a
+ * decoder's release() runs after any native call still in progress on it.
+ */
+internal object PictureVisualWorker {
+    private val dispatcher = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "cinevault-picture-visual").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }.asCoroutineDispatcher()
+
+    /** Not tied to any caller: a stuck native call may finish after its caller has gone. */
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+    /** A native call that has not answered by then is abandoned (it keeps the thread until done). */
+    const val NATIVE_CALL_TIMEOUT_MS = 4_000L
+}
+
+/**
  * Reads a handful of key frames with Android's MediaMetadataRetriever, the same tool that makes
  * library thumbnails. It never touches the active player. Local files and SAF documents only.
+ * Every native call, pixel copy and the final release run on [PictureVisualWorker], never the UI.
  */
 class RetrieverFrameSource(private val context: Context, private val path: String) : PictureFrameSource {
 
@@ -39,37 +67,52 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
         timesMs: List<Long>, maxWidth: Int, layout: PictureFrameLayout,
         mayContinue: suspend () -> Boolean,
     ): List<PictureFrame> {
-        val out = ArrayList<PictureFrame>(timesMs.size)
+        // Revalidate before a decoder exists at all.
+        if (!mayContinue()) return emptyList()
         val retriever = MediaMetadataRetriever()
+        val abandoned = AtomicBoolean(false)
+        val out = ArrayList<PictureFrame>(timesMs.size)
         try {
-            withContext(Dispatchers.IO) {
-                if (path.startsWith("content://")) retriever.setDataSource(context, Uri.parse(path))
-                else retriever.setDataSource(File(path).absolutePath)
-            }
+            native(abandoned) { open(retriever); true } ?: return emptyList()
             val width = if (layout == PictureFrameLayout.SIDE_BY_SIDE) maxWidth * 2 else maxWidth
             for (time in timesMs) {
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 if (!mayContinue()) break
-                val bitmap = withContext(Dispatchers.IO) { grab(retriever, time * 1000L, width) } ?: continue
-                try {
-                    val pixels = IntArray(bitmap.width * bitmap.height)
-                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                    out += PictureFrame(bitmap.width, bitmap.height, pixels)
-                } finally {
-                    bitmap.recycle()
-                }
+                val frame = native(abandoned) { grab(retriever, time * 1000L, width) }
+                if (frame != null) out += frame else if (abandoned.get()) break
             }
-        } catch (_: IllegalArgumentException) {
-            // Unreadable source: analysis is simply unavailable.
-        } catch (_: RuntimeException) {
-            // Retriever failures vary by device; never let them reach playback.
         } finally {
-            runCatching { retriever.release() }
+            // Queued behind any native call still running on this retriever.
+            PictureVisualWorker.scope.launch { runCatching { retriever.release() } }
         }
         return out
     }
 
-    private fun grab(retriever: MediaMetadataRetriever, timeUs: Long, width: Int): Bitmap? {
+    /**
+     * Runs [block] on the worker. Null on failure or timeout. On timeout the retriever is marked
+     * abandoned so no further call is queued on it. Caller cancellation propagates from await().
+     */
+    private suspend fun <T> native(abandoned: AtomicBoolean, block: () -> T?): T? =
+        runBoundedNative(PictureVisualWorker.scope, PictureVisualWorker.NATIVE_CALL_TIMEOUT_MS, abandoned, block)
+
+    private fun open(retriever: MediaMetadataRetriever) {
+        if (path.startsWith("content://")) retriever.setDataSource(context, Uri.parse(path))
+        else retriever.setDataSource(File(path).absolutePath)
+    }
+
+    /** Decodes, scales and copies pixels on the worker; the bitmap never leaves this thread. */
+    private fun grab(retriever: MediaMetadataRetriever, timeUs: Long, width: Int): PictureFrame? {
+        val bitmap = decode(retriever, timeUs, width) ?: return null
+        return try {
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            PictureFrame(bitmap.width, bitmap.height, pixels)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun decode(retriever: MediaMetadataRetriever, timeUs: Long, width: Int): Bitmap? {
         val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
         if (Build.VERSION.SDK_INT >= 27) {
             val (w, h) = scaledSize(retriever, width) ?: return null
@@ -92,4 +135,23 @@ class RetrieverFrameSource(private val context: Context, private val path: Strin
         val targetW = minOf(width, sw)
         return targetW to (sh.toLong() * targetW / sw).toInt().coerceAtLeast(1)
     }
+}
+
+/**
+ * Runs a blocking native [block] on [scope]'s thread and waits at most [timeoutMs]. Null on
+ * failure or timeout. A call that times out keeps running on its thread (native code cannot be
+ * interrupted), so [abandoned] is set and no further work is queued for that resource. The
+ * caller's cancellation propagates from await(); it is never swallowed.
+ */
+internal suspend fun <T> runBoundedNative(
+    scope: CoroutineScope, timeoutMs: Long, abandoned: AtomicBoolean, block: () -> T?,
+): T? {
+    if (abandoned.get()) return null
+    val job = scope.async {
+        if (abandoned.get()) null
+        else try { block() } catch (_: RuntimeException) { null } // native/decoder failure only
+    }
+    val result = withTimeoutOrNull(timeoutMs) { job.await() }
+    if (result == null && !job.isCompleted) abandoned.set(true)
+    return result
 }
