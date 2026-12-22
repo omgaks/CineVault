@@ -123,6 +123,28 @@ class PictureFrameAnalysisTest {
         assertEquals(h, PictureFrameAnalyzer.cropEye(tb, PictureFrameLayout.TOP_BOTTOM).height)
     }
 
+    @Test fun `half packed eyes are measured at their true shape`() {
+        val half = PictureFrame(w, h, IntArray(w * h) { rgb(it % 255, 90, 40) })
+        assertTrue(PictureFrameAnalyzer.halfPacked(half, PictureFrameLayout.SIDE_BY_SIDE))
+        val eye = PictureFrameAnalyzer.cropEye(half, PictureFrameLayout.SIDE_BY_SIDE)
+        assertEquals(w, eye.width)
+        assertEquals(h, eye.height)
+        assertEquals(eye.argb[0], eye.argb[1]) // doubled columns, not invented detail
+        val fullSbs = PictureFrame(w * 2, h, IntArray(w * 2 * h))
+        assertFalse(PictureFrameAnalyzer.halfPacked(fullSbs, PictureFrameLayout.SIDE_BY_SIDE))
+        val halfTb = PictureFrame(w, h, IntArray(w * h))
+        assertTrue(PictureFrameAnalyzer.halfPacked(halfTb, PictureFrameLayout.TOP_BOTTOM))
+        assertEquals(h, PictureFrameAnalyzer.cropEye(halfTb, PictureFrameLayout.TOP_BOTTOM).height)
+        assertFalse(PictureFrameAnalyzer.halfPacked(half, PictureFrameLayout.FLAT))
+    }
+
+    @Test fun `summary names rejection reasons and votes`() {
+        val black = PictureFrame(w, h, IntArray(w * h) { rgb(3, 3, 3) })
+        val line = PictureFrameAnalyzer.summary(listOf(PictureFrameAnalyzer.read(black), PictureFrameAnalyzer.read(anime(1))))
+        assertTrue(line, line.contains("DARK=1"))
+        assertTrue(line, line.contains("(noise="))
+    }
+
     @Test fun `majority rules give medium, three frames low, splits stay undecided`() {
         val five = List(5) { PictureFrameAnalyzer.read(anime(it)) } + PictureFrameAnalyzer.read(film(0))
         val strong = PictureFrameAnalyzer.verdict(five)

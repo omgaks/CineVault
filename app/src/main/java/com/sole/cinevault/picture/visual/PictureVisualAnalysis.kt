@@ -103,7 +103,9 @@ sealed interface VisualOutcome {
  */
 object PictureVisualAnalysis {
     /** Bump when thresholds, rules or the cache key change: older results are recomputed. */
-    const val CLASSIFIER_VERSION = 2
+    // 3: half-packed stereo eyes are restored to their true shape before measuring (b8 audit).
+    // A version change gives each film exactly one fresh analysis on its next play.
+    const val CLASSIFIER_VERSION = 3
     private const val FRAME_WIDTH = 256
     private val single = Mutex()
 
@@ -124,7 +126,12 @@ object PictureVisualAnalysis {
                 return VisualOutcome.Skipped(if (frames.isEmpty()) "no frames read" else "stopped early")
             }
             val verdict = withContext(Dispatchers.Default) {
-                PictureFrameAnalyzer.verdict(frames.map { PictureFrameAnalyzer.read(it, identity.layout) })
+                val readings = frames.map { PictureFrameAnalyzer.read(it, identity.layout) }
+                com.sole.cinevault.glasses.GlassesTrace.event(
+                    "picture visual frames classifier=$CLASSIFIER_VERSION layout=${identity.layout} " +
+                        "halfPacked=${frames.firstOrNull()?.let { PictureFrameAnalyzer.halfPacked(it, identity.layout) }} " +
+                        PictureFrameAnalyzer.summary(readings))
+                PictureFrameAnalyzer.verdict(readings)
             }
             withContext(Dispatchers.IO) { PictureVisualCache.save(context, identity, verdict) }
             return VisualOutcome.Done(verdict, SystemClock.elapsedRealtime() - started, fromCache = false)

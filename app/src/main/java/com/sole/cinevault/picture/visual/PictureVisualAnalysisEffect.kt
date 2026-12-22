@@ -174,7 +174,7 @@ fun PictureVisualAnalysisEffect(
                     GlassesTrace.event(
                         "picture visual content=${v.content} confidence=${v.confidence} accepted=${v.accepted} " +
                             "rejected=${v.rejected} votes=${v.votes} ms=${outcome.durationMs} layout=$layout " +
-                            "cache=${if (outcome.fromCache) "hit" else "miss"} reason=\"${v.reason}\"")
+                            "cache=${if (outcome.fromCache) "hit" else "miss"} classifier=${PictureVisualAnalysis.CLASSIFIER_VERSION} reason=\"${v.reason}\"")
                     // Both remembered and fresh results go through the controller's calm-moment rule.
                     if (controller.isCurrentTitle(path)) {
                         controller.offerVisual(path, v, immediate = false)

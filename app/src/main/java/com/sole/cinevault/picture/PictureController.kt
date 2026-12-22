@@ -656,7 +656,8 @@ class PictureEnhanceController(
         when {
             !isActive -> {
                 statusLive = false
-                statusLine = if (availability is PictureAvailability.Unavailable) "Not available" else "Off"
+                statusLine = requestedStatusLine(settings.preset != PicturePreset.OFF,
+                    (availability as? PictureAvailability.Unavailable)?.reason)
             }
             !pipelineInstalled -> {
                 statusLive = false
@@ -979,4 +980,15 @@ class PictureEnhanceController(
         }
         thermalListener = null
     }
+}
+
+/**
+ * The switch can show On while the picture engine can't run (HDR, protected output, no GPU
+ * path). Say that it was requested and is not active, with the reason, rather than a bare
+ * "Not available" under a switch that looks on (b8).
+ */
+internal fun requestedStatusLine(requested: Boolean, unavailableReason: String?): String = when {
+    unavailableReason == null -> "Off"
+    requested -> "Requested · not active" + unavailableReason.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+    else -> "Not available"
 }

@@ -119,10 +119,54 @@ object PictureFrameAnalyzer {
         return FrameReading.Accepted(features, vote(features))
     }
 
+    /**
+     * One eye at its true shape. A half-packed file stores each eye squeezed to half width (or
+     * half height); measured squeezed, every horizontal step looks twice as sharp, which reads
+     * as ink outlines or grain (b8 audit). Half packing is restored by doubling pixels; a full
+     * packed frame (each eye at full size, so a very wide or very tall frame) is left alone.
+     */
     fun cropEye(frame: PictureFrame, layout: PictureFrameLayout): PictureFrame = when (layout) {
         PictureFrameLayout.FLAT -> frame
-        PictureFrameLayout.SIDE_BY_SIDE -> crop(frame, 0, 0, frame.width / 2, frame.height)
-        PictureFrameLayout.TOP_BOTTOM -> crop(frame, 0, 0, frame.width, frame.height / 2)
+        PictureFrameLayout.SIDE_BY_SIDE -> crop(frame, 0, 0, frame.width / 2, frame.height).let {
+            if (halfPacked(frame, layout)) stretch(it, 2, 1) else it
+        }
+        PictureFrameLayout.TOP_BOTTOM -> crop(frame, 0, 0, frame.width, frame.height / 2).let {
+            if (halfPacked(frame, layout)) stretch(it, 1, 2) else it
+        }
+    }
+
+    /** Half-SBS frames keep an ordinary film shape (up to ~2.6:1); full SBS is at least ~2.67:1. */
+    fun halfPacked(frame: PictureFrame, layout: PictureFrameLayout): Boolean {
+        val aspect = frame.width.toFloat() / max(1, frame.height)
+        return when (layout) {
+            PictureFrameLayout.FLAT -> false
+            PictureFrameLayout.SIDE_BY_SIDE -> aspect < 2.6f
+            PictureFrameLayout.TOP_BOTTOM -> aspect > 1.2f
+        }
+    }
+
+    private fun stretch(frame: PictureFrame, sx: Int, sy: Int): PictureFrame {
+        val w = frame.width * sx
+        val h = frame.height * sy
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val row = (y / sy) * frame.width
+            for (x in 0 until w) out[y * w + x] = frame.argb[row + x / sx]
+        }
+        return PictureFrame(w, h, out)
+    }
+
+    /** One line for diagnostics: why frames were set aside, how accepted ones voted, key traits. */
+    fun summary(readings: List<FrameReading>): String {
+        val rejected = readings.filterIsInstance<FrameReading.Rejected>().groupingBy { it.reason }.eachCount()
+        val accepted = readings.filterIsInstance<FrameReading.Accepted>()
+        val perFrame = accepted.joinToString(",") { a ->
+            val f = a.features
+            "${a.vote ?: "undecided"}(noise=${"%.3f".format(java.util.Locale.ROOT, f.noise)} " +
+                "ink=${"%.2f".format(java.util.Locale.ROOT, f.darkLineRatio)} " +
+                "uniform=${"%.2f".format(java.util.Locale.ROOT, f.uniformRatio)})"
+        }
+        return "rejectedBy=$rejected frames=[$perFrame]"
     }
 
     /** Removes black bars (up to 30% per side). Null when the frame is effectively all black. */
