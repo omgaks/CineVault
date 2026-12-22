@@ -136,6 +136,14 @@ private enum class SettingsGroup(val title: String, val icon: ImageVector, val g
     You("You & app", Icons.Filled.Favorite, GelMint)
 }
 
+/** Last Settings section for this app process. Names only; no user data. */
+internal object SettingsSectionMemory {
+    @Volatile var lastSection: String? = null
+}
+
+internal fun restoreSettingsSection(stored: String?, available: List<String>, default: String): String =
+    stored?.takeIf { it in available } ?: default
+
 @Composable
 fun SettingsScreen(
     // No longer used by any section in this screen (Scan Manager, the only
@@ -155,7 +163,13 @@ fun SettingsScreen(
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showNameDialog by remember { mutableStateOf(false) }
-    var selectedGroup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsGroup.You) }
+    // Survives the Settings screen being rebuilt (glasses window, picker return, navigation),
+    // not only saved-state restoration. You & app remains the first-visit default.
+    var selectedGroup by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(SettingsGroup.valueOf(restoreSettingsSection(
+            SettingsSectionMemory.lastSection, SettingsGroup.values().map { it.name }, SettingsGroup.You.name)))
+    }
+    SideEffect { SettingsSectionMemory.lastSection = selectedGroup.name }
 
     var smbShares by remember { mutableStateOf(loadSmbShares(context)) }
     var showSmbDialog by remember { mutableStateOf(false) }
