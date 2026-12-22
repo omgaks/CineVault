@@ -105,14 +105,19 @@ fun DraggableStudioWindow(
     val stereo = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
         com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+    // The first placement after measuring is a jump, not a slide: animating it made every window
+    // glide in from its provisional spot near the lower left (b8 Subtitle Master).
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(measured) { if (measured) settled = true }
+    val instant = stereo || dragging || !settled
     val shownX by animateFloatAsState(
         targetValue = effective.x,
-        animationSpec = if (stereo || dragging || !measured) snap() else tween(250),
+        animationSpec = if (instant) snap() else tween(250),
         label = "windowSnapX",
     )
     val shownY by animateFloatAsState(
         targetValue = effective.y,
-        animationSpec = if (stereo || dragging || !measured) snap() else tween(250),
+        animationSpec = if (instant) snap() else tween(250),
         label = "windowSnapY",
     )
 
@@ -146,7 +151,7 @@ fun DraggableStudioWindow(
             // anchored window never flashes at the wrong spot.
             .graphicsLayer(alpha = if (!measured) 0f else 1f)
             .offset {
-                if (stereo) IntOffset(effective.x.roundToInt(), effective.y.roundToInt())
+                if (stereo || !settled) IntOffset(effective.x.roundToInt(), effective.y.roundToInt())
                 else IntOffset(shownX.roundToInt(), shownY.roundToInt())
             }
     ) {
