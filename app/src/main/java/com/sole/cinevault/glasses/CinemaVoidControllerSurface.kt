@@ -51,6 +51,16 @@ fun CinemaVoidControllerSurface(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Any pad touch counts as activity, so the projected controls' inactivity timer
+            // restarts while the pad is in use (observed only, never consumed).
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        com.sole.cinevault.glasses.display.ExternalPlayerCommands.touched()
+                    }
+                }
+            }
             .appPadTouch(
                 allowScroll = LocalAppGlassesSession.current?.showTutorial == true || PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
                 onTwoFingerTap = onTwoFingerTap,
