@@ -111,6 +111,16 @@ internal fun friendlyPlaybackErrorForCode(
             }
         }
 
+        // WP12: protected and picture-processing failures get a reason and a way forward
+        // instead of a generic message or an unexplained black screen.
+        in PlaybackException.ERROR_CODE_DRM_UNSPECIFIED..PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED ->
+            "This video is copy-protected and can't be played or processed here."
+
+        PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+        PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ->
+            "The picture effects couldn't process this video (often HDR or an unusual format). " +
+                "Turn Picture off for this film and play it again."
+
         else -> originalMessage ?: "Playback error"
     }
 

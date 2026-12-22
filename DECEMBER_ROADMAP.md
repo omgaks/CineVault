@@ -422,3 +422,17 @@ b7 = `14f3763` plus a workflow-only pin; b6 = `14e88e1`. Owner decisions (22 Dec
 - **Names and delivery:** files are named `CineVault_b<build>_<Clean|Full|Full-Packed|Full-Left|Full-Right>_<yyyyMMdd_HHmmss>_<4 hex>` (PNG or MP4), auto-saved to the device Gallery when eligible, and kept in Capture Studio History with the existing preview and Share. The session log records `capture … view=<mode> wallClock=<ms>` and frame counts, so a recording lines up with the diagnostics timeline. "Attach trace" still saves a trace alongside.
 - Physical verification pending: whether the Presentation window copy includes or punches out the film on the Xiaomi Pad 7, and the recording frame rate at 3840×1080.
 - Tests: `FullExperienceCaptureTest`.
+
+### WP5 visualizers and WP12 protected/HDR playback review
+- **WP5 (root cause identified, implemented):**
+  - **Cause:** each of the 32 spectrum bars read a single FFT bin on a linear frequency scale, so bars beyond the first few sat in near-silent high frequencies. Bars could reach only 34% of a 184 dp panel, and Rainfall drops were 12 px by 1 px at 25% opacity.
+  - **Spectrum:** bars now use log-spaced bands (the RMS of each band's bins) with an adaptive range that follows a slowly falling recent peak. A floor keeps silence dark, so there is no invented activity.
+  - **Panel and rain:** bars reach 62% of a taller 248 dp panel. Rain is sized to the panel and density (64 drops, 1.6 dp, 7.5% of height).
+  - **Unchanged:** audio processing and the environment artwork.
+  - Tests: `NightCitySpectrumTest`. Physical verification pending.
+- **WP12 protected and HDR review (code paths mapped):**
+  - **Hardware 3D:** a 3D eye stage that cannot copy the film (DRM, HDR signal, no picture engine) masks it black and shows a reasoned notice (`GLASSES_3D_BLOCKED_TITLE`: copy-protected / HDR / engine unavailable, plus "switch to 2D").
+  - **2D:** HDR uses the passthrough route with no effects.
+  - **Errors:** all player errors were already traced (code and cause types). DRM errors (6000–6008) and picture-processing failures (7000/7001) previously fell through to the raw exception text. They now say why, and for effects, what to do.
+  - **Open:** sound-only HDR and the black screens on Weapon and Transformers need the b8 trace (first frame, output size, route and error lines) to tell decoder, surface and route failures apart. Not claimed fixed.
+  - Tests: `PlaybackErrorFormattingTest`.

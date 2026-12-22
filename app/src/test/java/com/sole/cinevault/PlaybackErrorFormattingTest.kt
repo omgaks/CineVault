@@ -95,4 +95,24 @@ class PlaybackErrorFormattingTest {
 
         assertEquals(null, findHttpStatusDetail(nested))
     }
+
+    @Test
+    fun protectedVideoSaysWhyInsteadOfAGenericError() {
+        val message = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED,
+            errorCodeName = "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED",
+            originalMessage = "raw",
+        )
+        assertTrue(message.contains("copy-protected"))
+        assertFalse(message.contains("raw"))
+    }
+
+    @Test
+    fun pictureProcessingFailureOffersAWayForward() {
+        val message = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+            errorCodeName = "ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED",
+        )
+        assertTrue(message.contains("Turn Picture off"))
+    }
 }
