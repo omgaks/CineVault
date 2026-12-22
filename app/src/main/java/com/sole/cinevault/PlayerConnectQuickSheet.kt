@@ -387,14 +387,15 @@ private fun ProviderStrip(
     ) {
         Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(11.dp))
+        // The note sits under the subtitle rather than beside the title: side by side it took
+        // the title's width in a narrow sheet and "Media Servers" wrapped onto three lines (b8).
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(subtitle, color = TextMuted, fontSize = 11.sp)
+            if (!active && note != null) Text(note, color = TextMuted, fontSize = 10.sp)
         }
-        when {
-            active -> Text("ACTIVE", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            note != null -> Text(note, color = TextMuted, fontSize = 9.sp)
-        }
+        if (active) Text("ACTIVE", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 
