@@ -153,10 +153,27 @@ private class CineVaultExternalPresentation(
     private var generation = -1L
     private var timing by mutableStateOf(display.mode)
 
+    private var lastChange: String? = null
+
     override fun onDisplayChanged() {
         super.onDisplayChanged()
         if (display.isValid && lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
-            timing = display.mode
+            val mode = display.mode
+            // B10-03 evidence: b9 031445 lines 106-113 show display changes on the movie details
+            // screen with no window geometry following. One line per distinct change: what the
+            // display reports, what this window is laid out at, its generation and lifecycle.
+            val decor = window?.decorView
+            val line = presentationChangeLine(mode.modeId, mode.physicalWidth, mode.physicalHeight,
+                decor?.width ?: -1, decor?.height ?: -1, generation, lifecycleRegistry.currentState.name)
+            if (line != lastChange) {
+                lastChange = line
+                com.sole.cinevault.glasses.GlassesTrace.event(line)
+            }
+            val modeChanged = timing.modeId != mode.modeId
+            timing = mode
+            // A real mode change (2D <-> 3D) must re-measure this window; a repeat callback
+            // with the same mode does nothing.
+            if (modeChanged) decor?.requestLayout()
         }
     }
 
@@ -505,4 +522,11 @@ internal fun geometryTraceLine(
         "projected=$projected packed=$packed nativeStereo=$nativeStereo fullFrameFilm=$fullFrameFilm " +
         "video=$video ui=$ui uiDuplicated=$eyeSplit haloPerEye=$stereoCursor controls=$controls " +
         "scale=${"%.2f".format(java.util.Locale.ROOT, scale)}"
+}
+
+internal fun presentationChangeLine(modeId: Int, modeWidth: Int, modeHeight: Int, windowWidth: Int, windowHeight: Int,
+                                    generation: Long, lifecycle: String): String {
+    val matches = windowWidth <= 0 || (kotlin.math.abs(windowWidth - modeWidth) <= 2 && kotlin.math.abs(windowHeight - modeHeight) <= 2)
+    return "presentation display changed mode=$modeId timing=${modeWidth}x$modeHeight window=${windowWidth}x$windowHeight " +
+        "matches=$matches generation=$generation lifecycle=$lifecycle"
 }

@@ -236,6 +236,16 @@ class MainActivity : FragmentActivity() {
         stallProbe?.cancel()
         stallProbe = null
         com.sole.cinevault.glasses.GlassesTrace.event("lifecycle stop finishing=$isFinishing changingConfig=$isChangingConfigurations")
+        if (isFinishing && !isChangingConfigurations) {
+            // Explicit exit (not minimize, not process death, which runs no code). CineVault's
+            // presentation is released with this activity; what the glasses show next is
+            // Android's own mirror, which the app can't control. If they were left in 3D, say so.
+            val in3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.wideDetected
+            com.sole.cinevault.glasses.GlassesTrace.event("app exit explicit glassesIn3d=$in3d")
+            if (in3d) android.widget.Toast.makeText(applicationContext,
+                "Your glasses are still in 3D mode. Use their own control to switch back to 2D.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
         // Photo and video capture end here; Record Trace is separate and runs until the user stops it.
         com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
