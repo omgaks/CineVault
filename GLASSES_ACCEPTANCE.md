@@ -249,3 +249,10 @@ Statuses follow the assignment vocabulary. Nothing below is physically accepted 
 | P-13 | Stop a trace: the file appears in Downloads/CineVault/Traces; Open and Share work; the History copy remains | Implemented, physical pending |
 | P-14 | Full experience screenshot and video, in 2D and in 3D (Packed, Left, Right): controls, Studios, Halo and subtitles included; Clean movie unchanged; Gallery and History entries | Implemented, physical pending |
 | P-15 | Capture regression: automatic 2D/3D screenshots and video to the Gallery, History and private Gallery after restart | Regression check pending |
+| P-16 | b9 stereo L/R calibration: native half-SBS film in hardware 3D, each eye 1920 wide and centred in its half, no seam overlap; toggle Picture on/off without resize | Implemented, physical pending |
+| P-17 | Record Trace running, then Full experience › Packed 3D, Left eye and Right eye screenshots; all three listed in the one trace | Implemented, physical pending |
+| P-18 | HDR (Dolby Vision) film in hardware 3D: one notice naming the kind, playback paused at the same position, 2D via the glasses resumes | Implemented, physical pending |
+| P-19 | Audio Studio off: drag over the dimmed controls scrolls the window (tablet and Halo); controls don't react | Implemented, physical pending |
+| P-20 | Sub Deck › delete a subtitle: confirmation on top, Cancel and Delete respond; windows open in place | Implemented, physical pending |
+| P-21 | Unplug in 3D during a film, replug: if the glasses return in 2D the prompt appears; 3D via the glasses clears it | Implemented, physical pending |
+| P-22 | Age of Ultron at 2:16:50: playback continues past the damaged spot or stops with the damaged-file message; never marked watched | Implemented, physical pending |

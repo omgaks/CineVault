@@ -468,3 +468,34 @@ b8 = `cb9c4e3`, Xiaomi 2410CRP4CI, Android 16, RayNeo Air 4 Pro XRGF39 firmware 
 ### P0 enhancement toggle restart (root cause identified in code, implemented)
 - **Cause:** for 2D on the glasses, Picture off removed the enhancement pass from the chain, and the reinstall test compared `enhancementInstalled` with `isActive`. Every toggle therefore ran stop/prepare (trace 004627, player 383521b4: install, video size 0×0, a new decoder and a new first frame, about 650 ms). During that gap the eye shape fell back to 16:9, which produced the brief resize.
 - **Fix:** a verified-SDR glasses chain keeps the enhancement pass installed. Picture off makes the pass copy pixels unchanged (amount 0), so toggles change only live parameters. Untagged or HDR files keep the previous chain. The held eye shape also covers any remaining restart.
+
+### P0 HDR in hardware 3D (deliberate guard kept; fallback implemented; tone-map investigational)
+- **Evidence:** Spider-Man Brand New Day is Dolby Vision (`c2.dolby.decoder.hevc`), source 3832×1600, decoded 2712×1132, transfer 6, `protectedHdr=true`. This is the intended guard, not a decoder failure.
+- **Research:** Media3 documents HDR→SDR tone-mapping (OpenGL API 29+, MediaCodec API 31+) for Transformer export. No documented, device-verified path exists here for live ExoPlayer playback through the eye stage. Copying PQ/HLG pixels to both eyes without colour management would be wrong. Both stay off until verified on the device.
+- **Fallback:** one notice that names the kind (Dolby Vision / HDR10 / HLG / HDR) and the manual 2D step. Playback pauses once per film, so there is no black picture with sound and the position is kept. Pressing Play is respected, and no glasses mode command is sent. Trace: `hdr blocked in hardware 3D kind=… positionMs=…`.
+
+### P1 items (implemented; physical checks pending in b9)
+- **Audio Studio disabled scroll:**
+  - b8 re-dispatched drags as nested scroll. The trace shows `audio locked section scroll forwarded`, yet the window did not move, so that path is replaced.
+  - Locked controls now sit under a transparent shield. It is the top hit target, so the controls receive nothing. It consumes nothing, so the window's own `verticalScroll` sees every drag and fling, on the tablet and through Halo touches alike.
+- **Subtitle delete dialog:** it was drawn before the Sub Deck (`PlayerImmediateOverlaySurfaces` came before `PlayerSubtitleStudioSurfaces`), so the deck covered it and took its taps. It is now drawn last in `PlayerOverlaySurfacesHost`.
+- **Subtitle Master lower-left slide:** `DraggableStudioWindow` animated its first jump from the provisional offset to the rail anchor. The first measured placement is now instant.
+- **Quick Connect:** the right-hand note took the title's width, which wrapped "Media Servers" onto three lines. The note now sits under the subtitle.
+- **Audio route pill:**
+  - Platform node names ("soc:qcom,msm-ext-…") are no longer shown. They become "External display / HDMI audio" (or Bluetooth / Wired / Phone speaker).
+  - A device that reports its own RayNeo name keeps it.
+  - The raw name appears in the trace only (`audio route raw=…`).
+- **Damaged MKV (Age of Ultron):**
+  - The error is Matroska "No valid varint length mask found". Recovery resumes 3 s, then 15 s past the spot, then stops.
+  - It never resumes within 5 s of the end and never marks the film watched.
+  - Trace: `extractor damaged element type= cause= container= positionMs= durationMs= attempt= action=`, with the cause stripped of paths, URIs and file names.
+- **Capture during a trace:** Record Trace had shared the single capture slot, so Screenshot was disabled while a trace ran. It now runs independently with its own Pause/Stop. Screenshots and video taken meanwhile are written into it with file name and wall clock (`traceRunning=true`). In 3D, Packed / Left / Right are always visible, and choosing an eye selects Full experience.
+- **Reconnect:** when the glasses leave in 3D during playback, `desired3d` is remembered. If they come back non-dual (b8: 1920×1080, dual=false), a prompt asks the user to switch with the glasses' own control. It clears when 3D is seen again or playback ends. No HID or USB command is sent.
+
+### P2 offline Picture Auto (implemented; judged on b9 traces)
+- **Audit:** the half-SBS eye was measured squeezed to half width (960×800 representing 1920×800). That doubles every horizontal gradient, which inflates the "ink outline" and grain signals.
+- **Fix:** half-packed eyes (SBS frame under 2.6:1, TB over 1.2:1) are restored to their true shape by doubling pixels. Full packing is unchanged.
+- **Logging:** `picture visual frames classifier=3 layout= halfPacked= rejectedBy={…} frames=[vote(noise ink uniform)…]`, plus `classifier=` on the verdict line.
+- **Reanalysis:** `CLASSIFIER_VERSION` 3 gives each film one fresh analysis on its next play. There is no manual re-run button yet.
+- **Defaults:** the experimental default stays off. Anime4K is still never chosen from visual or release-group evidence alone.
+- **Requested vs active:** an On switch that can't run now reads "Requested · not active · <reason>" instead of "Not available".

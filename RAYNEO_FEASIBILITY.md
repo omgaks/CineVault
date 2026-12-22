@@ -92,3 +92,5 @@ Confirmed setup (owner): RayNeo / TCL Air 4 Pro, model XRGF39, firmware 20260110
   | Mode readback | Inference only |
   | Firmware-specific behaviour | Unknown |
   | Companion-app interaction | Not used |
+
+- **Reconnect behaviour (b8, firmware 20260110):** after an unplug in 3D the glasses can come back at 1920 × 1080 (dual=false). CineVault separates the desired state (3D before the unplug) from the confirmed state (Android geometry now) and prompts for the glasses' own control. No HID or USB mode command is sent. No vendor API for mode readback or activation was found, so the confirmed state stays an inference from geometry.
