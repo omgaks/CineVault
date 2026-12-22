@@ -31,8 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -118,16 +116,13 @@ internal fun AudioFxDashboard(
             )
         }
 
-        val lockedScroll = remember { androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher() }
-        val lockedScrollConnection = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {} }
-        val lockedScrollScope = androidx.compose.runtime.rememberCoroutineScope()
-        // Everything below is locked until the master switch is on: dimmed, and no touch reaches
-        // a switch or slider. Vertical drags are handed to the window so it still scrolls after
-        // Reset All or turning Enabled off (b6/b7: swallowing them froze the window).
+        // Everything below is locked until the master switch is on. A transparent shield on top
+        // takes every touch so no switch or slider underneath reacts, but it consumes nothing:
+        // drags and flings carry on to the window's own scroll (b8: re-dispatching them as
+        // nested scroll did not move the window).
+        Box {
         Column(
-            modifier = Modifier
-                .alpha(if (controller.enabled) 1f else 0.38f)
-                .lockedControlsKeepScrolling(!controller.enabled, lockedScroll, lockedScrollConnection, lockedScrollScope)
+            modifier = Modifier.alpha(if (controller.enabled) 1f else 0.38f)
         ) {
         Spacer(modifier = Modifier.height(14.dp))
         NightCitySkyline(
@@ -278,6 +273,8 @@ internal fun AudioFxDashboard(
                 .clickable { controller.resetAll() }
                 .padding(vertical = 8.dp)
         )
+        }
+        if (!controller.enabled) LockedControlsShield(Modifier.matchParentSize())
         }
     }
 }
@@ -542,57 +539,21 @@ private fun formatFreqLabel(hz: Int): String =
 
 
 /**
- * Blocks every touch from reaching the controls inside while [locked], but forwards the
- * vertical movement and fling to the enclosing scroll container through nested scrolling.
+ * Sits over locked controls: it is the top-most hit target, so the controls underneath receive
+ * nothing, and it consumes nothing, so the enclosing scroll still sees every drag and fling.
  */
-private fun Modifier.lockedControlsKeepScrolling(
-    locked: Boolean,
-    dispatcher: androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher,
-    connection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
-    scope: kotlinx.coroutines.CoroutineScope,
-): Modifier {
-    return this
-        .nestedScroll(connection, dispatcher)
-        .pointerInput(locked) {
-            if (!locked) return@pointerInput
-            val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+@Composable
+private fun LockedControlsShield(modifier: Modifier) {
+    Box(
+        modifier.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { change ->
-                        val dy = lockedScrollDelta(change.pressed, change.previousPressed,
-                            change.previousPosition.y, change.position.y)
-                        when {
-                            change.pressed && !change.previousPressed -> {
-                                com.sole.cinevault.glasses.GlassesTrace.event("audio locked section scroll forwarded")
-                                tracker.resetTracking()
-                                tracker.addPosition(change.uptimeMillis, change.position)
-                            }
-                            dy != 0f -> {
-                                tracker.addPosition(change.uptimeMillis, change.position)
-                                dispatcher.dispatchPostScroll(
-                                    androidx.compose.ui.geometry.Offset.Zero,
-                                    androidx.compose.ui.geometry.Offset(0f, dy),
-                                    androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput,
-                                )
-                            }
-                            !change.pressed && change.previousPressed -> {
-                                val vy = tracker.calculateVelocity().y
-                                scope.launch {
-                                    dispatcher.dispatchPostFling(
-                                        androidx.compose.ui.unit.Velocity.Zero,
-                                        androidx.compose.ui.unit.Velocity(0f, vy),
-                                    )
-                                }
-                            }
-                        }
-                        change.consume()
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (event.changes.any { it.pressed && !it.previousPressed }) {
+                        com.sole.cinevault.glasses.GlassesTrace.event("audio locked shield touch")
                     }
                 }
             }
         }
+    )
 }
-
-/** Vertical movement of a finger that stays down; nothing for a press or a release. */
-internal fun lockedScrollDelta(pressed: Boolean, previousPressed: Boolean, previousY: Float, y: Float): Float =
-    if (pressed && previousPressed) y - previousY else 0f
