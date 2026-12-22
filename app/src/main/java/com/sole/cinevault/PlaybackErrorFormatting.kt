@@ -36,6 +36,8 @@ fun friendlyPlaybackError(error: PlaybackException): String {
     )
 }
 
+// The frame-processor error codes are Media3 unstable API; reading them changes nothing.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal fun friendlyPlaybackErrorForCode(
     errorCode: Int,
     errorCodeName: String,
