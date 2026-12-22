@@ -54,7 +54,7 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                                 OutlinedButton(onClick = { controller.choose(device) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color.DarkGray else Color.Transparent)) {
                                     Text((if (chosen) "Requested · " else "") + device.kind.name + " · " +
-                                        device.name.ifBlank { "Connected device" }, color = Color.White)
+                                        outputDisplayName(device.name, device.kind.outputType(), "Connected device"), color = Color.White)
                                 }
                             }
                             if (controller.feedback.isNotBlank()) Text(controller.feedback)
@@ -77,13 +77,29 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
     var observed by remember(context) { mutableStateOf(fallback) }
     DisposableEffect(context) {
         var active = true
+        var lastRaw: String? = null
         val router = try { MediaRouter2.getInstance(context) } catch (_: SecurityException) { null }
         fun update() {
             if (!active) return
             val route = try { router?.systemController?.selectedRoutes?.firstOrNull() }
                 catch (_: SecurityException) { null }
+            val raw = route?.name?.toString().orEmpty()
+            val type = if (route == null || Build.VERSION.SDK_INT < 34) OutputType.UNKNOWN else when (route.type) {
+                MediaRoute2Info.TYPE_BLUETOOTH_A2DP, MediaRoute2Info.TYPE_BLE_HEADSET -> OutputType.BLUETOOTH
+                MediaRoute2Info.TYPE_USB_DEVICE, MediaRoute2Info.TYPE_USB_HEADSET,
+                MediaRoute2Info.TYPE_WIRED_HEADSET, MediaRoute2Info.TYPE_WIRED_HEADPHONES -> OutputType.WIRED
+                MediaRoute2Info.TYPE_HDMI -> OutputType.HDMI
+                MediaRoute2Info.TYPE_BUILTIN_SPEAKER -> OutputType.SPEAKER
+                else -> OutputType.UNKNOWN
+            }
+            // The raw platform name (for glasses often a SoC node such as "soc:qcom,…") goes to
+            // diagnostics only; the pill shows a plain name.
+            if (raw != lastRaw) {
+                lastRaw = raw
+                com.sole.cinevault.glasses.GlassesTrace.event("audio route raw=\"${raw.take(80)}\" type=$type")
+            }
             observed = if (route == null) fallback else OutputLabel(
-                route.name.toString().ifBlank { fallback.name },
+                outputDisplayName(raw, type, fallback.name),
                 if (Build.VERSION.SDK_INT < 34) Icons.Rounded.VolumeUp else when (route.type) {
                     MediaRoute2Info.TYPE_BLUETOOTH_A2DP, MediaRoute2Info.TYPE_BLE_HEADSET -> Icons.Rounded.BluetoothAudio
                     MediaRoute2Info.TYPE_USB_DEVICE, MediaRoute2Info.TYPE_USB_HEADSET -> Icons.Rounded.Usb
@@ -108,4 +124,39 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
         }
     }
     return observed
+}
+
+internal enum class OutputType { BLUETOOTH, WIRED, HDMI, SPEAKER, UNKNOWN }
+
+/**
+ * The name shown in the audio pill. A device that reports its own RayNeo name keeps it; a
+ * platform node name ("soc:qcom,msm-ext-disp…", anything with ':' or ',') is never shown and
+ * becomes a plain route description. Bluetooth and wired devices keep their own names.
+ */
+internal fun outputDisplayName(raw: String, type: OutputType, fallback: String): String {
+    val name = raw.trim()
+    if (name.contains("rayneo", ignoreCase = true) && !looksLikePlatformNode(name)) return name
+    if (name.isNotEmpty() && !looksLikePlatformNode(name) && type != OutputType.HDMI) return name
+    return when {
+        type == OutputType.HDMI || looksLikeExternalDisplay(name) -> "External display / HDMI audio"
+        type == OutputType.BLUETOOTH -> "Bluetooth audio"
+        type == OutputType.WIRED -> "Wired audio"
+        type == OutputType.SPEAKER -> "Phone speaker"
+        else -> fallback
+    }
+}
+
+private fun looksLikePlatformNode(name: String) =
+    name.contains(':') || name.contains(',') || name.startsWith("soc", ignoreCase = true)
+
+private fun looksLikeExternalDisplay(name: String) =
+    name.contains("ext-disp", ignoreCase = true) || name.contains("hdmi", ignoreCase = true) ||
+        name.contains("displayport", ignoreCase = true)
+
+internal fun CineAudioRouteKind.outputType() = when (this) {
+    CineAudioRouteKind.BLUETOOTH -> OutputType.BLUETOOTH
+    CineAudioRouteKind.WIRED -> OutputType.WIRED
+    CineAudioRouteKind.HDMI -> OutputType.HDMI
+    CineAudioRouteKind.BUILTIN -> OutputType.SPEAKER
+    else -> OutputType.UNKNOWN
 }
