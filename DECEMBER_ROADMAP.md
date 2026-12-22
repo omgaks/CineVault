@@ -518,3 +518,22 @@ Kept unchanged (owner PASS in b9): native 3D geometry (PictureShader / PackedEye
 | B10-08 remove folder via Halo | 031445 L155-159 | Halo pointer moves ~130 px during a 620 ms hold, always exceeding long-press slop — **proven from trace values** | Tap opens the same confirmation; hold still works; removal unregisters only | CI PASS, physical pending |
 | B10-09 safeguards | 7523/7530 | SBS film in hardware 2D shows the packed frame plus the existing "switch to 3D" notice | Regression tests for per-eye HUD; a one-eye 2D view is a feature, left **open** | CI PASS |
 | RayNeo automatic 3D | — | — | No commands, no USB access, no hidden APIs | R&D only, unchanged |
+
+### Pre-b10 hardening · audit disposition (R01–R12)
+
+Source for R-items: the b9→b10 master assignment's B10-09 summary (the full independent register was not supplied). R05–R07 are not among the retained items listed there.
+
+| Item | Recommendation | Disposition | Where |
+|---|---|---|---|
+| R01 | Separate source geometry from post-effect output; handle late size changes and 0x0 | **Implemented** (b8/b9: `PackedEyeGeometry`, held aspect, startup mask); b10 adds a CPU port of the shader's SBS mapping tested pixel by pixel | `SbsShaderSamplingTest`, `PackedEyeGeometryTest` |
+| R02 | Generation checks; freeze correct b9 behaviour before changing anything | **Implemented**; b9 geometry untouched, regression tests added | `PerEyeHudTest`, `StereoSurfacePolicyTest` |
+| R03 | One logical coordinate mapping for subtitles, controls, Halo | **Partially implemented**: masked 3D now uses the same per-eye split Halo already used (B10-01). No wider refactor | `ExternalPlayerHudState.perEyeHud` |
+| R04 | Lease/generation, lifecycle, one surface owner | **Implemented** for the film owner; b10 hardening extends it to session hooks: a disposed player no longer clears next/previous, sync offset or the playback service owned by a newer player | `ownsPlayerSlot`, `PlayerSlotOwnershipTest` |
+| R08 | Capture evidence labelled truthfully | **Implemented** (film-layer reason in trace and status) | `filmLayerStatus` |
+| R09 | Route evidence and bounded recovery | **Implemented**: actual media device, one audio-sink repair, two-step container skip, buffering facts. A/V start lag now uses the wall clock Media3 reports | `OutputPanel`, `PlayerDecoderAnalytics` |
+| R10 | Verified head tracking / calibration | **Deferred** (excluded from b10) | — |
+| R11 | Nullable commands, modal focus, no click-through | **Partially implemented**: subtitle delete dialog on top (b9 pass); Capture no longer steals the glasses Studio | `CaptureCoexistenceTest` |
+| R12 | Profile before extracting duplicated code | **Not justified now**: no extraction done without profiling | — |
+
+Coverage levels: all new tests are **JVM unit tests run by CI** (`./gradlew test`). The shader test checks the sampling math, not the GPU. Instrumented tests compile in CI but are not run (no emulator). Everything optical, audio timing and Halo feel is **physical-only** (b10 checklist).
+
