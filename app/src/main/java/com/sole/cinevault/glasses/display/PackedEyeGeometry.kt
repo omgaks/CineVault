@@ -33,9 +33,12 @@ internal object PackedEyeGeometry {
         val s = scale.coerceIn(0.1f, 1f)
         val w = (if (filmAspect >= viewAspect) half.toFloat() else surfaceHeight * filmAspect) * s
         val h = (if (filmAspect >= viewAspect) half / filmAspect else surfaceHeight.toFloat()) * s
-        val x = ((half - w) / 2).toInt()
-        val y = ((surfaceHeight - h) / 2).toInt()
-        return EyeRect(x, y, w.toInt(), h.toInt()) to EyeRect(half + x, y, w.toInt(), h.toInt())
+        // Rounded, not truncated: 1920 / 2.4f is 799.99994 in float.
+        val wi = kotlin.math.round(w).toInt()
+        val hi = kotlin.math.round(h).toInt()
+        val x = (half - wi) / 2
+        val y = (surfaceHeight - hi) / 2
+        return EyeRect(x, y, wi, hi) to EyeRect(half + x, y, wi, hi)
     }
 
     /**
