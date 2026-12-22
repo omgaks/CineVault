@@ -59,35 +59,10 @@ jobs:
               resource.write_text(resource.read_text().replace('android:label="CineVault"', 'android:label="CineVault Test"').replace('name="app_name">CineVault<', 'name="app_name">CineVault Test<'))
           path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.test"'))
           PY
-      - name: Validate dedicated test access before packaging
-        shell: python
-        env:
-          TEST_TMDB_TOKEN: ${{ secrets.TEST_TMDB_TOKEN }}
-          TEST_OMDB_API_KEY: ${{ secrets.TEST_OMDB_API_KEY }}
-          TEST_OPENSUB_API_KEY: ${{ secrets.TEST_OPENSUB_API_KEY }}
-          TEST_SUBDL_API_KEY: ${{ secrets.TEST_SUBDL_API_KEY }}
-          TEST_FANART_API_KEY: ${{ secrets.TEST_FANART_API_KEY }}
+      - name: Record deferred provider acceptance
         run: |
-          import os, re
-          fields = []
-          missing = False
-          for name in ['TEST_TMDB_TOKEN', 'TEST_OMDB_API_KEY', 'TEST_OPENSUB_API_KEY', 'TEST_SUBDL_API_KEY', 'TEST_FANART_API_KEY']:
-              value = os.environ.get(name, '')
-              optional = name == 'TEST_FANART_API_KEY'
-              if not value:
-                  print(name, 'optional absent' if optional else 'missing')
-                  missing |= not optional
-              elif not re.fullmatch(r'[A-Za-z0-9._~+/=-]+', value) or (name == 'TEST_TMDB_TOKEN' and len(value) <= 32):
-                  print(name, 'invalid format')
-                  missing |= not optional
-              else:
-                  print(name, 'present')
-                  fields.append(name[5:] + '=' + value)
-          if missing:
-              raise SystemExit('Required test credentials unavailable. APK generation stopped.')
-          os.umask(0o077)
-          with open('local.properties', 'x') as data:
-              print(*fields, sep=chr(10), file=data)
+          test ! -e local.properties
+          echo "b8 offline service scope. Online metadata, artwork and subtitle provider acceptance deferred. No API credentials supplied." >> "$GITHUB_STEP_SUMMARY"
       - name: Build and encrypt one unsigned Universal b8 package
         run: |
           set -euo pipefail
@@ -136,9 +111,9 @@ jobs:
             openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "protected/$arch.cms" "$RUNNER_TEMP/public.pem"
             mv "$apk" "$RUNNER_TEMP/$arch.apk"
           done
-      - name: Clear temporary service configuration
+      - name: Clear temporary Gradle log
         if: always()
-        run: rm -f local.properties "$RUNNER_TEMP/gradle-private.log"
+        run: rm -f "$RUNNER_TEMP/gradle-private.log"
       - uses: actions/upload-artifact@v6
         with:
           name: b8-encrypted
