@@ -131,7 +131,7 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
         onDispose {
             if (GlassesCapture.source === source) {
                 GlassesCapture.source = null
-                if (GlassesCapture.active != CaptureKind.Trace) GlassesCapture.stop("surface detached")
+                GlassesCapture.stop("surface detached")
             }
         }
     }
@@ -162,8 +162,18 @@ internal object GlassesCapture {
     var lastTrace by mutableStateOf<TraceSaved?>(null)
     private var stopping = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val indicator get() = if (active == null) "Capture" else
-        (if (paused) "Paused" else "● ${active?.name}") + " ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    /**
+     * Record Trace runs on its own, independent of screenshots and video (b8: a running trace
+     * blocked Screenshot, so the trace had to be stopped first). Frames taken while it runs are
+     * logged into it with their file name and wall clock, so the two can be matched.
+     */
+    var tracing by mutableStateOf(false)
+        private set
+    var tracePaused by mutableStateOf(false)
+    var traceSeconds by mutableIntStateOf(0)
+    private var traceStopping = false
+    private var traceInterrupted = false
+    val indicator get() = captureIndicator(active, paused, seconds, tracing, tracePaused, traceSeconds)
 
     private var interrupted = false
     fun stop(reason: String) {
@@ -203,33 +213,110 @@ internal object GlassesCapture {
         migrateGallery(old, dir)
     }
 
+    fun stopTrace(reason: String) {
+        if (!tracing || traceStopping) return
+        GlassesTrace.event("trace end requested $reason")
+        traceInterrupted = reason != "user"
+        traceStopping = true
+    }
+
+    private fun startTrace(context: Context) {
+        if (tracing || ParentalPolicy.isKids) return
+        val app = context.applicationContext
+        val dir = directory(app)
+        val name = captureBaseName(com.sole.cinevault.BuildConfig.VERSION_CODE, "Trace", System.currentTimeMillis()) +
+            "_" + java.util.UUID.randomUUID().toString().take(4)
+        tracing = true
+        traceStopping = false
+        traceInterrupted = false
+        tracePaused = false
+        traceSeconds = 0
+        scope.launch {
+            var started = false
+            var saved = false
+            var journalOk = true
+            suspend fun log(result: CaptureResult, ref: String = "") {
+                val entry = CaptureEvent(System.currentTimeMillis(), CaptureKind.Trace, result, traceSeconds, GlassesDisplay3d.active, ref)
+                if (!CaptureHistory.append(dir, entry)) journalOk = false
+            }
+            try {
+                withContext(Dispatchers.IO) { dir.mkdirs() }
+                GlassesTrace.startRecording()
+                started = true
+                log(CaptureResult.STARTED)
+                val clock = CaptureClock.forKind(CaptureKind.Trace)
+                val start = SystemClock.elapsedRealtime()
+                var held = false
+                while (!traceStopping && !ParentalPolicy.isKids) {
+                    if (!clock.tick(SystemClock.elapsedRealtime() - start, tracePaused)) break
+                    traceSeconds = (clock.elapsed / 1000).toInt()
+                    if (tracePaused != held) {
+                        held = tracePaused
+                        GlassesTrace.pauseRecording(held)
+                    }
+                    delay(250)
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                GlassesTrace.event("trace failed ${failure.javaClass.simpleName}")
+                status = "Trace failed · ${failure.javaClass.simpleName}. Check free space."
+            } finally {
+                if (started) withContext(NonCancellable) {
+                    try {
+                        val data = GlassesTrace.finishRecording()
+                        log(if (traceInterrupted) CaptureResult.INTERRUPTED else CaptureResult.STOPPED)
+                        withContext(Dispatchers.IO) {
+                            val pending = File(dir, "$name.trace.part")
+                            pending.writeText(data)
+                            check(pending.renameTo(File(dir, "$name.txt")))
+                        }
+                        log(CaptureResult.SAVED, "$name.txt")
+                        saved = true
+                        exportManualTrace(app, data, name)
+                        status = traceStatus ?: "Trace saved privately · $name.txt"
+                        traceStatus = null
+                    } catch (failure: Exception) {
+                        GlassesTrace.nonFatal("trace save", failure)
+                        status = "Trace could not be saved · ${failure.javaClass.simpleName}"
+                    }
+                }
+                if (!saved) log(CaptureResult.FAILED)
+                if (!journalOk) status += " · History unavailable"
+                tracing = false
+                tracePaused = false
+            }
+        }
+    }
+
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
+        if (kind == CaptureKind.Trace) return startTrace(context)
         if (active != null || window == null || ParentalPolicy.isKids) return
-        val full = kind != CaptureKind.Trace && view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+        val full = view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
         val chosenEye = eye
-        val target = if (kind == CaptureKind.Trace) null
-            else source?.takeIf { if (full) it.fullValid() else it.valid() } ?: return
+        val target = source?.takeIf { if (full) it.fullValid() else it.valid() } ?: return
         val compositor = if (full && Build.VERSION.SDK_INT >= 26) FullFrameCompositor() else null
-        val startLayout = if (compositor != null && Build.VERSION.SDK_INT >= 26) window?.let { compositor.layout(it, target?.view) } else null
+        val startLayout = if (compositor != null && Build.VERSION.SDK_INT >= 26) window?.let { compositor.layout(it, target.view) } else null
         val profile = ProfileStore.activeProfileId()
         val privacyRevision = secretVisibilityRevision.get()
         val app = context.applicationContext
         val dir = directory(app)
-        val autoPublish = target != null && Build.VERSION.SDK_INT >= 29 &&
+        val autoPublish = Build.VERSION.SDK_INT >= 29 &&
             gallerySettings(app).getBoolean("auto", true)
         val original = if (startLayout != null) {
             val region = fullCaptureRegion(startLayout.windowWidth, startLayout.windowHeight, GlassesDisplay3d.active, chosenEye)
             FrameSize(region.width, region.height)
-        } else target?.size
+        } else target.size
         val size = selection ?: original?.fit(3840, 2160)
         val mode = GlassesDisplay3d.active
         val sourceMode = ExternalPlayerHudState.sourceMode
         fun swapping() = ExternalPlayerHudState.swapAvailable && StereoModePrefs.swapEyesSelected
         val swap = swapping()
         val swapRevision = StereoModePrefs.swapRevision
-        val trace = logs || kind == CaptureKind.Trace
-        val modeLabel = if (kind == CaptureKind.Trace) "Trace"
-            else captureModeLabel(if (full) CaptureView.FULL else CaptureView.CLEAN, GlassesDisplay3d.active, chosenEye)
+        // With Record Trace already running, this capture is written into that trace instead of
+        // starting (and later taking over) a second one.
+        val trace = logs && !tracing
+        val modeLabel = captureModeLabel(if (full) CaptureView.FULL else CaptureView.CLEAN, GlassesDisplay3d.active, chosenEye)
         // Build, mode and local time; a short suffix keeps two captures in the same second apart.
         val name = captureBaseName(com.sole.cinevault.BuildConfig.VERSION_CODE, modeLabel, System.currentTimeMillis()) +
             "_" + java.util.UUID.randomUUID().toString().take(4)
@@ -255,7 +342,7 @@ internal object GlassesCapture {
                     dir.listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() }
                     check(dir.usableSpace > 32_000_000)
                 }
-                if (target != null && !target.allowed(app)) {
+                if (!target.allowed(app)) {
                     status = "Only public local library movies can be captured"
                     return@launch
                 }
@@ -264,7 +351,7 @@ internal object GlassesCapture {
                 // Full Experience keeps recording through geometry and window changes: those are
                 // what it is for. Clean Movie stops when the film's layout changes.
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
-                    (target == null || (full && window != null && target === source &&
+                    ((full && window != null && target === source &&
                         secretVisibilityRevision.get() == privacyRevision && target.fullValid()) ||
                     (!full && window != null && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
                     target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode &&
@@ -295,9 +382,9 @@ internal object GlassesCapture {
                             }
                             started = true
                             if (kind != CaptureKind.Frame) log(kind, CaptureResult.STARTED)
-                            if (logs && kind != CaptureKind.Trace) log(CaptureKind.Trace, CaptureResult.STARTED)
+                            if (trace) log(CaptureKind.Trace, CaptureResult.STARTED)
                             status = "Capturing ${kind.name}"
-                            GlassesTrace.event("capture $kind view=$modeLabel source=$original output=$size dual=$mode format=$sourceMode swap=$swap wallClock=${System.currentTimeMillis()}")
+                            GlassesTrace.event("capture $kind view=$modeLabel file=${file.name} source=$original output=$size dual=$mode format=$sourceMode swap=$swap traceRunning=$tracing wallClock=${System.currentTimeMillis()}")
                             var held = false
                             while (current()) {
                                 val now = SystemClock.elapsedRealtime()
@@ -308,7 +395,7 @@ internal object GlassesCapture {
                                     withContext(worker) { clip?.pause(held) }
                                     if (trace) GlassesTrace.pauseRecording(held)
                                 }
-                                if (held || target == null || frame == null) {
+                                if (held || frame == null) {
                                     delay(100)
                                     continue
                                 }
@@ -365,22 +452,21 @@ internal object GlassesCapture {
                             check(pending.renameTo(File(dir, "$name.txt")))
                         }
                         log(CaptureKind.Trace, CaptureResult.SAVED, "$name.txt")
-                        if (kind == CaptureKind.Trace) exportManualTrace(app, data, name)
                     }
                 }
-                if (target != null) {
+                run {
                     check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids &&
                         profile == ProfileStore.activeProfileId() && secretVisibilityRevision.get() == privacyRevision)
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
                 saved = true
-                if (target != null) {
+                run {
                     log(kind, CaptureResult.SAVED, file.name)
                     preview = file
                 }
                 status = traceStatus ?: "Saved privately · ${file.name}"
                 traceStatus = null
-                if (autoPublish && target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
+                if (autoPublish && !interrupted && Build.VERSION.SDK_INT >= 29 &&
                     gallerySettings(app).getBoolean("auto", true) && target === source &&
                     (if (full) target.fullValid() else target.valid())) {
                     try {
@@ -419,4 +505,15 @@ internal object GlassesCapture {
             }
         }
     }
+}
+
+/** The pad and Studio label: a running trace and a running video can both show. */
+internal fun captureIndicator(active: CaptureKind?, paused: Boolean, seconds: Int,
+                              tracing: Boolean, tracePaused: Boolean, traceSeconds: Int): String {
+    fun clock(value: Int) = "${value / 60}:${(value % 60).toString().padStart(2, '0')}"
+    val parts = buildList {
+        if (active != null) add((if (paused) "Paused " else "● ${active.name} ") + clock(seconds))
+        if (tracing) add((if (tracePaused) "Trace paused " else "● Trace ") + clock(traceSeconds))
+    }
+    return if (parts.isEmpty()) "Capture" else parts.joinToString(" · ")
 }

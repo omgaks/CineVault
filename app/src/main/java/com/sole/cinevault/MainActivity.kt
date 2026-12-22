@@ -236,10 +236,8 @@ class MainActivity : FragmentActivity() {
         stallProbe?.cancel()
         stallProbe = null
         com.sole.cinevault.glasses.GlassesTrace.event("lifecycle stop finishing=$isFinishing changingConfig=$isChangingConfigurations")
-        // Photo and video capture end here; a manual trace keeps running until the user stops it.
-        if (com.sole.cinevault.glasses.capture.GlassesCapture.active != com.sole.cinevault.glasses.capture.CaptureKind.Trace) {
-            com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
-        }
+        // Photo and video capture end here; Record Trace is separate and runs until the user stops it.
+        com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
             resumeProjection = null
             val player = CineVaultPlayerHolder.currentPlayer

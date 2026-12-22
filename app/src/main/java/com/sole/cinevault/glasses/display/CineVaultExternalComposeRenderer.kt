@@ -425,8 +425,8 @@ private class CineVaultExternalPresentation(
     private fun detachCapture() {
         val capture = com.sole.cinevault.glasses.capture.GlassesCapture
         if (capture.window === window) {
-            // A manual trace keeps recording through window changes; it needs no surface.
-            if (capture.active != com.sole.cinevault.glasses.capture.CaptureKind.Trace) capture.stop("window stopped")
+            // Record Trace is separate and keeps recording through window changes.
+            capture.stop("window stopped")
             capture.window = null
         }
     }

@@ -88,12 +88,12 @@ internal fun CapturePanel(connected: Boolean) {
                     }
                     Text(if (!connected) "Disconnected" else if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
                         "Glasses · 3D" else "Glasses · 2D")
-                    if (state.active != null) Text(state.indicator, color = Color(0xFFFF8080))
+                    if (state.active != null || state.tracing) Text(state.indicator, color = Color(0xFFFF8080))
                 }
                 Text(section, style = MaterialTheme.typography.headlineMedium)
                 if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray)
                 state.lastTrace?.let { saved ->
-                    if (state.active == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!state.tracing) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CaptureAction("Open trace", false) {
                             if (!openTrace(context, saved, share = false)) state.status = "No app can open text files"
                         }
@@ -102,11 +102,16 @@ internal fun CapturePanel(connected: Boolean) {
                         }
                     }
                 }
-                if (state.active != null) {
+                if (state.active == CaptureKind.Clip) {
                     FlowRow {
-                        if (state.active != CaptureKind.Frame)
-                            CaptureAction(if (state.paused) "Resume" else "Pause", false) { state.paused = !state.paused }
-                        CaptureAction("Stop", false) { state.stop("user") }
+                        CaptureAction(if (state.paused) "Resume video" else "Pause video", false) { state.paused = !state.paused }
+                        CaptureAction("Stop video", false) { state.stop("user") }
+                    }
+                }
+                if (state.tracing) {
+                    FlowRow {
+                        CaptureAction(if (state.tracePaused) "Resume trace" else "Pause trace", false) { state.tracePaused = !state.tracePaused }
+                        CaptureAction("Stop trace", false) { state.stopTrace("user") }
                     }
                 }
                 key(section, directory) {
@@ -121,13 +126,17 @@ internal fun CapturePanel(connected: Boolean) {
                                 if (Build.VERSION.SDK_INT >= 26) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     CaptureAction("Clean movie", state.view == CaptureView.CLEAN) { state.view = CaptureView.CLEAN }
                                     CaptureAction("Full experience", state.view == CaptureView.FULL) { state.view = CaptureView.FULL }
-                                    if (state.view == CaptureView.FULL && com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
+                                    if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
                                         StereoView.entries.forEach { option ->
                                             CaptureAction(when (option) {
                                                 StereoView.PACKED -> "Packed 3D"
                                                 StereoView.LEFT -> "Left eye"
                                                 StereoView.RIGHT -> "Right eye"
-                                            }, state.eye == option) { state.eye = option }
+                                            }, state.view == CaptureView.FULL && state.eye == option) {
+                                                // Picking an eye switches to Full experience, the view that can crop one.
+                                                state.view = CaptureView.FULL
+                                                state.eye = option
+                                            }
                                         }
                                     }
                                 }
@@ -143,8 +152,9 @@ internal fun CapturePanel(connected: Boolean) {
                                     StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366), free && ready && selected != null) {
                                         state.start(context, CaptureKind.Clip, selected, logs)
                                     }
-                                    StudioTile("Record Trace", Icons.Outlined.CenterFocusStrong, Color.White, free && connected) {
-                                        state.start(context, CaptureKind.Trace)
+                                    StudioTile(if (state.tracing) "Stop Trace" else "Record Trace", Icons.Outlined.CenterFocusStrong,
+                                        Color.White, state.tracing || connected) {
+                                        if (state.tracing) state.stopTrace("user") else state.start(context, CaptureKind.Trace)
                                     }
                                     StudioTile("History", Icons.Outlined.History, Color(0xFFD4A1FF), true) { section = "History" }
                                 }
@@ -173,14 +183,14 @@ internal fun CapturePanel(connected: Boolean) {
                                 }
                                 if (free && ready) {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        CaptureAction("Attach trace", logs) { logs = !logs }
+                                        if (!state.tracing) CaptureAction("Attach trace", logs) { logs = !logs }
                                         sizes.forEach { size ->
                                             CaptureAction("${size.width} × ${size.height}", selected == size) { selected = size }
                                         }
                                     }
                                     if (selected == null) Text("No compatible hardware AVC recording size detected.")
                                 } else if (free) Text("Start an eligible local SDR movie for frame capture. Protected output is excluded.")
-                                Text("Trace can start before playback, includes the events just before Start and keeps running through minimize and reconnect until Stop (up to 20 minutes). Video excludes Halo and menus. Packed output keeps both eyes. Video stops on display loss or backgrounding.")
+                                Text("Trace can start before playback, includes the events just before Start and keeps running through minimize and reconnect until Stop (up to 20 minutes). Screenshots and video can be taken while it runs; each is noted in the trace by file name. Video excludes Halo and menus. Packed output keeps both eyes. Video stops on display loss or backgrounding.")
                             }
                         }
                     }
@@ -210,7 +220,7 @@ private fun History(dir: File) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf<CaptureKind?>(null) }
     var today by remember { mutableStateOf(false) }
-    val rows by produceState(emptyList<Pair<CaptureEvent, File?>>(), dir, GlassesCapture.active, GlassesCapture.status) {
+    val rows by produceState(emptyList<Pair<CaptureEvent, File?>>(), dir, GlassesCapture.active, GlassesCapture.tracing, GlassesCapture.status) {
         value = withContext(Dispatchers.IO) {
             CaptureHistory.read(dir).map { entry ->
                 entry to entry.savedFile(dir)
@@ -256,7 +266,7 @@ private fun Gallery() {
     val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<File?>(null) }
-    val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active, GlassesCapture.preview) {
+    val files by produceState(emptyList<GalleryItem>(), dir, revision, GlassesCapture.active, GlassesCapture.tracing, GlassesCapture.preview) {
         value = withContext(Dispatchers.IO) {
             GlassesCapture.migrate(context, dir)
             dir.listFiles()?.filter { it.extension in setOf("png", "mp4", "txt") }
