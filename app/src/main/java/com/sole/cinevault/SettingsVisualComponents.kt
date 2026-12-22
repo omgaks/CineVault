@@ -264,7 +264,17 @@ internal fun FolderNamePill(name: String, accent: Color, onLongPress: () -> Unit
                     brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.75f + 0.2f * glowAlpha), accent.copy(alpha = 0.30f))),
                     shape = RoundedCornerShape(18.dp)
                 )
-                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                // A tap opens the same confirmation as a long-press. Halo's pointer drifts while
+                // held (b9 031445 lines 155-159: ~130 px in 620 ms), which always cancels a
+                // long-press, so in the glasses a tap is the only reliable way in. Removal still
+                // needs the confirmation's Remove button, and never touches the files.
+                .combinedClickable(onClick = {
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder remove asked via=tap")
+                    onLongPress()
+                }, onLongClick = {
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder remove asked via=hold")
+                    onLongPress()
+                }, onClickLabel = "Remove folder")
                 .padding(vertical = 14.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

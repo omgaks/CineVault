@@ -637,7 +637,7 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(text = "Touch and hold a folder to remove it. Added folders scan automatically, including short clips.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
+                Text(text = "Tap a folder to remove it (you confirm first; files are never deleted). Added folders scan automatically, including short clips.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
             }
         }
     }
