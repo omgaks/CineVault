@@ -67,7 +67,7 @@ class PictureEnhanceController(
     /** A finished visual result waiting for a calm moment (pause, seek, Studio open). */
     private var pendingClassification: PictureClassification? = null
     /** Short status while the experimental visual check runs, for the Studio's reference row. */
-    var visualStatus by mutableStateOf<String?>(null)
+    var visualStatus by mutableStateOf<com.sole.cinevault.picture.visual.PictureVisualStatus?>(null)
         internal set
     /** The title the Studio is tuning, for its compact reference row. */
     var reference by mutableStateOf<PictureReference?>(null)

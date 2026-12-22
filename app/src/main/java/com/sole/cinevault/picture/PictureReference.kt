@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -170,7 +170,8 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                     contentScale = ContentScale.Crop, onError = { failed = true },
                     modifier = Modifier.size(width = 34.dp, height = 50.dp))
             } else {
-                Icon(Icons.Rounded.Movie, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                // Genuinely no cached artwork: a clear film-strip mark, not an empty tile.
+                Icon(Icons.Rounded.Theaters, contentDescription = null, tint = TextMuted, modifier = Modifier.size(22.dp))
             }
         }
         Column(Modifier.weight(1f)) {
@@ -181,14 +182,16 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                 Text(second, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(profileLine, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                controller.visualStatus?.let { status ->
-                    Spacer(Modifier.width(6.dp))
-                    CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(status, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+            Text(profileLine, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // "Look at the film" (experimental): one quiet line, a spinner only while it works.
+            controller.visualStatus?.let { status ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (status.busy) {
+                        CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

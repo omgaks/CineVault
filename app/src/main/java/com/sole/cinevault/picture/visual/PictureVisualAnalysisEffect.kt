@@ -58,7 +58,13 @@ fun PictureVisualAnalysisEffect(
     LaunchedEffect(controller, path, auto, enhancementOn) {
         controller.visualStatus = null
         val gateOn = withContext(Dispatchers.IO) { PictureVisualGate.isEnabled(context) }
-        if (!gateOn || !auto || !enhancementOn) return@LaunchedEffect
+        if (!auto || !enhancementOn) return@LaunchedEffect
+        if (!gateOn) {
+            // Discoverability only: Auto is in use, so say where the experimental check lives.
+            controller.visualStatus = PictureVisualStatus.Off
+            return@LaunchedEffect
+        }
+        controller.visualStatus = PictureVisualStatus.Waiting
 
         fun autoStillOn() = controller.settings.content == PictureContent.AUTO &&
             controller.settings.preset != PicturePreset.OFF
@@ -109,6 +115,7 @@ fun PictureVisualAnalysisEffect(
                 GlassesTrace.event("picture visual cache=hit content=${early.content} confidence=${early.confidence}")
                 if (controller.isCurrentTitle(path)) {
                     controller.offerVisual(path, early, immediate = !player.isPlaying || player.currentPosition < 3_000L)
+                    controller.visualStatus = PictureVisualStatus.of(early, cached = true)
                 }
                 return@LaunchedEffect
             }
@@ -124,6 +131,7 @@ fun PictureVisualAnalysisEffect(
         // 2. Eligibility (and device/playback state) checked before anything is opened.
         stopReason()?.let {
             GlassesTrace.event("picture visual skipped reason=\"$it\"")
+            controller.visualStatus = PictureVisualStatus.Skipped(it)
             return@LaunchedEffect
         }
 
@@ -132,7 +140,8 @@ fun PictureVisualAnalysisEffect(
         val durationMs = player.duration
         val identity = withContext(Dispatchers.IO) { VisualIdentity.read(context, path, layout, durationMs) }
 
-        controller.visualStatus = "Analysing picture…"
+        controller.visualStatus = PictureVisualStatus.Analysing
+        var finished = false
         try {
             val mayContinue: suspend () -> Boolean = {
                 withContext(Dispatchers.Main.immediate) {
@@ -155,7 +164,11 @@ fun PictureVisualAnalysisEffect(
             val outcome = PictureVisualAnalysis.run(
                 context, identity, durationMs, RetrieverFrameSource(context, path), mayContinue)
             when (outcome) {
-                is VisualOutcome.Skipped -> GlassesTrace.event("picture visual skipped reason=\"${outcome.reason}\"")
+                is VisualOutcome.Skipped -> {
+                    GlassesTrace.event("picture visual skipped reason=\"${outcome.reason}\"")
+                    controller.visualStatus = PictureVisualStatus.Skipped(outcome.reason)
+                    finished = true
+                }
                 is VisualOutcome.Done -> {
                     val v = outcome.verdict
                     GlassesTrace.event(
@@ -163,12 +176,16 @@ fun PictureVisualAnalysisEffect(
                             "rejected=${v.rejected} votes=${v.votes} ms=${outcome.durationMs} layout=$layout " +
                             "cache=${if (outcome.fromCache) "hit" else "miss"} reason=\"${v.reason}\"")
                     // Both remembered and fresh results go through the controller's calm-moment rule.
-                    if (controller.isCurrentTitle(path)) controller.offerVisual(path, v, immediate = false)
+                    if (controller.isCurrentTitle(path)) {
+                        controller.offerVisual(path, v, immediate = false)
+                        controller.visualStatus = PictureVisualStatus.of(v, outcome.fromCache)
+                        finished = true
+                    }
                 }
             }
         } finally {
             // Runs on cancellation too; the cancellation itself still propagates.
-            controller.visualStatus = null
+            if (!finished) controller.visualStatus = null
         }
     }
 }
