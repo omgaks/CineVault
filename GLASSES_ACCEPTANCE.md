@@ -234,13 +234,13 @@ Statuses follow the assignment vocabulary. Nothing below is physically accepted 
 
 | ID | Check (glasses connected unless stated) | Status |
 |---|---|---|
-| P-1 | WP1: start Record Trace, open a native SBS film in hardware 3D, wait for any split, show and hide the controls, take Full experience › Packed 3D, stop and share the trace | Investigating (no geometry change made) |
+| P-1 | WP1: start Record Trace, open a native SBS film in hardware 3D, wait for any split, show and hide the controls, take Full experience › Packed 3D, stop and share the trace | b8: failed (eyes 1296 wide); fix in P-16 |
 | P-2 | Minimize during a film: playback pauses, the glasses keep CineVault (not the tablet), the tablet stays usable, and returning shows no library flash | Implemented, physical pending |
 | P-3 | Fully close CineVault: the glasses return to normal mirroring and hardware stereo is not changed by CineVault | Implemented, physical pending |
 | P-4 | Settings › Library › Select folders › Add Folder in glasses mode: the folder appears at once and scanning starts | Implemented, physical pending |
 | P-5 | The same as P-4 with the glasses unplugged | Owner retest pending |
 | P-6 | Settings returns to the last section after the picker, navigation and minimize | Implemented, physical pending |
-| P-7 | Audio Studio: Reset All, then scroll (also with Enabled off) | Implemented, physical pending |
+| P-7 | Audio Studio: Reset All, then scroll (also with Enabled off) | b8: failed with Enabled off; new fix in P-19 |
 | P-8 | Controls hide after 9 s on the glasses; pad use restarts the timer; open Studios keep them | Implemented, physical pending |
 | P-9 | Visualizers: bars move across the width and use the height; Rainfall visible; silence dark | Implemented, physical pending |
 | P-10 | Picture Studio: the "Look at the film" status line in each state; artwork or the clear film mark | Implemented, physical pending |
