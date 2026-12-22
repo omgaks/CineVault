@@ -59,10 +59,24 @@ internal fun PlayerTimelineEffects(
         }
     }
 
+    // B10-07: every stall leaves facts in the trace (b9 Promare 02:07 left none): where, how
+    // much was buffered, whether playback was wanted, the source kind (scheme only, no path),
+    // and how long it lasted. No retry or buffer change: the cause is not known yet.
     LaunchedEffect(isBuffering, videoPath) {
         if (isBuffering) {
-            delay(15_000)
-            if (isBuffering) onStuckBufferingChanged(true)
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            com.sole.cinevault.glasses.GlassesTrace.event("buffering start " + bufferingFacts(player, videoPath))
+            try {
+                delay(15_000)
+                if (isBuffering) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("buffering stuck 15s " + bufferingFacts(player, videoPath))
+                    onStuckBufferingChanged(true)
+                }
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                com.sole.cinevault.glasses.GlassesTrace.event(
+                    "buffering end afterMs=${android.os.SystemClock.elapsedRealtime() - startedAt} positionMs=${player.currentPosition}")
+            }
         }
     }
 
@@ -140,4 +154,14 @@ internal fun PlayerTimelineEffects(
             }
         }
     }
+}
+
+/** Stall facts for the trace: positions, buffer, intent, state and the source's scheme only. */
+internal fun bufferingFacts(player: androidx.media3.common.Player, path: String): String =
+    "positionMs=${player.currentPosition} bufferedMs=${player.bufferedPosition} aheadMs=${player.totalBufferedDuration} " +
+        "intent=${player.playWhenReady} state=${player.playbackState} source=${sourceKind(path)}"
+
+internal fun sourceKind(path: String): String = when {
+    path.startsWith("/") -> "file"
+    else -> path.substringBefore("://", "unknown").lowercase().take(8)
 }

@@ -226,7 +226,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
             if (stuckBufferingHint) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Taking longer than usual — slow drive or connection?",
+                    text = "Still loading this part of the film… Position is kept.",
                     color = TextMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
