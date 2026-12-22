@@ -73,6 +73,14 @@ object PictureHdrRouting {
             format.codecs?.lowercase()?.let { it.startsWith("dvh") || it.startsWith("dvav") } != true
     }
 
+    /** Which kind of HDR blocks the eye copy, for the notice and the trace. */
+    @OptIn(UnstableApi::class)
+    fun hdrKind(format: Format): String = hdrKindLabel(
+        dolbyVision = format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+            format.codecs?.lowercase()?.let { it.startsWith("dvh") || it.startsWith("dvav") } == true,
+        transfer = format.colorInfo?.colorTransfer,
+    )
+
     @OptIn(UnstableApi::class)
     internal fun isPlainEightBit(format: Format): Boolean {
         val colorInfo = format.colorInfo
@@ -93,4 +101,11 @@ object PictureHdrRouting {
             else -> false
         }
     }
+}
+
+internal fun hdrKindLabel(dolbyVision: Boolean, transfer: Int?): String = when {
+    dolbyVision -> "Dolby Vision"
+    transfer == C.COLOR_TRANSFER_HLG -> "HLG"
+    transfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
+    else -> "HDR"
 }

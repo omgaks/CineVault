@@ -162,7 +162,9 @@ internal fun PlayerVideoSurface(
                 GLASSES_3D_BLOCKED_TITLE,
                 when {
                     drm -> "This video is copy-protected."
-                    hdr?.hdrDetected == true || protectedHdr -> "This video is HDR, which 3D mode can't copy to both eyes yet."
+                    hdr?.hdrDetected == true || protectedHdr ->
+                        "This ${format?.let { com.sole.cinevault.picture.PictureHdrRouting.hdrKind(it) } ?: "HDR"} video can't be " +
+                            "copied to both eyes in 3D mode yet, so playback is paused here."
                     else -> "The picture engine isn't available for this video."
                 } + " " + GLASSES_SWITCH_TO_2D,
             )
@@ -187,6 +189,22 @@ internal fun PlayerVideoSurface(
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
+            }
+        }
+        // HDR in the glasses' 3D mode would be black with sound: pause once per film so the
+        // position is kept while the user switches the glasses to 2D. Pressing Play again is
+        // respected (no second pause). No glasses mode command is ever sent.
+        val hdrBlocked = eyes.maskSingleEye && protectedHdr && !drm
+        val hdrPauseKey = player.currentMediaItem?.mediaId
+        val hdrPaused = androidx.compose.runtime.remember(hdrPauseKey) { booleanArrayOf(false) }
+        androidx.compose.runtime.LaunchedEffect(hdrBlocked, hdrPauseKey) {
+            if (hdrBlocked && !hdrPaused[0]) {
+                hdrPaused[0] = true
+                val kind = format?.let { com.sole.cinevault.picture.PictureHdrRouting.hdrKind(it) }
+                com.sole.cinevault.glasses.GlassesTrace.event(
+                    "hdr blocked in hardware 3D kind=$kind " +
+                        "positionMs=${player.currentPosition} · paused, manual 2D recovery")
+                player.pause()
             }
         }
         val controls = com.sole.cinevault.glasses.display.ExternalPlayerHudState.controlsVisible
