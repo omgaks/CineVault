@@ -223,6 +223,30 @@ internal fun PlayerVideoSurface(
             AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
 
+    // WP1 evidence: the first frame and every later change of decoded/effect output size or
+    // of the surface layout, on the glasses only. Dimensions and modes, never names or paths.
+    if (externalOwner) {
+        val latestLayout = androidx.compose.runtime.rememberUpdatedState(
+            "mode=${stereoRenderPlan.mode} packed=$dualEyeVideo mask=${eyes.maskSingleEye} resize=$resolvedResizeMode " +
+                "scale=${"%.2f".format(java.util.Locale.ROOT, surfaceScale)} surface=${target.value.width}x${target.value.height}")
+        androidx.compose.runtime.DisposableEffect(player, windowGeneration) {
+            val listener = object : androidx.media3.common.Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    com.sole.cinevault.glasses.GlassesTrace.event("first frame ${latestLayout.value}")
+                }
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                    com.sole.cinevault.glasses.GlassesTrace.event(
+                        "video size=${videoSize.width}x${videoSize.height} par=${videoSize.pixelWidthHeightRatio} ${latestLayout.value}")
+                }
+            }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener) }
+        }
+        androidx.compose.runtime.LaunchedEffect(latestLayout.value) {
+            com.sole.cinevault.glasses.GlassesTrace.event("surface layout ${latestLayout.value}")
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier

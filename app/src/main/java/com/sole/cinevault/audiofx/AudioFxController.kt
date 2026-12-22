@@ -827,7 +827,10 @@ internal class AudioFxController(private val context: Context) {
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun updateEnabled(value: Boolean) = updateEnabled(value, fromUser = true)
+    fun updateEnabled(value: Boolean) {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio enabled=$value")
+        updateEnabled(value, fromUser = true)
+    }
 
     /**
      * [fromUser] is false when a file's saved state is restored: that file's audio output is
@@ -911,6 +914,7 @@ internal class AudioFxController(private val context: Context) {
     }
 
     fun resetAll() {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio reset all")
         updateAdaptiveAudioEnabled(false)
         updateLoudnessNormalizationEnabled(false)
         updateEnabled(false)

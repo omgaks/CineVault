@@ -34,7 +34,12 @@ internal data class CaptureAccess(
     val eligible get() = external && !secure && !drm && local && sdr && !kids
 }
 
-internal class CaptureClock {
+/** Photo and video stop at 90 s; a manual trace runs until Stop, bounded at 20 minutes. */
+internal class CaptureClock(private val limitMs: Long = 90_000, private val wallMs: Long = 180_000) {
+    companion object {
+        fun forKind(kind: CaptureKind) =
+            if (kind == CaptureKind.Trace) CaptureClock(20 * 60_000L, 40 * 60_000L) else CaptureClock()
+    }
     var elapsed = 0L
         private set
     private var last = 0L
@@ -43,7 +48,7 @@ internal class CaptureClock {
         if (!paused) elapsed += now - last
         last = now
         paused = pause
-        return elapsed < 90_000 && now < 180_000
+        return elapsed < limitMs && now < wallMs
     }
 }
 
@@ -131,6 +136,8 @@ internal object GlassesCapture {
     var seconds by mutableIntStateOf(0)
     var preview by mutableStateOf<File?>(null)
     var status by mutableStateOf("")
+    /** The last manual trace written to Downloads, for the Open and Share actions. */
+    var lastTrace by mutableStateOf<TraceSaved?>(null)
     private var stopping = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val indicator get() = if (active == null) "Capture" else
@@ -143,6 +150,27 @@ internal object GlassesCapture {
         interrupted = reason != "user"
         stopping = true
     }
+
+    /**
+     * A manual trace is also written to Downloads/CineVault/Traces when enabled (default on in
+     * private test builds). The private copy in History is already saved and stays if this fails.
+     */
+    private suspend fun exportManualTrace(app: Context, data: String, privateName: String) {
+        lastTrace = null
+        traceStatus = null
+        if (!traceDownloadsEnabled(app) || Build.VERSION.SDK_INT < 29) return
+        val name = traceFileName(com.sole.cinevault.BuildConfig.VERSION_CODE, "Trace", System.currentTimeMillis())
+        try {
+            val saved = withContext(NonCancellable + Dispatchers.IO) { exportTraceToDownloads(app, name, data) }
+            lastTrace = saved
+            traceStatus = "Trace saved · ${saved.location}/${saved.name}"
+            GlassesTrace.event("trace exported downloads=true")
+        } catch (failure: Exception) {
+            GlassesTrace.nonFatal("trace export", failure)
+            traceStatus = "Trace kept privately in History ($privateName) · Downloads save failed"
+        }
+    }
+    private var traceStatus: String? = null
 
     fun directory(context: Context) = File(context.filesDir, "captures/" +
         android.net.Uri.encode(ProfileStore.activeProfileId()).replace(".", "_"))
@@ -197,8 +225,10 @@ internal object GlassesCapture {
                     status = "Only public local library movies can be captured"
                     return@launch
                 }
+                // A trace survives glasses unplug/reconnect, minimize and the folder picker:
+                // only frame and video capture need the glasses window.
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
-                    window != null && (target == null || (target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
+                    (target == null || (window != null && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
                     target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode &&
                     swapRevision == StereoModePrefs.swapRevision && swap == swapping()))
                 if (!current()) {
@@ -207,7 +237,7 @@ internal object GlassesCapture {
                 }
                 if (trace) GlassesTrace.startRecording()
                 val start = SystemClock.elapsedRealtime()
-                val clock = CaptureClock()
+                val clock = CaptureClock.forKind(kind)
                 var allocated: Bitmap? = null
                 var count = 0
                 val power = app.getSystemService(PowerManager::class.java)
@@ -289,6 +319,7 @@ internal object GlassesCapture {
                             check(pending.renameTo(File(dir, "$name.txt")))
                         }
                         log(CaptureKind.Trace, CaptureResult.SAVED, "$name.txt")
+                        if (kind == CaptureKind.Trace) exportManualTrace(app, data, name)
                     }
                 }
                 if (target != null) {
@@ -301,7 +332,8 @@ internal object GlassesCapture {
                     log(kind, CaptureResult.SAVED, file.name)
                     preview = file
                 }
-                status = "Saved privately · ${file.name}"
+                status = traceStatus ?: "Saved privately · ${file.name}"
+                traceStatus = null
                 if (autoPublish && target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
                     gallerySettings(app).getBoolean("auto", true) && target === source && target.valid()) {
                     try {

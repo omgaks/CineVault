@@ -109,6 +109,9 @@ class MainActivity : FragmentActivity() {
         // workflow instead of guessing blind. Still calls the real default
         // handler afterward so the OS crash behavior is unchanged.
         installCrashLogger(applicationContext)
+        // Session diagnostics from launch (Settings › You & app › About › Diagnostics).
+        com.sole.cinevault.glasses.GlassesTrace.attach(applicationContext)
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle create restored=${savedInstanceState != null}")
 
         // Cleans up imported subtitle files older than a week — see
         // SubtitleImportEngine.cleanOldCache() for why this exists (that
@@ -203,12 +206,14 @@ class MainActivity : FragmentActivity() {
     private var unlockJob: kotlinx.coroutines.Job? = null
 
     override fun onPause() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle pause")
         unlockJob?.cancel()
         projectedBeforePause = com.sole.cinevault.glasses.PlayerOutput.external != null
         super.onPause()
     }
 
     override fun onResume() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle resume")
         super.onResume()
         val restore = resumeProjection ?: return
         resumeProjection = null
@@ -222,6 +227,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle start")
         super.onStart()
         stallProbe = com.sole.cinevault.glasses.monitorForeground()
     }
@@ -229,7 +235,11 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         stallProbe?.cancel()
         stallProbe = null
-        com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle stop finishing=$isFinishing changingConfig=$isChangingConfigurations")
+        // Photo and video capture end here; a manual trace keeps running until the user stops it.
+        if (com.sole.cinevault.glasses.capture.GlassesCapture.active != com.sole.cinevault.glasses.capture.CaptureKind.Trace) {
+            com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
+        }
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
             resumeProjection = null
             val player = CineVaultPlayerHolder.currentPlayer
@@ -276,6 +286,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle destroy finishing=$isFinishing")
         // FIX: this only ever called .pause() — never .release() or
         // cleared CineVaultPlayerHolder. In the NORMAL teardown path this
         // doesn't actually leak: VideoPlayerScreen.kt's own

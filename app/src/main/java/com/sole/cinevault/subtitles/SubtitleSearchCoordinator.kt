@@ -125,6 +125,9 @@ class SubtitleSearchCoordinator(
             val subDlList = (subDlResult as? SubtitleSearchListResult.Success)?.results.orEmpty()
             val merged = subDlList + openSubsList
             searchUi.searchResults = merged
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "subtitle search openSubtitles=${providerOutcome(openSubsResult).javaClass.simpleName} " +
+                    "subdl=${providerOutcome(subDlResult).javaClass.simpleName} results=${merged.size}")
             searchUi.searchStatus = if (merged.isNotEmpty()) "" else subtitleSearchStatus(
                 providerOutcome(openSubsResult), providerOutcome(subDlResult))
         }

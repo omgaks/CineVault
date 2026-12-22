@@ -1371,6 +1371,10 @@ fun VideoPlayerScreen(
         if (glasses.isActive) SideEffect {
             com.sole.cinevault.glasses.PlayerOutput.panelOpen = panelVisible
         }
+        LaunchedEffect(panelVisible, pictureController.panelOpen, showAudioFxDashboard) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "studio panel=$panelVisible picture=${pictureController.panelOpen} audio=$showAudioFxDashboard glasses=${glasses.isActive}")
+        }
 
         val nodEnabled = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.nodEnabled == true &&
             glasses.isActive && !castBusy && !dlnaOwnsControls

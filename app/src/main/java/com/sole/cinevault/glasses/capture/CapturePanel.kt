@@ -86,6 +86,16 @@ internal fun CapturePanel(connected: Boolean) {
                 }
                 Text(section, style = MaterialTheme.typography.headlineMedium)
                 if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray)
+                state.lastTrace?.let { saved ->
+                    if (state.active == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CaptureAction("Open trace", false) {
+                            if (!openTrace(context, saved, share = false)) state.status = "No app can open text files"
+                        }
+                        CaptureAction("Share trace", false) {
+                            if (!openTrace(context, saved, share = true)) state.status = "No app can share text files"
+                        }
+                    }
+                }
                 if (state.active != null) {
                     FlowRow {
                         if (state.active != CaptureKind.Frame)
@@ -129,6 +139,14 @@ internal fun CapturePanel(connected: Boolean) {
                                     }
                                     Text(if (enabled) "Eligible photos and videos are also visible outside CineVault."
                                         else "Device Gallery off · traces stay private")
+                                    val traceSettings = remember(directory) { traceDownloadsSettings(context) }
+                                    var traceAuto by remember(directory) { mutableStateOf(traceDownloadsEnabled(context)) }
+                                    CaptureAction("Auto-save traces to Downloads", traceAuto) {
+                                        traceAuto = !traceAuto
+                                        traceSettings.edit().putBoolean("auto", traceAuto).apply()
+                                    }
+                                    Text(if (traceAuto) "Stopped traces are also saved as text in Downloads/CineVault/Traces."
+                                        else "Traces stay private in History")
                                 }
                                 if (free && ready) {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +157,7 @@ internal fun CapturePanel(connected: Boolean) {
                                     }
                                     if (selected == null) Text("No compatible hardware AVC recording size detected.")
                                 } else if (free) Text("Start an eligible local SDR movie for frame capture. Protected output is excluded.")
-                                Text("Trace can start before playback and includes pointer and display events. Video excludes Halo and menus. Packed output keeps both eyes. Recording stops on display loss or backgrounding.")
+                                Text("Trace can start before playback, includes the events just before Start and keeps running through minimize and reconnect until Stop (up to 20 minutes). Video excludes Halo and menus. Packed output keeps both eyes. Video stops on display loss or backgrounding.")
                             }
                         }
                     }

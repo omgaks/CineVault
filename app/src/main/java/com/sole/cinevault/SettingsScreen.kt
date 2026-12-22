@@ -58,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import com.sole.cinevault.subtitles.WhisperModelManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -196,17 +197,24 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         selectedGroup = SettingsGroup.Library
+        // WP10 evidence: outcome and counts only, never the folder name or URI.
+        com.sole.cinevault.glasses.GlassesTrace.event("folder picker result=${if (uri == null) "cancelled" else "chosen"} kids=${com.sole.cinevault.profiles.ParentalPolicy.isKids}")
         if (uri != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
             try {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                com.sole.cinevault.glasses.GlassesTrace.event("folder permission persisted")
                 val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name
                     ?.takeIf { it.isNotBlank() } ?: "Folder"
                 addRestrictedFolder(context, name, uri.toString())
                 restrictedFolders = loadRestrictedFolders(context)
-                restrictedFolders.firstOrNull { it.treeUri == uri.toString() }?.let(onFolderGranted)
-            } catch (_: SecurityException) {
+                val added = restrictedFolders.firstOrNull { it.treeUri == uri.toString() }
+                com.sole.cinevault.glasses.GlassesTrace.event("folder saved=${added != null} folders=${restrictedFolders.size} scan=${added != null}")
+                added?.let(onFolderGranted)
+            } catch (failure: SecurityException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
                 Toast.makeText(context, "Read access was not retained. Choose the folder again.", Toast.LENGTH_LONG).show()
-            } catch (_: IllegalArgumentException) {
+            } catch (failure: IllegalArgumentException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
                 Toast.makeText(context, "Choose a folder from a supported storage provider.", Toast.LENGTH_LONG).show()
             }
         }
@@ -604,6 +612,7 @@ fun SettingsScreen(
             TvFocusableSlot(isTelevision = isTelevision, shape = CircleShape, onActivate = { restrictedFolderPicker.launch(null) }) {
                 AddFolderGlowPill {
                     selectedGroup = SettingsGroup.Library
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder picker launch")
                     try {
                         restrictedFolderPicker.launch(null)
                     } catch (_: android.content.ActivityNotFoundException) {
@@ -939,7 +948,7 @@ fun SettingsScreen(
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
                 GlassActionRow(
                     icon = Icons.Filled.Info, iconTint = AccentAbout,
-                    title = "View Crash Log", subtitle = "Copy it or share it with the developer",
+                    title = "Diagnostics", subtitle = "Crash log and session log · view, copy, export or share",
                     action = "OPEN"
                 ) { showCrashLog = true }
             }
@@ -1040,6 +1049,7 @@ fun SettingsScreen(
         // Crash log: Copy and Share keep it open. Clear asks twice.
         if (showCrashLog) {
             var section by remember { mutableStateOf("Crashes") }
+            val scope = rememberCoroutineScope()
             val trace = com.sole.cinevault.glasses.GlassesTrace
             val logText by androidx.compose.runtime.produceState("", section) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1071,7 +1081,7 @@ fun SettingsScreen(
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Crash Log", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(text = "Diagnostics", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         CineCloseButton(onClick = { showCrashLog = false })
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1085,7 +1095,7 @@ fun SettingsScreen(
                     }
                     Box(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         Text(
-                            text = logText.ifBlank { "No crashes logged yet." },
+                            text = logText.ifBlank { if (section == "Crashes") "No crashes logged yet." else "Nothing recorded yet." },
                             color = TextMuted, fontSize = CineType.Caption, lineHeight = 16.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                         )
@@ -1093,16 +1103,39 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     val onCopyClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault Crash Log", logText.ifBlank { "No crashes logged yet." }))
-                        Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
+                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault $section", logText.ifBlank { "Nothing recorded yet." }))
+                        Toast.makeText(context, "$section copied", Toast.LENGTH_SHORT).show()
+                    }
+                    // Saves the visible section as a text file in Downloads/CineVault/Traces.
+                    val onExportClick: () -> Unit = {
+                        val text = logText
+                        if (android.os.Build.VERSION.SDK_INT < 29) {
+                            Toast.makeText(context, "Export needs Android 10 or newer · use Share", Toast.LENGTH_LONG).show()
+                        } else if (text.isBlank()) {
+                            Toast.makeText(context, "Nothing to export yet", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val name = com.sole.cinevault.glasses.capture.traceFileName(
+                                BuildConfig.VERSION_CODE, section, System.currentTimeMillis())
+                            scope.launch {
+                                val message = try {
+                                    val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.sole.cinevault.glasses.capture.exportTraceToDownloads(context.applicationContext, name, text)
+                                    }
+                                    "Saved to ${saved.location} · ${saved.name}"
+                                } catch (failure: Exception) {
+                                    com.sole.cinevault.glasses.GlassesTrace.nonFatal("diagnostics export", failure)
+                                    "Export failed · check free space, or use Share"
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                     val onShareClick = { shareCrashReport(context, logText) }
                     val onClearLogClick = {
                         if (confirmClear) {
                             when (section) {
                                 "Session" -> trace.clear()
-                                "History" -> java.io.File(context.noBackupFilesDir, "display-events")
-                                    .listFiles()?.filter { it.name != "${trace.session}.txt" }?.forEach { it.delete() }
+                                "History" -> trace.clearHistory(context)
                                 else -> clearCrashLog(context)
                             }
                             showCrashLog = false
@@ -1132,6 +1165,9 @@ fun SettingsScreen(
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onCopyClick) {
                             CineButton(text = "Copy", onClick = onCopyClick, style = CineButtonStyle.Secondary)
+                        }
+                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onExportClick) {
+                            CineButton(text = "Export", onClick = onExportClick, style = CineButtonStyle.Secondary)
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onClearLogClick) {
                             CineButton(

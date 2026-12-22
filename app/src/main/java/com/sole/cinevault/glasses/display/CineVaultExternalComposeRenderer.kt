@@ -262,7 +262,7 @@ private class CineVaultExternalPresentation(
                             val display3dActive = GlassesDisplay3d.enabled ||
                                 (GlassesDisplay3d.autoDetect && dualEyeWindow)
                             androidx.compose.runtime.LaunchedEffect(timing, windowSize, display3dActive) {
-                                GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} window=$windowSize dual=$display3dActive")
+                                GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} refresh=${"%.2f".format(java.util.Locale.ROOT, timing.refreshRate)} window=$windowSize dual=$display3dActive")
                             }
                             androidx.compose.runtime.SideEffect {
                                 if (GlassesFilmOwner.isCurrent(generation)) GlassesDisplay3d.wideDetected = dualEyeWindow
@@ -281,6 +281,23 @@ private class CineVaultExternalPresentation(
                                 filmActive = filmActive,
                                 nativeStereoFilm = fullFrameFilm && ExternalPlayerHudState.nativeStereoFilm,
                             )
+                            // WP1 evidence: one line whenever the glasses geometry decision changes, so
+                            // the first correct frame can be compared with any later wrong output.
+                            val eyeSplitNow = eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO && !fullFrameFilm
+                            val stereoCursorNow = fullFrameFilm && eyeOutput.interfaceLayer == GlassesEyeOutput.DUPLICATED_MONO
+                            val controlsNow = ExternalPlayerHudState.controlsVisible
+                            androidx.compose.runtime.LaunchedEffect(display3dActive, filmActive, fullFrameFilm, eyeOutput,
+                                eyeSplitNow, stereoCursorNow, controlsNow, windowSize, ExternalPlayerHudState.fullFrame3d,
+                                ExternalPlayerHudState.nativeStereoFilm) {
+                                GlassesTrace.event(geometryTraceLine(
+                                    windowWidth = windowSize.width, windowHeight = windowSize.height, dual = display3dActive,
+                                    film = filmActive, projected = com.sole.cinevault.glasses.PlayerOutput.external != null,
+                                    packed = ExternalPlayerHudState.fullFrame3d, nativeStereo = ExternalPlayerHudState.nativeStereoFilm,
+                                    fullFrameFilm = fullFrameFilm, video = eyeOutput.video.name, ui = eyeOutput.interfaceLayer.name,
+                                    eyeSplit = eyeSplitNow, stereoCursor = stereoCursorNow, controls = controlsNow,
+                                    scale = if (filmActive) GlassesScreenSizePolicy.effective(GlassesScreenSize.scale, fullFrameFilm)
+                                        else GlassesScreenSize.scale))
+                            }
                             // Both native stereo and GPU-duplicated mono require a full video surface.
                             // Browsing retains the existing interface eye duplication.
                             // Everything (the app, the film, the calibration card) lives INSIDE
@@ -408,7 +425,8 @@ private class CineVaultExternalPresentation(
     private fun detachCapture() {
         val capture = com.sole.cinevault.glasses.capture.GlassesCapture
         if (capture.window === window) {
-            capture.stop("window stopped")
+            // A manual trace keeps recording through window changes; it needs no surface.
+            if (capture.active != com.sole.cinevault.glasses.capture.CaptureKind.Trace) capture.stop("window stopped")
             capture.window = null
         }
     }
@@ -444,4 +462,20 @@ private class CineVaultExternalPresentation(
             viewModelStore.clear()
         }
     }
+}
+
+/**
+ * One privacy-safe line describing how the glasses window is laid out right now: window size,
+ * per-eye viewport width, and which content is drawn once, per eye, or duplicated.
+ */
+internal fun geometryTraceLine(
+    windowWidth: Int, windowHeight: Int, dual: Boolean, film: Boolean, projected: Boolean, packed: Boolean,
+    nativeStereo: Boolean, fullFrameFilm: Boolean, video: String, ui: String, eyeSplit: Boolean,
+    stereoCursor: Boolean, controls: Boolean, scale: Float,
+): String {
+    val eyeWidth = if (dual) windowWidth / 2 else windowWidth
+    return "geometry window=${windowWidth}x$windowHeight eye=${eyeWidth}x$windowHeight dual=$dual film=$film " +
+        "projected=$projected packed=$packed nativeStereo=$nativeStereo fullFrameFilm=$fullFrameFilm " +
+        "video=$video ui=$ui uiDuplicated=$eyeSplit haloPerEye=$stereoCursor controls=$controls " +
+        "scale=${"%.2f".format(java.util.Locale.ROOT, scale)}"
 }

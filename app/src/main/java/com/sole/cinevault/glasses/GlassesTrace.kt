@@ -10,6 +10,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 internal class DiagnosticBuffer(private val limit: Int = 250) {
+    /** The newest [count] lines, oldest first. */
+    @Synchronized fun tail(count: Int): List<String> = entries.toList().takeLast(count)
     private val entries = ArrayDeque<String>()
     @Synchronized fun append(line: String) {
         if (entries.size == limit) entries.removeFirst()
@@ -19,13 +21,26 @@ internal class DiagnosticBuffer(private val limit: Int = 250) {
     @Synchronized fun clear() = entries.clear()
 }
 
-/** Only fixed event vocabulary, opaque IDs, dimensions and counters. Never pass media names,
+/**
+ * App-wide session diagnostics (the name predates its use outside glasses mode). A bounded
+ * rolling log from app start, persisted privately for the last few sessions, plus the manual
+ * Record Trace buffer, which also carries the events just before Start.
+ *
+ * Only fixed event vocabulary, opaque IDs, dimensions and counters. Never pass media names,
  * URLs, exception messages, device display names, pairing payloads or subtitle text here. */
 internal object GlassesTrace {
+    /** Session lines kept in memory and in each persisted session file. */
+    const val SESSION_LINES = 600
+    /** Upper bound for one manual trace (about 2 MB at the 512-character line cap). */
+    const val TRACE_LINES = 4000
+    /** Session lines copied into a manual trace so it shows what led up to Start. */
+    const val PRE_ROLL_LINES = 150
+    val privateTestBuild get() = BuildConfig.APPLICATION_ID.endsWith(".test") ||
+        BuildConfig.BUILD_CHANNEL == "Private test"
     val session = UUID.randomUUID().toString().take(8)
     val build get() = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} ${BuildConfig.BUILD_SHA} " +
         "${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT} session=$session"
-    private val buffer = DiagnosticBuffer()
+    private val buffer = DiagnosticBuffer(SESSION_LINES)
     private val updates = Channel<File>(Channel.CONFLATED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var directory: File? = null
@@ -63,6 +78,25 @@ internal object GlassesTrace {
         directory?.let { updates.trySend(it) }
     }
 
+    /** Deletes the persisted earlier sessions (Settings › About › History › Clear). */
+    fun clearHistory(context: Context) {
+        scope.launch {
+            File(context.applicationContext.noBackupFilesDir, "display-events").listFiles()
+                ?.filter { it.name != "$session.txt" }?.forEach { it.delete() }
+        }
+    }
+
+    /** Called once from app start so the session log is saved from launch, not first glasses use. */
+    fun attach(context: Context) {
+        if (directory != null) return
+        log(context, "app start channel=${BuildConfig.BUILD_CHANNEL}")
+    }
+
+    /** A handled failure: where it happened and the exception type only, never its message. */
+    fun nonFatal(where: String, failure: Throwable) {
+        event("non-fatal where=$where type=${failure.javaClass.simpleName}")
+    }
+
     @Volatile private var paused = false
     val collecting get() = recording != null && !paused
     private var lastPoint = 0L
@@ -81,7 +115,9 @@ internal object GlassesTrace {
     fun startRecording() {
         paused = false
         started = android.os.SystemClock.elapsedRealtime()
-        recording = DiagnosticBuffer(1200)
+        recording = DiagnosticBuffer(TRACE_LINES).also { trace ->
+            preRoll(buffer.tail(PRE_ROLL_LINES)).forEach(trace::append)
+        }
         event("trace started")
     }
     fun finishRecording(): String {
@@ -105,3 +141,8 @@ internal object GlassesTrace {
         directory?.let { updates.trySend(it) }
     }
 }
+
+/** Session lines placed ahead of a manual trace, marked so they are not read as recorded. */
+internal fun preRoll(lines: List<String>): List<String> =
+    if (lines.isEmpty()) emptyList() else listOf("--- before trace start (${lines.size} session events) ---") +
+        lines.map { "[before] $it" } + "--- trace ---"

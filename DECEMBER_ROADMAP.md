@@ -383,3 +383,24 @@ b7 = `14f3763` plus a workflow-only pin; b6 = `14e88e1`. Owner decisions (22 Dec
 - **WP8 "Look at the film" discoverability (implemented):** Picture Studio's title row shows one quiet status line while Auto is in use: off (with where the switch lives), waiting for 10 s of smooth playback, analysing, result with confidence (or "remembered" for a cached result), no clear answer, or skipped with its reason. A spinner shows only while it is working. The switch stays off by default and analysis behaviour is unchanged. Tests: `PictureVisualStatusTest`.
 - **WP9 Reference artwork (root cause identified: G-b7-2; implemented):** the b7 test library had no poster URLs because no TMDB key was present, so the small muted fallback icon showed. The genuine no-artwork case now uses a clearer film mark, and the picture trace records `picture reference artwork=` (true or false only). Cached-only loading is unchanged.
 - **WP12 Subtitle providers (implemented):** the search status now separates a missing key, a refused key (401/403, including OpenSubtitles "you cannot consume this service"), a busy provider (429), a server error or unreachable provider, and a genuine no-result, described per provider. Provider response bodies are no longer written to the Android log. Tests: `SubtitleProviderStatusTest`. The protected and HDR playback messages are not changed in this batch.
+
+### Session diagnostics and automatic trace export (owner package, 22 Dec)
+- **What b7 already had (verified in code):** a rolling session log (250 lines, saved privately only after the first glasses event), shown under Settings › You & app › About › **View Crash Log** › **Session** and **History**, with Copy, Share and Clear. Capture Studio's Record Trace kept traces privately in Capture Studio › History and Gallery. It stopped after 90 s, on backgrounding, or on display loss, and nothing went to Downloads. The owner could not find these, because the entry was labelled only as a crash log.
+- **Now:**
+  - The session log starts and is saved from app launch: 600 lines, the last few sessions kept in `noBackupFilesDir`, excluded from backup.
+  - The About entry is renamed **Diagnostics** (crash log and session log), with View, Copy, **Export** (to Downloads/CineVault/Traces), Share and Clear for Crashes, Session and History.
+  - A manual Record Trace carries the last 150 session events before Start (marked `[before]`). It keeps running through minimize, the folder picker and glasses unplug or reconnect until Stop, bounded at 20 minutes and 4,000 lines. Photo and video capture limits are unchanged.
+  - On Stop, the trace stays in History and is also written through MediaStore Downloads, with no storage permission, as `Downloads/CineVault/Traces/CineVault_b<build>_Trace_<yyyyMMdd_HHmmss>.txt`. Capture Studio confirms the filename and location and offers **Open trace** and **Share trace**. A failed export keeps the private copy and says so.
+  - Auto-save to Downloads is on by default only for private test builds (test application ID, or the Private test channel), with a switch in Capture Studio. Android 9 and older keep the private copy only. Background session logs are never auto-exported.
+- **Coverage added:**
+  - lifecycle create, start, resume, pause, stop and destroy;
+  - display refresh rate alongside mode and timing;
+  - **WP1 geometry**: one line whenever the glasses layout decision changes (window, per-eye size, dual, film, projected, packed, native stereo, video and UI eye output, UI duplication, Halo per eye, controls, scale), plus first frame, decoded or effect output size changes and surface layout (mode, packed, mask, resize, scale, surface size);
+  - Studio panel visibility;
+  - Audio Studio enable, reset all and locked-section scroll forwarding;
+  - folder picker launch, result, permission, save and scan (counts only);
+  - subtitle provider outcomes;
+  - non-fatal errors as type and location only.
+
+  The header carries build number, source SHA, device model and Android version. No names, paths, URLs, credentials, exception messages or frames.
+- Tests: `TraceExportTest`, `GeometryTraceLineTest`.

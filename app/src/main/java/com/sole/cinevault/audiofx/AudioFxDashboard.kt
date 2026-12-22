@@ -564,6 +564,7 @@ private fun Modifier.lockedControlsKeepScrolling(
                             change.previousPosition.y, change.position.y)
                         when {
                             change.pressed && !change.previousPressed -> {
+                                com.sole.cinevault.glasses.GlassesTrace.event("audio locked section scroll forwarded")
                                 tracker.resetTracking()
                                 tracker.addPosition(change.uptimeMillis, change.position)
                             }
