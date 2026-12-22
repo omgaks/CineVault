@@ -571,7 +571,7 @@ object OpenSubtitlesClient {
             Log.d(TAG, "Search response code: ${response.code} for \"$searchName\"")
 
             if (!response.isSuccessful || body.isBlank()) {
-                Log.w(TAG, "Search request failed. code=${response.code} body=${body.take(500)}")
+                Log.w(TAG, "Search request failed. code=${response.code}")
                 val detail = extractApiMessage(body) ?: "HTTP ${response.code}"
                 return SearchAttemptResult.HttpError(response.code, detail)
             }
@@ -627,7 +627,7 @@ object OpenSubtitlesClient {
             Log.d(TAG, "Download response code: ${response.code}")
 
             if (!response.isSuccessful || body.isBlank()) {
-                Log.w(TAG, "Download-link request failed. code=${response.code} body=${body.take(500)}")
+                Log.w(TAG, "Download-link request failed. code=${response.code}")
                 if (response.code == 406) {
                     Log.w(TAG, "OpenSubtitles daily download quota exceeded (HTTP 406).")
                     return DownloadLinkResult.QuotaExhausted
