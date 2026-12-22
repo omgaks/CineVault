@@ -45,8 +45,12 @@ internal class AppGlassesSession(
         audioOpen = true
     }
 
+    /**
+     * Capture opens on the tablet only. It no longer closes the Studio open in the glasses
+     * (b9 031057 lines 73-79: Studio closed ~1.5 s before every Full capture), so that Studio
+     * is what the screenshot shows. The tablet's own Output sheet still closes.
+     */
     fun openCapture() {
-        closePlayerPanels?.invoke()
         audioOpen = false
         panelRevision++
         com.sole.cinevault.glasses.capture.GlassesCapture.open = true

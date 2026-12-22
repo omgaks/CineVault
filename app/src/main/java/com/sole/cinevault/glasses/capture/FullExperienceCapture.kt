@@ -71,6 +71,13 @@ internal class FullFrameCompositor {
     /** "alpha" or "key", reported once per capture so the trace shows which path was used. */
     var method: String? = null
         private set
+    /**
+     * Why the film layer is or isn't in the last frame: "drawn", "excluded" (protected or
+     * ineligible), "no film view", "film not in this window", or "copy failed <code>". b9
+     * Full captures 1000247524/27 had black film areas with no way to tell which.
+     */
+    var filmStatus: String = "not captured"
+        private set
 
     /** Main-thread snapshot of where the film sits in the window. */
     data class Layout(val windowWidth: Int, val windowHeight: Int, val movie: Rect?)
@@ -124,9 +131,12 @@ internal class FullFrameCompositor {
         canvas.drawColor(Color.BLACK)
         val movieRect = layout.movie
         var filmDrawn = false
+        filmStatus = filmLayerStatus(includeFilm, film != null, movieRect != null, null)
         if (includeFilm && film != null && movieRect != null) {
             val source = buffer(movieFrame, movieRect.width(), movieRect.height()).also { movieFrame = it }
-            if (copyFilm(film, source) == PixelCopy.SUCCESS) {
+            val result = copyFilm(film, source)
+            filmStatus = filmLayerStatus(true, true, true, result)
+            if (result == PixelCopy.SUCCESS) {
                 canvas.drawBitmap(source, null, movieRect, paint)
                 filmDrawn = true
             }
@@ -196,4 +206,14 @@ internal fun fitInside(region: CaptureRegion, width: Int, height: Int): CaptureR
     val left = (width - w) / 2
     val top = (height - h) / 2
     return CaptureRegion(left, top, left + w, top + h)
+}
+
+/** Plain reason for the film layer's state in a Full capture, for the trace and the status line. */
+internal fun filmLayerStatus(included: Boolean, hasFilmView: Boolean, inWindow: Boolean, copyResult: Int?): String = when {
+    !included -> "excluded"
+    !hasFilmView -> "no film view"
+    !inWindow -> "film not in this window"
+    copyResult == null -> "pending"
+    copyResult == 0 -> "drawn"
+    else -> "copy failed $copyResult"
 }

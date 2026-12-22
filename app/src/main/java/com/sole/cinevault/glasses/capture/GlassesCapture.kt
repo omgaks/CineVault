@@ -439,7 +439,7 @@ internal object GlassesCapture {
                     }
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
-                    compositor?.method?.let { GlassesTrace.event("capture full composite=$it") }
+                    compositor?.let { GlassesTrace.event("capture full composite=${it.method ?: "none"} film=${it.filmStatus}") }
                     compositor?.release()
                     val end = if (interrupted || (!stopping && !current())) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
                     if (started && kind == CaptureKind.Clip) log(kind, end)
@@ -464,7 +464,9 @@ internal object GlassesCapture {
                     log(kind, CaptureResult.SAVED, file.name)
                     preview = file
                 }
-                status = traceStatus ?: "Saved privately · ${file.name}"
+                // Say plainly when a Full capture holds the interface but not the film.
+                val filmNote = compositor?.filmStatus?.takeIf { it != "drawn" }?.let { " · film layer $it" }.orEmpty()
+                status = traceStatus ?: "Saved privately · ${file.name}$filmNote"
                 traceStatus = null
                 if (autoPublish && !interrupted && Build.VERSION.SDK_INT >= 29 &&
                     gallerySettings(app).getBoolean("auto", true) && target === source &&
