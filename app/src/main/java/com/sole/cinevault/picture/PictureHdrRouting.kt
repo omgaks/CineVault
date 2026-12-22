@@ -103,6 +103,7 @@ object PictureHdrRouting {
     }
 }
 
+@OptIn(UnstableApi::class)
 internal fun hdrKindLabel(dolbyVision: Boolean, transfer: Int?): String = when {
     dolbyVision -> "Dolby Vision"
     transfer == C.COLOR_TRANSFER_HLG -> "HLG"
