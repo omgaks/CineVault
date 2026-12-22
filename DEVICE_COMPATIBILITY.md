@@ -47,3 +47,10 @@ Android low-RAM status, up to 2 GiB RAM or a heap class up to 128 MiB selects sm
 - [ ] Test all four sharing choices on Wi-Fi and offline hotspot. Reject wrong peer, secret items, kids profile, empty scope, grant expiry and revoked ranges. Interrupt Wi-Fi, retry, verify a single audible player, poster focus and local resume.
 - [ ] During a 30-minute 1080p session inspect `adb shell dumpsys meminfo com.sole.cinevault`, stalls, thermal throttling and decoder changes. Repeat after seek, background, process recreation and exit. Test 4K and HDR only on supported outputs.
 - [ ] Repeat b2 corrective checklist, Cinema Void, reconnect, Capture History and Gallery, Cast on a supported device, DLNA, Trakt and NFO. Record failures by exact SHA, OS, ABI and codec without private paths.
+
+## Diagnostics and capture boundaries (post-b7)
+
+- **Trace export to Downloads/CineVault/Traces** uses MediaStore Downloads and needs Android 10 (API 29) or newer. Older devices keep the private copy in Capture Studio History. No storage permission is requested.
+- **Full experience capture** needs Android 8 (API 26) or newer, because it relies on PixelCopy of a window. Whether a device's window copy keeps the film area transparent varies; the trace records `capture full composite=alpha|key`.
+- Protected (DRM), HDR, remote and non-local films are never copied in any capture view.
+- **RayNeo Air 4 Pro (XRGF39, firmware 20260110):** dual-eye output is detected from Android geometry (3840 × 1080 in 3D). Entering 3D uses the glasses' button combination. No vendor control API is used (see RAYNEO_FEASIBILITY.md).

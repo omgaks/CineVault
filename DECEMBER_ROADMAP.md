@@ -436,3 +436,8 @@ b7 = `14f3763` plus a workflow-only pin; b6 = `14e88e1`. Owner decisions (22 Dec
   - **Errors:** all player errors were already traced (code and cause types). DRM errors (6000–6008) and picture-processing failures (7000/7001) previously fell through to the raw exception text. They now say why, and for effects, what to do.
   - **Open:** sound-only HDR and the black screens on Weapon and Transformers need the b8 trace (first frame, output size, route and error lines) to tell decoder, surface and route failures apart. Not claimed fixed.
   - Tests: `PlaybackErrorFormattingTest`.
+
+### Phase D and documentation (22 Dec)
+- RAYNEO_FEASIBILITY.md gains a post-b7 section for XRGF39 firmware 20260110: no public changelog was found; RayNeo documents a two-button 3D switch and its companion app; retail specifications give 3840×1080 3D at 60–120 Hz; no public Air 4 Pro control API exists (RayNeo SDKs target the X3 Pro). It also adds the read-only evidence guide and the capability table. No hardware commands were sent.
+- TEST_CREDENTIALS_SETUP.md: the four provider accounts, credential types, the restrictions each provider actually supports (none offer app restrictions; separation and private delivery are the protection), and the `TEST_TMDB_TOKEN`, `TEST_OMDB_API_KEY`, `TEST_OPENSUB_API_KEY`, `TEST_SUBDL_API_KEY` and optional `TEST_FANART_API_KEY` secrets. Production secrets are untouched.
+- GLASSES_ACCEPTANCE.md: post-b7 checklist P-1…P-15 (all unchecked). DEVICE_COMPATIBILITY.md: diagnostics and capture boundaries. AGENTS.md: permanent diagnostics, capture and test-credential rules.

@@ -227,3 +227,25 @@ Record the installed commit, Android version, device, route and display mode. Ke
 5. Settings / Library / Add Folder. Cancel via Back, then grant a tree with a 10-second clip, rotate, reopen and restart. Confirm retained permission, immediate Library listing, no duplicate or missing prior entries. Test a denied grant and removed provider.
 6. Weapon showed a connection notice. Transformers reported protected playback. Compare actual format, DRM signalling, HDR and unknown transfer with a known SDR control. Check no forced conversion or protected capture.
 7. Capture Studio in both modes. Check eligible screenshots and stopped recordings once each in private Gallery, History and Android Gallery with auto-save on. Turn it off and confirm private-only retention. Stop a trace and check private storage only. Test insufficient storage, interruption, restricted folders, Secret and Kids profiles. Inspect after restart. Never share raw diagnostic files without reviewing them.
+
+## Post-b7 corrective candidate · 22 December 2026 · all unchecked
+
+Statuses follow the assignment vocabulary. Nothing below is physically accepted yet.
+
+| ID | Check (glasses connected unless stated) | Status |
+|---|---|---|
+| P-1 | WP1: start Record Trace, open a native SBS film in hardware 3D, wait for any split, show and hide the controls, take Full experience › Packed 3D, stop and share the trace | Investigating (no geometry change made) |
+| P-2 | Minimize during a film: playback pauses, the glasses keep CineVault (not the tablet), the tablet stays usable, and returning shows no library flash | Implemented, physical pending |
+| P-3 | Fully close CineVault: the glasses return to normal mirroring and hardware stereo is not changed by CineVault | Implemented, physical pending |
+| P-4 | Settings › Library › Select folders › Add Folder in glasses mode: the folder appears at once and scanning starts | Implemented, physical pending |
+| P-5 | The same as P-4 with the glasses unplugged | Owner retest pending |
+| P-6 | Settings returns to the last section after the picker, navigation and minimize | Implemented, physical pending |
+| P-7 | Audio Studio: Reset All, then scroll (also with Enabled off) | Implemented, physical pending |
+| P-8 | Controls hide after 9 s on the glasses; pad use restarts the timer; open Studios keep them | Implemented, physical pending |
+| P-9 | Visualizers: bars move across the width and use the height; Rainfall visible; silence dark | Implemented, physical pending |
+| P-10 | Picture Studio: the "Look at the film" status line in each state; artwork or the clear film mark | Implemented, physical pending |
+| P-11 | Classification on b8 with test service keys: Avengers Film, Alita Film, Mononoke Anime, Promare Anime, Spider-Verse Animation | Physical pending (needs keys) |
+| P-12 | Subtitle search messages per provider | Implemented, physical pending |
+| P-13 | Stop a trace: the file appears in Downloads/CineVault/Traces; Open and Share work; the History copy remains | Implemented, physical pending |
+| P-14 | Full experience screenshot and video, in 2D and in 3D (Packed, Left, Right): controls, Studios, Halo and subtitles included; Clean movie unchanged; Gallery and History entries | Implemented, physical pending |
+| P-15 | Capture regression: automatic 2D/3D screenshots and video to the Gallery, History and private Gallery after restart | Regression check pending |

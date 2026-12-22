@@ -108,3 +108,10 @@ Keep [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) current alongside INTEGRATION.md
 Continue [DECEMBER_ROADMAP.md](DECEMBER_ROADMAP.md) as the single register. Original findings use G-, follow-up findings use F- and receiver hardening uses R-. Capture Studio's metallic tablet design is approved. Keep Gallery for files and History for bounded private events. Audio preferences are requests. Separate Android system-route observation, actual decoder evidence and remote ownership. Never log device names, URLs, paths or grants in route events. Keep playback, sender and Presentation lifetimes separate.
 
 Use the consolidated G-, F- and R- IDs in DECEMBER_ROADMAP.md when reporting device evidence. History is private capture activity. Gallery contains saved media.
+
+### Diagnostics, capture and test credentials (permanent, 22 Dec 2026)
+- One diagnostics system: `GlassesTrace`, app-wide despite its name. Bounded session log from launch, the manual Record Trace with pre-roll, and Settings › Diagnostics. Extend it; never add a parallel logger. Fixed vocabulary only: no titles, paths, URLs, device names, credentials, exception messages or frames. Non-fatal errors record type and location.
+- Only manually recorded traces may be auto-exported to Downloads/CineVault/Traces (MediaStore, no storage permission, default on for private test builds only). Background session logs are never exported automatically.
+- Capture Studio has one pipeline with two views: Clean movie and Full experience (packed, left or right in hardware 3D). Never copy DRM, HDR, remote or non-local film pixels, secure windows, Kids profiles or tablet content. Describe captures as the digital output, not the optical view.
+- Do not change native 3D geometry without device trace evidence comparing the first correct frame with the later wrong output.
+- Private test builds read only `TEST_`-prefixed secrets (see TEST_CREDENTIALS_SETUP.md). Production secrets are read only by the production workflow. Never print secret values; deliver test APKs privately and encrypted.
