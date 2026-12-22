@@ -36,20 +36,20 @@ class PackedEyeGeometryTest {
     @Test fun b8DefectIsReproducedByTheOldSourceShapedOutput() {
         // b8: half-SBS 1920x800 film; the pass returned its input size.
         val eye = leftEyeOnSurface(1920, 800, filmAspect = 2.4f)
-        assertEquals(624, eye[0], 2)   // screenshot: picture starts at x 624
-        assertEquals(140, eye[1], 2)   // and y 140
-        assertEquals(1296, eye[2], 2)  // each eye only 1296 wide, against the seam
-        assertEquals(800, eye[3], 2)
+        assertEquals(624f, eye[0].toFloat(), 2f)   // screenshot: picture starts at x 624
+        assertEquals(140f, eye[1].toFloat(), 2f)   // and y 140
+        assertEquals(1296f, eye[2].toFloat(), 2f)  // each eye only 1296 wide, against the seam
+        assertEquals(800f, eye[3].toFloat(), 2f)
     }
 
     @Test fun surfaceShapedOutputFillsEachEyeAt2point4() {
         val (w, h) = PackedEyeGeometry.packedOutputSize(800, surfaceEyeAspect)
         assertEquals(2844 to 800, w to h)
         val eye = leftEyeOnSurface(w, h, filmAspect = 2.4f)
-        assertEquals(0, eye[0], 2)
-        assertEquals(140, eye[1], 2)
-        assertEquals(1920, eye[2], 2)
-        assertEquals(800, eye[3], 2)
+        assertEquals(0f, eye[0].toFloat(), 2f)
+        assertEquals(140f, eye[1].toFloat(), 2f)
+        assertEquals(1920f, eye[2].toFloat(), 2f)
+        assertEquals(800f, eye[3].toFloat(), 2f)
     }
 
     @Test fun expectedRectsCentreEachEyeInItsOwnHalf() {
