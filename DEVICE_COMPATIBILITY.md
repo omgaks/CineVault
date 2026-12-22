@@ -56,3 +56,5 @@ Android low-RAM status, up to 2 GiB RAM or a heap class up to 128 MiB selects sm
 - **RayNeo Air 4 Pro (XRGF39, firmware 20260110):** dual-eye output is detected from Android geometry (3840 × 1080 in 3D). Entering 3D uses the glasses' button combination. No vendor control API is used (see RAYNEO_FEASIBILITY.md).
 - **Audio route names:** some devices report a SoC node as the HDMI/USB-C display output name (Xiaomi 2410CRP4CI with RayNeo: "soc:qcom,msm-ext-…"). CineVault shows a plain description and keeps the raw name in diagnostics. Precise route type needs Android 14 (API 34); older versions fall back to name rules.
 - **HDR in glasses 3D:** HDR10, HLG and Dolby Vision are not copied to both eyes. Playback pauses with a notice. Live HDR→SDR tone-mapping is not enabled on any device until verified.
+- **Actual audio device:** the pill reads Android's media routing (Android 13+). On older versions it falls back to the selected route name, which may not be where sound plays.
+- **Halo long-press:** the Halo pointer drifts while held, so hold gestures are unreliable in the glasses; tap equivalents are provided where removal needs it.

@@ -256,3 +256,11 @@ Statuses follow the assignment vocabulary. Nothing below is physically accepted 
 | P-20 | Sub Deck › delete a subtitle: confirmation on top, Cancel and Delete respond; windows open in place | Implemented, physical pending |
 | P-21 | Unplug in 3D during a film, replug: if the glasses return in 2D the prompt appears; 3D via the glasses clears it | Implemented, physical pending |
 | P-22 | Age of Ultron at 2:16:50: playback continues past the damaged spot or stops with the damaged-file message; never marked watched | Implemented, physical pending |
+| B10-1 | DV film in hardware 3D: controls and timeline per eye, one notice, one pause, position kept; glasses to 2D: notice clears, no "return to 3D" prompt; Play resumes only on request | Implemented, physical pending |
+| B10-2 | Flash/beep test clip in tablet 2D, glasses 2D, native SBS, Picture on/off, Audio FX on/off, capture on/off: note audio lead/lag; export trace (`av sync` lines) | Diagnostics, physical pending |
+| B10-3 | Details screen 2D→3D→2D visible, minimized, reopened; trace `presentation display changed … matches=` | Diagnostics, physical pending |
+| B10-4 | Audio pill matches where sound is heard: tablet speaker, glasses, Bluetooth, wired | Implemented, physical pending |
+| B10-5 | Picture / Quick Connect / Audio / Subtitle Master / Speed open in glasses, tap Capture on tablet: Studio stays open and is in the screenshot; status names any missing film layer | Implemented, physical pending |
+| B10-6 | Mononoke, Spider-Verse, Promare, Ultron with trace started first: `picture visual scheduled/not started … classifier=3`; Look again once | Implemented, physical pending |
+| B10-7 | Promare at 02:07: if it stalls, trace has `buffering start/stuck/end` | Diagnostics, physical pending |
+| B10-8 | Glasses 3D: tap a disposable folder with Halo → confirmation → Remove; files untouched | Implemented, physical pending |
