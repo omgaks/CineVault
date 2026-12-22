@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -69,6 +70,16 @@ class PictureEnhanceController(
     /** Short status while the experimental visual check runs, for the Studio's reference row. */
     var visualStatus by mutableStateOf<com.sole.cinevault.picture.visual.PictureVisualStatus?>(null)
         internal set
+    /** Owner-requested fresh look at the current film: bumps once per title per session. */
+    var reanalyseRequest by mutableIntStateOf(0)
+        private set
+    private val reanalysed = mutableSetOf<String>()
+    fun canReanalyse(path: String) = path !in reanalysed
+    fun requestReanalysis(path: String) {
+        if (!reanalysed.add(path)) return
+        com.sole.cinevault.glasses.GlassesTrace.event("picture visual reanalyse requested")
+        reanalyseRequest++
+    }
     /** The title the Studio is tuning, for its compact reference row. */
     var reference by mutableStateOf<PictureReference?>(null)
         private set
@@ -77,6 +88,8 @@ class PictureEnhanceController(
         private set
 
     fun isCurrentTitle(path: String) = path == currentPath
+    /** The title being tuned, or null before one is bound. */
+    val titlePath: String? get() = currentPath.ifEmpty { null }
 
     /** Playback is showing strain (dropped frames or a reduced performance plan): background work should stop. */
     val playbackUnderPressure: Boolean

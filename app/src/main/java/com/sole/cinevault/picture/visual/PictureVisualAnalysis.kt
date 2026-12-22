@@ -123,7 +123,9 @@ object PictureVisualAnalysis {
             if (times.isEmpty()) return VisualOutcome.Skipped("clip too short")
             val frames = source.frames(times, FRAME_WIDTH, identity.layout, mayContinue)
             if (frames.size < PictureVisualThresholds.MIN_ACCEPTED) {
-                return VisualOutcome.Skipped(if (frames.isEmpty()) "no frames read" else "stopped early")
+                com.sole.cinevault.glasses.GlassesTrace.event(
+                    "picture visual frames classifier=$CLASSIFIER_VERSION read=${frames.size} of=${times.size} needed=${PictureVisualThresholds.MIN_ACCEPTED}")
+                return VisualOutcome.Skipped(if (frames.isEmpty()) "no frames read" else "stopped early (${frames.size} of ${times.size} frames)")
             }
             val verdict = withContext(Dispatchers.Default) {
                 val readings = frames.map { PictureFrameAnalyzer.read(it, identity.layout) }
@@ -183,6 +185,11 @@ object PictureVisualCache {
     }
 
     private fun savedAt(text: String): Long = text.substringAfterLast('|').toLongOrNull() ?: 0L
+
+    /** Drops one film's remembered result so the next run looks again. */
+    fun forget(context: Context, identity: VisualIdentity) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key(identity)).apply()
+    }
 
     fun load(context: Context, identity: VisualIdentity): VisualVerdict? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(identity), null)?.let(::decode)

@@ -191,7 +191,15 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                         CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    val path = controller.titlePath
+                    if (!status.busy && status !is com.sole.cinevault.picture.visual.PictureVisualStatus.Off &&
+                        path != null && controller.canReanalyse(path)) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("Look again", color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { controller.requestReanalysis(path) })
+                    }
                 }
             }
         }

@@ -55,9 +55,14 @@ fun PictureVisualAnalysisEffect(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val auto = controller.settings.content == PictureContent.AUTO
     val enhancementOn = controller.settings.preset != PicturePreset.OFF
-    LaunchedEffect(controller, path, auto, enhancementOn) {
+    val reanalyse = controller.reanalyseRequest
+    LaunchedEffect(controller, path, auto, enhancementOn, reanalyse) {
         controller.visualStatus = null
         val gateOn = withContext(Dispatchers.IO) { PictureVisualGate.isEnabled(context) }
+        // B10-06: b9 traces had no visual lines at all; every not-started case now says why.
+        val notStarted = visualNotStartedReason(auto, enhancementOn, gateOn)
+        GlassesTrace.event("picture visual ${notStarted?.let { "not started reason=\"$it\"" } ?: "scheduled"} " +
+            "classifier=${PictureVisualAnalysis.CLASSIFIER_VERSION} reanalyse=${reanalyse > 0}")
         if (!auto || !enhancementOn) return@LaunchedEffect
         if (!gateOn) {
             // Discoverability only: Auto is in use, so say where the experimental check lives.
@@ -104,7 +109,15 @@ fun PictureVisualAnalysisEffect(
             delay(250L)
             waitedForDuration += 250L
         }
-        if (player.duration > 0L) {
+        val freshLook = reanalyse > 0 && !controller.canReanalyse(path)
+        if (freshLook && player.duration > 0L) {
+            val forgetLayout = layoutNow()
+            val forgetDuration = player.duration
+            withContext(Dispatchers.IO) {
+                PictureVisualCache.forget(context, VisualIdentity.read(context, path, forgetLayout, forgetDuration))
+            }
+        }
+        if (player.duration > 0L && !freshLook) {
             // Player state is read here on the main thread; only file and cache work moves off it.
             val earlyLayout = layoutNow()
             val earlyDuration = player.duration
@@ -203,4 +216,12 @@ private fun devicePressure(context: Context): String? {
     val memory = ActivityManager.MemoryInfo()
     activity.getMemoryInfo(memory)
     return if (memory.lowMemory) "low memory" else null
+}
+
+/** Why the visual check won't start for this title, or null when it is scheduled. */
+internal fun visualNotStartedReason(auto: Boolean, enhancementOn: Boolean, gateOn: Boolean): String? = when {
+    !auto -> "content is chosen manually"
+    !enhancementOn -> "Picture enhancement is off"
+    !gateOn -> "experimental switch is off"
+    else -> null
 }
