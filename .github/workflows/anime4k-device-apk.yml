@@ -98,8 +98,9 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           for arch in universal; do
             export ORG_GRADLE_PROJECT_cinevaultArch="$arch"
-            if ! bash gradlew :app:assembleDebug --no-daemon --no-build-cache > "$RUNNER_TEMP/gradle-private.log" 2>&1; then
+            if ! bash gradlew :app:assembleDebug --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" --no-daemon --no-build-cache > "$RUNNER_TEMP/gradle-private.log" 2>&1; then
               echo "Private compilation failed. Raw logs withheld."
+              grep -E '^> Task |^e: file:|^Execution failed for task|^> |^FAILURE:|^Caused by:|^Gradle build daemon disappeared' "$RUNNER_TEMP/gradle-private.log" | tail -25 | cut -c1-230 || true
               exit 1
             fi
             dir=app/build/outputs/apk/debug
