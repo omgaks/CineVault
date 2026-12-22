@@ -10,6 +10,24 @@ internal fun resumeCheckpoint(position: Long, ended: Boolean, stream: Boolean): 
 internal fun invalidVarint(error: Throwable?): Boolean = generateSequence(error) { it.cause }
     .take(8).any { it.message?.contains("No valid varint length mask found", ignoreCase = true) == true }
 
+/**
+ * Bounded recovery for a damaged Matroska element: resume a little past it, then further, then
+ * stop. Never past the last few seconds of a known duration: a damaged tail is reported, not
+ * treated as the end of the film (b8 Age of Ultron failed at 2:16:50 and again at the very end).
+ */
+internal fun containerSkipTarget(position: Long, duration: Long, attempt: Int): Long? {
+    val step = when (attempt) { 0 -> 3_000L; 1 -> 15_000L; else -> return null }
+    val target = position.coerceAtLeast(0L) + step
+    if (duration > 0 && target >= duration - 5_000L) return null
+    return target
+}
+
+/** Error text for diagnostics: no paths, URIs or file names. */
+internal fun sanitizedCause(text: String?): String? = text
+    ?.replace(Regex("""(content|file|https?|smb|sftp)://\S+"""), "<uri>")
+    ?.replace(Regex("""/(storage|sdcard|data|mnt)/\S+"""), "<path>")
+    ?.replace(Regex("""[^\s/]+\.(mkv|mp4|m4v|avi|webm|ts|mov)\b""", RegexOption.IGNORE_CASE), "<file>")
+
 internal fun retryCheckpoint(position: Long, error: Throwable?): Long =
     if (invalidVarint(error)) (position.coerceAtLeast(0L) - 30_000L).coerceAtLeast(0L) else position
 
