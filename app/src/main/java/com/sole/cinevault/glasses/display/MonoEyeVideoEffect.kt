@@ -54,9 +54,9 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
         val eyeAspect = ExternalViewportSessionState.outputAspect.coerceIn(1f, 3f)
         sourceHalfTexelY = 0.5f / inputHeight
-        val height = (if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight).coerceIn(2, 1080)
-        val eyeWidth = ((height * eyeAspect).toInt() / 2 * 2).coerceAtLeast(2)
-        return Size(eyeWidth * 2, height)
+        val height = if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight
+        val (width, packedHeight) = PackedEyeGeometry.packedOutputSize(height, eyeAspect)
+        return Size(width, packedHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {

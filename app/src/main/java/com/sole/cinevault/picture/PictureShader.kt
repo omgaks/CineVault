@@ -49,6 +49,15 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
     override fun configure(inputWidth:Int,inputHeight:Int):Size {
         texel=floatArrayOf(1f/inputWidth.coerceAtLeast(1),1f/inputHeight.coerceAtLeast(1))
         sourceHeight=inputHeight.coerceAtLeast(1)
+        if (live.layout == 1) {
+            // Native SBS on the glasses: this pass is the last one, and Media3 fits (never
+            // stretches) it onto the surface. Output the surface's dual-eye shape so each eye
+            // fills its own half; the per-eye fit below then centres the film in each half.
+            val eyeAspect = com.sole.cinevault.glasses.display.ExternalViewportSessionState.outputAspect
+            val (w, h) = com.sole.cinevault.glasses.display.PackedEyeGeometry.packedOutputSize(inputHeight, eyeAspect)
+            com.sole.cinevault.glasses.GlassesTrace.event("eye stage sbs input=${inputWidth}x$inputHeight output=${w}x$h surfaceEyeAspect=${"%.3f".format(java.util.Locale.ROOT, eyeAspect)}")
+            return Size(w, h)
+        }
         return Size(inputWidth,inputHeight)
     }
 

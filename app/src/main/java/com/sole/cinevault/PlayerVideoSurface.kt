@@ -90,7 +90,14 @@ internal fun PlayerVideoSurface(
     val topBottomRequested = request.vertical
     val nativeSbsRequested = request.native
     val monoEyeRequested = request.dual
-    val aspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
+    val computedAspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
+    // Hold the last valid eye shape through the brief 0x0 a pipeline restart reports, so the
+    // eyes never jump to a 16:9 default and back (b8 trace 004627, 00:44:30.087).
+    // A plain holder, not Compose state: it only remembers, it never triggers recomposition.
+    val lastValidAspect = androidx.compose.runtime.remember(player, request.mode) { arrayOfNulls<Float>(1) }
+    val sourceKnown = stereoRuntime.media.width > 0 && stereoRuntime.media.height > 0
+    val aspect = com.sole.cinevault.glasses.display.PackedEyeGeometry.heldAspect(sourceKnown, computedAspect, lastValidAspect[0])
+    if (sourceKnown) lastValidAspect[0] = computedAspect
     if (externalOwner && pictureOwner != null) {
         val token = androidx.compose.runtime.remember(pictureOwner, windowGeneration) { Any() }
         androidx.compose.runtime.DisposableEffect(token) {
@@ -106,11 +113,20 @@ internal fun PlayerVideoSurface(
     }
     val matchingEyeOutput = monoEyeRequested && pictureOwner?.hasEyeOutput(topBottomRequested, nativeSbsRequested) == true
     val eyes = request.applied(matchingEyeOutput)
+    // Native SBS before its eye stage runs is drawn stretched by the decoder; show black until
+    // the correctly shaped stage is installed. Never for HDR, protected or failed cases.
+    val sbsStartupMask = externalOwner && nativeSbsRequested &&
+        pictureOwner?.eyeStagePending(topBottomRequested, nativeSbsRequested) == true
     androidx.compose.runtime.LaunchedEffect(request, aspect, stereoRuntime.media.height, eyes, display.wideDetected, display.enabled) {
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect
             ExternalViewportSessionState.sourceHeight = stereoRuntime.media.height / if (request.vertical) 2 else 1
-            com.sole.cinevault.glasses.GlassesTrace.event("wide=${display.wideDetected} forced=${display.enabled} auto=${display.autoDetect} surface=${target.value.width}x${target.value.height} surfaceDual=$surfaceDualEye request=$request packing=${com.sole.cinevault.glasses.stereo.StereoModePrefs.packing} choice=${com.sole.cinevault.glasses.stereo.StereoModePrefs.choice} aspect=$aspect installed=$matchingEyeOutput mask=${eyes.maskSingleEye}")
+            com.sole.cinevault.glasses.GlassesTrace.event("wide=${display.wideDetected} forced=${display.enabled} auto=${display.autoDetect} surface=${target.value.width}x${target.value.height} surfaceDual=$surfaceDualEye request=$request packing=${com.sole.cinevault.glasses.stereo.StereoModePrefs.packing} choice=${com.sole.cinevault.glasses.stereo.StereoModePrefs.choice} aspect=$aspect held=${!sourceKnown} installed=$matchingEyeOutput mask=${eyes.maskSingleEye}")
+            if (request.dual && target.value.width > 1) {
+                val (left, right) = com.sole.cinevault.glasses.display.PackedEyeGeometry.eyeRects(
+                    target.value.width, target.value.height, aspect)
+                com.sole.cinevault.glasses.GlassesTrace.event("eyes expected left=$left right=$right film=${stereoRuntime.media.width}x${stereoRuntime.media.height} eyeAspect=${"%.3f".format(java.util.Locale.ROOT, aspect)}")
+            }
         }
     }
     // The glasses' screen is dual-eye but the app-wide 3D flag says otherwise (b4/b5: the
@@ -227,7 +243,7 @@ internal fun PlayerVideoSurface(
     // of the surface layout, on the glasses only. Dimensions and modes, never names or paths.
     if (externalOwner) {
         val latestLayout = androidx.compose.runtime.rememberUpdatedState(
-            "mode=${stereoRenderPlan.mode} packed=$dualEyeVideo mask=${eyes.maskSingleEye} resize=$resolvedResizeMode " +
+            "mode=${stereoRenderPlan.mode} packed=$dualEyeVideo mask=${eyes.maskSingleEye} startupMask=$sbsStartupMask resize=$resolvedResizeMode " +
                 "scale=${"%.2f".format(java.util.Locale.ROOT, surfaceScale)} surface=${target.value.width}x${target.value.height}")
         androidx.compose.runtime.DisposableEffect(player, windowGeneration) {
             val listener = object : androidx.media3.common.Player.Listener {
@@ -316,7 +332,7 @@ internal fun PlayerVideoSurface(
         // A SurfaceView is a separate Android layer. Replaying Compose draw
         // commands cannot duplicate its pixels. Cover unsupported output until
         // a matching packed path is available or the display returns to 2D.
-        if (eyes.maskSingleEye) {
+        if (eyes.maskSingleEye || sbsStartupMask) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
         }
         if (cinemaVoidHost) {

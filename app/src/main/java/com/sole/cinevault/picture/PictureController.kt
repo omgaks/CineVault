@@ -175,7 +175,21 @@ class PictureEnhanceController(
 
     fun hasEyeOutput(topBottom: Boolean, nativeSbs: Boolean = false): Boolean =
         monoEyeInstalled && topBottomInstalled == topBottom && nativeSbsInstalled == nativeSbs
+
+    /**
+     * The packed eye stage is expected but not running yet: the picture the decoder draws
+     * meanwhile has the wrong geometry. False once installed, and false for HDR, protected or
+     * failed cases that will never get the stage (those keep their own notices).
+     */
+    fun eyeStagePending(topBottom: Boolean, nativeSbs: Boolean): Boolean {
+        if (!monoEyeRequested || released || setupFailed || failureHandled) return false
+        if (hasEyeOutput(topBottom, nativeSbs)) return false
+        val format = player.videoFormat ?: return true
+        return PictureHdrRouting.eyeCopySafe(format)
+    }
     private var enhancementInstalled = false
+    /** The installed picture pass outputs the dual-eye surface shape (native SBS). */
+    private var packedShapeInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
 
@@ -379,6 +393,7 @@ class PictureEnhanceController(
             live.current = PictureShaderParams.OFF
             try { player.setVideoEffects(emptyList()) } catch (_: Throwable) { }
             pipelineInstalled = false
+                    packedShapeInstalled = false
             monoEyeInstalled = false
         }
         topBottomInstalled = false
@@ -698,6 +713,7 @@ class PictureEnhanceController(
         } catch (_: Throwable) {
         }
         pipelineInstalled = false
+                    packedShapeInstalled = false
         monoEyeInstalled = false
         CineVaultToast.show(
             context,
@@ -790,6 +806,7 @@ class PictureEnhanceController(
                 live.current = PictureShaderParams.OFF
                 player.setVideoEffects(emptyList())
                 pipelineInstalled = false
+                    packedShapeInstalled = false
                 monoEyeInstalled = false
                 player.stop()
                 player.prepare()
@@ -797,6 +814,7 @@ class PictureEnhanceController(
                 player.playWhenReady = snapshot.playWhenReady
             } catch (_: Throwable) {
                 pipelineInstalled = false
+                    packedShapeInstalled = false
                 monoEyeInstalled = false
                 setupFailed = true
                 availability = PictureAvailability.Unavailable("HDR passthrough recovery failed")
@@ -818,7 +836,8 @@ class PictureEnhanceController(
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
         if (failureHandled || setupFailed || released || !(verifiedSdr || mono)) return
         if (reusePicturePass(pipelineInstalled, installedUpscale != null,
-                monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested) &&
+                monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested,
+                packedShapeInstalled, mono && nativeSbsRequested) &&
             (nativeSbsInstalled || (nativeSbsRequested && mono))) {
             // Changing displays must not stop or prepare an unchanged decoder chain.
             monoEyeInstalled = mono
@@ -828,11 +847,12 @@ class PictureEnhanceController(
             return
         }
         if (pipelineInstalled && (monoEyeInstalled != mono ||
-                (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != isActive))))) {
+                (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != verifiedSdr))))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
                     pipelineInstalled = false
+                    packedShapeInstalled = false
                     monoEyeInstalled = false
                     installedUpscale = null
                     val position = player.currentPosition
@@ -883,7 +903,12 @@ class PictureEnhanceController(
                     droppedFramePressure = badDropWindows > 0,
                 )
             )
-            val effects = if (monoEyeRequested && !nativeSbsRequested && !isActive) {
+            // A verified-SDR glasses chain keeps the enhancement pass even while Picture is off:
+            // it then copies pixels unchanged, so toggling never stops and re-prepares the
+            // decoder (b8: ~650 ms gap and a resized flash on every toggle).
+            val sdr = format != null &&
+                PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
+            val effects = if (monoEyeRequested && !nativeSbsRequested && !sdr) {
                 emptyList()
             } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
                 listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
@@ -896,9 +921,10 @@ class PictureEnhanceController(
             // source-sized pass. The swap uniform changes without stopping the decoder.
             player.setVideoEffects(if (mono && !nativeSbsRequested)
                 effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
-            enhancementInstalled = !mono || isActive
+            enhancementInstalled = !mono || sdr
             topBottomInstalled = mono && topBottomRequested
             nativeSbsInstalled = mono && nativeSbsRequested
+            packedShapeInstalled = mono && nativeSbsRequested
             monoEyeInstalled = mono
             installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
@@ -915,6 +941,7 @@ class PictureEnhanceController(
             setupFailed = true
             installedUpscale = null
             pipelineInstalled = false
+                    packedShapeInstalled = false
             monoEyeInstalled = false
             availability = PictureAvailability.Unavailable("Video effects aren't available here")
         }
