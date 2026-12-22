@@ -1143,12 +1143,7 @@ fun VideoPlayerScreen(
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
         val classification = com.sole.cinevault.picture.PictureContentDetector.classify(
-            com.sole.cinevault.picture.PictureEvidence(
-                fileName = currentVideo.name, title = pictureMeta?.title.orEmpty(),
-                genres = pictureMeta?.genres.orEmpty(), type = pictureMeta?.type.orEmpty(),
-                tmdbId = pictureMeta?.tmdbId, language = pictureMeta?.originalLanguage,
-                keywords = pictureMeta?.metadataKeywords.orEmpty(),
-            ),
+            com.sole.cinevault.picture.pictureEvidenceFor(currentVideo.name, pictureMeta),
         )
         // Privacy-safe: counts and decision only, no file names, titles or paths.
         com.sole.cinevault.glasses.GlassesTrace.event(
@@ -1168,6 +1163,8 @@ fun VideoPlayerScreen(
                 ?: pictureMeta?.posterUrl ?: pictureMeta?.backdropUrl,
             seriesKey = pictureMeta?.tmdbId?.takeIf { episode && it > 0 }?.let { "tv$it" },
         )
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "picture reference artwork=${reference.artwork != null} episode=$episode series=${reference.seriesKey != null}")
         pictureController.bindVideo(currentVideo.path, classification, reference)
         // File size for the bitrate band, read off the UI thread (local files and SAF documents).
         val bytes = withContext(Dispatchers.IO) {
