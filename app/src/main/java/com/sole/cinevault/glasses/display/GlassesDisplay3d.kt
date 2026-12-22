@@ -29,6 +29,13 @@ internal object GlassesDisplay3d {
     /** The glasses' screen currently looks like two eye views side by side. */
     var wideDetected by mutableStateOf(false)
 
+    /**
+     * The glasses were in their own 3D mode when they went away during playback. RayNeo firmware
+     * can come back in 2D (1920x1080) after an unplug; the app only notices and asks, it never
+     * sends a mode command. Cleared once 3D is seen again or playback ends.
+     */
+    var wanted3dOnReconnect by mutableStateOf(false)
+
     /** What the app actually uses: the manual switch, or the glasses' own 3D mode detected. */
     val active: Boolean get() = enabled || (autoDetect && wideDetected)
 
@@ -79,3 +86,7 @@ internal fun outputLooksStereo(modeWidth: Int, modeHeight: Int, windowWidth: Int
     if (windowWidth > 0 && windowHeight > 0) return looksLikeDualEyeDisplay(windowWidth, windowHeight)
     return resolveDualEyeDisplay(modeWidth, modeHeight, previous)
 }
+
+/** Desired 3D (before the unplug) versus the confirmed state now. */
+internal fun shouldPromptReturnTo3d(wanted: Boolean, dualNow: Boolean, filmShown: Boolean): Boolean =
+    wanted && !dualNow && filmShown

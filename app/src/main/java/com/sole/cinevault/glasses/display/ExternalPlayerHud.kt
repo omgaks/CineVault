@@ -171,6 +171,42 @@ private fun GesturePill(label: String, value: String?, progress: Int?) {
 }
 
 /**
+ * After a reconnect the glasses can come back in 2D though they were in 3D before. Say so once
+ * and leave the switch to the glasses' own button: CineVault sends no mode command.
+ */
+@Composable
+internal fun GlassesReturnTo3dPrompt(show: Boolean, timing: String, modifier: Modifier = Modifier) {
+    var visible by remember(show) { mutableStateOf(false) }
+    LaunchedEffect(show) {
+        if (show) {
+            com.sole.cinevault.glasses.GlassesTrace.event("reconnect desired3d=true confirmed=false timing=$timing · prompt shown")
+            delay(600)
+            visible = true
+            delay(15_000)
+            visible = false
+        }
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.padding(top = 40.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Glasses came back in 2D", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Switch the glasses to 3D with their own control to continue in 3D.", color = TextBright, fontSize = 13.sp)
+        }
+    }
+}
+
+/**
  * Keep guidance while unsupported single-eye output is masked. Hiding it by timer
  * would leave a black screen. A confirmed packed path removes it immediately.
  */

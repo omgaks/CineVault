@@ -46,4 +46,12 @@ class GlassesDisplay3dTest {
         assertFalse(shouldShowReturnTo2dNote(display3dActive = true, filmShown = false, fullFrame3dFilm = false))
         assertFalse(shouldShowReturnTo2dNote(display3dActive = false, filmShown = true, fullFrame3dFilm = false))
     }
+
+    @Test
+    fun reconnectPromptOnlyWhen3dWasWantedAndIsNotBack() {
+        assertTrue(shouldPromptReturnTo3d(wanted = true, dualNow = false, filmShown = true))
+        assertFalse(shouldPromptReturnTo3d(wanted = true, dualNow = true, filmShown = true))
+        assertFalse(shouldPromptReturnTo3d(wanted = false, dualNow = false, filmShown = true))
+        assertFalse(shouldPromptReturnTo3d(wanted = true, dualNow = false, filmShown = false))
+    }
 }

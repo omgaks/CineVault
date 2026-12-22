@@ -265,7 +265,17 @@ private class CineVaultExternalPresentation(
                                 GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} refresh=${"%.2f".format(java.util.Locale.ROOT, timing.refreshRate)} window=$windowSize dual=$display3dActive")
                             }
                             androidx.compose.runtime.SideEffect {
-                                if (GlassesFilmOwner.isCurrent(generation)) GlassesDisplay3d.wideDetected = dualEyeWindow
+                                if (GlassesFilmOwner.isCurrent(generation)) {
+                                    GlassesDisplay3d.wideDetected = dualEyeWindow
+                                    if (dualEyeWindow && GlassesDisplay3d.wanted3dOnReconnect) {
+                                        GlassesDisplay3d.wanted3dOnReconnect = false
+                                        GlassesTrace.event("glasses 3D confirmed again after reconnect")
+                                    }
+                                    if (GlassesDisplay3d.wanted3dOnReconnect && !GlassesFilmOwner.externalShowsPlayer &&
+                                        com.sole.cinevault.CineVaultPlayerHolder.currentPlayer == null) {
+                                        GlassesDisplay3d.wanted3dOnReconnect = false
+                                    }
+                                }
                             }
                             val filmActive = GlassesFilmOwner.externalShowsPlayer ||
                                 com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null
@@ -359,6 +369,16 @@ private class CineVaultExternalPresentation(
                                         }
                                     }
 
+                                    GlassesReturnTo3dPrompt(
+                                        show = shouldPromptReturnTo3d(
+                                            wanted = GlassesDisplay3d.wanted3dOnReconnect,
+                                            dualNow = dualEyeWindow,
+                                            filmShown = filmActive,
+                                        ),
+                                        timing = "${timing.physicalWidth}x${timing.physicalHeight}",
+                                        modifier = Modifier.align(Alignment.TopCenter),
+                                    )
+
                                     GlassesReturnTo2dNote(
                                         show = shouldShowReturnTo2dNote(
                                             display3dActive = display3dActive,
@@ -451,6 +471,10 @@ private class CineVaultExternalPresentation(
             GlassesTrace.presentation = "-"
             GlassesBackBridge.handler = null
             ExternalViewportSessionState.unbindProfile(display.name)
+            if (GlassesDisplay3d.wideDetected && com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null) {
+                GlassesDisplay3d.wanted3dOnReconnect = true
+                GlassesTrace.event("glasses left in 3D during playback · desired3d=true")
+            }
             GlassesDisplay3d.wideDetected = false
         }
         try {
