@@ -88,5 +88,6 @@ internal fun outputLooksStereo(modeWidth: Int, modeHeight: Int, windowWidth: Int
 }
 
 /** Desired 3D (before the unplug) versus the confirmed state now. */
-internal fun shouldPromptReturnTo3d(wanted: Boolean, dualNow: Boolean, filmShown: Boolean): Boolean =
-    wanted && !dualNow && filmShown
+internal fun shouldPromptReturnTo3d(wanted: Boolean, dualNow: Boolean, filmShown: Boolean,
+                                    filmIncompatibleIn3d: Boolean = false): Boolean =
+    wanted && !dualNow && filmShown && !filmIncompatibleIn3d

@@ -180,6 +180,7 @@ internal fun PlayerVideoSurface(
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = nativeStereoOutput
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = swapAvailable
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.maskedDual = eyes.maskSingleEye
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = nativeStereoOutput || convertedStereo
         }
         androidx.compose.runtime.DisposableEffect(player) {
@@ -187,6 +188,8 @@ internal fun PlayerVideoSurface(
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.sbs = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d = false
+                com.sole.cinevault.glasses.display.ExternalPlayerHudState.maskedDual = false
+                com.sole.cinevault.glasses.stereo.Blocked3dSession.incompatibleIn3d = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.nativeStereoFilm = false
                 com.sole.cinevault.glasses.display.ExternalPlayerHudState.stereoNotice = null
             }
@@ -195,11 +198,15 @@ internal fun PlayerVideoSurface(
         // position is kept while the user switches the glasses to 2D. Pressing Play again is
         // respected (no second pause). No glasses mode command is ever sent.
         val hdrBlocked = eyes.maskSingleEye && protectedHdr && !drm
-        val hdrPauseKey = player.currentMediaItem?.mediaId
-        val hdrPaused = androidx.compose.runtime.remember(hdrPauseKey) { booleanArrayOf(false) }
-        androidx.compose.runtime.LaunchedEffect(hdrBlocked, hdrPauseKey) {
-            if (hdrBlocked && !hdrPaused[0]) {
-                hdrPaused[0] = true
+        // One viewing = this player instance + this film; a rebuilt surface or window keeps it.
+        val viewing = "${System.identityHashCode(player)}:${player.currentMediaItem?.mediaId}"
+        val incompatibleIn3d = protectedHdr || drm
+        androidx.compose.runtime.SideEffect {
+            // Held through a decoder restart (format briefly null, size 0x0: b9 031057 line 403).
+            if (format != null) com.sole.cinevault.glasses.stereo.Blocked3dSession.incompatibleIn3d = incompatibleIn3d
+        }
+        androidx.compose.runtime.LaunchedEffect(hdrBlocked, viewing) {
+            if (hdrBlocked && com.sole.cinevault.glasses.stereo.Blocked3dSession.claimPause(viewing)) {
                 val kind = format?.let { com.sole.cinevault.picture.PictureHdrRouting.hdrKind(it) }
                 com.sole.cinevault.glasses.GlassesTrace.event(
                     "hdr blocked in hardware 3D kind=$kind " +

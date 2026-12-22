@@ -98,7 +98,7 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
         // Drawn here they sat underneath it, so the dismiss layer swallowed every tap and scroll.
     }
     if (LocalCineVaultRenderDestination.current == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-        GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d) {
+        GlassesDisplay3d.active && ExternalPlayerHudState.perEyeHud) {
         ExternalFlatControlsLayer(duplicateEyes = true) {
             Box(Modifier.fillMaxSize(), content = layers)
         }

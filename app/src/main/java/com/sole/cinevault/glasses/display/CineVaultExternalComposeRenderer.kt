@@ -374,6 +374,7 @@ private class CineVaultExternalPresentation(
                                             wanted = GlassesDisplay3d.wanted3dOnReconnect,
                                             dualNow = dualEyeWindow,
                                             filmShown = filmActive,
+                                            filmIncompatibleIn3d = com.sole.cinevault.glasses.stereo.Blocked3dSession.incompatibleIn3d,
                                         ),
                                         timing = "${timing.physicalWidth}x${timing.physicalHeight}",
                                         modifier = Modifier.align(Alignment.TopCenter),
@@ -472,8 +473,10 @@ private class CineVaultExternalPresentation(
             GlassesBackBridge.handler = null
             ExternalViewportSessionState.unbindProfile(display.name)
             if (GlassesDisplay3d.wideDetected && com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null) {
-                GlassesDisplay3d.wanted3dOnReconnect = true
-                GlassesTrace.event("glasses left in 3D during playback · desired3d=true")
+                // A film that can't play in 3D was the reason to leave it; don't ask to return.
+                val incompatible = com.sole.cinevault.glasses.stereo.Blocked3dSession.incompatibleIn3d
+                GlassesDisplay3d.wanted3dOnReconnect = !incompatible
+                GlassesTrace.event("glasses left in 3D during playback · desired3d=${!incompatible} filmIncompatibleIn3d=$incompatible")
             }
             GlassesDisplay3d.wideDetected = false
         }

@@ -58,6 +58,14 @@ internal object ExternalPlayerHudState {
     var swapAvailable by mutableStateOf(false)
     var fullFrame3d by mutableStateOf(false)
     var nativeStereoFilm by mutableStateOf(false)
+    /** Glasses in 3D but the film can't be shown there (HDR, protected, unsupported): masked. */
+    var maskedDual by mutableStateOf(false)
+    /**
+     * Player controls, menus and docks go into each eye whenever the window is split by the
+     * glasses, playable or masked. b9 (1000247525): masked Dolby Vision drew the notice per eye
+     * but the controls once across both, while Halo already mapped per eye.
+     */
+    val perEyeHud get() = fullFrame3d || maskedDual
 
     var stereoNotice by mutableStateOf<com.sole.cinevault.glasses.stereo.StereoNotice?>(null)
 
@@ -86,6 +94,7 @@ internal object ExternalPlayerHudState {
         stereoNotice = null
         fullFrame3d = false
         nativeStereoFilm = false
+        maskedDual = false
         seekPreviewVisible = false
         seekPreviewBitmap = null
         gestureLabel = ""

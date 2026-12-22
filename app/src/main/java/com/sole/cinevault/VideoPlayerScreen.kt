@@ -1616,7 +1616,7 @@ fun VideoPlayerScreen(
             com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
                 com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
                 com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-                ExternalPlayerHudState.fullFrame3d
+                ExternalPlayerHudState.perEyeHud
         LaunchedEffect(stereoSecondaryMenus, chromeUi.showControls, showSubtitleDock) {
             if (stereoSecondaryMenus) com.sole.cinevault.glasses.GlassesTrace.event(
                 "HUD bounds=0..${playerMaxWidth / 2} rightOrigin=${playerMaxWidth / 2} controls=${chromeUi.showControls} subtitles=$showSubtitleDock")
