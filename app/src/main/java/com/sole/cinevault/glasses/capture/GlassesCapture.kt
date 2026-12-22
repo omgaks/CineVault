@@ -55,9 +55,28 @@ internal class CaptureClock(private val limitMs: Long = 90_000, private val wall
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: String, val host: Window) {
     val size get() = FrameSize(view.width, view.height)
+    /** Clean Movie: the film alone, and only in a layout where it owns the whole frame. */
     fun valid(): Boolean {
-        val window = GlassesCapture.window ?: return false
         if (GlassesDisplay3d.active && !ExternalPlayerHudState.fullFrame3d) return false
+        return filmEligible()
+    }
+
+    /**
+     * Full Experience: the composed glasses window may be captured in any layout, including the
+     * broken ones being diagnosed. Secure windows and Kids profiles are never captured.
+     */
+    fun fullValid(): Boolean {
+        val window = GlassesCapture.window ?: return false
+        val display = window.decorView.display ?: return false
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        return Build.VERSION.SDK_INT >= 26 && display.isValid && display.displayId != Display.DEFAULT_DISPLAY &&
+            (host.attributes.flags or window.attributes.flags) and secure == 0 && !ParentalPolicy.isKids &&
+            window.decorView.isShown
+    }
+
+    /** The film's own pixels may be copied: external, not secure, not DRM, local, SDR, not Kids. */
+    fun filmEligible(): Boolean {
+        val window = GlassesCapture.window ?: return false
         val display = view.display ?: return false
         val secure = WindowManager.LayoutParams.FLAG_SECURE
         if (!view.isShown || view.rootView !== window.decorView || !view.holder.surface.isValid ||
@@ -136,6 +155,9 @@ internal object GlassesCapture {
     var seconds by mutableIntStateOf(0)
     var preview by mutableStateOf<File?>(null)
     var status by mutableStateOf("")
+    /** Clean Movie or Full Experience, and which part of a packed 3D frame to keep. */
+    var view by mutableStateOf(CaptureView.CLEAN)
+    var eye by mutableStateOf(StereoView.PACKED)
     /** The last manual trace written to Downloads, for the Open and Share actions. */
     var lastTrace by mutableStateOf<TraceSaved?>(null)
     private var stopping = false
@@ -183,14 +205,22 @@ internal object GlassesCapture {
 
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
         if (active != null || window == null || ParentalPolicy.isKids) return
-        val target = if (kind == CaptureKind.Trace) null else source?.takeIf { it.valid() } ?: return
+        val full = kind != CaptureKind.Trace && view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+        val chosenEye = eye
+        val target = if (kind == CaptureKind.Trace) null
+            else source?.takeIf { if (full) it.fullValid() else it.valid() } ?: return
+        val compositor = if (full && Build.VERSION.SDK_INT >= 26) FullFrameCompositor() else null
+        val startLayout = if (compositor != null && Build.VERSION.SDK_INT >= 26) window?.let { compositor.layout(it, target?.view) } else null
         val profile = ProfileStore.activeProfileId()
         val privacyRevision = secretVisibilityRevision.get()
         val app = context.applicationContext
         val dir = directory(app)
         val autoPublish = target != null && Build.VERSION.SDK_INT >= 29 &&
             gallerySettings(app).getBoolean("auto", true)
-        val original = target?.size
+        val original = if (startLayout != null) {
+            val region = fullCaptureRegion(startLayout.windowWidth, startLayout.windowHeight, GlassesDisplay3d.active, chosenEye)
+            FrameSize(region.width, region.height)
+        } else target?.size
         val size = selection ?: original?.fit(3840, 2160)
         val mode = GlassesDisplay3d.active
         val sourceMode = ExternalPlayerHudState.sourceMode
@@ -198,7 +228,11 @@ internal object GlassesCapture {
         val swap = swapping()
         val swapRevision = StereoModePrefs.swapRevision
         val trace = logs || kind == CaptureKind.Trace
-        val name = "Glasses-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
+        val modeLabel = if (kind == CaptureKind.Trace) "Trace"
+            else captureModeLabel(if (full) CaptureView.FULL else CaptureView.CLEAN, GlassesDisplay3d.active, chosenEye)
+        // Build, mode and local time; a short suffix keeps two captures in the same second apart.
+        val name = captureBaseName(com.sole.cinevault.BuildConfig.VERSION_CODE, modeLabel, System.currentTimeMillis()) +
+            "_" + java.util.UUID.randomUUID().toString().take(4)
         val file = File(dir, "$name.${kind.suffix}")
         val temp = File(dir, "$name.part")
         active = kind
@@ -227,8 +261,12 @@ internal object GlassesCapture {
                 }
                 // A trace survives glasses unplug/reconnect, minimize and the folder picker:
                 // only frame and video capture need the glasses window.
+                // Full Experience keeps recording through geometry and window changes: those are
+                // what it is for. Clean Movie stops when the film's layout changes.
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
-                    (target == null || (window != null && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
+                    (target == null || (full && window != null && target === source &&
+                        secretVisibilityRevision.get() == privacyRevision && target.fullValid()) ||
+                    (!full && window != null && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
                     target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode &&
                     swapRevision == StereoModePrefs.swapRevision && swap == swapping()))
                 if (!current()) {
@@ -259,7 +297,7 @@ internal object GlassesCapture {
                             if (kind != CaptureKind.Frame) log(kind, CaptureResult.STARTED)
                             if (logs && kind != CaptureKind.Trace) log(CaptureKind.Trace, CaptureResult.STARTED)
                             status = "Capturing ${kind.name}"
-                            GlassesTrace.event("capture $kind source=$original output=$size dual=$mode format=$sourceMode swap=$swap")
+                            GlassesTrace.event("capture $kind view=$modeLabel source=$original output=$size dual=$mode format=$sourceMode swap=$swap wallClock=${System.currentTimeMillis()}")
                             var held = false
                             while (current()) {
                                 val now = SystemClock.elapsedRealtime()
@@ -275,7 +313,13 @@ internal object GlassesCapture {
                                     continue
                                 }
                                 if (!current()) break
-                                val result = target.copy(frame, worker)
+                                val result = if (compositor != null && Build.VERSION.SDK_INT >= 26) {
+                                    val glassesWindow = window ?: break
+                                    val layout = compositor.layout(glassesWindow, target.view)
+                                    val region = fullCaptureRegion(layout.windowWidth, layout.windowHeight,
+                                        GlassesDisplay3d.active, chosenEye)
+                                    compositor.copy(glassesWindow, target.view, layout, target.filmEligible(), region, frame, worker)
+                                } else target.copy(frame, worker)
                                 if (!current()) break
                                 if (result != PixelCopy.SUCCESS) {
                                     GlassesTrace.event("PixelCopy stopped result=$result")
@@ -308,6 +352,8 @@ internal object GlassesCapture {
                     }
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) { allocated?.recycle() }
+                    compositor?.method?.let { GlassesTrace.event("capture full composite=$it") }
+                    compositor?.release()
                     val end = if (interrupted || (!stopping && !current())) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
                     if (started && kind == CaptureKind.Clip) log(kind, end)
                     if (trace) {
@@ -335,9 +381,10 @@ internal object GlassesCapture {
                 status = traceStatus ?: "Saved privately · ${file.name}"
                 traceStatus = null
                 if (autoPublish && target != null && !interrupted && Build.VERSION.SDK_INT >= 29 &&
-                    gallerySettings(app).getBoolean("auto", true) && target === source && target.valid()) {
+                    gallerySettings(app).getBoolean("auto", true) && target === source &&
+                    (if (full) target.fullValid() else target.valid())) {
                     try {
-                        if (target.allowed(app) && target === source && target.valid()) {
+                        if (target.allowed(app) && target === source && (if (full) target.fullValid() else target.valid())) {
                             withContext(Dispatchers.IO) {
                                 publishCapture(app, file) {
                                     profile == ProfileStore.activeProfileId() &&

@@ -404,3 +404,21 @@ b7 = `14f3763` plus a workflow-only pin; b6 = `14e88e1`. Owner decisions (22 Dec
 
   The header carries build number, source SHA, device model and Android version. No names, paths, URLs, credentials, exception messages or frames.
 - Tests: `TraceExportTest`, `GeometryTraceLineTest`.
+
+### Capture Studio · Full Experience capture (owner package, 22 Dec)
+- **Audit of the existing pipeline:** Screenshot and Record Video copied only the film's SurfaceView buffer, and refused to start whenever hardware 3D was on but the film was not in its full-frame layout. That is exactly the broken state WP1 needs recorded, so the existing pipeline could not capture the defect.
+- **Now (one pipeline, two views):**
+  - **Clean movie** is unchanged: the film alone, with the same safeguards.
+  - **Full experience** copies the composed glasses window (controls, Cinema Void, Halo, Audio and Picture Studios, Subtitle Master windows, both subtitle tracks, visualizers, notices and errors) exactly as shown. Nothing is hidden or dismissed first. The film layer is placed underneath from its own buffer at its laid-out position.
+  - Recording continues through geometry, window and controls changes, so splits, flicker and Halo movement appear in the video.
+  - In hardware 3D: **Packed 3D**, the whole dual-eye frame with no extra scaling or eye conversion for screenshots, or **Left eye** / **Right eye**, a crop of that half. When the encoder needs a smaller size, video is fitted without changing shape (letterboxed).
+  - Capture Studio states that this is the digital frame sent to the glasses, not the optical view.
+- **Safeguards:**
+  - Secure windows and Kids profiles are never captured, and restricted and Secret items are excluded as before.
+  - Protected (DRM), HDR, remote and non-local films are never copied: their area stays black.
+  - Only the glasses window is read, never the tablet or system notifications.
+  - Buffers are reused per frame.
+- **Composite detail:** if the window copy reports the film area as opaque (it depends on the device), CineVault keys the film into pure-black window pixels within the film rectangle. True-black interface pixels over the film may then show film. The trace records `capture full composite=alpha|key`.
+- **Names and delivery:** files are named `CineVault_b<build>_<Clean|Full|Full-Packed|Full-Left|Full-Right>_<yyyyMMdd_HHmmss>_<4 hex>` (PNG or MP4), auto-saved to the device Gallery when eligible, and kept in Capture Studio History with the existing preview and Share. The session log records `capture … view=<mode> wallClock=<ms>` and frame counts, so a recording lines up with the diagnostics timeline. "Attach trace" still saves a trace alongside.
+- Physical verification pending: whether the Presentation window copy includes or punches out the film on the Xiaomi Pad 7, and the recording frame rate at 3840×1080.
+- Tests: `FullExperienceCaptureTest`.

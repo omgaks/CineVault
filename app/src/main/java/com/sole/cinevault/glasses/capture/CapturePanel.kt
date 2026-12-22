@@ -44,15 +44,21 @@ internal fun CapturePanel(connected: Boolean) {
     var sizes by remember(source) { mutableStateOf(emptyList<FrameSize>()) }
     var selected by remember(source) { mutableStateOf<FrameSize?>(null) }
     var ready by remember(source) { mutableStateOf(false) }
-    LaunchedEffect(source, connected, state.active) {
+    LaunchedEffect(source, connected, state.active, state.view, state.eye) {
         ready = false
         if (state.active != null || !connected || source == null) return@LaunchedEffect
         try {
             if (!source.allowed(context.applicationContext)) return@LaunchedEffect
             var last: FrameSize? = null
             while (isActive) {
-                ready = source === state.source && source.valid()
-                val size = if (ready) source.size else null
+                val full = state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+                ready = source === state.source && (if (full) source.fullValid() else source.valid())
+                val window = state.window
+                val size = if (!ready) null else if (full && window != null) {
+                    val region = fullCaptureRegion(window.decorView.width, window.decorView.height,
+                        com.sole.cinevault.glasses.display.GlassesDisplay3d.active, state.eye)
+                    FrameSize(region.width, region.height)
+                } else source.size
                 if (last != size) {
                     last = size
                     sizes = if (size != null && Build.VERSION.SDK_INT >= 29)
@@ -110,7 +116,24 @@ internal fun CapturePanel(connected: Boolean) {
                             "Gallery" -> Gallery()
                             "History" -> History(directory)
                             else -> {
-                                Text("External movie surface only · Silent video · Up to 90 seconds and 30 fps")
+                                Text(if (state.view == CaptureView.FULL) "Glasses window as shown · Silent video · Up to 90 seconds and 30 fps"
+                                    else "External movie surface only · Silent video · Up to 90 seconds and 30 fps")
+                                if (Build.VERSION.SDK_INT >= 26) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CaptureAction("Clean movie", state.view == CaptureView.CLEAN) { state.view = CaptureView.CLEAN }
+                                    CaptureAction("Full experience", state.view == CaptureView.FULL) { state.view = CaptureView.FULL }
+                                    if (state.view == CaptureView.FULL && com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
+                                        StereoView.entries.forEach { option ->
+                                            CaptureAction(when (option) {
+                                                StereoView.PACKED -> "Packed 3D"
+                                                StereoView.LEFT -> "Left eye"
+                                                StereoView.RIGHT -> "Right eye"
+                                            }, state.eye == option) { state.eye = option }
+                                        }
+                                    }
+                                }
+                                if (state.view == CaptureView.FULL) Text("Full experience keeps controls, Studios, Halo, subtitles and notices exactly as shown. " +
+                                    "It records the digital frame CineVault sends to the glasses, not what the glasses' optics show. " +
+                                    "Protected or HDR films stay black.")
                                 val free = state.active == null
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
