@@ -33,4 +33,17 @@ class OutputDisplayNameTest {
         assertEquals("Bluetooth audio", outputDisplayName("", OutputType.BLUETOOTH, fallback))
         assertEquals(fallback, outputDisplayName("", OutputType.UNKNOWN, fallback))
     }
+
+    @Test
+    fun speakerNameFallsBackToPlainWording() =
+        assertEquals("Device speaker", outputDisplayName("", OutputType.SPEAKER, fallback))
+
+    @Test
+    fun actualDeviceTypesMapByKind() {
+        assertEquals(OutputType.HDMI, actualOutputType(android.media.AudioDeviceInfo.TYPE_HDMI))
+        assertEquals(OutputType.SPEAKER, actualOutputType(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertEquals(OutputType.BLUETOOTH, actualOutputType(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        assertEquals(OutputType.WIRED, actualOutputType(android.media.AudioDeviceInfo.TYPE_USB_HEADSET))
+        assertEquals(OutputType.UNKNOWN, actualOutputType(-1))
+    }
 }

@@ -92,15 +92,30 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
                 MediaRoute2Info.TYPE_BUILTIN_SPEAKER -> OutputType.SPEAKER
                 else -> OutputType.UNKNOWN
             }
-            // The raw platform name (for glasses often a SoC node such as "soc:qcom,…") goes to
-            // diagnostics only; the pill shows a plain name.
-            if (raw != lastRaw) {
-                lastRaw = raw
-                com.sole.cinevault.glasses.GlassesTrace.event("audio route raw=\"${raw.take(80)}\" type=$type")
+            // Where Android actually sends media now (Android 13+), which can differ from both
+            // the requested device and the selected route: b9 requested HDMI on every open while
+            // the system route stayed Tablet, and nothing measured where sound really played.
+            val actual = actualMediaDevice(context)
+            val actualType = actual?.let { actualOutputType(it.type) } ?: OutputType.UNKNOWN
+            val actualName = actual?.productName?.toString().orEmpty()
+            val summary = "selected=\"${raw.take(80)}\"/$type actual=${if (actual == null) "unknown" else "$actualType"}"
+            if (summary != lastRaw) {
+                lastRaw = summary
+                // Raw names stay in diagnostics only; the pill shows a plain name.
+                com.sole.cinevault.glasses.GlassesTrace.event("audio route $summary actualName=\"${actualName.take(80)}\"")
             }
-            observed = if (route == null) fallback else OutputLabel(
-                outputDisplayName(raw, type, fallback.name),
-                if (Build.VERSION.SDK_INT < 34) Icons.Rounded.VolumeUp else when (route.type) {
+            val shownName = when {
+                actual == null -> outputDisplayName(raw, type, fallback.name)
+                // The built-in speaker reports the device model as its name; the system's own
+                // route name ("Tablet", "Phone") reads better.
+                actualType == OutputType.SPEAKER -> outputDisplayName(if (type == OutputType.SPEAKER) raw else "", OutputType.SPEAKER, fallback.name)
+                else -> outputDisplayName(actualName, actualType, fallback.name)
+            }
+            val shownType = if (actual != null) actualType else type
+            observed = if (route == null && actual == null) fallback else OutputLabel(
+                shownName,
+                if (actual != null) iconFor(shownType) else
+                if (Build.VERSION.SDK_INT < 34) Icons.Rounded.VolumeUp else when (route?.type) {
                     MediaRoute2Info.TYPE_BLUETOOTH_A2DP, MediaRoute2Info.TYPE_BLE_HEADSET -> Icons.Rounded.BluetoothAudio
                     MediaRoute2Info.TYPE_USB_DEVICE, MediaRoute2Info.TYPE_USB_HEADSET -> Icons.Rounded.Usb
                     MediaRoute2Info.TYPE_WIRED_HEADSET, MediaRoute2Info.TYPE_WIRED_HEADPHONES -> Icons.Rounded.Headphones
@@ -117,10 +132,17 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
             router?.registerControllerCallback(context.mainExecutor, callback)
             router != null
         } catch (_: SecurityException) { false }
+        val audioManager = context.getSystemService(android.media.AudioManager::class.java)
+        val devices = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = update()
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = update()
+        }
+        audioManager?.registerAudioDeviceCallback(devices, null)
         update()
         onDispose {
             active = false
             if (registered) router?.unregisterControllerCallback(callback)
+            audioManager?.unregisterAudioDeviceCallback(devices)
         }
     }
     return observed
@@ -141,7 +163,7 @@ internal fun outputDisplayName(raw: String, type: OutputType, fallback: String):
         type == OutputType.HDMI || looksLikeExternalDisplay(name) -> "External display / HDMI audio"
         type == OutputType.BLUETOOTH -> "Bluetooth audio"
         type == OutputType.WIRED -> "Wired audio"
-        type == OutputType.SPEAKER -> "Phone speaker"
+        type == OutputType.SPEAKER -> "Device speaker"
         else -> fallback
     }
 }
@@ -159,4 +181,36 @@ internal fun CineAudioRouteKind.outputType() = when (this) {
     CineAudioRouteKind.HDMI -> OutputType.HDMI
     CineAudioRouteKind.BUILTIN -> OutputType.SPEAKER
     else -> OutputType.UNKNOWN
+}
+
+/** The device Android routes media playback to right now, or null if it can't say. */
+private fun actualMediaDevice(context: android.content.Context): android.media.AudioDeviceInfo? {
+    if (Build.VERSION.SDK_INT < 33) return null
+    return try {
+        val attributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+            .build()
+        context.getSystemService(android.media.AudioManager::class.java)
+            ?.getAudioDevicesForAttributes(attributes)?.firstOrNull()
+    } catch (_: RuntimeException) { null }
+}
+
+internal fun actualOutputType(deviceType: Int): OutputType = when (deviceType) {
+    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+    android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputType.BLUETOOTH
+    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+    android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> OutputType.WIRED
+    android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC,
+    android.media.AudioDeviceInfo.TYPE_HDMI_EARC, android.media.AudioDeviceInfo.TYPE_AUX_LINE -> OutputType.HDMI
+    android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> OutputType.SPEAKER
+    else -> OutputType.UNKNOWN
+}
+
+private fun iconFor(type: OutputType): ImageVector = when (type) {
+    OutputType.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+    OutputType.WIRED -> Icons.Rounded.Headphones
+    OutputType.HDMI -> Icons.Rounded.Tv
+    OutputType.SPEAKER -> Icons.Rounded.Speaker
+    OutputType.UNKNOWN -> Icons.Rounded.VolumeUp
 }
