@@ -57,9 +57,10 @@ internal fun PlayerDecoderAnalytics(
                         "tunneling=${audioTrackConfig.tunneling} offload=${audioTrackConfig.offload} bufferBytes=${audioTrackConfig.bufferSize}")
             }
 
+            // Media3 gives playout start as a wall-clock (System.currentTimeMillis) estimate.
             override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
                 com.sole.cinevault.glasses.GlassesTrace.event(
-                    "av sync audio playing startLagMs=${android.os.SystemClock.elapsedRealtime() - playoutStartSystemTimeMs} positionMs=${eventTime.currentPlaybackPositionMs}")
+                    "av sync audio playing startLagMs=${System.currentTimeMillis() - playoutStartSystemTimeMs} positionMs=${eventTime.currentPlaybackPositionMs}")
             }
 
             override fun onPlaybackParametersChanged(

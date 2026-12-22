@@ -38,9 +38,12 @@ internal class AppGlassesSession(
     var panelRevision by mutableLongStateOf(0L)
         private set
 
+    /** Shows or hides the tablet's Capture Studio; replaceable in JVM tests. */
+    internal var showCapture: (Boolean) -> Unit = { com.sole.cinevault.glasses.capture.GlassesCapture.open = it }
+
     fun openOutput() {
         closePlayerPanels?.invoke()
-        com.sole.cinevault.glasses.capture.GlassesCapture.open = false
+        showCapture(false)
         panelRevision++
         audioOpen = true
     }
@@ -53,7 +56,7 @@ internal class AppGlassesSession(
     fun openCapture() {
         audioOpen = false
         panelRevision++
-        com.sole.cinevault.glasses.capture.GlassesCapture.open = true
+        showCapture(true)
     }
     var reclassify by mutableStateOf(false)
     var active by mutableStateOf(false)

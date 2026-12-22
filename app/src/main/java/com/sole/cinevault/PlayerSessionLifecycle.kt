@@ -85,16 +85,22 @@ internal fun PlayerSessionLifecycle(
                 player.currentPosition > 0L && player.currentMediaItem != null) {
                 savePlaybackPosition(context, videoPath, player.currentPosition)
             }
+            // Session-wide hooks belong to whichever player holds the slot. If an incoming player
+            // has already taken it (overlapping screens), leave its next/previous bridge, sync
+            // offset and foreground service alone; only the outgoing player is released.
+            val stillOwner = ownsPlayerSlot(CineVaultPlayerHolder.currentPlayer, player)
             audioFxController.stopAutoSwitching()
             audioFxController.detachFromPlayer(player)
             player.release()
-            AudioSyncHolder.offsetUs = 0L
-            if (CineVaultPlayerHolder.currentPlayer == player) {
+            if (stillOwner) {
+                AudioSyncHolder.offsetUs = 0L
                 CineVaultPlayerHolder.currentPlayer = null
+                CineVaultPlayerHolder.onNextRequested = null
+                CineVaultPlayerHolder.onPreviousRequested = null
+                context.stopService(Intent(context, CineVaultPlaybackService::class.java))
+            } else {
+                com.sole.cinevault.glasses.GlassesTrace.event("player released after a newer player took the session")
             }
-            CineVaultPlayerHolder.onNextRequested = null
-            CineVaultPlayerHolder.onPreviousRequested = null
-            context.stopService(Intent(context, CineVaultPlaybackService::class.java))
             if (appSession?.pad != true) activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
@@ -106,3 +112,6 @@ internal fun PlayerSessionLifecycle(
         }
     }
 }
+
+/** True when [disposing] still holds the one player slot (or nobody does). */
+internal fun <P : Any> ownsPlayerSlot(current: P?, disposing: P): Boolean = current == null || current === disposing
