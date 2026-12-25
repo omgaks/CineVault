@@ -110,7 +110,7 @@ Synthetic scenes, encoded with x264 (veryfast, CRF 17/25/31; the scripts ask for
 
 Decisions:
 - **IMPLEMENT** the 8-read bilateral as "Noise reduction". It gets most of the 24-read version's gain on drawn pictures for a third of the texture reads.
-- **Never in Auto for films.** On compressed film every smoothing filter lost detail. Auto uses it only for compressed Anime and Animation.
+- **Never in Auto for films.** On compressed film every smoothing filter lost detail, apart from one +0.13 dB result (nlmeans, grainy film, CRF 25). Auto uses it only for compressed Anime and Animation.
 - **REJECT** separate deblock, hqdn3d and gradfun ports: no case where they beat the bilateral by a useful margin, and x264 already deblocks in its own loop. MPEG-2 and old MPEG-4 files were not tested.
 - Restoration, shipped shader: +0.56 dB on a noisy film at high bitrate (scored against the noise-free drawing), -0.3 to -0.4 dB on heavily compressed film. It is a choice for noisy sources, not a general improvement, and the panel says so.
 - Every look, Natural included, moves a clean source away from the original by design (Natural: film -3.0 dB, anime -7.8 dB at CRF 17, where the untouched file is already above 47 dB). PSNR can't say whether that looks better; only the device A/B can.
