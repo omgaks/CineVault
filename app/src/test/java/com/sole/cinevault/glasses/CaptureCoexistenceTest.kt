@@ -34,4 +34,13 @@ class CaptureCoexistenceTest {
         session.openOutput()
         assertFalse(captureShown)
     }
+
+    @Test
+    fun captureWithSubtitleMasterOpenKeepsItOpen() {
+        // Subtitle Master is a player panel like Picture or Audio: opening Capture on the tablet
+        // never routes through closePlayerPanels (b10 checklist item pending for Subtitle Master).
+        repeat(3) { session.openCapture() }
+        assertEquals(0, studioCloses)
+    }
 }
+

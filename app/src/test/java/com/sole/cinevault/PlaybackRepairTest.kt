@@ -30,4 +30,18 @@ class PlaybackRepairTest {
             assertFalse(ownsPackedWindow(true, false, false, hud))
         }
     }
+
+    @Test fun eachPlayerOwnerGetsItsOwnSingleAudioRepair() {
+        // B11-05 (b10 T3 82-93): one write failure, one retry. SinkRepair is remembered per
+        // (player, title), so a handover gives the new owner one attempt and the old, exhausted
+        // budget can neither block it nor be reused by a stale callback.
+        val outgoing = SinkRepair()
+        assertTrue(outgoing.claim(true, true, false))
+        assertFalse(outgoing.claim(true, true, false))
+        val incoming = SinkRepair()
+        assertTrue(incoming.claim(true, true, false))
+        assertFalse(incoming.claim(true, true, false))
+        assertFalse(outgoing.claim(true, true, false))
+    }
 }
+
