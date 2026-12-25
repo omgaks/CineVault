@@ -917,7 +917,8 @@ class PictureEnhanceController(
                     outputHeight = outputSurfaceHeight,
                     rendererSupportsOutputScaling = outputSurfaceWidth > 0 && outputSurfaceHeight > 0,
                     hdrSource = hdr,
-                    thermalLimited = false,
+                    // PRISM-02 F4: the measured load now reaches the upscale decision.
+                    thermalLimited = performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL,
                     droppedFramePressure = badDropWindows > 0,
                 )
             )
