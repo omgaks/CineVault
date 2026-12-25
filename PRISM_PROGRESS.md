@@ -35,7 +35,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
 | PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
 | PRISM-04 Fusion planner | NOT_STARTED | pure recipe planner over `PicturePipelineProfile` (PicturePipeline.kt); no-op identity test first |
-| PRISM-05 engines | NOT_STARTED | blocked on PRISM-03 A/B evidence for any output change |
+| PRISM-05 engines | IN_PROGRESS | sharpening: Film CAS bounded to local range; Anime enlargement sharpens once after the resample (CI harness `picture/prism/SharpenStackHarnessTest`). Device A/B pending. Next: grain hash (F5), luma weights (F3) |
 | PRISM-06 presets | NOT_STARTED | — |
 | PRISM-07 StereoVision | NOT_STARTED | — |
 | PRISM-08 Continuum/Neural | NOT_STARTED | research only until on-device budget is measured |
@@ -46,7 +46,8 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 
 - Android 16 QPR2 `DisplayManager`: `EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_ASK = 0` (default, shows the dialog), `DESKTOP = 1`, `MIRROR = 2`. They are `@hide`, keyed per display **unique id**, with no settings key. `setExternalDisplayConnectionPreference(String uniqueId, int)` is `@hide @RequiresPermission(MANAGE_DISPLAYS)`, and `getExternalDisplayConnectionPreference(String)` is `@hide`. Neither is SDK or System API, so CineVault must not call them, read them or reflect into them. `Display.getUniqueId()` is also hidden.
 - Supported public signals: `DisplayListener` add/remove/change, `Display.getMode()` / `getSupportedModes()`, `getFlags()` (`FLAG_PRESENTATION`), `getState()`, and `Display.getDeviceProductInfo()` (API 31: manufacturer PnP id, product id, model year).
-- Working hypothesis (unproven): the Vivo keeps the same logical display (a mode change), or re-adds it with the same unique id so its remembered per-display preference (Mirror) applies. The Xiaomi produces a remove/add (seen in b10/b11 traces) under a new id, or doesn't persist the preference, so Android asks again. A per-display preference keyed by unique id fits both if the glasses expose a different identity per mode on Xiaomi.
+- **Correction (Sole, b11 Vivo trace):** the Vivo does remove and recreate the display (12 reconnections, 9 geometry changes, Presentation rebuilt 23–45 ms after Android reported the display), yet showed no repeated mirror prompt. So the difference is not display retention. Remaining candidates: a remembered per-display preference on Vivo (keyed by a unique id that stays stable across modes) versus Xiaomi (a unique id that changes per mode, or a preference that isn't persisted), or OEM display management. Vivo also showed Media3 error 1000 (ExoPlaybackException, NoSuchElementException) three times at 112310 ms after repeated switching, and a new player then decoded the SBS source at the same position. Error lines now record the failing component type, renderer name and index, plus the process reconnect count.
+- Superseded hypothesis: the Vivo keeps the same logical display (a mode change), or re-adds it with the same unique id so its remembered per-display preference (Mirror) applies. The Xiaomi produces a remove/add (seen in b10/b11 traces) under a new id, or doesn't persist the preference, so Android asks again. A per-display preference keyed by unique id fits both if the glasses expose a different identity per mode on Xiaomi.
 - Implemented (diagnostics only, no behaviour change): `glasses/continuity/DisplayContinuity.kt` classifies each switch as MODE_CHANGE_SAME_DISPLAY, RECONNECT_SAME_PRODUCT, NEW_DISPLAY or DISCONNECTED. Trace lines: `continuity KIND id= product=<6-hex hash> mode= flags= state= presentation=`. No names or raw identifiers are logged.
 - Owner evidence needed: one manual trace per device covering connect, five hardware 2D↔3D switches and disconnect, plus whether the system prompt appeared each time.
 - Already preserved across a reconnect (b11): the library page (route adoption), one player and session, position and play intent (new Presentation only), exit protection. Continuity next: pause intent, subtitles and Picture/Audio state, checked across RECONNECT_SAME_PRODUCT with tests, and a guided panel only for NEW_DISPLAY / prompt-expected cases.
@@ -78,7 +79,21 @@ Shader-faithful scalar ports, luma only, flat 0.45 field with σ 0.02 grain, and
 | **CAS 0.5 → ×2 → DoG (b12 order with Anime upscale)** | **1.56** | 0.97 | **0.050** |
 | ×2 → CAS 0.5 (one sharpener after resolve) | 0.88 | 0.67 | 0.033 |
 
-Reading: the current stacked order is the crispest, but it more than doubles grain relative to the single-DoG path and is the only chain with a visible halo. The DoG alone after resampling gives most of the edge gain with no overshoot. The CAS port overshoots because the shader clamps only to [0,1], not to the local range. Proposed PRISM-05 change, pending the Kotlin CI port and a device A/B: for the Anime upscale path, skip the in-pass CAS (or clamp it to the local min/max) and keep the DoG after the resample. Not applied yet.
+Reading: the current stacked order is the crispest, but it more than doubles grain relative to the single-DoG path and is the only chain with a visible halo. The DoG alone after resampling gives most of the edge gain with no overshoot. The CAS port overshoots because the shader clamps only to [0,1], not to the local range. Source-specific evaluation (CAS 0.5, content guards from `PictureAdaptiveRepairPolicy`):
+
+| Content | Form | Grain gain | Hard-edge overshoot | Soft-edge slope (input 0.225) | 1-px line depth (input 0.350) |
+|---|---|---|---|---|---|
+| Film | b12 unbounded | 2.41 | 0.067 | 0.246 | 0.415 |
+| Film | **PRISM bounded** | **1.13** | **0** | 0.246 | 0.350 |
+| Anime/Animation | unbounded (kept) | 2.41 | 0.067 | 0.246 | **0.415** |
+
+Applied (reversible, two lines of shader and one flag):
+- **Film:** CAS is clamped to the local range. Same soft-edge gain, no halo, about half the grain amplification.
+- **Anime and Animation:** unchanged, because the bound would erase one-pixel line deepening.
+- **Anime enlargement:** the in-pass CAS is skipped so the DoG after the resample is the only sharpener.
+- **Native 3D:** unchanged per eye; seam clamping is covered by the harness.
+
+The single configuration is not optimal across content, as the owner noted, so the forms differ by content.
 
 ## Resume commands
 

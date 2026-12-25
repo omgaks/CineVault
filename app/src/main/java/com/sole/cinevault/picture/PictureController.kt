@@ -934,6 +934,7 @@ class PictureEnhanceController(
             } else {
                 listOf(effect)
             }
+            live.sharpenAfterResample = effects.any { it is PictureAnime4kUpscaleEffect }
             val eyeSafe = format != null && PictureHdrRouting.eyeCopySafe(format)
             val mono = monoEyeRequested && eyeSafe && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
             // SBS already has the correct geometry. Swap and enhance within the same
