@@ -64,6 +64,7 @@ import com.sole.cinevault.glasses.display.CineVaultRenderDestination
 import com.sole.cinevault.glasses.display.LocalCineVaultComposeAppState
 import com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination
 import com.sole.cinevault.glasses.display.CineVaultNavigationKeyFactory
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -260,11 +261,9 @@ class MainActivity : FragmentActivity() {
             // Explicit exit (not minimize, not process death, which runs no code). CineVault's
             // presentation is released with this activity; what the glasses show next is
             // Android's own mirror, which the app can't control. If they were left in 3D, say so.
+            // The pre-exit prompt (B11-03) has already warned about 3D; this only records it.
             val in3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.wideDetected
             com.sole.cinevault.glasses.GlassesTrace.event("app exit explicit glassesIn3d=$in3d")
-            if (in3d) android.widget.Toast.makeText(applicationContext,
-                "Your glasses are still in 3D mode. Use their own control to switch back to 2D.",
-                android.widget.Toast.LENGTH_LONG).show()
         }
         // Photo and video capture end here; Record Trace is separate and runs until the user stops it.
         com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
@@ -921,6 +920,51 @@ fun CineVaultApp() {
     // Every other screen (Home/Library/Search/Settings) must show normal system bars.
     val activity = context.findCineActivity()
     val isPlayerActive = visibleRoute is Destination.Player
+
+    // B11-03: Back on Home's root normally goes to Android, which since Android 12 only sends the
+    // app to the background (no finish), so the b10 exit reminder never ran. While the glasses
+    // are in their own 3D mode, ask first; Exit anyway really finishes the activity, releasing
+    // CineVault's presentation and player. Minimize, lock and app switching are untouched.
+    val atExitRoot = movie == null && backStack.size <= 1 && activeTabIndex == 0
+    val glassesIn3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.wideDetected
+    var exitPrompt by remember { mutableStateOf(false) }
+    BackHandler(enabled = isHostCopy && atExitRoot && glassesIn3d && !exitPrompt) {
+        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt shown glassesIn3d=true")
+        exitPrompt = true
+    }
+    LaunchedEffect(exitPrompt, glassesIn3d) {
+        if (exitPrompt && !glassesIn3d) {
+            // Glasses back in 2D while asking: nothing to warn about any more.
+            com.sole.cinevault.glasses.GlassesTrace.event("exit prompt resolved glasses now 2D")
+            exitPrompt = false
+        }
+    }
+    if (exitPrompt && isHostCopy) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = {
+            com.sole.cinevault.glasses.GlassesTrace.event("exit prompt cancel")
+            exitPrompt = false
+        }) {
+            CineExperiencePanel(
+                icon = androidx.compose.material.icons.Icons.Rounded.ViewInAr,
+                accent = com.sole.cinevault.ui.theme.GelGold,
+                title = "Your glasses are in 3D mode",
+                body = "CineVault can't switch them for you. After CineVault closes, Android may show the tablet on the glasses in 3D.",
+                steps = listOf("Use the glasses' own control to switch to 2D", "Then close CineVault"),
+                actions = listOf(
+                    ExperienceAction("Cancel") {
+                        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt cancel")
+                        exitPrompt = false
+                    },
+                    ExperienceAction("Exit anyway", primary = true) {
+                        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt exit anyway")
+                        exitPrompt = false
+                        activity?.finish()
+                    },
+                ),
+            )
+        }
+    }
+
 
     LaunchedEffect(isPlayerActive) {
         // The glasses copy shares the tablet's activity; its film must not hide the tablet's bars.
