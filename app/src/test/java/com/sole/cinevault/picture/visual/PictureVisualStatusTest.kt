@@ -20,19 +20,23 @@ class PictureVisualStatusTest {
     @Test fun onlyWaitingAndAnalysingShowASpinner() {
         assertTrue(PictureVisualStatus.Waiting.busy)
         assertTrue(PictureVisualStatus.Analysing.busy)
-        assertFalse(PictureVisualStatus.Inconclusive.busy)
+        assertFalse(PictureVisualStatus.Inconclusive(cached = false).busy)
         assertFalse(PictureVisualStatus.Skipped("HDR").busy)
     }
 
     @Test fun resultNamesContentConfidenceAndWhetherRemembered() {
-        assertEquals("Looked at the film: Anime · medium",
+        assertEquals("Pixel check (experimental): Anime · medium · fresh",
             PictureVisualStatus.of(verdict(PictureContent.ANIME), cached = false).label)
-        assertEquals("Looked at the film: Film · low (remembered)",
+        assertEquals("Pixel check (experimental): Film · low · remembered",
             PictureVisualStatus.of(verdict(PictureContent.FILM, PictureConfidence.LOW), cached = true).label)
     }
 
     @Test fun noAnswerIsReportedAsInconclusiveNotAsFilm() {
-        assertEquals(PictureVisualStatus.Inconclusive, PictureVisualStatus.of(verdict(null), cached = false))
+        val fresh = PictureVisualStatus.of(verdict(null), cached = false)
+        assertTrue(fresh is PictureVisualStatus.Inconclusive)
+        assertEquals("Pixel check (experimental): no clear answer · fresh", fresh.label)
+        assertEquals("Pixel check (experimental): no clear answer · remembered",
+            PictureVisualStatus.of(verdict(null), cached = true).label)
     }
 
     @Test fun skippedCarriesItsReason() {

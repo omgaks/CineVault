@@ -12,13 +12,16 @@ sealed class PictureVisualStatus(val label: String, val busy: Boolean = false) {
     object Off : PictureVisualStatus("Look at the film: off (Settings › Quick switches)")
     object Waiting : PictureVisualStatus("Look at the film: waiting for 10 s of smooth playback", busy = true)
     object Analysing : PictureVisualStatus("Looking at the film…", busy = true)
+    // B11-04: this line is the raw pixel result only (experimental), fresh or remembered. The
+    // category actually applied, its confidence and source stay on the Auto line above it.
     class Done(content: PictureContent, confidence: PictureConfidence, cached: Boolean) : PictureVisualStatus(
-        "Looked at the film: ${content.label} · ${confidence.name.lowercase()}" + if (cached) " (remembered)" else "")
-    object Inconclusive : PictureVisualStatus("Looked at the film: no clear answer")
+        "Pixel check (experimental): ${content.label} · ${confidence.name.lowercase()} · " + if (cached) "remembered" else "fresh")
+    class Inconclusive(cached: Boolean) : PictureVisualStatus(
+        "Pixel check (experimental): no clear answer · " + if (cached) "remembered" else "fresh")
     class Skipped(reason: String) : PictureVisualStatus("Look at the film skipped: $reason")
 
     companion object {
         fun of(verdict: VisualVerdict, cached: Boolean): PictureVisualStatus =
-            verdict.content?.let { Done(it, verdict.confidence, cached) } ?: Inconclusive
+            verdict.content?.let { Done(it, verdict.confidence, cached) } ?: Inconclusive(cached)
     }
 }

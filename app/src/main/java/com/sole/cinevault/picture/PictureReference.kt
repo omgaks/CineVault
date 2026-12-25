@@ -191,7 +191,7 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                         CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     val path = controller.titlePath
                     if (!status.busy && status !is com.sole.cinevault.picture.visual.PictureVisualStatus.Off &&

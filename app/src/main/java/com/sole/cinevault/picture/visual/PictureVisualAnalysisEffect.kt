@@ -104,8 +104,10 @@ fun PictureVisualAnalysisEffect(
 
         // 0. A remembered result: apply at once only while nothing has visibly played yet,
         //    otherwise through the controller's calm-moment rule. No decoder is opened.
+        // B11-04: wait for the authoritative format too, so stereo packing comes from the real
+        // source size, not the file name alone, before any cache key is built.
         var waitedForDuration = 0L
-        while (player.duration <= 0L && waitedForDuration < STABLE_PLAYBACK_MS) {
+        while ((player.duration <= 0L || player.videoFormat == null) && waitedForDuration < STABLE_PLAYBACK_MS) {
             delay(250L)
             waitedForDuration += 250L
         }
@@ -117,7 +119,8 @@ fun PictureVisualAnalysisEffect(
                 PictureVisualCache.forget(context, VisualIdentity.read(context, path, forgetLayout, forgetDuration))
             }
         }
-        if (player.duration > 0L && !freshLook) {
+        if (freshLook) GlassesTrace.event("picture visual reanalyse bypass=cache layout=${layoutNow()}")
+        if (player.duration > 0L && player.videoFormat != null && !freshLook) {
             // Player state is read here on the main thread; only file and cache work moves off it.
             val earlyLayout = layoutNow()
             val earlyDuration = player.duration
@@ -174,8 +177,9 @@ fun PictureVisualAnalysisEffect(
                     stop == null
                 }
             }
+            GlassesTrace.event("picture visual identity layout=$layout formatKnown=${player.videoFormat != null} fresh=$freshLook")
             val outcome = PictureVisualAnalysis.run(
-                context, identity, durationMs, RetrieverFrameSource(context, path), mayContinue)
+                context, identity, durationMs, RetrieverFrameSource(context, path), mayContinue, bypassCache = freshLook)
             when (outcome) {
                 is VisualOutcome.Skipped -> {
                     GlassesTrace.event("picture visual skipped reason=\"${outcome.reason}\"")

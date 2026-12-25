@@ -112,8 +112,9 @@ object PictureVisualAnalysis {
     suspend fun run(
         context: Context, identity: VisualIdentity, durationMs: Long,
         source: PictureFrameSource, mayContinue: suspend () -> Boolean,
+        bypassCache: Boolean = false,
     ): VisualOutcome {
-        withContext(Dispatchers.IO) { PictureVisualCache.load(context, identity) }
+        if (!bypassCache) withContext(Dispatchers.IO) { PictureVisualCache.load(context, identity) }
             ?.let { return VisualOutcome.Done(it, 0L, fromCache = true) }
         // Never queue behind another title's analysis.
         if (!single.tryLock()) return VisualOutcome.Skipped("another analysis is running")
@@ -191,8 +192,16 @@ object PictureVisualCache {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key(identity)).apply()
     }
 
-    fun load(context: Context, identity: VisualIdentity): VisualVerdict? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(identity), null)?.let(::decode)
+    /**
+     * B11-04: a reliable result (a category at MEDIUM or better) is kept; a weak or inconclusive
+     * one expires after three days so the film gets another look (b10 T2 replayed `content=null`
+     * eight times in one session). Look Again ignores both rules by bypassing the cache.
+     */
+    fun load(context: Context, identity: VisualIdentity, nowMs: Long = System.currentTimeMillis()): VisualVerdict? {
+        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(identity), null) ?: return null
+        val verdict = decode(text) ?: return null
+        return verdict.takeIf { cachedVerdictUsable(it, savedAt(text), nowMs) }
+    }
 
     fun save(context: Context, identity: VisualIdentity, verdict: VisualVerdict) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -206,3 +215,13 @@ object PictureVisualCache {
         edit.putString(key(identity), encode(verdict, System.currentTimeMillis())).apply()
     }
 }
+
+/** Three days, for weak or inconclusive results only. */
+internal const val WEAK_RESULT_TTL_MS = 3L * 24 * 60 * 60 * 1000
+
+/** A reliable verdict is kept indefinitely; a weak one only for [WEAK_RESULT_TTL_MS]. */
+internal fun cachedVerdictUsable(verdict: VisualVerdict, savedAtMs: Long, nowMs: Long): Boolean {
+    val reliable = verdict.content != null && verdict.confidence >= PictureConfidence.MEDIUM
+    return reliable || (savedAtMs > 0 && nowMs - savedAtMs in 0 until WEAK_RESULT_TTL_MS)
+}
+
