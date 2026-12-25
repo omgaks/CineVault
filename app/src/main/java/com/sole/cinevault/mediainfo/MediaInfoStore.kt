@@ -12,6 +12,7 @@ import com.google.gson.JsonSyntaxException
 import com.sole.cinevault.VoicePlayerRegistry
 import com.sole.cinevault.glasses.capture.GlassesCapture
 import com.sole.cinevault.library.StereoFacts
+import com.sole.cinevault.library.loadSecretVideoPaths
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +65,16 @@ internal object MediaInfoStore {
         MediaInfoDatabase.getInstance(context).mediaInfoDao().delete(path)
     }
 
+    /** Files moved to Secret leave the media database, like their resume positions do. */
+    fun forgetHidden(context: Context, paths: Collection<String>) {
+        val app = context.applicationContext
+        MediaInfoScanner.scope.launch {
+            paths.forEach { path ->
+                try { forget(app, path) } catch (_: SQLiteException) { }
+            }
+        }
+    }
+
     fun scanFinished() { stereoRevision++ }
 
     fun stereoFacts(path: String): StereoFacts? =
@@ -93,7 +104,7 @@ internal object MediaInfoScanner {
     var total by mutableIntStateOf(0)
         private set
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
     fun start(context: Context, paths: List<String>) {
@@ -115,6 +126,8 @@ internal object MediaInfoScanner {
                         delay(1_500)
                     }
                     waiting = false
+                    // Hidden while the scan was running: leave it alone.
+                    if (path in loadSecretVideoPaths(app)) continue
                     MediaInfoStore.put(app, path, runInterruptible { MediaInspector.inspect(app, path) })
                     done++
                 }
