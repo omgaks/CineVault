@@ -22,4 +22,39 @@ internal object StereoPlaybackDetector {
   val agrees=valid&&when(mode){StereoPlaybackMode.SIDE_BY_SIDE->width!!>=height!!*2;StereoPlaybackMode.TOP_BOTTOM->height!!>=width!!;StereoPlaybackMode.NORMAL_2D->false}
   return StereoPlaybackDecision(mode,if(agrees)StereoDetectionConfidence.STRONG else StereoDetectionConfidence.WEAK,if(agrees)"$reason; dimensions agree" else reason)
  }
+ /**
+  * B12-16: the one canonical evidence classification shared by the player, the 3D panel and the
+  * library. It never forces an uncertain layout: parent-folder markers and a bare "3D" word only
+  * suggest, and the film keeps playing in 2D until the user confirms a layout once for that file.
+  * Owner case: "Avengers Endgame.mkv" in a folder containing "3D", 1920x1080 HEVC, no packing
+  * marker and no container StereoMode -> UNKNOWN_PACKING (b11 saw only the file name -> plain 2D).
+  */
+ fun classify(fileName:String,parent:String,width:Int?,height:Int?,declared:StereoPlaybackMode?,confirmed:PackingChoice?):StereoEvidence {
+  if(confirmed!=null&&confirmed!=PackingChoice.AUTO) return StereoEvidence(StereoEvidenceKind.CONFIRMED,confirmed.mode,"confirmed for this file")
+  if(declared!=null) return StereoEvidence(StereoEvidenceKind.DETECTED,declared,"container stereo signalling")
+  val f=tokens(fileName); val p=tokens(parent)
+  val fs=isSbs(f); val ft=isTb(f); val ps=isSbs(p); val pt=isTb(p)
+  if(fs&&ft) return StereoEvidence(StereoEvidenceKind.CONFLICTING,null,"file name has both side-by-side and top/bottom markers")
+  if(fs||ft){
+   val d=detect(fileName,fileName,width,height)
+   val kind=if(d.confidence==StereoDetectionConfidence.STRONG)StereoEvidenceKind.DETECTED else StereoEvidenceKind.LIKELY
+   return StereoEvidence(kind,d.mode,if(kind==StereoEvidenceKind.DETECTED)"file name marker; dimensions agree" else "file name marker")
+  }
+  if(ps&&pt) return StereoEvidence(StereoEvidenceKind.CONFLICTING,null,"folder has both side-by-side and top/bottom markers")
+  if(ps||pt) return StereoEvidence(StereoEvidenceKind.LIKELY,if(ps)StereoPlaybackMode.SIDE_BY_SIDE else StereoPlaybackMode.TOP_BOTTOM,"folder marker only")
+  if("3d" in f||"3d" in p) return StereoEvidence(StereoEvidenceKind.UNKNOWN_PACKING,null,"marked 3D without a layout")
+  return StereoEvidence(StereoEvidenceKind.ORDINARY_2D,StereoPlaybackMode.NORMAL_2D,"no stereo evidence")
+ }
+}
+
+internal enum class StereoEvidenceKind(val label:String){
+ CONFIRMED("Confirmed 3D"), DETECTED("Detected 3D"), LIKELY("Likely 3D"), UNKNOWN_PACKING("3D · layout unknown"),
+ CONFLICTING("Conflicting evidence"), ORDINARY_2D("Ordinary 2D");
+ /** True when CineVault should ask the user once instead of guessing. */
+ val needsConfirmation get()=this==LIKELY||this==UNKNOWN_PACKING||this==CONFLICTING
+}
+
+/** [suggested] is only a suggestion unless [kind] is CONFIRMED or DETECTED. */
+internal data class StereoEvidence(val kind:StereoEvidenceKind,val suggested:StereoPlaybackMode?,val reason:String){
+ val status get()=kind.label+(suggested?.takeIf{kind!=StereoEvidenceKind.ORDINARY_2D}?.let{" · "+when(it){StereoPlaybackMode.SIDE_BY_SIDE->"side by side";StereoPlaybackMode.TOP_BOTTOM->"top/bottom";StereoPlaybackMode.NORMAL_2D->"2D"}}.orEmpty())
 }

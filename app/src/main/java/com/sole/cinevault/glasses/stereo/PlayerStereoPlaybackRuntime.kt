@@ -34,7 +34,22 @@ internal fun rememberStereoPlaybackRuntime(
         if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
             "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
     }
-    return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
+    // B12-16: an uncertain 3D file keeps playing as it was; CineVault asks once, in hardware 3D,
+    // and the answer is remembered for this file only. Fixed words in the trace, no names.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val evidence = media.evidence(StereoModePrefs.packing)
+    LaunchedEffect(evidence.kind, externalDisplayDestination, com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
+        if (!externalDisplayDestination) return@LaunchedEffect
+        StereoModePrefs.evidence = evidence
+        com.sole.cinevault.glasses.GlassesTrace.event("stereo evidence=${evidence.kind} suggested=${evidence.suggested}")
+        if (evidence.kind.needsConfirmation && StereoModePrefs.packing == PackingChoice.AUTO &&
+            com.sole.cinevault.glasses.display.GlassesDisplay3d.active && !StereoModePrefs.layoutAsked(context)) {
+            StereoModePrefs.markLayoutAsked(context)
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.showGesture(
+                evidence.kind.label, "Choose its layout once in Cinema Void › 3D Cinema", null)
+        }
+    }
+        return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -66,7 +81,15 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
             .oriented(format?.rotationDegrees ?: 0, SourceGeometry(size.width, size.height, size.pixelWidthHeightRatio))
         TechnicalMedia(source.width, source.height, source.par,
             format?.sampleMimeType, format?.colorInfo?.colorTransfer, declared,
-            listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "))
+            listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "),
+            parentFolderName(uri))
     }
     return media
+}
+
+/** The folder that holds the file, from a file or document URI; empty when unknown. */
+internal fun parentFolderName(uri: android.net.Uri?): String {
+    val segment = uri?.lastPathSegment ?: return ""
+    val inside = segment.substringBeforeLast('/', "")
+    return inside.substringAfterLast('/').substringAfterLast(':')
 }

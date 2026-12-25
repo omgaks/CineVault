@@ -34,6 +34,20 @@ internal object StereoModePrefs {
 
     private var titleKey: String? = null
 
+    /** B12-16: the current film's canonical evidence, shown in the 3D Cinema panel. */
+    var evidence by mutableStateOf<StereoEvidence?>(null)
+
+    /** B12-16: whether CineVault already asked this file's layout once (asked, not answered). */
+    fun layoutAsked(context: Context): Boolean {
+        val key = titleKey ?: return true
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("asked_$key", false)
+    }
+
+    fun markLayoutAsked(context: Context) {
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("asked_$key", true) }
+    }
+
     fun bindTitle(context: Context, path: String?) {
         load(context)
         titleKey = swapPreferenceKey(path)

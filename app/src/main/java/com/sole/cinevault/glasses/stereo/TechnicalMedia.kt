@@ -12,8 +12,14 @@ internal enum class PackingChoice(val label: String, val mode: StereoPlaybackMod
 internal data class TechnicalMedia(
     val width: Int, val height: Int, val pixelRatio: Float,
     val codec: String?, val transfer: Int?, val declared: StereoPlaybackMode?,
-    val name: String
+    val name: String,
+    /** Immediate parent folder name only (never logged); B12-16 evidence, suggestion only. */
+    val parent: String = "",
 ) {
+    /** B12-16: canonical classification for the panel, notices and library. */
+    fun evidence(confirmed: PackingChoice?): StereoEvidence =
+        StereoPlaybackDetector.classify(name, parent, width, height, declared, confirmed)
+
     fun decision(override: StereoPlaybackMode?, external: Boolean): StereoPlaybackDecision {
         val evidence = declared?.let {
             StereoPlaybackDecision(it, StereoDetectionConfidence.STRONG, "selected track")

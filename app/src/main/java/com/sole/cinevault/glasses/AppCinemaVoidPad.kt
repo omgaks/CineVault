@@ -135,12 +135,17 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     holdRate = nextHoldRate(holdRate)
                     ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
                 }
+                if (externalFilmPlaying && formats) StereoModePrefs.evidence?.let { found ->
+                    // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
+                    Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",
+                        color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
+                }
                 if (externalFilmPlaying) {
                     if (formats) PackingChoice.entries.forEach { choice ->
                         GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
                             StereoModePrefs.selectPacking(traceContext, choice)
                             ExternalViewportSessionState.reset()
-                            formats = false
+                            // B12-16: a harmless setting change keeps the panel open.
                         }
                     }
                 }
