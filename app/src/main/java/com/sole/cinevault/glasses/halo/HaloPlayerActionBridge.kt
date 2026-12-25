@@ -40,10 +40,18 @@ class HaloPlayerActionBridge(
 
     fun update(current: HaloVector): HaloPlayerGestureIntent? {
         val active = session ?: return null
-        val intent = HaloPlayerGestureRouter.classifyDrag(
+        // B12-08: once a drag has become a seek, brightness or volume adjustment it keeps that
+        // owner until the finger lifts. b11 re-classified every move from the start point, so
+        // reversing a scrub passed back through "no movement", cancelled the pending seek and
+        // handed the drag to the Halo pointer (1000247587.mp4: pointer and seek marker apart).
+        val intent = HaloPlayerGestureRouter.latched(
+            locked = active.locked,
             start = active.start,
             current = current,
         )
+        if (active.locked == null && intent !is HaloPlayerGestureIntent.CanonicalUi) {
+            session = active.copy(locked = intent::class)
+        }
 
         when (intent) {
             is HaloPlayerGestureIntent.Brightness -> {
@@ -93,6 +101,7 @@ class HaloPlayerActionBridge(
         val viewportHeightPx: Int,
         val playbackPositionMs: Long,
         val durationMs: Long,
+        val locked: kotlin.reflect.KClass<out HaloPlayerGestureIntent>? = null,
     )
 }
 

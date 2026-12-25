@@ -113,6 +113,79 @@ class HaloPlayerActionBridgeTest {
         assertEquals(3, actions.activityCalls)
     }
 
+    // B12-08: 1000247587.mp4, continuous forward/back scrub; b11 dropped the seek on reversal.
+    private fun seekingBridge(actions: RecordingActions) = HaloPlayerActionBridge(actions).also {
+        it.begin(HaloVector(0.50f, 0.20f), viewportHeightPx = 1000, playbackPositionMs = 50_000L, durationMs = 100_000L)
+    }
+
+    @Test
+    fun aScrubKeepsSeekingWhenItReversesThroughTheStartPoint() {
+        val actions = RecordingActions()
+        val bridge = seekingBridge(actions)
+        val path = listOf(0.60f, 0.70f, 0.60f, 0.51f, 0.50f, 0.49f, 0.40f, 0.30f, 0.45f, 0.65f)
+        path.forEach { x ->
+            assertTrue("x=$x", bridge.update(HaloVector(x, 0.20f)) is HaloPlayerGestureIntent.Seek)
+        }
+        assertEquals(65_000L, actions.seekPositionMs)
+        assertEquals(path.size, actions.seekCalls)
+    }
+
+    @Test
+    fun repeatedForwardAndBackScrubsNeverHandTheDragToThePointer() {
+        val actions = RecordingActions()
+        val bridge = seekingBridge(actions)
+        bridge.update(HaloVector(0.60f, 0.20f))
+        repeat(10) { round ->
+            val x = if (round % 2 == 0) 0.40f else 0.60f
+            for (step in 0..10) {
+                val y = 0.20f + (if (step % 2 == 0) 0.03f else -0.03f) // vertical hand jitter
+                val at = 0.50f + (x - 0.50f) * step / 10f
+                assertTrue(bridge.update(HaloVector(at, y)) is HaloPlayerGestureIntent.Seek)
+            }
+        }
+        assertEquals(0, actions.brightnessCalls + actions.volumeCalls)
+    }
+
+    @Test
+    fun aScrubThatDriftsOffTheSeekAreaStaysASeek() {
+        val actions = RecordingActions()
+        val bridge = seekingBridge(actions)
+        bridge.update(HaloVector(0.60f, 0.20f))
+        // The finger wanders into the lower half and toward the volume edge.
+        assertTrue(bridge.update(HaloVector(0.95f, 0.80f)) is HaloPlayerGestureIntent.Seek)
+        assertEquals(95_000L, actions.seekPositionMs)
+        assertEquals(0, actions.volumeCalls)
+    }
+
+    @Test
+    fun theLockEndsWithTheDrag() {
+        val actions = RecordingActions()
+        val bridge = seekingBridge(actions)
+        bridge.update(HaloVector(0.60f, 0.20f))
+        bridge.end()
+        bridge.begin(HaloVector(0.50f, 0.60f), viewportHeightPx = 1000, playbackPositionMs = 0L, durationMs = 100_000L)
+        assertTrue(bridge.update(HaloVector(0.60f, 0.70f)) is HaloPlayerGestureIntent.CanonicalUi)
+    }
+
+    @Test
+    fun cancelAlsoClearsTheLock() {
+        val actions = RecordingActions()
+        val bridge = seekingBridge(actions)
+        bridge.update(HaloVector(0.60f, 0.20f))
+        bridge.cancel()
+        assertEquals(null, bridge.update(HaloVector(0.70f, 0.20f)))
+    }
+
+    @Test
+    fun brightnessKeepsOwnershipThroughSidewaysJitter() {
+        val actions = RecordingActions()
+        val bridge = HaloPlayerActionBridge(actions)
+        bridge.begin(HaloVector(0.10f, 0.70f), viewportHeightPx = 1000, playbackPositionMs = 0L, durationMs = 100_000L)
+        bridge.update(HaloVector(0.10f, 0.60f))
+        assertTrue(bridge.update(HaloVector(0.30f, 0.58f)) is HaloPlayerGestureIntent.Brightness)
+        assertEquals(0, actions.seekCalls + actions.volumeCalls)
+    }
+
     private class RecordingActions : HaloCanonicalPlayerActions {
         var brightnessCalls = 0
         var volumeCalls = 0

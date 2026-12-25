@@ -587,3 +587,12 @@ These were approved in the b11 assignment and deferred so b11 stays a stabilizat
 - Initial uses: glasses connected; hardware 2D/3D transition; physical switching instructions; display reconnection; return-to-2D exit (done in b11); Dolby Vision compatibility warnings; buffering and recovery (done in b11); capture saved or unavailable; folder removal; subtitle confirmations.
 - Compact notifications for minor events, interactive dialogs for important decisions. No unnecessary interruptions, excessive effects or clutter.
 - Preserve per-eye rendering in hardware 3D, Halo and touch, accessibility and readable text, modal focus and input routing, phone and tablet layouts, reduced motion and performance budgets. Never report success (switch, recovery, file saved) unless known. Never imitate Android system permission dialogs.
+
+## b11 physical review → b12 · 26 December (PR 179)
+
+Baseline b11 = f80ff07 (owner: 76 pass / 2 fail / 19 skipped / 3 pending; skipped and pending are not passes). Evidence: b11 trace 230207 (2,955 lines), owner screenshots and recordings, kept private and outside the repository. The b12 assignment (A2) supersedes the B12-01..05 register above and adds B12-06..16.
+
+| Item | Evidence | Cause (proof level) | Change | Status |
+|---|---|---|---|---|
+| B12-07 loudness analysis on main | trace 1544: main queue stalled 2001 ms in MediaExtractor.seekTo | `PlayerSessionLifecycle` ran the whole window decode (open, seek, decode loop, close) on the main dispatcher; only the LUFS maths moved off it: **proven in source** | Decode on IO, maths on Default, gain applied on main only if the request is still current for the same file and player (`LoudnessAnalysisGate`); a replaced request finishes in the background and is discarded; trace line `loudness analysis outcome= durationMs=` | CI pending; not proven related to Promare |
+| B12-08 Halo scrub | 1000247587.mp4: pointer and seek marker apart during continuous scrub | `HaloPlayerActionBridge` re-classified every move from the start point; reversing passed through the dead zone, cancelled the pending seek and handed the drag to the pointer: **proven in source** | The first armed kind (seek, brightness, volume) owns the drag until the finger lifts or the drag is cancelled | CI pending; pointer-on-thumb follow-up open |

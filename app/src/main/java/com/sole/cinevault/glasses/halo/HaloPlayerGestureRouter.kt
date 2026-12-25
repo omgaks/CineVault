@@ -101,6 +101,27 @@ object HaloPlayerGestureRouter {
     }
 }
 
+/**
+ * B12-08: the intent for one drag after it has armed. [locked] is the kind chosen when the drag
+ * first left the dead zone; from then on only its value follows the finger (any horizontal
+ * position for a seek, so reversing or vertical jitter never drops it), until the finger lifts.
+ */
+fun HaloPlayerGestureRouter.latched(
+    locked: kotlin.reflect.KClass<out HaloPlayerGestureIntent>?,
+    start: HaloVector,
+    current: HaloVector,
+): HaloPlayerGestureIntent {
+    val deltaX = (current.x - start.x).coerceIn(-1f, 1f)
+    val deltaY = (start.y - current.y).coerceIn(-1f, 1f)
+    return when (locked) {
+        null -> classifyDrag(start, current)
+        HaloPlayerGestureIntent.Seek::class -> HaloPlayerGestureIntent.Seek(deltaX)
+        HaloPlayerGestureIntent.Brightness::class -> HaloPlayerGestureIntent.Brightness(deltaY)
+        HaloPlayerGestureIntent.Volume::class -> HaloPlayerGestureIntent.Volume(deltaY)
+        else -> classifyDrag(start, current)
+    }
+}
+
 object HaloPlayerGestureGeometry {
     const val SIDE_FRACTION = 0.20f
 
