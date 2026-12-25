@@ -60,7 +60,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             // stretches) it onto the surface. Output the surface's dual-eye shape so each eye
             // fills its own half; the per-eye fit below then centres the film in each half.
             val eyeAspect = com.sole.cinevault.glasses.display.ExternalViewportSessionState.outputAspect
-            val (w, h) = com.sole.cinevault.glasses.display.PackedEyeGeometry.packedOutputSize(inputHeight, eyeAspect)
+            val (w, h) = com.sole.cinevault.glasses.display.PackedEyeGeometry.nativeSbsOutputSize(inputHeight, eyeAspect)
             com.sole.cinevault.glasses.GlassesTrace.event("eye stage sbs input=${inputWidth}x$inputHeight output=${w}x$h surfaceEyeAspect=${"%.3f".format(java.util.Locale.ROOT, eyeAspect)}")
             return Size(w, h)
         }
@@ -171,6 +171,14 @@ vec2 eyeSize;
 vec4 eyeSample(vec2 tap) {
  return texture2D(uTexSampler,clamp(tap,eyeOrigin+0.5*uTexel,eyeOrigin+eyeSize-0.5*uTexel));
 }
+// Catmull-Rom across the row, inside this eye only and never beyond the two nearest pixels, so
+// it adds neither ringing nor a leak from the other eye. On exact pixels it returns the pixel.
+vec3 cubicX(vec2 uv){
+ float x=uv.x/uTexel.x-0.5,f=fract(x),c=(floor(x)+0.5)*uTexel.x;
+ vec3 a=eyeSample(vec2(c-uTexel.x,uv.y)).rgb,b=eyeSample(vec2(c,uv.y)).rgb;
+ vec3 d=eyeSample(vec2(c+uTexel.x,uv.y)).rgb,e=eyeSample(vec2(c+2.0*uTexel.x,uv.y)).rgb;
+ return clamp(b+0.5*f*(d-a+f*(2.0*a-5.0*b+4.0*d-e+f*(3.0*(b-d)+e-a))),min(b,d),max(b,d));
+}
 void main(){
  eyeSize = uLayout<0.5 ? vec2(1.0) : (uLayout<1.5 ? vec2(0.5,1.0) : vec2(1.0,0.5));
  vec2 eyeUv=fract(vTexSamplingCoord/eyeSize);
@@ -183,8 +191,11 @@ void main(){
  }
  if(uSwap>0.5) eyeOrigin.x=0.5-eyeOrigin.x;
  vec2 eyePixel=floor(eyeUv*eyeSize/uTexel)+0.5;
- if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize;
- vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=eyeSample(uv).rgb;
+ // Top/bottom runs at source size: sample exact pixels. Native side by side is scaled to the
+ // glasses here, so it keeps its true position and is resampled (snapping doubled columns).
+ bool scaled=uLayout>0.5 && uLayout<1.5;
+ if(uLayout>1.5) eyeUv=eyePixel*uTexel/eyeSize;
+ vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=scaled?cubicX(uv):eyeSample(uv).rgb;
  if(uAmount<=0.002){gl_FragColor=vec4(e0,1.0);return;} vec3 e=e0;
 
  // One noise value per pixel of this eye, so both eyes of a 3D film get the same grain.

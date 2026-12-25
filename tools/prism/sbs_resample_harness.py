@@ -11,17 +11,12 @@ grab = lambda f, pat: re.search(pat, (P / f).read_text(), re.S).group(1)
 NOISE = grab('PictureNoise.kt', r'const val GLSL = """(.*?)"""')
 FRAG = grab('PictureShader.kt', r'FRAGMENT_SHADER="""(.*?)"""').replace('${PictureNoise.GLSL}', NOISE)
 VERT = grab('PictureShader.kt', r'VERTEX_SHADER="""(.*?)"""')
-SNAP = ' if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize;\n'
-BASE = 'vec3 e0=eyeSample(uv).rgb;'
-assert SNAP in FRAG and BASE in FRAG
-LINEAR = FRAG.replace(SNAP, '')
-CUBIC = LINEAR.replace('void main(){', '''vec3 cubicX(vec2 uv){
- float x=uv.x/uTexel.x-0.5,f=fract(x);float c=(floor(x)+0.5)*uTexel.x;
- vec3 a=eyeSample(vec2(c-uTexel.x,uv.y)).rgb,b=eyeSample(vec2(c,uv.y)).rgb;
- vec3 d=eyeSample(vec2(c+uTexel.x,uv.y)).rgb,e=eyeSample(vec2(c+2.0*uTexel.x,uv.y)).rgb;
- vec3 r=b+0.5*f*(d-a+f*(2.0*a-5.0*b+4.0*d-e+f*(3.0*(b-d)+e-a)));
- return clamp(r,min(b,d),max(b,d));}
-void main(){''', 1).replace(BASE, 'vec3 e0=uLayout>0.5?cubicX(uv):eyeSample(uv).rgb;')
+# The sampling before the B12-19 change, rebuilt from the current shader for comparison.
+NEW_SNAP = ' if(uLayout>1.5) eyeUv='
+NEW_BASE = 'vec3 e0=scaled?cubicX(uv):eyeSample(uv).rgb;'
+assert NEW_SNAP in FRAG and NEW_BASE in FRAG
+LINEAR = FRAG.replace(NEW_BASE, 'vec3 e0=eyeSample(uv).rgb;')
+BEFORE = LINEAR.replace(NEW_SNAP, ' if(uLayout>0.5) eyeUv=')
 
 JS = '''([v,f,src,w,h,W,H,vp])=>{const c=document.createElement('canvas');c.width=W;c.height=H;
 const g=c.getContext('webgl',{preserveDrawingBuffer:true});const mk=(t,s)=>{const o=g.createShader(t);g.shaderSource(o,s);g.compileShader(o);
@@ -73,10 +68,20 @@ if __name__ == '__main__':
             pad = (1080 - rows) // 2
             eyes = [box(scene(1920, h, s), ew) if ew < 1920 else scene(1920, h, s) for s in (0, 14)]
             print(name)
-            for label, frag, oh in (('today', FRAG, h), ('linear', LINEAR, h), ('cubic', CUBIC, h), ('cubic, 1080 rows', CUBIC, 1080)):
+            for label, frag, oh in (('before', BEFORE, h), ('linear', LINEAR, h), ('cubic', FRAG, h), ('shipped: 1080 rows', FRAG, 1080)):
                 o = run(page, frag, eyes, oh, film)
                 crop = lambda e: o[pad:pad + rows, e * 1920:(e + 1) * 1920]
                 mse = np.mean([(crop(e) - ref[e]) ** 2 for e in (0, 1)])
                 stair = np.mean([np.mean(np.abs(np.diff(crop(e), 2, axis=1))) / np.mean(np.abs(np.diff(ref[e], 2, axis=1))) for e in (0, 1)])
                 print(f'  {label:18} PSNR {10 * np.log10(1 / mse):5.1f} dB   edge roughness x{stair:.2f}')
+        # Geometry: one thin upright line per eye, 14 pixels apart. Depth is that distance.
+        def line(x0): return np.tile(np.exp(-((np.arange(1920) + .5 - x0) / 6) ** 2), (800, 1))
+        eyes = [box(line(700), 960), box(line(714), 960)]
+        for label, frag, oh in (('before', BEFORE, 800), ('shipped', FRAG, 1080)):
+            o = run(page, frag, eyes, oh, 2.4)[540]
+            c = [float((o[e * 1920:(e + 1) * 1920] * (np.arange(1920) + .5)).sum() / o[e * 1920:(e + 1) * 1920].sum()) for e in (0, 1)]
+            print(f'  line position {label:8} left {c[0]:.2f}  right {c[1]:.2f}  disparity {c[1] - c[0]:.2f} (true 700, 714, 14)')
+        # Seam: a white eye beside a black one must not touch it.
+        o = run(page, FRAG, [np.zeros((1080, 960)), np.ones((1080, 960))], 1080, 16 / 9)
+        print('  seam: brightest pixel of the black eye', o[:, :1920].max(), ' darkest of the white eye', o[:, 1920:].min())
         b.close()

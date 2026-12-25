@@ -85,4 +85,14 @@ class PackedEyeGeometryTest {
         assertEquals(PackedEyeGeometry.packedOutputSize(692, surfaceEyeAspect).first.toFloat() / 692,
             2 * surfaceEyeAspect, 0.01f)
     }
+
+    @Test fun nativeSbsDrawsAtFullRowsWithoutMovingEitherEye() {
+        for ((rows, film) in listOf(800 to 2.4f, 1080 to 16f / 9f, 692 to 2.77f, 720 to 16f / 9f)) {
+            val (oldW, oldH) = PackedEyeGeometry.packedOutputSize(rows, surfaceEyeAspect)
+            val (w, h) = PackedEyeGeometry.nativeSbsOutputSize(rows, surfaceEyeAspect)
+            assertEquals(3840 to 1080, w to h)
+            val before = leftEyeOnSurface(oldW, oldH, film); val after = leftEyeOnSurface(w, h, film)
+            for (k in 0..3) assertEquals("film $film edge $k", before[k].toFloat(), after[k].toFloat(), 2f)
+        }
+    }
 }

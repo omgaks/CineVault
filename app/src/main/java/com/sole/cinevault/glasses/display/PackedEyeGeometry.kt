@@ -16,6 +16,14 @@ internal object PackedEyeGeometry {
         return (eyeWidth * 2) to h
     }
 
+    /**
+     * Native side by side: the same dual-eye shape, drawn at the glasses' full 1080 rows. A 2.40
+     * film used to be squeezed into a frame only as tall as the file (800 rows, 593 of them used)
+     * and enlarged again afterwards. Where each eye lands does not change; only the detail does.
+     */
+    fun nativeSbsOutputSize(inputHeight: Int, eyeAspect: Float): Pair<Int, Int> =
+        packedOutputSize(maxOf(inputHeight, 1080), eyeAspect)
+
     /** A pixel rectangle on the glasses surface. */
     data class EyeRect(val left: Int, val top: Int, val width: Int, val height: Int) {
         override fun toString() = "${left},${top},${width}x${height}"
