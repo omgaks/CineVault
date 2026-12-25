@@ -29,7 +29,18 @@ internal enum class StereoModeChoice(val stored: String, val label: String) {
 }
 
 /** What to tell the viewer about the current film's 3D state, or null for plain 2D. */
-internal data class StereoNotice(val title: String, val detail: String)
+internal data class StereoNotice(
+    val title: String,
+    val detail: String,
+    /** The film can't be shown until the user does [steps]: drawn as an illustrated panel that stays. */
+    val steps: List<String> = emptyList()
+) {
+    val needsAction get() = steps.isNotEmpty()
+}
+
+/** The compact note goes after a few seconds; one that needs an action returns whenever the controls hide. */
+internal fun stereoNoticeVisible(notice: StereoNotice?, fresh: Boolean, controlsVisible: Boolean): Boolean =
+    notice != null && (fresh || (notice.needsAction && !controlsVisible))
 
 internal object StereoNoticeResolver {
     fun resolve(plan: ExternalStereoRenderPlan, convertedTopBottom: Boolean = false, hardware3d: Boolean = false): StereoNotice? = when {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -132,13 +133,17 @@ internal fun ExternalStereoNoticeOverlay(modifier: Modifier = Modifier) {
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = noticeShown && hud.stereoNotice != null,
+            visible = com.sole.cinevault.glasses.stereo.stereoNoticeVisible(hud.stereoNotice, noticeShown, hud.controlsVisible),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
         ) {
             hud.stereoNotice?.let { n ->
-                Column(
+                if (n.needsAction) com.sole.cinevault.CineExperiencePanel(
+                    icon = androidx.compose.material.icons.Icons.Rounded.HdrOn,
+                    accent = com.sole.cinevault.ui.theme.GelSky,
+                    title = n.title, body = n.detail, steps = n.steps, actions = emptyList(),
+                ) else Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color.Black.copy(alpha = 0.72f))

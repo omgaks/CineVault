@@ -5,6 +5,7 @@ package com.sole.cinevault.glasses.display
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -106,23 +107,24 @@ internal fun rememberDeletionPrompt(): (String, () -> Unit) -> Unit {
     val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
     var pending by remember(profile) { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     pending?.let { request ->
-        ProjectedAlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Delete File") },
-            text = { Text("Delete “${request.first}”?\n\nThis cannot be undone.") },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { pending = null }) { Text("Cancel") }
-                    TextButton(onClick = {
+        ProjectedDialog(onDismissRequest = { pending = null }) {
+            com.sole.cinevault.CineExperiencePanel(
+                icon = androidx.compose.material.icons.Icons.Rounded.Delete,
+                accent = com.sole.cinevault.ui.theme.GelRose,
+                title = "Delete this file?",
+                body = "“${request.first}” will be deleted from this device. This can't be undone.",
+                actions = listOf(
+                    com.sole.cinevault.ExperienceAction("Cancel") { pending = null },
+                    com.sole.cinevault.ExperienceAction("Delete", danger = true) {
                         if (pending === request && profile == com.sole.cinevault.profiles.ProfileStore.activeProfileId() &&
                             !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                             pending = null
                             request.second()
                         }
-                    }) { Text("Delete") }
-                }
-            }
-        )
+                    },
+                ),
+            )
+        }
     }
     return { title, action -> pending = title to action }
 }

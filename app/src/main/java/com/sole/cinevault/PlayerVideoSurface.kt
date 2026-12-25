@@ -166,7 +166,8 @@ internal fun PlayerVideoSurface(
                         "This ${format?.let { com.sole.cinevault.picture.PictureHdrRouting.hdrKind(it) } ?: "HDR"} video can't be " +
                             "copied to both eyes in 3D mode yet, so playback is paused here."
                     else -> "The picture engine isn't available for this video."
-                } + " " + GLASSES_SWITCH_TO_2D,
+                } + " Your position is kept.",
+                steps = listOf(GLASSES_SWITCH_TO_2D, "Then press Play"),
             )
         } else com.sole.cinevault.glasses.stereo.StereoNoticeResolver.resolve(
             stereoRenderPlan,

@@ -2,6 +2,7 @@ package com.sole.cinevault
 
 import com.sole.cinevault.glasses.stereo.StereoModeChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Collections
 import com.sole.cinevault.collections.loadCollectionPageV2Enabled
 import com.sole.cinevault.collections.saveCollectionPageV2Enabled
@@ -1235,61 +1236,25 @@ fun SettingsScreen(
         // Folder removal: risky, so buttons only.
         val target = folderPendingRemoval
         if (target != null) {
-            val cancelFocusRequester = remember { FocusRequester() }
-            if (isTelevision) {
-                LaunchedEffect(target.id) {
-                    cancelFocusRequester.requestFocus()
-                }
-            }
             Box(
                 modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(enabled = false) { },
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 340.dp)
-                        .glassPanel(cornerRadius = 24.dp, fill = SpaceMid.copy(alpha = 0.98f))
-                        .padding(20.dp)
-                ) {
-                    Text(text = "Remove this folder?", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "\"${target.displayName}\" will be removed from Select folders. The files themselves aren't touched.",
-                        color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-                    val onCancelClick = { folderPendingRemoval = null }
-                    val onRemoveClick = {
-                        removeRestrictedFolder(context, target.id)
-                        restrictedFolders = loadRestrictedFolders(context)
-                        folderPendingRemoval = null
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.then(
-                            if (isTelevision) {
-                                Modifier.onKeyEvent { keyEvent ->
-                                    if (keyEvent.type != KeyEventType.KeyUp) return@onKeyEvent false
-                                    when (keyEvent.key) {
-                                        Key.DirectionLeft -> { focusManager.moveFocus(FocusDirection.Left); true }
-                                        Key.DirectionRight -> { focusManager.moveFocus(FocusDirection.Right); true }
-                                        else -> false
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                    ) {
-                        TvFocusableSlot(isTelevision = isTelevision, focusRequester = cancelFocusRequester, shape = RoundedCornerShape(50), onActivate = onCancelClick) {
-                            CineButton(text = "Cancel", onClick = onCancelClick, style = CineButtonStyle.Secondary)
-                        }
-                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onRemoveClick) {
-                            CineButton(text = "Remove", onClick = onRemoveClick, style = CineButtonStyle.Danger)
-                        }
-                    }
-                }
+                CineExperiencePanel(
+                    icon = androidx.compose.material.icons.Icons.Rounded.FolderOff,
+                    accent = GelGold,
+                    title = "Remove this folder?",
+                    body = "“${target.displayName}” will no longer appear in CineVault. The files inside it stay where they are.",
+                    modifier = Modifier.padding(16.dp),
+                    actions = listOf(
+                        ExperienceAction("Cancel") { folderPendingRemoval = null },
+                        ExperienceAction("Remove", danger = true) {
+                            removeRestrictedFolder(context, target.id)
+                            restrictedFolders = loadRestrictedFolders(context)
+                            folderPendingRemoval = null
+                        },
+                    ),
+                )
             }
         }
 

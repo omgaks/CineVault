@@ -23,21 +23,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sole.cinevault.tvmode.TelevisionModeDetector
+import com.sole.cinevault.tvmode.TvFocusableSlot
+import com.sole.cinevault.ui.theme.GelRose
 import com.sole.cinevault.ui.theme.TextBright
 import com.sole.cinevault.ui.theme.TextMuted
 
-/** One button on an experience panel. The first primary action is the default. */
-internal data class ExperienceAction(val label: String, val primary: Boolean = false, val onClick: () -> Unit)
+/**
+ * One button on an experience panel. The first primary action is the default. [danger] marks an
+ * action that removes something; it is never the filled default button.
+ */
+internal data class ExperienceAction(
+    val label: String, val primary: Boolean = false, val danger: Boolean = false, val onClick: () -> Unit
+)
 
 /**
  * B11-09: the one reusable CineVault "illustrated" panel for important moments (hardware 3D
@@ -98,21 +110,32 @@ internal fun CineExperiencePanel(
         }
         if (actions.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
+            // On a TV the remote starts on the first button, which is always the safe one.
+            val context = LocalContext.current
+            val isTelevision = remember(context) { TelevisionModeDetector.isRunningOnTelevision(context) }
+            val firstButton = remember { FocusRequester() }
+            if (isTelevision) LaunchedEffect(title) { firstButton.requestFocus() }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                actions.forEach { action ->
+                actions.forEachIndexed { index, action ->
                     val shape = RoundedCornerShape(14.dp)
+                    val edge = if (action.danger) GelRose else accent
+                    TvFocusableSlot(
+                        isTelevision = isTelevision, shape = shape, onActivate = action.onClick,
+                        focusRequester = if (index == 0) firstButton else null
+                    ) {
                     Text(
                         action.label,
-                        color = if (action.primary) Color.Black else TextBright,
+                        color = if (action.danger) GelRose else if (action.primary) Color.Black else TextBright,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .heightIn(min = 44.dp)
-                            .background(if (action.primary) accent else Color(0x33FFFFFF), shape)
-                            .border(1.dp, accent.copy(alpha = if (action.primary) 1f else 0.6f), shape)
+                            .background(if (action.primary && !action.danger) accent else Color(0x33FFFFFF), shape)
+                            .border(1.dp, edge.copy(alpha = if (action.primary) 1f else 0.6f), shape)
                             .clickable(role = Role.Button, onClick = action.onClick)
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                     )
+                    }
                 }
             }
         }
