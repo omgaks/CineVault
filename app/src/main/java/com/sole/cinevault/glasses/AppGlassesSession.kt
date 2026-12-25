@@ -41,11 +41,24 @@ internal class AppGlassesSession(
     /** Shows or hides the tablet's Capture Studio; replaceable in JVM tests. */
     internal var showCapture: (Boolean) -> Unit = { com.sole.cinevault.glasses.capture.GlassesCapture.open = it }
 
-    fun openOutput() {
+    /**
+     * True when the Output selector belongs to the player in the glasses (B12-10: the projected
+     * player pill opened it on the tablet in b11). The same route controller serves both.
+     */
+    var outputProjected by mutableStateOf(false)
+        private set
+
+    fun openOutput(projected: Boolean = false) {
+        // Like every player Studio, opening it closes the other player panels and Capture Studio.
         closePlayerPanels?.invoke()
         showCapture(false)
         panelRevision++
+        outputProjected = projected
         audioOpen = true
+    }
+
+    fun closeOutput(ticket: Long) {
+        if (panelRevision == ticket) audioOpen = false
     }
 
     /**
@@ -54,7 +67,8 @@ internal class AppGlassesSession(
      * is what the screenshot shows. The tablet's own Output sheet still closes.
      */
     fun openCapture() {
-        audioOpen = false
+        // A selector open in the glasses stays open, like any projected Studio.
+        if (!outputProjected) audioOpen = false
         panelRevision++
         showCapture(true)
     }
@@ -144,10 +158,8 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
     com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
-    if (session.audioOpen) {
+    if (session.audioOpen && !session.outputProjected) {
         val ticket = session.panelRevision
-        com.sole.cinevault.glasses.audio.OutputPanel(session.output) {
-            if (session.panelRevision == ticket) session.audioOpen = false
-        }
+        com.sole.cinevault.glasses.audio.OutputPanel(session.output) { session.closeOutput(ticket) }
     }
 }

@@ -111,14 +111,22 @@ internal fun PlayerLeftPills(
             onClick = onAudioFxClick,
         )
         if (audioSession != null) {
+            val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
             val output = com.sole.cinevault.glasses.audio.reportedOutput(audioSession.output?.receiver)
             NeonPill(
                 icon = output.icon, label = output.name, accent = PillSky,
                 modifier = Modifier.widthIn(max = if (isLandscape) 152.dp else 136.dp),
                 contentDescription = "Choose audio output. Reported route: ${output.name}",
                 compact = isLandscape,
-                onClick = { audioSession.openOutput() },
+                onClick = { audioSession.openOutput(projected) },
             )
+            // B12-10: invoked in the glasses, the selector opens in the glasses player (per-eye
+            // in stereo, through the projected window stack), not on the tablet.
+            if (projected && audioSession.audioOpen && audioSession.outputProjected) {
+                val ticket = audioSession.panelRevision
+                com.sole.cinevault.glasses.audio.OutputPanel(audioSession.output) { audioSession.closeOutput(ticket) }
+            }
         }
         NeonPill(
             icon = Icons.Rounded.Subtitles,

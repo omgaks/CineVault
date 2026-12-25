@@ -32,7 +32,7 @@ internal fun AudioOutputButton() {
 internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Unit) {
     val receiver = controller?.receiver
     val system = reportedOutput(receiver)
-    AlertDialog(onDismissRequest = close, containerColor = Color(0xff161619),
+    com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = close, containerColor = Color(0xff161619),
         title = { Text("Audio Output", color = Color.White) },
         confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
         text = {

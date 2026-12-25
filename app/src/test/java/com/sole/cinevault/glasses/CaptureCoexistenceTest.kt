@@ -42,5 +42,41 @@ class CaptureCoexistenceTest {
         repeat(3) { session.openCapture() }
         assertEquals(0, studioCloses)
     }
-}
 
+    // B12-10: the player pill in the glasses opens the selector in the glasses, not the tablet.
+    @Test
+    fun theProjectedPillOpensTheSelectorInTheGlasses() {
+        session.openOutput(projected = true)
+        assertTrue(session.audioOpen)
+        assertTrue(session.outputProjected)
+        assertEquals(1, studioCloses) // other player Studios close, as for any Studio
+    }
+
+    @Test
+    fun capturingOnTheTabletLeavesTheProjectedSelectorOpen() {
+        session.openOutput(projected = true)
+        session.openCapture()
+        assertTrue(session.audioOpen)
+        assertTrue(captureShown)
+    }
+
+    @Test
+    fun theTabletEntryStillOpensTheTabletSheet() {
+        session.openOutput()
+        assertTrue(session.audioOpen)
+        assertFalse(session.outputProjected)
+        session.openCapture()
+        assertFalse(session.audioOpen)
+    }
+
+    @Test
+    fun aStaleCloseCannotDismissANewerSelector() {
+        session.openOutput(projected = true)
+        val old = session.panelRevision
+        session.openOutput(projected = true)
+        session.closeOutput(old)
+        assertTrue(session.audioOpen)
+        session.closeOutput(session.panelRevision)
+        assertFalse(session.audioOpen)
+    }
+}
