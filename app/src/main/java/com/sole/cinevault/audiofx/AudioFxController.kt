@@ -371,6 +371,7 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private var currentPlayer: ExoPlayer? = null
+    private val loudnessGate = LoudnessAnalysisGate()
     var loudnessNormalizationEnabled by mutableStateOf(false)
         private set
     var isAnalyzingLoudness by mutableStateOf(false)
@@ -449,6 +450,8 @@ internal class AudioFxController(private val context: Context) {
         if (currentPlayer === player) {
             player.volume = 1f
             currentPlayer = null
+            loudnessGate.invalidate()
+            isAnalyzingLoudness = false
             release()
         }
     }
@@ -504,43 +507,53 @@ internal class AudioFxController(private val context: Context) {
     }
 
     suspend fun analyzeAndNormalizeLoudness(videoPath: String, videoDurationMs: Long) {
-        if (isAnalyzingLoudness) return
+        val owner = currentPlayer
+        val ticket = loudnessGate.begin(videoPath, owner) ?: return
         isAnalyzingLoudness = true
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var outcome = "cancelled"
         try {
             val windowDurationMs = 60_000L
             val startMs = if (videoDurationMs > 240_000L) 180_000L
                 else (videoDurationMs / 2 - windowDurationMs / 2).coerceAtLeast(0L)
             val safeDuration = windowDurationMs.coerceAtMost((videoDurationMs - startMs).coerceAtLeast(1000L))
-
-            val extracted = AutoSyncAudioExtractor.extractWindow(
-                context = context,
-                filePath = videoPath,
-                trackLanguage = null,
-                startMs = startMs,
-                durationMs = safeDuration,
-                targetSampleRate = LoudnessAnalyzer.analysisSampleRate()
-            ) ?: run {
-                isAnalyzingLoudness = false
-                return
-            }
-
-            val result = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                LoudnessAnalyzer.analyze(extracted.samples, channelCount = 1)
-            }
-
-            if (result != null && result.integratedLufs.isFinite()) {
-                lastMeasuredLufs = result.integratedLufs
-                lastAppliedGainDb = result.gainDb
-                if (boundPath == videoPath && titleKey != null) {
-                    titlePrefs.edit()
-                        .putString(fieldKey(KEY_LUFS_MEASURED), result.integratedLufs.toString())
-                        .putString(fieldKey(KEY_LUFS_GAIN), result.gainDb.toString())
-                        .apply()
-                }
-                applyLoudnessGain(result.gainDb)
-            }
+            // B12-07: the extractor opens, seeks and decodes off the main thread; gain is only
+            // applied if this is still the request for the same file and the same player.
+            val result = runLoudnessAnalysis(
+                io = kotlinx.coroutines.Dispatchers.IO,
+                compute = kotlinx.coroutines.Dispatchers.Default,
+                extract = {
+                    AutoSyncAudioExtractor.extractWindow(
+                        context = context,
+                        filePath = videoPath,
+                        trackLanguage = null,
+                        startMs = startMs,
+                        durationMs = safeDuration,
+                        targetSampleRate = LoudnessAnalyzer.analysisSampleRate()
+                    )
+                },
+                measure = { extracted ->
+                    LoudnessAnalyzer.analyze(extracted.samples, channelCount = 1)
+                        ?.takeIf { it.integratedLufs.isFinite() }
+                },
+                stillCurrent = { enabled && loudnessGate.isCurrent(ticket, boundPath, currentPlayer) },
+                apply = { measured ->
+                    lastMeasuredLufs = measured.integratedLufs
+                    lastAppliedGainDb = measured.gainDb
+                    if (boundPath == videoPath && titleKey != null) {
+                        titlePrefs.edit()
+                            .putString(fieldKey(KEY_LUFS_MEASURED), measured.integratedLufs.toString())
+                            .putString(fieldKey(KEY_LUFS_GAIN), measured.gainDb.toString())
+                            .apply()
+                    }
+                    applyLoudnessGain(measured.gainDb)
+                },
+            )
+            outcome = result.name.lowercase()
         } finally {
-            isAnalyzingLoudness = false
+            if (loudnessGate.finish(ticket)) isAnalyzingLoudness = false
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "loudness analysis outcome=$outcome durationMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         }
     }
 
@@ -1026,6 +1039,8 @@ internal class AudioFxController(private val context: Context) {
         lastMeasuredLufs = null
         lastAppliedGainDb = null
         lastAnalyzedVideoPath = null
+        loudnessGate.invalidate()
+        isAnalyzingLoudness = false
         currentPlayer?.volume = 1f
 
         enabled = readBool(KEY_ENABLED)
