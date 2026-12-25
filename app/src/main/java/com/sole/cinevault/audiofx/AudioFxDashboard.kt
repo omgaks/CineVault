@@ -251,6 +251,16 @@ internal fun AudioFxDashboard(
                 LumenChip(label, controller.reverbPreset == value) { controller.updateReverbPreset(value) }
             }
         }
+        // B12-09: what Android actually applied, not just the chip that was tapped.
+        if (controller.reverbPreset != android.media.audiofx.PresetReverb.PRESET_NONE) {
+            androidx.compose.material3.Text(
+                ReverbRouting.label(controller.reverbState),
+                color = if (controller.reverbState == ReverbState.APPLIED) com.sole.cinevault.ui.theme.TextMuted
+                    else com.sole.cinevault.ui.theme.AmberCore,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
         PresetsSection(controller)

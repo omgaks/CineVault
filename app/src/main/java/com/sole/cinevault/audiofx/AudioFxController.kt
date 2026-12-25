@@ -143,7 +143,10 @@ internal class AudioFxController(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
-    private var presetReverb: PresetReverb? = null
+    // B12-09: the reverb is the output-mix auxiliary effect fed only by CineVault's own track.
+    private var auxReverb: ReverbEffectHandle? = null
+    var reverbState by mutableStateOf(ReverbState.OFF)
+        private set
     private var loudnessEnhancer: LoudnessEnhancer? = null
     // API 28+ only — a real multi-band-EQ -> multi-band-compressor ->
     // limiter mastering chain, built into Android since Oreo. Null below
@@ -163,12 +166,12 @@ internal class AudioFxController(private val context: Context) {
     internal fun pathStatus(): String {
         if (bypassed) return "Audio Studio turned off after output failure. Settings retained."
         val effects = listOfNotNull<android.media.audiofx.AudioEffect>(
-            equalizer, bassBoost, virtualizer, presetReverb, loudnessEnhancer,
+            equalizer, bassBoost, virtualizer, loudnessEnhancer,
         ).toMutableList()
         if (Build.VERSION.SDK_INT >= 28) dynamicsProcessing?.let(effects::add)
         val count = effects.count {
             try { it.hasControl() && it.enabled } catch (_: IllegalStateException) { false }
-        }
+        } + if (reverbState == ReverbState.APPLIED) 1 else 0
         return audioPath(enabled, attachedSessionId, count,
             lastPcmMs > 0 && android.os.SystemClock.elapsedRealtime() - lastPcmMs < 1500)
     }
@@ -449,6 +452,7 @@ internal class AudioFxController(private val context: Context) {
         // explain.
         if (currentPlayer === player) {
             player.volume = 1f
+            detachReverb(player)
             currentPlayer = null
             loudnessGate.invalidate()
             isAnalyzingLoudness = false
@@ -635,11 +639,7 @@ internal class AudioFxController(private val context: Context) {
             runCatching { setStrength(virtualizerStrength.toShort()) }
         }
 
-        presetReverb = runCatching { PresetReverb(0, audioSessionId) }.getOrNull()
-        presetReverb?.apply {
-            check(setEnabled(shouldEnable) == 0)
-            runCatching { preset = reverbPreset }
-        }
+        applyReverb()
 
         loudnessEnhancer = runCatching { LoudnessEnhancer(audioSessionId) }.getOrNull()
         loudnessEnhancer?.apply {
@@ -834,7 +834,7 @@ internal class AudioFxController(private val context: Context) {
         dispose(equalizer); equalizer = null
         dispose(bassBoost); bassBoost = null
         dispose(virtualizer); virtualizer = null
-        dispose(presetReverb); presetReverb = null
+        detachReverb(currentPlayer)
         dispose(loudnessEnhancer); loudnessEnhancer = null
         if (Build.VERSION.SDK_INT >= 28) { dispose(dynamicsProcessing); dynamicsProcessing = null }
     }
@@ -897,8 +897,44 @@ internal class AudioFxController(private val context: Context) {
 
     fun updateReverbPreset(preset: Short) {
         reverbPreset = preset
-        runCatching { presetReverb?.preset = preset }
         putInt(KEY_REVERB_PRESET, preset.toInt())
+        if (attachedSessionId != 0) applyReverb()
+    }
+
+    /**
+     * B12-09: (re)decides the reverb for the attached player: create the output-mix effect only
+     * when a preset is wanted, take it only if CineVault has control, read the preset back, and
+     * attach or zero this player's send. Nothing outside CineVault's track is changed.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun applyReverb() {
+        val wanted = enabled && reverbPreset != PresetReverb.PRESET_NONE
+        if (wanted && auxReverb == null) auxReverb = OutputMixReverb.create()
+        val decision = ReverbRouting.decide(auxReverb, reverbPreset, enabled)
+        val player = currentPlayer
+        when (val send = decision.send) {
+            is ReverbSend.Attach -> runCatching {
+                player?.setAuxEffectInfo(androidx.media3.common.AuxEffectInfo(send.effectId, send.sendLevel))
+            }
+            ReverbSend.Detach -> detachReverb(player, release = !wanted || decision.state != ReverbState.APPLIED)
+        }
+        if (decision.state != reverbState || decision.state != ReverbState.OFF) {
+            com.sole.cinevault.glasses.GlassesTrace.event("reverb state=${decision.state} preset=$reverbPreset")
+        }
+        reverbState = decision.state
+    }
+
+    /** Zero send for [player] and release the instance CineVault created (never another app's). */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun detachReverb(player: ExoPlayer?, release: Boolean = true) {
+        runCatching {
+            player?.setAuxEffectInfo(androidx.media3.common.AuxEffectInfo(androidx.media3.common.AuxEffectInfo.NO_AUX_EFFECT_ID, 0f))
+        }
+        if (release) {
+            runCatching { auxReverb?.release() }
+            auxReverb = null
+            if (reverbState == ReverbState.APPLIED) reverbState = ReverbState.OFF
+        }
     }
 
     fun setLoudnessGain(millibels: Int) {
@@ -1067,7 +1103,7 @@ internal class AudioFxController(private val context: Context) {
         }
         runCatching { bassBoost?.setStrength(bassBoostStrength.toShort()) }
         runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
-        runCatching { presetReverb?.preset = reverbPreset }
+        if (attachedSessionId != 0) applyReverb()
         runCatching { loudnessEnhancer?.setTargetGain(loudnessGainMillibels) }
         restoreManualBaseline()
     }
