@@ -226,6 +226,26 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    // B11-01 diagnostics: the activity handles every configuration change itself (manifest
+    // configChanges), so a mirror-mode storm on the tablet would re-lay-out the UI silently.
+    private var lastConfigLine: String? = null
+    private var configChanges = 0
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configChanges++
+        val line = hostConfigLine(newConfig.orientation, newConfig.screenWidthDp, newConfig.screenHeightDp,
+            newConfig.smallestScreenWidthDp, newConfig.densityDpi, newConfig.uiMode, newConfig.screenLayout)
+        if (line != lastConfigLine) {
+            lastConfigLine = line
+            com.sole.cinevault.glasses.GlassesTrace.event("host config changed $line count=$configChanges")
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        com.sole.cinevault.glasses.GlassesTrace.event("host window focus=$hasFocus")
+    }
+
     override fun onStart() {
         com.sole.cinevault.glasses.GlassesTrace.event("lifecycle start")
         super.onStart()
@@ -717,7 +737,34 @@ fun CineVaultApp() {
     // the existing backStack remains the source of truth while the display
     // session learns what CineVault is showing. We do not reconstruct model
     // objects from keys or create a second navigation stack for glasses.
+    val firstRoutePublish = remember { booleanArrayOf(true) }
+    val routeChurn = remember { com.sole.cinevault.glasses.RouteChurnMeter() }
     LaunchedEffect(visibleRoute) {
+        val localRoute = when (val top = visibleRoute) {
+            is Destination.Tab -> com.sole.cinevault.glasses.BrowseRoute.Tab(top.index)
+            is Destination.Detail -> com.sole.cinevault.glasses.BrowseRoute.Detail(top.item.video.path)
+            is Destination.TvShow -> com.sole.cinevault.glasses.BrowseRoute.TvGroup(top.group.showName)
+            else -> null
+        }
+        val now = sessionAppState.snapshot.value
+        val sessionRoute = com.sole.cinevault.glasses.browseRouteFromSession(
+            now.selectedTab, now.selectedVideoKey, now.selectedDetailKey, now.selectedTvGroupKey)
+        val origin = if (isHostCopy) "tablet" else "glasses"
+        val first = firstRoutePublish[0]
+        firstRoutePublish[0] = false
+        routeChurn.record(android.os.SystemClock.elapsedRealtime())?.let {
+            com.sole.cinevault.glasses.GlassesTrace.event("browse route churn origin=$origin changes=$it inMs=3000")
+        }
+        if (com.sole.cinevault.glasses.shouldAdoptSessionRoute(isHostCopy, first, localRoute, sessionRoute)) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "browse route adopt origin=$origin local=${com.sole.cinevault.glasses.routeLabel(localRoute)} " +
+                    "session=${com.sole.cinevault.glasses.routeLabel(sessionRoute)}")
+            return@LaunchedEffect
+        }
+        if (localRoute != null && localRoute != sessionRoute) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "browse route publish origin=$origin route=${com.sole.cinevault.glasses.routeLabel(localRoute)} first=$first")
+        }
         when (val destination = visibleRoute) {
             is Destination.Detail ->
                 sessionAppState.onDetailSelected(
@@ -767,6 +814,9 @@ fun CineVaultApp() {
             else -> null
         }
         if (!shouldFollowMirror(local, target)) return@LaunchedEffect
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "browse route follow origin=${if (isHostCopy) "tablet" else "glasses"} " +
+                "from=${com.sole.cinevault.glasses.routeLabel(local)} to=${com.sole.cinevault.glasses.routeLabel(target)}")
         when (target) {
             is BrowseRoute.Detail -> libraryVideos.firstOrNull { it.video.path == target.videoPath }
                 ?.let { backStack = backStack.filterIsInstance<Destination.Tab>().take(1) + Destination.Detail(it) }
@@ -1451,3 +1501,10 @@ fun CineVaultApp() {
         }
     }
 }
+
+/** One host configuration line for the trace; sizes only, nothing about content. */
+internal fun hostConfigLine(orientation: Int, widthDp: Int, heightDp: Int, smallestDp: Int,
+                            densityDpi: Int, uiMode: Int, screenLayout: Int): String =
+    "orientation=$orientation size=${widthDp}x${heightDp}dp sw=${smallestDp}dp dpi=$densityDpi " +
+        "uiMode=0x${Integer.toHexString(uiMode)} layout=0x${Integer.toHexString(screenLayout)}"
+

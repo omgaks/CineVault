@@ -43,9 +43,25 @@ fun rememberExternalDisplayState(): State<ExternalDisplayInfo> {
                 state.value = currentExternalDisplay(context)
             }
 
+            private var lastHostMode: String? = null
+            private var hostChanges = 0
+
             override fun onDisplayChanged(displayId: Int) {
                 if (displayId == state.value.displayId) {
                     GlassesTrace.log(context, "Android display changed id=$displayId")
+                }
+                // B11-01: the tablet's own screen (mode, size, refresh) was never logged; a
+                // mirror mode switching it back and forth would be invisible otherwise.
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    hostChanges++
+                    val host = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(displayId)
+                    val mode = host?.mode
+                    val line = if (mode == null) "unknown" else
+                        "mode=${mode.modeId} ${mode.physicalWidth}x${mode.physicalHeight}@${"%.2f".format(java.util.Locale.ROOT, mode.refreshRate)}"
+                    if (line != lastHostMode) {
+                        lastHostMode = line
+                        GlassesTrace.log(context, "tablet display changed $line count=$hostChanges")
+                    }
                 }
                 state.value = currentExternalDisplay(context)
             }
