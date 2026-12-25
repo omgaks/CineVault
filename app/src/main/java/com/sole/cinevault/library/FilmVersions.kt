@@ -33,12 +33,18 @@ internal data class FilmVersion(
     val native3d: Boolean get() = layout != null
 }
 
-internal fun filmVersion(
-    item: VideoWithMetadata, confirmed: PackingChoice?, width: Int? = null, height: Int? = null
-): FilmVersion {
+/** What the media database read from the file: frame size and container 3D signalling ("sbs", "tb"). */
+internal data class StereoFacts(val width: Int?, val height: Int?, val signalled: String?)
+
+internal fun filmVersion(item: VideoWithMetadata, confirmed: PackingChoice?, facts: StereoFacts? = null): FilmVersion {
     val parent = item.video.folderPath.trimEnd('/').substringAfterLast('/')
-    val evidence = StereoPlaybackDetector.classify(item.video.name, parent, width, height, null, confirmed)
-    return FilmVersion(item, evidence, nativeLayout(item.video.name, evidence, confirmed, width, height))
+    val declared = when (facts?.signalled) {
+        "sbs" -> StereoPlaybackMode.SIDE_BY_SIDE
+        "tb" -> StereoPlaybackMode.TOP_BOTTOM
+        else -> null
+    }
+    val evidence = StereoPlaybackDetector.classify(item.video.name, parent, facts?.width, facts?.height, declared, confirmed)
+    return FilmVersion(item, evidence, nativeLayout(item.video.name, evidence, confirmed, facts?.width, facts?.height))
 }
 
 internal fun nativeLayout(
@@ -118,12 +124,13 @@ internal data class Cinema3dFilm(val item: VideoWithMetadata, val layouts: Set<N
  */
 internal fun cinema3dFilms(
     folded: List<VideoWithMetadata>, membersOf: Map<String, List<String>>,
-    byPath: Map<String, VideoWithMetadata>, confirmedFor: (String) -> PackingChoice?
+    byPath: Map<String, VideoWithMetadata>, confirmedFor: (String) -> PackingChoice?,
+    factsFor: (String) -> StereoFacts? = { null }
 ): List<Cinema3dFilm> = folded
     .filterNot { it.type.equals("tv", true) || it.type.equals("restricted", true) }
     .mapNotNull { main ->
         val members = membersOf[main.video.path]?.mapNotNull(byPath::get) ?: listOf(main)
-        val stereo = members.map { filmVersion(it, confirmedFor(it.video.path)) }.filter { it.native3d }
+        val stereo = members.map { filmVersion(it, confirmedFor(it.video.path), factsFor(it.video.path)) }.filter { it.native3d }
         if (stereo.isEmpty()) return@mapNotNull null
         val shown = best(stereo).item
         Cinema3dFilm(

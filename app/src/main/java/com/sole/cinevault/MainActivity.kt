@@ -529,6 +529,7 @@ sealed class Destination {
     data class RemoteLibrary(val source: NetworkSource) : Destination()
     data object ShareLibrary : Destination()
     data object LibraryTools : Destination()
+    data object MediaInfo : Destination()
     data object Wantlist : Destination()
     data object MyCollections : Destination()
     data class CustomCollectionPage(val collectionId: Long, val collectionName: String) : Destination()
@@ -666,7 +667,8 @@ fun CineVaultApp() {
         // Areas a Kids profile can never open.
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids &&
             (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
-                dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
+                dest is Destination.ShareLibrary || dest is Destination.LibraryTools ||
+                dest is Destination.MediaInfo)
         ) return
         if (dest is Destination.Player) {
             if (isHostCopy) {
@@ -1239,8 +1241,12 @@ fun CineVaultApp() {
                         onBack = { pop() },
                         onOpenWantlist = { push(Destination.Wantlist) },
                         onOpenMyCollections = { push(Destination.MyCollections) },
+                        onOpenMediaInfo = { push(Destination.MediaInfo) },
                     )
                 }
+
+                // Home-visible list: Secret and restricted files never enter the scan or an export.
+                Destination.MediaInfo -> com.sole.cinevault.mediainfo.MediaInfoStudioScreen(homeVisibleVideos, onBack = { pop() })
 
                 Destination.Wantlist -> {
                     WantlistScreen(

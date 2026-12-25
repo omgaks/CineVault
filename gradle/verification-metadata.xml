@@ -1379,10 +1379,10 @@
       </component>
       <component group="androidx.media3" name="media3-inspector" version="1.9.0">
          <artifact name="media3-inspector-1.9.0.aar">
-            <sha256 value="0000000000000000000000000000000000000000000000000000000000000000" origin="Pending: CI reports the real value"/>
+            <sha256 value="20f247f3cf07b380567e16be6fe5746faab55f278841a6ee4b0bd0f3c98cca0c" origin="Reported by Gradle in CI run for 1467ed78"/>
          </artifact>
          <artifact name="media3-inspector-1.9.0.module">
-            <sha256 value="0000000000000000000000000000000000000000000000000000000000000000" origin="Pending: CI reports the real value"/>
+            <sha256 value="d8b8adf92109cbef2207365f44edbdd7749f5f2cfe667fe6407f37c3581e3279" origin="Reported by Gradle in CI run for 1467ed78"/>
          </artifact>
       </component>
       <component group="androidx.media3" name="media3-session" version="1.9.0">

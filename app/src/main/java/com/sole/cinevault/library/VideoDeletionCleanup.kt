@@ -25,6 +25,7 @@ fun forgetDeletedVideoAsync(context: Context, path: String) {
             CachedVideoMetadataDatabase.getInstance(app).cachedVideoMetadataDao().deleteByPath(path)
             CachedVideoMetadataDatabase.getInstance(app).animationMetadataDao().deleteByPath(path)
             SeekIndexStore.delete(path)
+            com.sole.cinevault.mediainfo.MediaInfoStore.forget(app, path)
         }
     }
 }

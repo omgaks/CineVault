@@ -536,9 +536,12 @@ fun LocalVideoLibraryScreen(
 
     // B12-02: 3D Cinema. Follows the library and every confirmed layout by itself.
     val confirmedRevision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
-    val cinema3d = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision) {
+    val mediaInfo = com.sole.cinevault.mediainfo.MediaInfoStore
+    LaunchedEffect(Unit) { mediaInfo.ensureLoaded(context) }
+    val stereoRevision = mediaInfo.stereoRevision
+    val cinema3d = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision, stereoRevision) {
         cinema3dFilms(foldedVideos, foldPlan.groupsByMain, videosByPath,
-            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context))
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context), mediaInfo::stereoFacts)
     }
     var cinemaLayout by remember { mutableStateOf<NativeStereoLayout?>(null) }
     val cinemaLayouts = remember(cinema3d) { NativeStereoLayout.entries.filter { l -> cinema3d.any { l in it.layouts } } }

@@ -138,6 +138,8 @@ CineVault keeps a bounded local display event history with build and device info
 
 Glasses Capture starts only on request. On compatible devices it saves an external movie frame or a short silent video from an eligible local library movie. The optional interaction trace includes relative pointer coordinates and event timing. Captures can reveal what you were watching. They live in private app cache, which Android can reclaim. Use the gallery to delete them. Opening a file in another app or sharing a file or ZIP gives the chosen app access to that copy. CineVault cannot revoke copies saved by recipients.
 
+Media Information Studio reads technical details such as resolution, sound and subtitle tracks from files stored on the device. The details stay on the device. Secret and restricted files are left out of the scan. An export is created only when you ask for it. It contains film titles, file names and technical details, and is saved to Downloads/CineVault/MediaInfo, where other apps with access to Downloads may read it.
+
 ## Data retention and user control
 
 Data remains on the device until it is removed through CineVault, cleared in

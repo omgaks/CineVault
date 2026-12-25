@@ -165,6 +165,7 @@ fun DetailScreen(
     // cleaner handled edition tags). See RematchDialog.kt / RematchViewModel.kt.
     var showRematch by remember { mutableStateOf(false) }
     var showMetadataStudio by remember { mutableStateOf(false) }
+    var showMediaInfo by remember { mutableStateOf(false) }
 
     // Cast list — keyed consistently on item.tmdbId/item.type now (the
     // original had remember() keyed on item.video.path but the effect keyed
@@ -542,6 +543,19 @@ fun DetailScreen(
                         Text("Metadata Studio", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                     }
                     }
+                    val onMediaInfoClick = { showMediaInfo = true }
+                    TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(40.dp), onActivate = onMediaInfoClick) {
+                    Button(
+                        onClick = onMediaInfoClick,
+                        shape = RoundedCornerShape(40.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GlassSurface, contentColor = TextBright),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
+                    ) {
+                        Icon(imageVector = Icons.Rounded.InsertDriveFile, contentDescription = null, tint = AmberCore, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Media info", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                    }
                 }
 
                 if (versions.size > 1) {
@@ -648,6 +662,14 @@ fun DetailScreen(
             Box(modifier = Modifier.padding(14.dp).size(42.dp).clip(CircleShape).background(GlassSurfaceStrong).clickable { onBack() }, contentAlignment = Alignment.Center) {
                 Icon(imageVector = Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TextBright, modifier = Modifier.size(22.dp))
             }
+        }
+
+        if (showMediaInfo) {
+            com.sole.cinevault.mediainfo.MediaInfoDialog(
+                title = item.title, path = playItem.video.path,
+                // libraryVideos leaves out Secret and restricted files; nothing is stored for those.
+                store = libraryVideos.any { it.video.path == playItem.video.path }
+            ) { showMediaInfo = false }
         }
 
         if (showMetadataStudio) {

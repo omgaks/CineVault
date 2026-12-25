@@ -14,7 +14,8 @@ internal data class VersionFacts(
     val width: Int? = null,
     val height: Int? = null,
     val videoMime: String? = null,
-    val transfer: Int? = null,
+    /** "HDR10/PQ", "HLG", "Dolby Vision"; null when SDR or unknown. */
+    val range: String? = null,
     val audioMime: String? = null,
     val audioChannels: Int? = null
 )
@@ -37,7 +38,11 @@ internal fun readVersionFacts(path: String): VersionFacts {
             fun int(key: String) = if (format.containsKey(key)) format.getInteger(key).takeIf { it > 0 } else null
             if (mime.startsWith("video/") && facts.videoMime == null) {
                 facts = facts.copy(videoMime = mime, width = int(MediaFormat.KEY_WIDTH), height = int(MediaFormat.KEY_HEIGHT),
-                    transfer = int(MediaFormat.KEY_COLOR_TRANSFER))
+                    range = when (classifyVideoDynamicRange(int(MediaFormat.KEY_COLOR_TRANSFER))) {
+                        VideoDynamicRange.HDR10_OR_PQ -> "HDR10/PQ"
+                        VideoDynamicRange.HLG -> "HLG"
+                        else -> null
+                    })
             } else if (mime.startsWith("audio/") && facts.audioMime == null) {
                 facts = facts.copy(audioMime = mime, audioChannels = int(MediaFormat.KEY_CHANNEL_COUNT))
             }
@@ -98,13 +103,9 @@ internal fun audioMimeLabel(mime: String?, channels: Int?): String? {
 internal fun versionSummary(facts: VersionFacts?): List<String> {
     if (facts == null) return emptyList()
     if (facts.available == false) return listOf("File not found")
-    val range = when (classifyVideoDynamicRange(facts.transfer)) {
-        VideoDynamicRange.HDR10_OR_PQ -> "HDR"
-        VideoDynamicRange.HLG -> "HLG"
-        else -> null
-    }
     return listOfNotNull(
-        versionResolution(facts.width, facts.height), videoMimeLabel(facts.videoMime), range,
+        versionResolution(facts.width, facts.height), videoMimeLabel(facts.videoMime),
+        facts.range.takeIf { it != videoMimeLabel(facts.videoMime) },
         audioMimeLabel(facts.audioMime, facts.audioChannels), facts.sizeBytes?.let(::formatFileSize)
     ).ifEmpty { listOf("Linked source, not checked") }
 }

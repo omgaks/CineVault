@@ -74,6 +74,16 @@ class FilmVersionsTest {
         assertFalse(filmVersion(stereo, PackingChoice.MONO).native3d)
     }
 
+    @Test fun containerSignallingFromTheMediaDatabaseCounts() {
+        val plain = film("/m/Avatar.mkv", 6)
+        assertEquals(NativeStereoLayout.SIDE_BY_SIDE, filmVersion(plain, null, StereoFacts(1920, 1080, "sbs")).layout)
+        assertEquals(NativeStereoLayout.FULL_SBS, filmVersion(plain, null, StereoFacts(3840, 1080, "sbs")).layout)
+        assertEquals(NativeStereoLayout.TOP_BOTTOM, filmVersion(plain, null, StereoFacts(1920, 1080, "tb")).layout)
+        // A wide frame alone is never 3D.
+        assertNull(filmVersion(plain, null, StereoFacts(3840, 1080, null)).layout)
+        assertNull(filmVersion(plain, null, StereoFacts(1920, 1080, "mono")).layout)
+    }
+
     // ── Which version Play uses ──
 
     @Test fun environmentDecidesBetween2dAnd3d() {

@@ -49,6 +49,7 @@ import com.sole.cinevault.library.initialVersion
 import com.sole.cinevault.library.readVersionFacts
 import com.sole.cinevault.library.versionSummary
 import com.sole.cinevault.library.versionsOf
+import com.sole.cinevault.mediainfo.MediaInfoStore
 import com.sole.cinevault.tvmode.TvFocusableSlot
 import com.sole.cinevault.ui.theme.AmberCore
 import com.sole.cinevault.ui.theme.CineBadge
@@ -75,7 +76,7 @@ internal object FilmVersionPicks {
 
 internal fun filmVersions(context: Context, item: VideoWithMetadata, library: List<VideoWithMetadata>): List<FilmVersion> {
     val confirmed = StereoModePrefs.confirmedLookup(context)
-    return versionsOf(item, library).map { filmVersion(it, confirmed(it.video.path)) }
+    return versionsOf(item, library).map { filmVersion(it, confirmed(it.video.path), MediaInfoStore.stereoFacts(it.video.path)) }
 }
 
 /** The version Play uses for [item] before the user touches the selector. */
@@ -100,7 +101,12 @@ internal fun FilmVersionPanel(
         versions.forEach { version ->
             key(version.path) {
                 val facts by produceState<VersionFacts?>(null, version.path) {
-                    value = withContext(Dispatchers.IO) { readVersionFacts(version.path) }
+                    value = withContext(Dispatchers.IO) {
+                        // The media database first, when it still describes this file.
+                        val file = java.io.File(version.path)
+                        MediaInfoStore.records[version.path]?.takeIf { it.matches(file.length(), file.lastModified()) }?.facts()
+                            ?: readVersionFacts(version.path)
+                    }
                 }
                 val selected = version.path == selectedPath
                 val gel = if (version.native3d) GelViolet else AmberCore
