@@ -386,6 +386,35 @@ private fun MainPage(
 
     Spacer(Modifier.height(12.dp))
     HoldToCompareButton(available && on, controller)
+    PictureLabSection(controller)
+}
+
+/** PRISM-09: collapsed by default. While open it reads the engine once a second; closed it costs nothing. */
+@Composable
+private fun PictureLabSection(controller: PictureEnhanceController) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(10.dp))
+    Chip(if (open) "Intelligence Lab  ⌃" else "Intelligence Lab  ⌄", open, true, Modifier.fillMaxWidth()) { open = !open }
+    if (!open) return
+    val report by produceState(controller.labReport(), controller) {
+        while (true) { value = controller.labReport(); delay(1_000) }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        report.facts.forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth()) {
+                Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.42f))
+                Text(value, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(.58f))
+            }
+        }
+        Text("Steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        report.stages.forEach { stage ->
+            Row(Modifier.fillMaxWidth()) {
+                Text((if (stage.runs) "On   " else "Off  ") + stage.stage.label,
+                    color = if (stage.runs) AmberCore else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.42f))
+                Text(stage.reason, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.58f))
+            }
+        }
+    }
 }
 
 @Composable

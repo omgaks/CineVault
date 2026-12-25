@@ -69,7 +69,7 @@ internal fun LazyGridScope.LocalLibraryEmptyStateSection(
                     subtitle = when (selectedCategory) {
                         "Continue Watching" -> "Videos you've started watching will show up here."
                         "Favorites" -> "Tap the heart on anything to add it here."
-                        CATEGORY_3D -> "Films marked Side-by-Side or Top/Bottom appear here by themselves. For a 3D film that isn't recognised, play it and choose its layout once in the 3D Cinema panel."
+                        CATEGORY_3D -> "Films marked Side-by-Side or Top/Bottom appear here by themselves. For a film marked only 3D, play it and choose its layout once in the 3D Cinema panel."
                         "Search" -> "No matches. Try fewer words or clear a filter."
                         else -> "Try a different category, or rescan your library."
                     }

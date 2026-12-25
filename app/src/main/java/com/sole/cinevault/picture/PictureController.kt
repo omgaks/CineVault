@@ -172,6 +172,8 @@ class PictureEnhanceController(
         outputSurfaceHeight = height.coerceAtLeast(0)
     }
 
+    private var processedFps: Float? = null
+
     var anime4kStatus by mutableStateOf("Anime4K · Off")
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
@@ -665,6 +667,7 @@ class PictureEnhanceController(
         lastFrames = frames
         lastPollAtMs = now
         val fps = if (dt in 1..5000 && delta >= 0) (delta * 1000f / dt) else 0f
+        processedFps = fps.takeIf { pipelineInstalled && player.isPlaying }
 
         when {
             !isActive -> {
@@ -895,6 +898,16 @@ class PictureEnhanceController(
             verifiedSdr = PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT,
             eyeSafe = PictureHdrRouting.eyeCopySafe(format))
     }
+
+    /** PRISM-09: read by the open Lab about once a second, never per frame. */
+    internal fun labReport(): PictureLabReport = pictureLabReport(
+        source = fusionSource(), quality = sourceQuality, classification = effectiveClassification,
+        manualContent = settings.content != PictureContent.AUTO, visualVerdict = visualVerdict?.reason,
+        plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
+        performance = performancePlan, processedFps = processedFps, installed = pipelineInstalled,
+        outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
+        unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
+    )
 
     private fun fusionInput() = PictureFusionPlanner.Input(
         active = isActive, content = resolvedContent(),

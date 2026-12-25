@@ -128,9 +128,17 @@ class FilmVersionsTest {
         assertEquals(setOf(NativeStereoLayout.HALF_SBS, NativeStereoLayout.FULL_SBS), found[0].layouts)
     }
 
-    @Test fun tvRestrictedAndUnconfirmedFilesStayOut() {
-        assertTrue(cinema(listOf(film("/tv/Show.S01E01.HSBS.mkv", 7, "tv"), film("/r/A.HSBS.mkv", 8, "restricted"),
-            film("/m/B.3D.mkv", 9), flat)).isEmpty())
+    @Test fun tvAndRestrictedFilesStayOut() {
+        assertTrue(cinema(listOf(film("/tv/Show.S01E01.HSBS.mkv", 7, "tv"), film("/r/A.HSBS.mkv", 8, "restricted"), flat)).isEmpty())
+    }
+
+    @Test fun aFileOnlyMarked3dIsACandidateUntilConfirmed() {
+        val b = film("/m/B.3D.mkv", 9)
+        assertTrue(cinema(listOf(b)).single().candidate)
+        assertFalse(cinema(listOf(b)) { PackingChoice.HALF_SBS }.single().candidate)
+        assertTrue(cinema(listOf(b)) { PackingChoice.MONO }.isEmpty())
+        // A film with a known 3D version is not a candidate because of another vague file.
+        assertFalse(cinema(listOf(stereo, film("/m/Spider-Verse.3D.2160p.mkv", 1))).single().candidate)
     }
 
     @Test fun confirmingALayoutAddsTheFilmAndRemovingThe3dFileRemovesOnlyThat() {

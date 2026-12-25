@@ -114,8 +114,13 @@ internal fun initialVersion(
     return recommendedVersion(versions, openedPath, want3d = hardware3d)
 }
 
-/** One 3D Cinema entry: the film once, opening on its native 3D version. */
-internal data class Cinema3dFilm(val item: VideoWithMetadata, val layouts: Set<NativeStereoLayout>)
+/**
+ * One 3D Cinema entry: the film once, opening on its native 3D version. Without layouts it is a
+ * candidate: marked 3D, but nobody knows how it is packed yet. Candidates are never counted as films.
+ */
+internal data class Cinema3dFilm(val item: VideoWithMetadata, val layouts: Set<NativeStereoLayout>) {
+    val candidate get() = layouts.isEmpty()
+}
 
 /**
  * 3D Cinema over the library's already folded films. [membersOf] is the fold plan (main path ->
@@ -130,7 +135,10 @@ internal fun cinema3dFilms(
     .filterNot { it.type.equals("tv", true) || it.type.equals("restricted", true) }
     .mapNotNull { main ->
         val members = membersOf[main.video.path]?.mapNotNull(byPath::get) ?: listOf(main)
-        val stereo = members.map { filmVersion(it, confirmedFor(it.video.path), factsFor(it.video.path)) }.filter { it.native3d }
+        val all = members.map { filmVersion(it, confirmedFor(it.video.path), factsFor(it.video.path)) }
+        val stereo = all.filter { it.native3d }.ifEmpty {
+            all.filter { it.evidence.kind == StereoEvidenceKind.UNKNOWN_PACKING || it.evidence.kind == StereoEvidenceKind.CONFLICTING }
+        }
         if (stereo.isEmpty()) return@mapNotNull null
         val shown = best(stereo).item
         Cinema3dFilm(

@@ -51,7 +51,8 @@ internal object MediaInfoStore {
         }
     }
 
-    suspend fun put(context: Context, path: String, record: MediaInfoRecord) {
+    suspend fun put(context: Context, path: String, fresh: MediaInfoRecord) {
+        val record = keepBetter(records[path], fresh)
         records[path] = record
         if (record.video?.stereo == "sbs" || record.video?.stereo == "tb") stereoRevision++
         try {
@@ -81,6 +82,11 @@ internal object MediaInfoStore {
         records[path]?.video?.let { StereoFacts(it.width, it.height, it.stereo) }
 }
 
+/** A failed second read of the same unchanged file never replaces what was read before. */
+internal fun keepBetter(old: MediaInfoRecord?, fresh: MediaInfoRecord): MediaInfoRecord =
+    if (old != null && fresh.outcome == InspectOutcome.UNREADABLE && jobResult(old.outcome) == InfoJob.DONE &&
+        old.sizeBytes == fresh.sizeBytes && old.modifiedAt == fresh.modifiedAt) old else fresh
+
 /** Headers are read only while nothing time-critical uses the disk or the decoder. */
 internal fun scanMayRun(playerOpen: Boolean, capturing: Boolean, tracing: Boolean) = !playerOpen && !capturing && !tracing
 
@@ -90,53 +96,71 @@ internal fun needsInspection(record: MediaInfoRecord?, exists: Boolean, size: Lo
     else -> !record.matches(size, modified)
 }
 
+internal enum class InfoJob(val label: String) {
+    QUEUED("Queued"), RUNNING("Reading"), DONE("Done"), FAILED("Couldn't read"), CANCELLED("Stopped")
+}
+
+internal fun jobResult(outcome: InspectOutcome?): InfoJob =
+    if (outcome == InspectOutcome.READ || outcome == InspectOutcome.PARTIAL) InfoJob.DONE else InfoJob.FAILED
+
 /**
- * One file at a time, off the main thread. It outlives the Studio page, waits while a film is
- * open or a capture or trace is running, and only reads files that are new or have changed.
+ * One job, one file at a time, off the main thread. It outlives the Studio page and waits while a
+ * film is open or a capture or trace is running. Each result is saved as it arrives, so after a
+ * stop or a restart the next run continues with the files that are still missing or have changed.
  */
 internal object MediaInfoScanner {
     var running by mutableStateOf(false)
         private set
+    var paused by mutableStateOf(false)
+        private set
+    /** Held back by playback, capture or a trace, not by the user. */
     var waiting by mutableStateOf(false)
         private set
-    var done by mutableIntStateOf(0)
-        private set
-    var total by mutableIntStateOf(0)
-        private set
+    /** This run's files and where each one is. Kept after the run so failures can be retried. */
+    val jobs = mutableStateMapOf<String, InfoJob>()
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
-    fun start(context: Context, paths: List<String>) {
+    /** [again] reads the files even when nothing changed: the user picked them. */
+    fun start(context: Context, paths: List<String>, again: Boolean = false) {
         if (running) return
         val app = context.applicationContext
-        running = true; done = 0; total = 0
+        running = true; paused = false
+        jobs.clear()
         job = scope.launch {
             try {
                 MediaInfoStore.ensureLoaded(app)
                 val pending = paths.distinct().filter { path ->
                     val file = File(path)
-                    path.startsWith("/") && !path.startsWith("//") &&
-                        needsInspection(MediaInfoStore.records[path], file.isFile, file.length(), file.lastModified())
+                    path.startsWith("/") && !path.startsWith("//") && (again ||
+                        needsInspection(MediaInfoStore.records[path], file.isFile, file.length(), file.lastModified()))
                 }
-                total = pending.size
+                pending.forEach { jobs[it] = InfoJob.QUEUED }
                 for (path in pending) {
-                    while (!scanMayRun(VoicePlayerRegistry.current != null, GlassesCapture.active != null, GlassesCapture.tracing)) {
-                        waiting = true
-                        delay(1_500)
+                    while (paused || !scanMayRun(VoicePlayerRegistry.current != null, GlassesCapture.active != null, GlassesCapture.tracing)) {
+                        waiting = !paused
+                        delay(500)
                     }
                     waiting = false
                     // Hidden while the scan was running: leave it alone.
-                    if (path in loadSecretVideoPaths(app)) continue
-                    MediaInfoStore.put(app, path, runInterruptible { MediaInspector.inspect(app, path) })
-                    done++
+                    if (path in loadSecretVideoPaths(app)) { jobs.remove(path); continue }
+                    jobs[path] = InfoJob.RUNNING
+                    val record = runInterruptible { MediaInspector.inspect(app, path) }
+                    MediaInfoStore.put(app, path, record)
+                    jobs[path] = jobResult(record.outcome)
                 }
             } finally {
-                waiting = false; running = false
+                jobs.filterValues { it == InfoJob.QUEUED || it == InfoJob.RUNNING }.keys.toList().forEach { jobs[it] = InfoJob.CANCELLED }
+                waiting = false; paused = false; running = false
                 MediaInfoStore.scanFinished()
             }
         }
     }
 
+    fun pause() { if (running) paused = true }
+    fun resume() { paused = false }
     fun stop() { job?.cancel() }
+    fun retryFailed(context: Context) =
+        start(context, jobs.filterValues { it == InfoJob.FAILED }.keys.toList(), again = true)
 }

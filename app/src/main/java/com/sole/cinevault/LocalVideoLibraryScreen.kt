@@ -539,15 +539,19 @@ fun LocalVideoLibraryScreen(
     val mediaInfo = com.sole.cinevault.mediainfo.MediaInfoStore
     LaunchedEffect(Unit) { mediaInfo.ensureLoaded(context) }
     val stereoRevision = mediaInfo.stereoRevision
-    val cinema3d = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision, stereoRevision) {
+    val cinemaAll = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision, stereoRevision) {
         cinema3dFilms(foldedVideos, foldPlan.groupsByMain, videosByPath,
             com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context), mediaInfo::stereoFacts)
     }
+    val cinema3d = remember(cinemaAll) { cinemaAll.filterNot { it.candidate } }
+    val cinemaCandidates = remember(cinemaAll) { cinemaAll.filter { it.candidate }.map { it.item } }
     var cinemaLayout by remember { mutableStateOf<NativeStereoLayout?>(null) }
+    var candidatesPicked by remember { mutableStateOf(false) }
+    val showCandidates = cinemaCandidates.isNotEmpty() && (candidatesPicked || cinema3d.isEmpty())
     val cinemaLayouts = remember(cinema3d) { NativeStereoLayout.entries.filter { l -> cinema3d.any { l in it.layouts } } }
     val activeLayout = cinemaLayout?.takeIf { it in cinemaLayouts }
-    val cinemaVideos = remember(cinema3d, activeLayout) {
-        cinema3d.filter { activeLayout == null || activeLayout in it.layouts }.map { it.item }
+    val cinemaVideos = remember(cinema3d, activeLayout, showCandidates, cinemaCandidates) {
+        if (showCandidates) cinemaCandidates else cinema3d.filter { activeLayout == null || activeLayout in it.layouts }.map { it.item }
     }
     val inCinema = selectedCategory == CATEGORY_3D
     val searchPool = if (inCinema) cinemaVideos else foldedVideos
@@ -753,9 +757,10 @@ fun LocalVideoLibraryScreen(
                 }
             )
 
-            if (shownCategory == CATEGORY_3D && cinemaLayouts.size > 1) {
+            if (shownCategory == CATEGORY_3D && (cinemaLayouts.size > 1 || cinemaCandidates.isNotEmpty())) {
                 item(key = "cinema3d-filters", span = { GridItemSpan(maxLineSpan) }) {
-                    Cinema3dLayoutFilters(cinemaLayouts, activeLayout) { cinemaLayout = it }
+                    Cinema3dLayoutFilters(cinemaLayouts, activeLayout, cinemaCandidates.size, showCandidates,
+                        onPick = { cinemaLayout = it; candidatesPicked = false }, onCandidates = { candidatesPicked = true })
                 }
             }
 
@@ -770,7 +775,7 @@ fun LocalVideoLibraryScreen(
                 viewMode = viewMode,
                 onItemClick = { onFilmClick(it, origin) },
                 onPlayClick = { onFilmPlay(it, origin) },
-                leadingTile = if (shownCategory == "Movies" && cinema3d.isNotEmpty()) {
+                leadingTile = if (shownCategory == "Movies" && cinemaAll.isNotEmpty()) {
                     {
                         val open = {
                             selectedCategory = CATEGORY_3D
@@ -778,7 +783,7 @@ fun LocalVideoLibraryScreen(
                             Unit
                         }
                         com.sole.cinevault.tvmode.TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(10.dp), onActivate = open) {
-                            Cinema3dTile(cinema3d.map { it.item }, wide = viewMode != LibraryViewMode.Grid, onClick = open)
+                            Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode != LibraryViewMode.Grid, onClick = open)
                         }
                     }
                 } else null,

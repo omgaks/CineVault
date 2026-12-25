@@ -114,4 +114,18 @@ class MediaInfoTest {
         assertTrue(passesInfoFilter(InfoFilter.PENDING, null))
         assertFalse(passesInfoFilter(InfoFilter.HDR, null))
     }
+
+    @Test fun aFailedSecondReadKeepsTheGoodResultOfTheSameFile() {
+        val failed = film.copy(outcome = InspectOutcome.UNREADABLE, tracks = null)
+        assertEquals(film, keepBetter(film, failed))
+        assertEquals(failed.copy(modifiedAt = 9), keepBetter(film, failed.copy(modifiedAt = 9)))
+        assertEquals(failed, keepBetter(null, failed))
+        assertEquals(InfoJob.FAILED, jobResult(InspectOutcome.MISSING))
+        assertEquals(InfoJob.DONE, jobResult(InspectOutcome.PARTIAL))
+    }
+
+    @Test fun the3dFilterIncludesFilesTheLibraryAlreadyKnowsAre3d() {
+        assertTrue(passesInfoFilter(InfoFilter.STEREO, null, marked3d = true))
+        assertFalse(passesInfoFilter(InfoFilter.STEREO, null, marked3d = false))
+    }
 }

@@ -23,8 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,11 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sole.cinevault.VideoWithMetadata
 import com.sole.cinevault.glasses.display.ProjectedDialog
+import com.sole.cinevault.glasses.stereo.StereoEvidenceKind
+import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import com.sole.cinevault.library.filmVersion
 import com.sole.cinevault.library.formatFileSize
 import com.sole.cinevault.library.versionResolution
 import com.sole.cinevault.ui.theme.AmberCore
@@ -53,12 +62,14 @@ import com.sole.cinevault.ui.theme.CineChip
 import com.sole.cinevault.ui.theme.CineCloseButton
 import com.sole.cinevault.ui.theme.CineType
 import com.sole.cinevault.ui.theme.GelMint
+import com.sole.cinevault.ui.theme.GelRose
 import com.sole.cinevault.ui.theme.GelSky
 import com.sole.cinevault.ui.theme.GlassSurfaceFaint
 import com.sole.cinevault.ui.theme.NewsreaderFamily
 import com.sole.cinevault.ui.theme.SpaceBlack
 import com.sole.cinevault.ui.theme.SpaceMid
 import com.sole.cinevault.ui.theme.TextBright
+import com.sole.cinevault.ui.theme.TextFaint
 import com.sole.cinevault.ui.theme.TextMuted
 import com.sole.cinevault.ui.theme.cineCard
 import com.sole.cinevault.ui.theme.glassPanel
@@ -68,15 +79,16 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-internal enum class InfoFilter(val label: String) { ALL("All"), UHD("4K"), HDR("HDR"), STEREO("3D signalled"), PROBLEM("Couldn't read"), PENDING("Not read yet") }
+internal enum class InfoFilter(val label: String) { ALL("All"), UHD("4K"), HDR("HDR"), STEREO("3D"), PROBLEM("Couldn't read"), PENDING("Not read yet") }
 
-internal fun passesInfoFilter(filter: InfoFilter, record: MediaInfoRecord?): Boolean {
+/** [marked3d]: the library already sees this file as native 3D, or as a 3D file with an unknown layout. */
+internal fun passesInfoFilter(filter: InfoFilter, record: MediaInfoRecord?, marked3d: Boolean = false): Boolean {
     val video = record?.video
     return when (filter) {
         InfoFilter.ALL -> true
         InfoFilter.UHD -> versionResolution(video?.width, video?.height) == "4K"
         InfoFilter.HDR -> video != null && rangeLabel(video) != null
-        InfoFilter.STEREO -> video?.stereo == "sbs" || video?.stereo == "tb"
+        InfoFilter.STEREO -> marked3d || video?.stereo == "sbs" || video?.stereo == "tb"
         InfoFilter.PROBLEM -> record?.outcome == InspectOutcome.UNREADABLE || record?.outcome == InspectOutcome.MISSING
         InfoFilter.PENDING -> record == null || record.outcome == InspectOutcome.NOT_CHECKED
     }
@@ -94,19 +106,34 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
     val scanner = MediaInfoScanner
     LaunchedEffect(Unit) { MediaInfoStore.ensureLoaded(context) }
     var filter by remember { mutableStateOf(InfoFilter.ALL) }
+    var query by remember { mutableStateOf("") }
+    // Files, not films: a film with a 2D and a 3D copy has two rows with their own ticks.
+    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val confirmedRevision = StereoModePrefs.confirmedRevision
+    val marked3d = remember(videos, confirmedRevision) {
+        val confirmed = StereoModePrefs.confirmedLookup(context)
+        videos.filter { v -> filmVersion(v, confirmed(v.video.path)).let { it.native3d || it.evidence.kind == StereoEvidenceKind.UNKNOWN_PACKING } }
+            .map { it.video.path }.toSet()
+    }
     var opened by remember { mutableStateOf<VideoWithMetadata?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     val stats by remember(videos) {
         derivedStateOf { libraryStats(videos.mapNotNull { MediaInfoStore.records[it.video.path] }) }
     }
-    val shown by remember(videos, filter) {
-        derivedStateOf { videos.filter { passesInfoFilter(filter, MediaInfoStore.records[it.video.path]) } }
+    val shown by remember(videos, filter, query, marked3d) {
+        derivedStateOf {
+            videos.filter {
+                passesInfoFilter(filter, MediaInfoStore.records[it.video.path], it.video.path in marked3d) &&
+                    (query.isBlank() || it.title.contains(query.trim(), true) || it.video.name.contains(query.trim(), true))
+            }
+        }
     }
+    val chosen = remember(videos, picked) { videos.filter { it.video.path in picked } }
 
     fun export(format: MediaInfoFormat) {
         if (exporting) return
-        val entries = shown.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
+        val entries = chosen.ifEmpty { shown }.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
         if (entries.isEmpty()) { message = "Nothing to export yet. Read your files first."; return }
         if (Build.VERSION.SDK_INT < 29) { message = "Saving to Downloads needs Android 10 or later."; return }
         exporting = true
@@ -153,21 +180,49 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
                             .filter { it.second > 0 }.joinToString("  ·  ") { "${it.first} ${it.second}" },
                         color = TextMuted, fontSize = CineType.Label
                     )
+                    val jobs = scanner.jobs.values.groupingBy { it }.eachCount()
+                    val finished = (jobs[InfoJob.DONE] ?: 0) + (jobs[InfoJob.FAILED] ?: 0)
                     if (scanner.running) {
                         LinearProgressIndicator(
-                            progress = { if (scanner.total == 0) 0f else scanner.done.toFloat() / scanner.total },
+                            progress = { if (scanner.jobs.isEmpty()) 0f else finished.toFloat() / scanner.jobs.size },
                             modifier = Modifier.fillMaxWidth(), color = AmberCore
                         )
                         Text(
-                            if (scanner.waiting) "Waiting until your film or capture is finished"
-                            else "Reading ${scanner.done} of ${scanner.total}. You can leave this page.",
+                            when {
+                                scanner.paused -> "Paused at $finished of ${scanner.jobs.size}"
+                                scanner.waiting -> "Waiting until your film or capture is finished"
+                                else -> "Reading: $finished of ${scanner.jobs.size} done. You can leave this page."
+                            },
                             color = TextMuted, fontSize = CineType.Label
                         )
-                        CineButton("Stop", onClick = scanner::stop, style = CineButtonStyle.Secondary)
-                    } else {
-                        CineButton("Read new and changed files", onClick = { message = null; scanner.start(context, videos.map { it.video.path }) })
+                    } else if (scanner.jobs.isNotEmpty()) Text(
+                        listOf(InfoJob.DONE, InfoJob.FAILED, InfoJob.CANCELLED).mapNotNull { j -> jobs[j]?.let { "${j.label} $it" } }.joinToString("  ·  "),
+                        color = TextMuted, fontSize = CineType.Label
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (scanner.running) {
+                            if (scanner.paused) CineButton("Resume", onClick = scanner::resume)
+                            else CineButton("Pause", onClick = scanner::pause)
+                            CineButton("Stop", onClick = scanner::stop, style = CineButtonStyle.Secondary)
+                        } else {
+                            if (chosen.isNotEmpty()) CineButton("Read ${chosen.size} selected",
+                                onClick = { message = null; scanner.start(context, chosen.map { it.video.path }, again = true) })
+                            CineButton("Read new and changed files",
+                                onClick = { message = null; scanner.start(context, videos.map { it.video.path }) },
+                                style = if (chosen.isEmpty()) CineButtonStyle.Primary else CineButtonStyle.Secondary)
+                            if ((jobs[InfoJob.FAILED] ?: 0) > 0) CineButton("Retry failed",
+                                onClick = { scanner.retryFailed(context) }, style = CineButtonStyle.Secondary)
+                        }
                     }
                 }
+            }
+            item {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Search title or file name", color = TextMuted) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextBright, unfocusedTextColor = TextBright,
+                        focusedBorderColor = AmberCore, cursorColor = AmberCore)
+                )
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,8 +230,18 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
                 }
             }
             item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val visible = shown.map { it.video.path }
+                    val all = visible.isNotEmpty() && picked.containsAll(visible)
+                    CineChip(if (all) "Deselect these ${visible.size}" else "Select these ${visible.size}", all,
+                        { picked = if (all) picked - visible.toSet() else picked + visible })
+                    if (picked.isNotEmpty()) CineChip("Clear", false, { picked = emptySet() })
+                    Text("${chosen.size} selected", color = TextMuted, fontSize = CineType.Label)
+                }
+            }
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Export this list", color = TextMuted, fontSize = CineType.Label)
+                    Text(if (chosen.isEmpty()) "Export this list (${shown.size})" else "Export selected (${chosen.size})", color = TextMuted, fontSize = CineType.Label)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MediaInfoFormat.entries.forEach { f ->
                             CineButton(f.name, onClick = { export(f) }, style = CineButtonStyle.Quiet, enabled = !exporting)
@@ -186,13 +251,28 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
                 }
             }
             items(shown, key = { it.video.path }) { video ->
-                Column(
-                    Modifier.fillMaxWidth().glassPanel(cornerRadius = 16.dp, fill = GlassSurfaceFaint)
-                        .clickable(role = Role.Button) { opened = video }.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                val path = video.video.path
+                val ticked = path in picked
+                Row(
+                    Modifier.fillMaxWidth().glassPanel(cornerRadius = 16.dp, fill = GlassSurfaceFaint).padding(end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(video.title, color = TextBright, fontSize = CineType.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(MediaInfoStore.records[video.video.path]?.let(::summaryLine) ?: "Not read yet", color = TextMuted, fontSize = CineType.Label)
+                    Checkbox(
+                        checked = ticked, onCheckedChange = { picked = if (it) picked + path else picked - path },
+                        colors = CheckboxDefaults.colors(checkedColor = AmberCore, checkmarkColor = SpaceBlack),
+                        modifier = Modifier.semantics { contentDescription = "Select ${video.video.name}" }
+                    )
+                    Column(
+                        Modifier.weight(1f).clickable(role = Role.Button) { opened = video }.padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(video.title, color = TextBright, fontSize = CineType.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(video.video.name, color = TextFaint, fontSize = CineType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(MediaInfoStore.records[path]?.let(::summaryLine) ?: "Not read yet", color = TextMuted, fontSize = CineType.Label)
+                    }
+                    scanner.jobs[path]?.takeIf { it != InfoJob.DONE }?.let {
+                        Text(it.label, color = if (it == InfoJob.FAILED) GelRose else AmberCore, fontSize = CineType.Caption)
+                    }
                 }
             }
         }
