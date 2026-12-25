@@ -41,7 +41,6 @@ class PictureFusionPlannerTest {
                 val i = input(active, anime, source, eye, load, drops, on, w, h)
                 val plan = PictureFusionPlanner.plan(i)
                 assertEquals("$i", before(i), plan.passes to plan.eyeStage)
-                assertEquals(PicturePass.ENLARGE in plan.passes, plan.sharpenAfterResample)
                 checked++
             }
         assertEquals(19 * 2 * 2 * 4 * 3 * 2 * 3, checked)

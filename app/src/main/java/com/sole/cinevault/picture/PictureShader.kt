@@ -19,12 +19,6 @@ class PictureLiveParams {
     @Volatile var frames: Long = 0L
     /** P7 transient workload scale; never persisted or used to change the effect list. */
     @Volatile var performanceScale: Float = 1f
-    /**
-     * PRISM-05: true while the Anime enlargement (DoG after the resample) follows this pass. The
-     * in-pass CAS is then skipped so sharpening happens once, after the resample (harness: grain
-     * gain 1.56 -> 0.74, overshoot 0.050 -> 0).
-     */
-    @Volatile var sharpenAfterResample: Boolean = false
 }
 
 /** P6 single-pass enhancement: P3 repair/chroma -> Anime/Animation or Movie recovery -> CAS -> vibrance -> dither/grain. */
@@ -87,7 +81,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uSwap", if (layout == 1 &&
                 com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             glProgram.setFloatUniform("uAmount",p.amount)
-            glProgram.setFloatUniform("uSharpen", if (live.sharpenAfterResample) 0f else p.sharpen)
+            glProgram.setFloatUniform("uSharpen", p.sharpen)
             glProgram.setFloatUniform("uDeband",p.deband)
             glProgram.setFloatUniform("uColour",p.colour)
             glProgram.setFloatUniform("uGrain",p.grain)
@@ -357,7 +351,10 @@ void main(){
  float edgeGuard=1.0-smoothstep(uSharpenGuard,1.0,localSpan);
  float effectiveSharpen=uSharpen;
  if(uMovieEnabled>0.5) effectiveSharpen=min(effectiveSharpen,uMovieSharpenCeiling);
- float peak=-1.0/mix(9.0,4.0,effectiveSharpen*edgeGuard); vec3 w=amp*peak;
+ // The divisor below is 1+4w. The old end point (4.0) made it zero in flat, darker areas, so Anime
+ // at full Sharpness turned them black. Unchanged up to 80%, then a gentler climb to 4.8.
+ float sharp=effectiveSharpen*edgeGuard;
+ float peak=-1.0/max(9.0-5.0*sharp,5.8-sharp); vec3 w=amp*peak;
  vec3 col=clamp((sb*w+sd*w+sf*w+sh*w+e)/(1.0+4.0*w),0.0,1.0);
  // PRISM-05: Film keeps CAS inside the local range, so edges gain contrast without a halo and
  // grain is amplified about half as much (harness: overshoot 0.067 -> 0, grain gain 2.41 -> 1.13).

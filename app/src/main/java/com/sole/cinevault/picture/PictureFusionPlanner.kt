@@ -11,7 +11,7 @@ data class PictureStageDecision(val stage: PictureProcessingStage, val runs: Boo
 
 /**
  * PRISM-04: one pure place that decides the whole picture chain. The controller used to work out
- * the eye stage, the enlargement, the pass order and the single-sharpener rule in separate
+ * the eye stage, the enlargement and the pass order in separate
  * branches; it now installs exactly what this returns. Nothing here touches the player.
  */
 object PictureFusionPlanner {
@@ -44,8 +44,6 @@ object PictureFusionPlanner {
         /** The colour-neutral or packed eye stage is part of the chain. */
         val eyeStage: Boolean,
         val enlarge: PictureAnime4kPolicy.Plan,
-        /** PRISM-05: sharpening moves behind the resample, so it happens once. */
-        val sharpenAfterResample: Boolean,
         val stages: List<PictureStageDecision>,
     ) {
         /** Every pixel leaves as it came in (apart from eye geometry). */
@@ -76,7 +74,7 @@ object PictureFusionPlanner {
             if (eyeStage && !packed) add(
                 if (input.eye == PictureEyeRequest.TOP_BOTTOM) PicturePass.EYE_TOP_BOTTOM else PicturePass.EYE_COPY)
         }
-        return Plan(passes, eyeStage, enlarge, sharpenAfterResample = enlarges,
+        return Plan(passes, eyeStage, enlarge,
             stages = stages(input, sdr, enlarges, enlarge, eyeStage, PicturePass.ENHANCE in passes))
     }
 
@@ -107,7 +105,7 @@ object PictureFusionPlanner {
             stage(PictureProcessingStage.RECONSTRUCTION, true,
                 if (film) "recovers fine detail, protecting faces and grain" else "firms up line art", ""),
             PictureStageDecision(PictureProcessingStage.SCALE, enlarges,
-                if (enlarges) "enlarged to ${enlarge.targetWidth}×${enlarge.targetHeight}, then sharpened once" else when {
+                if (enlarges) "enlarged to ${enlarge.targetWidth}×${enlarge.targetHeight}, following edges" else when {
                     !on -> off
                     input.eye != PictureEyeRequest.NONE -> "not used on the glasses' eye output"
                     !input.heavyAnimeEligible -> "only for confirmed Anime"
@@ -115,8 +113,8 @@ object PictureFusionPlanner {
                     input.droppingFrames -> "paused while frames are being dropped"
                     else -> "the film already fills the screen's resolution"
                 }),
-            stage(PictureProcessingStage.ADAPTIVE_SHARPEN, enlarges || p.sharpen > 0f,
-                if (enlarges) "once, after enlarging" else if (film) "kept inside the local range, so no halo" else "deepens thin lines",
+            stage(PictureProcessingStage.ADAPTIVE_SHARPEN, p.sharpen > 0f,
+                if (film) "kept inside the local range, so no halo" else "deepens thin lines",
                 "sharpness set to zero"),
             stage(PictureProcessingStage.COLOUR_TONE, p.colour > 0f || !p.tone.neutral,
                 listOfNotNull("lifts muted colours, protecting skin".takeIf { p.colour > 0f },

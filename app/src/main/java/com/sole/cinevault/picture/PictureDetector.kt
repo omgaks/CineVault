@@ -34,7 +34,7 @@ data class PictureClassification(
     val conservative: Boolean get() = source == PictureEvidenceSource.FALLBACK || confidence == PictureConfidence.LOW
 
     /**
-     * Anime-only heavy stages (Anime4K upscale) need explicit user choice, or corroborated
+     * Anime-only heavy stages (enlargement) need explicit user choice, or corroborated
      * reliable evidence: library metadata (alone or combined) at MEDIUM or better. A release
      * group in the file name alone, or a visual-only result, never qualifies.
      */
@@ -217,9 +217,9 @@ object PictureContentDetector {
  *   Chinese or Korean 2D animation) to Anime at MEDIUM.
  * - Medium library evidence that agrees becomes HIGH; disagreement is noted, not acted on.
  * - With no reliable metadata, the picture decides, but only at LOW confidence: restrained
- *   strength, and never the heavy Anime4K stage.
+ *   strength, and never the heavy enlargement stage.
  * - Release-name evidence keeps its provenance: the picture agreeing never turns it into
- *   COMBINED evidence, so filename + visual can never unlock Anime4K.
+ *   COMBINED evidence, so filename + visual can never unlock enlargement.
  * - Mixed or inconclusive frames (hybrid productions, stylised films) change nothing.
  */
 object PictureClassificationCombiner {
@@ -242,7 +242,7 @@ object PictureClassificationCombiner {
                 conflict = library.conflict,
             )
 
-            // Provenance: only reliable library evidence may become COMBINED (Anime4K-eligible).
+            // Provenance: only reliable library evidence may become COMBINED (enlargement-eligible).
             // A release-name answer that the picture agrees with stays a release-name answer.
             library.source != PictureEvidenceSource.LIBRARY && library.source != PictureEvidenceSource.COMBINED ->
                 if (seen == library.content) library.copy(reason = "${library.reason}; $looks too")

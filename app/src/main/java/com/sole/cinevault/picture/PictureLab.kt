@@ -63,7 +63,7 @@ internal fun pictureLabReport(
 
 private val PicturePass.label get() = when (this) {
     PicturePass.ENHANCE -> "Enhance"
-    PicturePass.ENLARGE -> "Enlarge and sharpen"
+    PicturePass.ENLARGE -> "Enlarge"
     PicturePass.EYE_COPY -> "Copy to each eye"
     PicturePass.EYE_TOP_BOTTOM -> "Top/bottom to each eye"
 }

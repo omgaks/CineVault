@@ -174,7 +174,7 @@ class PictureEnhanceController(
 
     private var processedFps: Float? = null
 
-    var anime4kStatus by mutableStateOf("Anime4K · Off")
+    var enlargeStatus by mutableStateOf("Anime enlargement · Off")
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     private var pipelineInstalled = false
@@ -680,16 +680,16 @@ class PictureEnhanceController(
     fun refreshActivity() {
         val now = SystemClock.elapsedRealtime()
         val frames = live.frames
-        anime4kStatus = when {
+        enlargeStatus = when {
             nativeSbsRequested || topBottomRequested -> "Packed stereo · per-eye filter only, upscaling off"
-            !isActive -> "Anime4K · Off"
-            !pipelineInstalled -> "Anime4K · Waiting"
+            !isActive -> "Anime enlargement · Off"
+            !pipelineInstalled -> "Anime enlargement · Waiting"
             installedUpscale != null -> {
                 val target = installedUpscale!!
-                "Anime4K · GPU ${target.targetWidth}×${target.targetHeight} (requested)"
+                "Anime enlargement · ${target.targetWidth}×${target.targetHeight} (requested)"
             }
             PictureProfiles.resolveContent(settings.content, detected) == PictureContent.ANIME ->
-                "Anime4K · Enhancement only"
+                "Anime · Enhanced, not enlarged"
             else -> "Picture · Standard enhancement"
         }
         val dt = now - lastPollAtMs
@@ -966,13 +966,12 @@ class PictureEnhanceController(
             // manual choice); a verified-SDR glasses chain keeps the enhancement pass even while
             // Picture is off, copying pixels unchanged, so toggling never restarts the decoder (b8).
             val plan = PictureFusionPlanner.plan(fusionInput())
-            live.sharpenAfterResample = plan.sharpenAfterResample
             // SBS already has the correct geometry. Swap and enhance within the same
             // source-sized pass. The swap uniform changes without stopping the decoder.
             player.setVideoEffects(plan.passes.map { pass ->
                 when (pass) {
                     PicturePass.ENHANCE -> effect
-                    PicturePass.ENLARGE -> PictureAnime4kUpscaleEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
+                    PicturePass.ENLARGE -> PictureEnlargeEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
                     PicturePass.EYE_COPY -> monoEyeEffect
                     PicturePass.EYE_TOP_BOTTOM -> topBottomEffect
                 }

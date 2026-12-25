@@ -10,8 +10,7 @@ import kotlin.math.sqrt
 
 /**
  * PRISM-03/05 harness in CI: scalar luma ports of the b12 shader maths (PictureShader.kt CAS with
- * its edge guard and the PRISM-05 Film bound; PictureAnime4kUpscaleEffect.kt DoG) and a bilinear
- * x2 resample, on synthetic fixtures. Measures what the change claims; not a film-quality claim.
+ * its edge guard and the PRISM-05 Film bound) on synthetic fixtures. Measures what the change claims; not a film-quality claim.
  */
 class SharpenStackHarnessTest {
     private class Img(val w: Int, val h: Int, val px: FloatArray = FloatArray(w * h)) {
@@ -27,25 +26,9 @@ class SharpenStackHarnessTest {
         val mn = minOf(b, d, e, f, h); val mx = maxOf(b, d, e, f, h)
         val amp = sqrt((min(mn, 1 - mx) / max(mx, 1e-4f)).coerceIn(0f, 1f))
         val guardScale = 1f - smooth(mx - mn, guard, 1f)
-        val peak = -1f / (9f + (4f - 9f) * sharpen * guardScale); val w = amp * peak
+        val sharp = sharpen * guardScale; val peak = -1f / max(9f - 5f * sharp, 5.8f - sharp); val w = amp * peak
         val out = ((b + d + f + h) * w + e) / (1 + 4 * w)
         if (bounded) out.coerceIn(mn, mx) else out.coerceIn(0f, 1f)
-    }
-
-    private val k = floatArrayOf(0.06136f, 0.24477f, 0.38774f, 0.24477f, 0.06136f)
-
-    /** DoG pass of PictureAnime4kUpscaleEffect.kt: (c - gauss) * 0.8, clamped to the 5x5 range. */
-    private fun dog(i: Img) = i.map { x, y ->
-        val c = i[x, y]; var g = 0f; var lo = c; var hi = c
-        for (dy in -2..2) for (dx in -2..2) { val v = i[x + dx, y + dy]; g += v * k[dy + 2] * k[dx + 2]; lo = min(lo, v); hi = max(hi, v) }
-        (c + (c - g) * 0.8f).coerceIn(lo, hi).coerceIn(0f, 1f)
-    }
-
-    private fun up2(i: Img) = Img(i.w * 2, i.h * 2).map { x, y ->
-        val sx = (x + 0.5f) / 2 - 0.5f; val sy = (y + 0.5f) / 2 - 0.5f
-        val x0 = kotlin.math.floor(sx).toInt(); val y0 = kotlin.math.floor(sy).toInt()
-        val fx = (sx - x0).coerceIn(0f, 1f); val fy = (sy - y0).coerceIn(0f, 1f)
-        i[x0, y0] * (1 - fx) * (1 - fy) + i[x0 + 1, y0] * fx * (1 - fy) + i[x0, y0 + 1] * (1 - fx) * fy + i[x0 + 1, y0 + 1] * fx * fy
     }
 
     private fun blurX(i: Img) = i.map { x, y -> i[x - 1, y] * .25f + i[x, y] * .5f + i[x + 1, y] * .25f }
@@ -83,15 +66,16 @@ class SharpenStackHarnessTest {
         assertEquals(depth(softLine), depth(cas(softLine, 0.5f, 0.88f, bounded = true)), 1e-4f)
     }
 
+    /** Full Sharpness used to divide by zero in flat areas darker than mid grey (Anime and Animation). */
     @Test
-    fun animeEnlargementSharpensOnceAfterTheResample() {
-        val b12 = { i: Img -> dog(up2(cas(i, 0.5f, 0.88f, bounded = false))) }
-        val prism = { i: Img -> dog(up2(i)) }
-        assertTrue(grainGain(prism) < grainGain(b12) * 0.6f)
-        val hardStep = Img(32, 8).map { x, _ -> if (x < 16) 0.2f else 0.8f }
-        assertTrue(overshoot(b12(hardStep), 0.2f, 0.8f) > 0.01f)
-        assertEquals(0f, overshoot(prism(hardStep), 0.2f, 0.8f), 1e-6f)
-        assertTrue(slope(prism(softStep)) > slope(up2(softStep)))
+    fun fullSharpnessLeavesFlatAreasAloneAndNeverExplodes() {
+        for (level in listOf(0.05f, 0.2f, 0.45f, 0.5f, 0.8f)) {
+            val out = cas(Img(8, 8).map { _, _ -> level }, 1f, 0.88f, bounded = false)
+            assertTrue("$level", out.px.all { abs(it - level) < 1e-4f })
+        }
+        val gains = listOf(0.5f, 0.8f, 0.9f, 1f).map { s -> grainGain { i -> cas(i, s, 0.88f, bounded = false) } }
+        assertEquals(gains.sorted(), gains)
+        assertTrue("$gains", gains.last() < 6f)
     }
 
     @Test

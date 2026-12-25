@@ -17,13 +17,13 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-12 Picture reason, Promare | CI_PASS (cause OPEN) | d83a8f7, da7a048 | device: Promare 1:30–3:15, note the Picture reason |
 | B12-13/14 A2 header and rail | CI_PASS | 1359eef | device: every inventory row |
 | B12-15 Capture Studio | CI_PASS | 5aa3593 | device: concurrency matrix |
-| B12-16 stereo evidence part 1 | CI_PASS | 293071f | part 2: 45-method audit from the b12 register; bounded visual check of an UNKNOWN_PACKING file (pair correlation of the two halves) |
+| B12-16 stereo evidence | CI_PASS (part 1, 293071f); part 2 IMPLEMENTED_UNVERIFIED | 45-method audit below. New: 3D signalling inside the video stream (x264 frame packing), MVC and MV-HEVC recognised. Library and player read the same stored record. Device: read a real 3D rip in the Studio, then open it on the glasses |
 | B12-01 guided transitions + Continuity | IN_PROGRESS (diagnostics CI_PASS) | add5b95 | collect owner traces (Vivo and Xiaomi, five 2D↔3D switches each) and read the `continuity …` lines; then choose the recovery per observed pattern; guided panel via CineExperiencePanel |
 | B12-02 3D Cinema Living Collection | CI_PASS (93ddead, ea11ada) | owner spec 06 added: turning 3D emblem, covers every 4 s, still while a film is open or the app is behind | Files marked only "3D" are candidates: own "Layout unknown" list and "N to confirm" on the tile, never in the film count. Device: tile, reduced motion, glasses copy |
 | B12-03 version selector | CI_PASS | 93ddead | `FilmVersionPanel.kt` on the film page (two or more versions with the same TMDB id). Default: picked › exact file › 3D Cinema › "main copy" › part-watched › environment. Device: tablet, glasses 2D and glasses 3D |
 | B12-04 per-version resume | CI_PASS | 93ddead | No migration: positions were already per path. Fixed two film-level faults found by tests: a part-watched folded version vanished from Continue Watching, and "next" could be another version of the same film. `FilmVersionsTest` |
 | B12-05 illustrated dialogs | CI_PASS | 2285574, ad3253e, 93ddead (3D preparation), f968363 | `CineExperiencePanel` now also serves: film blocked in glasses 3D (Dolby Vision/HDR/protected; stays while the controls are hidden, with steps), subtitle delete, file delete (all four callers) and folder removal. Removing actions are outlined in red, never the filled default; on TV the remote starts on Cancel. Capture results stay in the Capture Studio status line on purpose (compact notes for minor events). Device: each panel on tablet, phone and in both eyes |
-| B12-17 Media Information Studio | CI_PASS (41c6180, ea11ada) | per-file ticks, select or deselect the filtered list, search, 3D filter, read selected, pause, resume, stop, retry failed, per-file state | A failed second read keeps the earlier result. Still open from spec 06: folder scope, chapters, crop, chroma and scan type, field-coverage matrix, per-field provenance. Device: whole library, film started mid-scan, unreadable file |
+| B12-17 Media Information Studio | CI_PASS (41c6180, ea11ada); second batch IMPLEMENTED_UNVERIFIED | added: folder filter, chapters, coded size and crop, colour detail, scan type, tier, transfer, levels, eye order, source of every value in the JSON. Field list: MEDIA_INFO_COVERAGE.md. All files are read once more because the record format changed. Device: whole library, film started mid-scan, unreadable file |
 | B12-18 media database + exports | CI_PASS | 41c6180 | `cinevault_media_info.db` (new, one JSON record per path; re-read when size, date or reader version changes; deleted with the file). TXT/JSON/CSV to Downloads/CineVault/MediaInfo: titles and file names only, never folders, Secret or restricted items. Container 3D signalling and frame size now feed `classify` for 3D Cinema and the version list. Device: open each export in another app |
 | B12-19 StereoVision research | CI_PASS (S1, c925764) | S1 applied under spec 06 item 9 and PRISM-07 (no geometry change). Research on the other eleven techniques is only partly written up |
 
@@ -33,10 +33,10 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 |---|---|---|
 | PRISM-01 Content Intelligence | IN_PROGRESS | Already in place before PRISM: `PictureContentDetector`, `PictureClassificationCombiner`, `PictureSourceQualityProfiler`. Added: bit depth from the codec string when the colour header is silent (Main 10), and the B12-18 record for files that aren't playing. Anything further needs the owner's PRISM package |
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
-| PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps). Open: the technology ledger for every source in the owner's research portfolio |
+| PRISM-03 research + harness | IMPLEMENTED_UNVERIFIED | ledger with a verdict per source below; harnesses in `tools/prism` run the app's own shaders |
 | PRISM-04 Fusion planner | CI_PASS 6172371 | `PictureFusionPlanner` decides passes, eye stage, enlargement and the single-sharpener rule; `PictureController.installPipeline` installs exactly its answer. Output is unchanged by design: 5,472 combinations match the old branches (`PictureFusionPlannerTest`). Every stage carries a reason, and one trace line per install names passes and stages. Removed the unused `PicturePipelineProfile`, `PictureStageSpec`, `PictureStageCapability` and `PicturePipelineProfiles` |
-| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4; noise reduction added, off in Auto for films, see the clean-up benchmark) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
-| PRISM-06 presets | IMPLEMENTED_UNVERIFIED | `PictureLooks`: Auto and four looks per kind of film, 3D names only in native 3D, saved looks outside the four stay visible. Fine Tune is four collapsible sections (Detail, Clean-up, Colour, Light), each with its own reset, plus Eye Swap in native 3D. A line under the looks says what is applied and why. Old saved choices read back unchanged. Not done: a separate gamma slider (Brightness already is the midtone curve). Device: every slider moves the picture, panel height on tablet, phone and in both eyes |
+| PRISM-05 engines | IN_PROGRESS | CI_PASS: film sharpening 2a64620, F3 and F5 bf14db4, noise reduction ef99c2f. This commit: EASU replaces the Anime enlargement, Sharpness works during it, and the full-Sharpness fault F9 is fixed. Next: device A/B; the choice for film enlargement (candidate below) |
+| PRISM-06 presets | CI_PASS ef99c2f | `PictureLooks`: Auto and four looks per kind of film, 3D names only in native 3D, saved looks outside the four stay visible. Fine Tune is four collapsible sections (Detail, Clean-up, Colour, Light), each with its own reset, plus Eye Swap in native 3D. A line under the looks says what is applied and why. Old saved choices read back unchanged. Not done: a separate gamma slider (Brightness already is the midtone curve). Device: every slider moves the picture, panel height on tablet, phone and in both eyes |
 | PRISM-07 StereoVision | IN_PROGRESS | done: per-eye Half SBS columns (S1), Half top/bottom rows (S5), 3D looks without added grain. Next: device comfort and sharpness check; anything that moves depth needs an owner decision |
 | PRISM-08 Continuum/Neural | NOT_STARTED | spec received; offline research and prototypes only, no models added without approval |
 | PRISM-09 Intelligence Lab | CI_PASS ea11ada | `PictureLab.kt`, collapsed section at the end of Picture Studio; unknown values say "Not available" (GPU time is one of them). Still open: drops, thermal state, A/B in both eyes check |
@@ -56,7 +56,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 
 | # | Finding | Evidence | Proof | Proposed handling |
 |---|---|---|---|---|
-| F1 | "Anime4K upscale" is a Media3 resample to the target size followed by a 5×5 luma DoG sharpen in source-texel units, i.e. bilinear enlargement plus sharpening, not Anime4K's reconstruction pipeline | `picture/PictureAnime4kUpscaleEffect.kt` 61–66 (configure returns target size), 99–137 (single-pass DoG) | source | label as sharpened enlargement in any UI or diagnostics until a real reconstruction stage is benchmarked (AGENTS rule on upscaling claims) |
+| F1 (**closed**: replaced by EASU, screen text now says "Anime enlargement") | "Anime4K upscale" is a Media3 resample to the target size followed by a 5×5 luma DoG sharpen in source-texel units, i.e. bilinear enlargement plus sharpening, not Anime4K's reconstruction pipeline | `picture/PictureAnime4kUpscaleEffect.kt` 61–66 (configure returns target size), 99–137 (single-pass DoG) | source | label as sharpened enlargement in any UI or diagnostics until a real reconstruction stage is benchmarked (AGENTS rule on upscaling claims) |
 | F2 | With Anime upscale active, sharpening is stacked three times: anime line boost, CAS-style sharpen, DoG. Grain/dither are added before the enlargement, so they get scaled | `PictureController.kt` 932 (effect order `[enhance, upscale]`); `PictureShader.kt` 226, 310, 332 | source | PRISM-05: one sharpener after resolve; grain/dither last. A/B on synthetic fixtures before changing output |
 | F3 | Luma weights differed between passes: BT.709 in the main pass, BT.601 in the DoG pass | `PictureAnime4kUpscaleEffect.kt` `lum()` | source | **fixed**: BT.709 in both. The weights act on RGB after YUV decoding, so they follow the primaries, and 709 is also the closer match for SD (SMPTE-C is about .21/.70/.09). Effect: DoG strength on pure red and blue lines drops by 29% and 37%, green rises 22%; neutral lines are unchanged |
 | F4 | Upscale eligibility never saw thermal or load state (`thermalLimited = false` was hard-coded) | `PictureController.kt` 920 | source | **fixed**: CRITICAL load from the existing performance policy now keeps Anime on enhance-only (no enlargement) |
@@ -66,6 +66,9 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | F8 | HDR/DV and unknown-bit-depth guards fail closed in the controller and in both effects (`useHdr` throws) | `PictureController.kt` evaluateAvailability; `PictureAnime4kUpscaleEffect.kt` 35 | source | keep |
 
 Licences checked: the Anime4K GLSL is bundled with its MIT notice (`assets/anime4k/Anime4K_Upscale_DoG_x2.glsl`). Media3 is 1.9.0 (`app/build.gradle.kts` 178).
+
+| F9 | **Fault, in every build so far including `f80ff07` (b11) and `ea11ada` (b12):** Anime or Animation at 100% Sharpness divided by zero in flat areas darker than mid grey. Flat grey 115 came out as 0 (black) and slight noise was amplified up to 89 times | `PictureShader.kt` peak `-1/mix(9,4,s)`: at s = 1 the divisor `1+4w` is 0 | shipped shader, host | **fixed**: the curve is unchanged up to 80% and then climbs gently (noise gain at 100% about 5). Films were safe: their sharpness is capped |
+| F10 | The Sharpness slider did nothing while Anime enlargement was on | the planner set `uSharpen` to 0 and the enlargement had a fixed strength | source | **fixed** with the enlargement change |
 
 ## PRISM-03 first harness result (synthetic, host, `tools/prism/sharpen_stack_harness.py`)
 
@@ -95,6 +98,24 @@ Applied (reversible, two lines of shader and one flag):
 
 The single configuration is not optimal across content, as the owner noted, so the forms differ by content.
 
+## PRISM-05 enlargement benchmark (26 Dec 2026, `tools/prism/scale_bench.py`, `anime_chain.py`)
+
+Synthetic drawings shrunk and enlarged back to 1280x720; closeness to the full-size drawing in dB. Host only.
+
+| Method (texture reads) | Anime 480p | Anime 360p | Anime 360p compressed | Film 480p | Film 360p | Film 360p compressed |
+|---|---|---|---|---|---|---|
+| Linear (1) | 33.8 | 31.8 | 30.9 | 46.2 | 43.2 | 36.1 |
+| Old: linear + Anime4K-style sharpen (26) | 34.6 | 32.3 | 31.5 | 48.4 | 45.6 | 36.6 |
+| Catmull-Rom, limited (16) | 35.4 | 33.2 | 31.9 | 50.1 | 47.6 | 36.5 |
+| Lanczos3, limited (36) | 36.4 | 33.8 | 32.3 | 51.5 | **50.4** | 36.6 |
+| Jinc, limited (37) | 35.7 | 33.1 | 31.8 | **51.9** | **50.4** | **36.7** |
+| **EASU, now shipped for Anime (12)** | **36.7** | **34.2** | **32.5** | 49.3 | 47.4 | 36.5 |
+
+- **IMPLEMENT** EASU for the Anime enlargement (MIT, notice in `assets/licenses/FidelityFX-FSR.txt`). Whole chain against the old one, at the default Sharpness: +1.3 to +1.6 dB and stronger edges, but noise x1.29 instead of x1.04, because Sharpness now takes effect there (at 0% it is the same as before). No second sharpening pass is needed.
+- Eligibility is unchanged: confirmed Anime, proven SDR, no load or dropped frames.
+- Fewer texture reads doesn't prove it is faster. GPU time is unmeasured.
+- **Candidate, not built:** Lanczos or Jinc for films. Clear gain on clean small files, almost none on compressed ones, three times the reads, and it would switch enlargement on for films. Needs a device cost check first.
+
 ## PRISM-05 clean-up benchmark (26 Dec 2026, `tools/prism/restore_bench.py` and `looks_check.py`)
 
 Synthetic scenes, encoded with x264 (veryfast, CRF 17/25/31; the scripts ask for fast at 20/28/34, but this workspace replaced those settings), scored on brightness against the clean drawing. Host only, not real films.
@@ -116,6 +137,50 @@ Decisions:
 - Every look, Natural included, moves a clean source away from the original by design (Natural: film -3.0 dB, anime -7.8 dB at CRF 17, where the untouched file is already above 47 dB). PSNR can't say whether that looks better; only the device A/B can.
 
 Light and colour controls: black stays 0 and white 255 at both ends of every slider, greys stay neutral, no curve folds back, and identical eyes come out identical within one step of 255.
+
+## PRISM-03 technology ledger
+
+Revisions and licence files checked on 26 Dec 2026. "Weights" are trained models; their terms are separate and were not cleared.
+
+| Source (revision) | Licence file | Verdict | Why |
+|---|---|---|---|
+| AMD CAS (9fabcc9) | MIT | REUSE_EXISTING | the picture pass already uses this idea; films limited, Anime unlimited, F9 fixed |
+| AMD FSR 1.0 EASU (a21ffb8) | MIT | IMPLEMENT | best Anime enlargement of eight tried |
+| AMD FSR 1.0 RCAS | MIT | REJECT_WITH_EVIDENCE | would be a second sharpener; EASU alone already beat the old chain |
+| NVIDIA NIS (35e13ba) | MIT | BLOCKED | written as a compute shader with coefficient textures, which our OpenGL ES 2.0 passes can't run; not measured. EASU covers the same job |
+| Anime4K (7684e95) | MIT | REJECT_WITH_EVIDENCE (Upscale DoG); others PROTOTYPE_DISABLED | our single-pass version lost to EASU. The network-based Restore and Upscale shaders need many passes and were not measured |
+| libplacebo (aaafef9) | LGPL 2.1 | REUSE_EXISTING as reference | the limited Jinc idea was measured; no code taken |
+| mpv (b7b815e) | GPL 2+ / LGPL | REUSE_EXISTING as reference | scaler and dither practice; no code taken |
+| FFmpeg filters | GPL/LGPL by filter | REJECT_WITH_EVIDENCE | deblock, hqdn3d and gradfun lost to a small bilateral; used as the reference in the benchmark |
+| Media3 1.9.0 effects | Apache 2.0 | REUSE_EXISTING | carries the whole chain; its Lanczos effect is an option for the film candidate |
+| FSRCNNX (ea173ca) | GPL 3 and MIT files | PROTOTYPE_DISABLED | shader network; weights not cleared, not measured |
+| Real-ESRGAN (a4abfb2) | BSD 3 | BLOCKED | weights and a runtime need the owner's approval; can invent detail |
+| BasicVSR++ (bbd417c) | Apache 2.0 | REJECT_WITH_EVIDENCE for live playback | its published design uses future frames, which a player doesn't have |
+| NAFSSR (2b4af71) | MIT | BLOCKED | needs weights and a runtime; offline first |
+| PASSRnet (acba757) | MIT | BLOCKED | needs weights and a runtime; offline first |
+| Depth and comfort guidance | reading only | REUSE_EXISTING | S2, S3; no depth change without an owner decision |
+
+## B12-16 part 2: the 45 stereo methods
+
+| Methods | State |
+|---|---|
+| 1, 2 Matroska/WebM StereoMode; 4 MP4 st3d | in use through Media3, once, not counted twice |
+| 10, 11 frame-packing message in H.264 and HEVC; 14 same signal in FFmpeg | **new**: read from the first coded picture. Later changes inside a film are not followed. HEVC tested with hand-built data only |
+| 12 MVC; 13 MV-HEVC | **new**: named as two-view files that play in 2D |
+| 19, 20, 21 name markers; 22 parent folder | in use; folder and plain "3D" only suggest |
+| 26 your choice for this file | in use, always wins |
+| 8, 29 frame shape | supports a marker, never decides alone |
+| 9 custom tags; 23 .mk3d; 24 NFO; 25 saved reports | not used. A later, low-risk addition would be .mk3d as a hint |
+| 27 same file recognised after a move | not used; size, date and path only |
+| 3 linked planes; 5, 6 Apple view boxes; 7 spatial XML; 15 paired tracks | not read: Media3 doesn't expose them, and CineVault can't play them in 3D |
+| 16, 17 Blu-ray structures; 44 broadcast; 45 DASH | out of scope for local files |
+| 18 depth streams | out of scope: nothing to render them with |
+| 28 online catalogue | not used: no new network service |
+| 30 to 39 comparing picture halves | REJECTED for now, see S4 (patents, status unchecked). The new stream reading covers part of the need |
+| 40, 41, 42 interleaved, alternating, anaglyph by picture | research only; interleaved and alternating are named when the stream says so |
+| 43 trained classifier | needs a model and a corpus: owner decision |
+
+When container and stream disagree the result is "conflict" and neither is used.
 
 ## B12-19 StereoVision research (26 Dec 2026)
 
@@ -144,7 +209,8 @@ Written by the same session that did the work, by re-reading the diff against it
 | # | Challenge | Result |
 |---|---|---|
 | C1 | Does a 2D pick leak into 3D Cinema? | Yes: **fixed** in 4d2a2d9 (separate picks), with a test |
-| C2 | Do technical details of a file moved to Secret stay in the media database? | Yes, although never shown or exported: **fixed** in this commit (removed on hiding; a running scan skips them). Folders hidden through the folder-level Secret list are not covered yet |
+| C2 | Do technical details of a file moved to Secret stay in the media database? | Yes, although never shown or exported: **fixed** in this commit (removed on hiding; a running scan skips them). Folder-level hiding: see C2b |
+| C2b | Did hiding an episode or a whole folder on the series page also clean the media database? | No: that page saves the Secret list itself and skipped the cleanup. **Fixed at the source**: saving either Secret list now does it |
 | C3 | Is the "film is open" signal real when voice is switched off? | Yes: the player registers itself always (`VideoPlayerScreen.kt` 654) |
 | C4 | Did the planner change the picture? | No difference in 5,472 combinations. The copy of the old rules in the test was made by hand, so a shared misreading is possible |
 | C5 | Is "exact on every GPU" proven for the grain? | By arithmetic, and on one software GLES compiler. Not yet on the Vivo or Xiaomi GPU |
@@ -152,6 +218,10 @@ Written by the same session that did the work, by re-reading the diff against it
 | C7 | Unmatched films | Two files without the same TMDB id are not grouped, and Home and TV Home still list each version separately |
 | C8 | 3D Cinema on the tablet without glasses | It opens the 3D file as asked, so the packed picture shows until glasses are connected |
 | C9 | Were the new checksums verified independently? | No. They are what Gradle downloaded from Google's repository in CI (trust on first use), like the generated entries before them |
+| C11 | Do the looks really improve films? | Not shown. Every look moves a clean file away from its original by design; only the device A/B can judge taste |
+| C12 | Is the benchmark fair? | Partly. Two drawn scenes, one encoder, judged by closeness. Real films, old codecs and moving pictures were not tested |
+| C13 | How did F9 stay hidden for so long? | The harness only tested the default strengths. It now tests 100% on flat areas |
+| C14 | Can stored stream signalling mislead the player? | It is used only when Media3 says nothing, the frame size matches and you haven't chosen a layout. A replaced file of the same size and path would keep the old answer until it is read again |
 | C10 | Were any screens seen? | No. Compose screens were compiled and linted in CI only. Layout, focus order and per-eye drawing need the device |
 
 ## Resume commands

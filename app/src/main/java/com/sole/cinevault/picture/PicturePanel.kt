@@ -303,7 +303,7 @@ private fun MainPage(
     }
 
     Text(
-        controller.anime4kStatus,
+        controller.enlargeStatus,
         color = if (controller.statusLive) AmberCore else TextMuted,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
