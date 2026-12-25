@@ -18,7 +18,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-13/14 A2 header and rail | CI_PASS | 1359eef | device: every inventory row |
 | B12-15 Capture Studio | CI_PASS | 5aa3593 | device: concurrency matrix |
 | B12-16 stereo evidence part 1 | CI_PASS | 293071f | part 2: 45-method audit from the b12 register; bounded visual check of an UNKNOWN_PACKING file (pair correlation of the two halves) |
-| B12-01 guided transitions + Continuity | IN_PROGRESS | (this batch) | collect owner traces (Vivo and Xiaomi, five 2D↔3D switches each) and read the `continuity …` lines; then choose the recovery per observed pattern; guided panel via CineExperiencePanel |
+| B12-01 guided transitions + Continuity | IN_PROGRESS (diagnostics CI_PASS) | add5b95 | collect owner traces (Vivo and Xiaomi, five 2D↔3D switches each) and read the `continuity …` lines; then choose the recovery per observed pattern; guided panel via CineExperiencePanel |
 | B12-02 3D Cinema Living Collection | NOT_STARTED | — | collection from `StereoPlaybackDetector.classify` (CONFIRMED/DETECTED/LIKELY) over folded films; first Movies tile; reduced-motion poster cycle |
 | B12-03 version selector | AUDITED | — | extend `planDuplicateFold` (LocalVideoLibraryScreen.kt ~509) and `sameFilmGroups` (library/Duplicatedetector.kt ~120); versions keyed by file path |
 | B12-04 per-version resume | AUDITED | — | resume is already per file path (`library/PlaybackMemory.kt`); prove with tests, no migration |
@@ -33,7 +33,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 |---|---|---|
 | PRISM-01 Content Intelligence | NOT_STARTED | depends on B12-18 record |
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
-| PRISM-03 research + harness | NOT_STARTED | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
+| PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
 | PRISM-04 Fusion planner | NOT_STARTED | pure recipe planner over `PicturePipelineProfile` (PicturePipeline.kt); no-op identity test first |
 | PRISM-05 engines | NOT_STARTED | blocked on PRISM-03 A/B evidence for any output change |
 | PRISM-06 presets | NOT_STARTED | — |
@@ -65,6 +65,20 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | F8 | HDR/DV and unknown-bit-depth guards fail closed in the controller and in both effects (`useHdr` throws) | `PictureController.kt` evaluateAvailability; `PictureAnime4kUpscaleEffect.kt` 35 | source | keep |
 
 Licences checked: the Anime4K GLSL is bundled with its MIT notice (`assets/anime4k/Anime4K_Upscale_DoG_x2.glsl`). Media3 is 1.9.0 (`app/build.gradle.kts` 178).
+
+## PRISM-03 first harness result (synthetic, host, `tools/prism/sharpen_stack_harness.py`)
+
+Shader-faithful scalar ports, luma only, flat 0.45 field with σ 0.02 grain, and a 0.2→0.8 step edge. These are not device measurements and not a quality claim about films.
+
+| Chain | Grain gain | Edge max slope | Over/undershoot |
+|---|---|---|---|
+| identity | 0.99 | — | — |
+| bilinear ×2 | 0.63 | 0.60 | 0 |
+| ×2 + DoG (Anime4K-style, clamped to local range) | 0.74 | 0.78 | 0 |
+| **CAS 0.5 → ×2 → DoG (b12 order with Anime upscale)** | **1.56** | 0.97 | **0.050** |
+| ×2 → CAS 0.5 (one sharpener after resolve) | 0.88 | 0.67 | 0.033 |
+
+Reading: the current stacked order is the crispest, but it more than doubles grain relative to the single-DoG path and is the only chain with a visible halo. The DoG alone after resampling gives most of the edge gain with no overshoot. The CAS port overshoots because the shader clamps only to [0,1], not to the local range. Proposed PRISM-05 change, pending the Kotlin CI port and a device A/B: for the Anime upscale path, skip the in-pass CAS (or clamp it to the local min/max) and keep the DoG after the resample. Not applied yet.
 
 ## Resume commands
 
