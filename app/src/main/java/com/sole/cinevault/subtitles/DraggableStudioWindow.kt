@@ -107,6 +107,8 @@ fun DraggableStudioWindow(
         }
     }
 
+    // A move caused by the content changing size is a jump, never a replayed slide.
+    var slidingHome by remember { mutableStateOf(false) }
     // Fall back to the rail when the window is no longer fully on screen (rotation, split-screen,
     // a taller window opened after a drag): it slides home instead of hiding behind an edge.
     var dragging by remember { mutableStateOf(false) }
@@ -127,8 +129,6 @@ fun DraggableStudioWindow(
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(measured) { if (measured) settled = true }
     LaunchedEffect(slidingHome) { if (slidingHome) { kotlinx.coroutines.delay(300); slidingHome = false } }
-    // A move caused by the content changing size is a jump, never a replayed slide.
-    var slidingHome by remember { mutableStateOf(false) }
     val instant = stereo || dragging || !settled || (keepTopWhileResizing && anchored && !slidingHome)
     val shownX by animateFloatAsState(
         targetValue = effective.x,
