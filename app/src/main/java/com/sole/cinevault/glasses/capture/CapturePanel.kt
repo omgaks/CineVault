@@ -74,6 +74,8 @@ internal fun CapturePanel(connected: Boolean) {
     }
     val directory = state.directory(context)
     var section by remember(directory) { mutableStateOf("Capture Studio") }
+    // B12-06: finish any trace a dead process left behind, and show the latest one.
+    LaunchedEffect(directory) { state.recoverInterruptedTraces(context) }
     val opening = state.opening
     val close = { if (opening == state.opening) state.open = false }
     val back: () -> Unit = { if (section == "Capture Studio") close() else section = "Capture Studio" }
@@ -92,16 +94,7 @@ internal fun CapturePanel(connected: Boolean) {
                 }
                 Text(section, style = MaterialTheme.typography.headlineMedium)
                 if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray)
-                state.lastTrace?.let { saved ->
-                    if (!state.tracing) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CaptureAction("Open trace", false) {
-                            if (!openTrace(context, saved, share = false)) state.status = "No app can open text files"
-                        }
-                        CaptureAction("Share trace", false) {
-                            if (!openTrace(context, saved, share = true)) state.status = "No app can share text files"
-                        }
-                    }
-                }
+                if (!state.tracing) LatestTraceActions(state)
                 if (state.active == CaptureKind.Clip) {
                     FlowRow {
                         CaptureAction(if (state.paused) "Resume video" else "Pause video", false) { state.paused = !state.paused }
@@ -409,5 +402,33 @@ private fun openFile(context: Context, file: File, share: Boolean) {
 private fun CaptureAction(label: String, selected: Boolean, onClick: () -> Unit) {
     OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), onClick = onClick, modifier = Modifier.heightIn(min = 56.dp)) {
         Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * B12-06: the latest manual trace with its exact location, and the infrequent actions for it.
+ * Shared by Capture Studio and Settings › Diagnostics so the file is never hunted for.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LatestTraceActions(state: GlassesCapture = GlassesCapture) {
+    val context = LocalContext.current
+    val latest = state.latestTrace ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(latest.publicPath?.let { "Latest trace · $it" }
+            ?: "Latest trace · private only (${latest.privateName}.txt)", color = Color.LightGray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            latest.asSaved()?.let { saved ->
+                CaptureAction("Open trace", false) {
+                    if (!openTrace(context, saved, share = false)) state.status = "No app can open text files"
+                }
+                CaptureAction("Share latest trace", false) {
+                    if (!openTrace(context, saved, share = true)) state.status = "No app can share text files"
+                }
+                CaptureAction("Open Traces folder", false) {
+                    if (!openTracesFolder(context)) state.status = "Open Files › Downloads › CineVault › Traces"
+                }
+            } ?: CaptureAction("Retry saving to Downloads", false) { state.retryTraceExport(context) }
+        }
     }
 }

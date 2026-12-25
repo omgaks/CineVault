@@ -35,8 +35,8 @@ internal object GlassesTrace {
     const val TRACE_LINES = 4000
     /** Session lines copied into a manual trace so it shows what led up to Start. */
     const val PRE_ROLL_LINES = 150
-    val privateTestBuild get() = BuildConfig.APPLICATION_ID.endsWith(".test") ||
-        BuildConfig.BUILD_CHANNEL == "Private test"
+    val privateTestBuild get() = com.sole.cinevault.glasses.capture.isPrivateTestIdentity(
+        BuildConfig.APPLICATION_ID, BuildConfig.BUILD_CHANNEL)
     val session = UUID.randomUUID().toString().take(8)
     val build get() = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} ${BuildConfig.BUILD_SHA} " +
         "${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} API ${Build.VERSION.SDK_INT} session=$session"
@@ -120,6 +120,8 @@ internal object GlassesTrace {
         }
         event("trace started")
     }
+    /** The manual trace so far, for crash checkpoints; null when none is recording. */
+    fun recordingSnapshot(): String? = recording?.let { "$build\n${it.text()}" }
     fun finishRecording(): String {
         paused = false
         event("trace stopped")

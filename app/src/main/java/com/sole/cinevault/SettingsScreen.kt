@@ -1085,6 +1085,12 @@ fun SettingsScreen(
                         CineCloseButton(onClick = { showCrashLog = false })
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    // B12-06: the latest manual trace, findable on the tablet without glasses.
+                    LaunchedEffect(showCrashLog) {
+                        com.sole.cinevault.glasses.capture.GlassesCapture.recoverInterruptedTraces(context)
+                    }
+                    com.sole.cinevault.glasses.capture.LatestTraceActions()
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Crashes", "Session", "History").forEach { label ->
                             CineChip(text = label, selected = section == label, onClick = {

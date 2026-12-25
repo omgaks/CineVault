@@ -27,9 +27,19 @@ internal data class TraceSaved(val name: String, val uri: Uri) {
 internal fun traceDownloadsSettings(context: Context) =
     context.getSharedPreferences("cinevault_trace_export", Context.MODE_PRIVATE)
 
-internal fun traceDownloadsEnabled(context: Context): Boolean =
-    Build.VERSION.SDK_INT >= 29 && traceDownloadsSettings(context)
-        .getBoolean("auto", com.sole.cinevault.glasses.GlassesTrace.privateTestBuild)
+internal fun traceDownloadsEnabled(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    val prefs = traceDownloadsSettings(context)
+    val (value, clear) = traceExportPreference(
+        stored = if (prefs.contains("auto")) prefs.getBoolean("auto", false) else null,
+        restored = prefs.getBoolean(TRACE_DEFAULT_RESTORED_KEY, false),
+        privateTest = com.sole.cinevault.glasses.GlassesTrace.privateTestBuild,
+    )
+    if (com.sole.cinevault.glasses.GlassesTrace.privateTestBuild && !prefs.getBoolean(TRACE_DEFAULT_RESTORED_KEY, false)) {
+        prefs.edit().apply { if (clear) remove("auto") }.putBoolean(TRACE_DEFAULT_RESTORED_KEY, true).apply()
+    }
+    return value
+}
 
 /**
  * Writes [text] as a new file in Downloads/CineVault/Traces through MediaStore. No storage

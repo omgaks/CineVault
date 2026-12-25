@@ -186,22 +186,92 @@ internal object GlassesCapture {
     /**
      * A manual trace is also written to Downloads/CineVault/Traces when enabled (default on in
      * private test builds). The private copy in History is already saved and stays if this fails.
+     * B12-06: the public file has the same collision-free name as the private one, and the
+     * outcome is kept as the Latest Trace across restarts.
      */
-    private suspend fun exportManualTrace(app: Context, data: String, privateName: String) {
+    private suspend fun exportManualTrace(app: Context, data: String, privateName: String, recovered: Boolean = false) {
         lastTrace = null
         traceStatus = null
-        if (!traceDownloadsEnabled(app) || Build.VERSION.SDK_INT < 29) return
-        val name = traceFileName(com.sole.cinevault.BuildConfig.VERSION_CODE, "Trace", System.currentTimeMillis())
-        try {
-            val saved = withContext(NonCancellable + Dispatchers.IO) { exportTraceToDownloads(app, name, data) }
-            lastTrace = saved
-            traceStatus = "Trace saved · ${saved.location}/${saved.name}"
-            GlassesTrace.event("trace exported downloads=true")
-        } catch (failure: Exception) {
-            GlassesTrace.nonFatal("trace export", failure)
-            traceStatus = "Trace kept privately in History ($privateName) · Downloads save failed"
+        var latest = LatestTrace(privateName, null, null, System.currentTimeMillis(), recovered)
+        if (traceDownloadsEnabled(app) && Build.VERSION.SDK_INT >= 29) {
+            try {
+                val saved = withContext(NonCancellable + Dispatchers.IO) { exportTraceToDownloads(app, "$privateName.txt", data) }
+                lastTrace = saved
+                latest = latest.copy(downloadsName = saved.name, uri = saved.uri.toString())
+                traceStatus = (if (recovered) "Interrupted trace recovered · " else "Trace saved · ") +
+                    "${saved.location}/${saved.name}"
+                GlassesTrace.event("trace exported downloads=true recovered=$recovered")
+            } catch (failure: Exception) {
+                GlassesTrace.nonFatal("trace export", failure)
+                GlassesTrace.event("trace exported downloads=false recovered=$recovered")
+                traceStatus = "Trace kept privately in History ($privateName) · Downloads save failed · Retry in Settings"
+            }
+        } else {
+            GlassesTrace.event("trace exported downloads=off recovered=$recovered")
+        }
+        latestTrace = latest
+        LatestTraceStore.save(app, ProfileStore.activeProfileId(), latest)
+    }
+
+    /** Latest manual trace of the active profile (private name, Downloads copy if any). */
+    var latestTrace by mutableStateOf<LatestTrace?>(null)
+        private set
+
+    fun loadLatestTrace(context: Context) {
+        latestTrace = LatestTraceStore.read(context, ProfileStore.activeProfileId())
+        lastTrace = latestTrace?.asSaved()
+    }
+
+    /** Explicit retry of a failed or skipped Downloads save for the latest private trace. */
+    fun retryTraceExport(context: Context) {
+        val latest = latestTrace ?: return
+        if (ParentalPolicy.isKids || tracing) return
+        val app = context.applicationContext
+        val file = File(directory(app), "${latest.privateName}.txt")
+        scope.launch {
+            val data = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
+            if (data == null) {
+                status = "Private trace no longer available"
+                return@launch
+            }
+            if (!traceDownloadsEnabled(app)) {
+                status = "Turn on Auto-save traces to Downloads first"
+                return@launch
+            }
+            exportManualTrace(app, data, latest.privateName, latest.recovered)
+            status = traceStatus ?: "Trace saved privately · ${latest.privateName}.txt"
+            traceStatus = null
         }
     }
+
+    /**
+     * Finishes traces whose recording process died (checkpoint left behind): saved privately as
+     * interrupted, noted in History and exported like a normal stop. Never starts recording.
+     */
+    fun recoverInterruptedTraces(context: Context) {
+        if (ParentalPolicy.isKids) return
+        val app = context.applicationContext
+        scope.launch {
+            val dir = directory(app)
+            val store = TraceCheckpoints(dir)
+            val names = withContext(Dispatchers.IO) { store.pending() }.filter { it != activeTraceName }
+            for (name in names) {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching { store.recover(name, "--- trace interrupted; recovered from the last checkpoint ---") }.getOrNull()
+                } ?: continue
+                CaptureHistory.append(dir, CaptureEvent(System.currentTimeMillis(), CaptureKind.Trace,
+                    CaptureResult.INTERRUPTED, 0, false, ""))
+                CaptureHistory.append(dir, CaptureEvent(System.currentTimeMillis(), CaptureKind.Trace,
+                    CaptureResult.SAVED, 0, false, "$name.txt"))
+                GlassesTrace.event("trace recovered from checkpoint")
+                exportManualTrace(app, text, name, recovered = true)
+                status = traceStatus ?: "Interrupted trace recovered privately · $name.txt"
+                traceStatus = null
+            }
+            if (names.isEmpty()) loadLatestTrace(app)
+        }
+    }
+    @Volatile private var activeTraceName: String? = null
     private var traceStatus: String? = null
 
     fun directory(context: Context) = File(context.filesDir, "captures/" +
@@ -235,20 +305,35 @@ internal object GlassesCapture {
             var started = false
             var saved = false
             var journalOk = true
+            var checkpoint: Job? = null
             suspend fun log(result: CaptureResult, ref: String = "") {
                 val entry = CaptureEvent(System.currentTimeMillis(), CaptureKind.Trace, result, traceSeconds, GlassesDisplay3d.active, ref)
                 if (!CaptureHistory.append(dir, entry)) journalOk = false
             }
             try {
                 withContext(Dispatchers.IO) { dir.mkdirs() }
+                activeTraceName = name
                 GlassesTrace.startRecording()
                 started = true
                 log(CaptureResult.STARTED)
                 val clock = CaptureClock.forKind(CaptureKind.Trace)
                 val start = SystemClock.elapsedRealtime()
                 var held = false
+                val checkpoints = TraceCheckpoints(dir)
+                var checkpointAt = start
                 while (!traceStopping && !ParentalPolicy.isKids) {
                     if (!clock.tick(SystemClock.elapsedRealtime() - start, tracePaused)) break
+                    // B12-06: one writer, atomic replacement, never on the main thread.
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - checkpointAt >= TraceCheckpoints.INTERVAL_MS && checkpoint?.isActive != true) {
+                        checkpointAt = now
+                        checkpoint = launch(Dispatchers.IO) {
+                            GlassesTrace.recordingSnapshot()?.let { text ->
+                                runCatching { checkpoints.write(name, text) }
+                                    .onFailure { GlassesTrace.nonFatal("trace checkpoint", it) }
+                            }
+                        }
+                    }
                     traceSeconds = (clock.elapsed / 1000).toInt()
                     if (tracePaused != held) {
                         held = tracePaused
@@ -264,13 +349,18 @@ internal object GlassesCapture {
             } finally {
                 if (started) withContext(NonCancellable) {
                     try {
+                        // A checkpoint still being written must finish before the private trace
+                        // replaces it, or a stale checkpoint would be "recovered" next launch.
+                        checkpoint?.join()
                         val data = GlassesTrace.finishRecording()
                         log(if (traceInterrupted) CaptureResult.INTERRUPTED else CaptureResult.STOPPED)
                         withContext(Dispatchers.IO) {
                             val pending = File(dir, "$name.trace.part")
                             pending.writeText(data)
                             check(pending.renameTo(File(dir, "$name.txt")))
+                            TraceCheckpoints(dir).clear(name)
                         }
+                        activeTraceName = null
                         log(CaptureResult.SAVED, "$name.txt")
                         saved = true
                         exportManualTrace(app, data, name)
@@ -283,6 +373,7 @@ internal object GlassesCapture {
                 }
                 if (!saved) log(CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"
+                activeTraceName = null
                 tracing = false
                 tracePaused = false
             }
