@@ -1015,6 +1015,7 @@ internal fun requestedStatusLine(requested: Boolean, unavailableReason: String?)
  * untagged HEVC/MKV whose bit depth is not reported cannot be proven SDR, which is different from
  * a real HDR or Dolby Vision signal.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal fun protectedPlaybackReason(format: androidx.media3.common.Format): String {
     val colour = format.colorInfo
     val hdr = format.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION ||
