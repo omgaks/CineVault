@@ -31,12 +31,14 @@ internal fun renderMediaInfo(format: MediaInfoFormat, entries: List<ExportEntry>
         }
     } + "\n"
     MediaInfoFormat.JSON -> GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
-        .toJson(mapOf("format" to "cinevault-media-info", "version" to MediaInfoRecord.VERSION, "files" to entries))
+        .toJson(mapOf("format" to "cinevault-media-info", "version" to MediaInfoRecord.VERSION,
+            "files" to entries.map { mapOf("title" to it.title, "record" to it.record, "provenance" to provenanceOf(it.record)) }))
     MediaInfoFormat.CSV -> (listOf(CSV_HEADER) + entries.map(::csvRow)).joinToString("\r\n") { row -> row.joinToString(",", transform = ::csvCell) } + "\r\n"
 }
 
 private val CSV_HEADER = listOf("Title", "File", "Status", "Size (bytes)", "Duration (s)", "Container", "Resolution", "Width", "Height",
-    "Video codec", "Bit depth", "Range", "Frame rate", "3D signalling", "Average bitrate (bps)", "Audio", "Subtitles")
+    "Video codec", "Bit depth", "Range", "Frame rate", "3D signalling", "Average bitrate (bps)", "Audio", "Subtitles",
+    "Colour detail", "Scan", "Transfer", "Levels", "Chapters")
 
 private fun csvRow(e: ExportEntry): List<String> {
     val r = e.record; val v = r.video
@@ -44,7 +46,8 @@ private fun csvRow(e: ExportEntry): List<String> {
         versionResolution(v?.width, v?.height), v?.width, v?.height, videoMimeLabel(v?.mime), v?.let(::bitDepthOf),
         v?.let { rangeLabel(it) ?: it.range }, frameRateLabel(v?.frameRate)?.removeSuffix(" fps"), stereoLabel(v?.stereo), r.averageBitrate,
         r.audio.joinToString(" | ") { t -> listOfNotNull(com.sole.cinevault.library.audioMimeLabel(t.mime, t.channels), t.language).joinToString(" ") },
-        r.text.joinToString(" | ") { it.language ?: "unknown" }
+        r.text.joinToString(" | ") { it.language ?: "unknown" },
+        v?.chroma, v?.scan, v?.transfer, v?.fullRange?.let { if (it) "Full" else "Limited" }, r.chapters?.size
     ).map { it?.toString().orEmpty() }
 }
 

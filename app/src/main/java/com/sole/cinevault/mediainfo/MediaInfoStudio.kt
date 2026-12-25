@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -94,6 +95,17 @@ internal fun passesInfoFilter(filter: InfoFilter, record: MediaInfoRecord?, mark
     }
 }
 
+/** Folders in the list with the files in each: (path, "Movies 214"). Two with the same name also show their parent. */
+internal fun folderChoices(paths: List<String>): List<Pair<String, String>> {
+    val counts = paths.map { it.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+    fun name(path: String) = path.substringAfterLast('/')
+    val shared = counts.keys.groupingBy(::name).eachCount()
+    return counts.keys.sortedBy { name(it).lowercase() }.map { path ->
+        val label = if (shared.getValue(name(path)) > 1) name(path.substringBeforeLast('/')) + "/" + name(path) else name(path)
+        path to "$label ${counts[path]}"
+    }
+}
+
 /**
  * B12-17: Media Information Studio, opened from Library tools. [videos] must already exclude
  * Secret and restricted items, so neither the scan nor an export can include them.
@@ -107,6 +119,8 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
     LaunchedEffect(Unit) { MediaInfoStore.ensureLoaded(context) }
     var filter by remember { mutableStateOf(InfoFilter.ALL) }
     var query by remember { mutableStateOf("") }
+    val folders = remember(videos) { folderChoices(videos.map { it.video.path }) }
+    var folder by remember { mutableStateOf<String?>(null) }
     // Files, not films: a film with a 2D and a 3D copy has two rows with their own ticks.
     var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
     val confirmedRevision = StereoModePrefs.confirmedRevision
@@ -121,10 +135,11 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
     val stats by remember(videos) {
         derivedStateOf { libraryStats(videos.mapNotNull { MediaInfoStore.records[it.video.path] }) }
     }
-    val shown by remember(videos, filter, query, marked3d) {
+    val shown by remember(videos, filter, query, folder, marked3d) {
         derivedStateOf {
             videos.filter {
                 passesInfoFilter(filter, MediaInfoStore.records[it.video.path], it.video.path in marked3d) &&
+                    (folder == null || it.video.path.substringBeforeLast('/', "") == folder) &&
                     (query.isBlank() || it.title.contains(query.trim(), true) || it.video.name.contains(query.trim(), true))
             }
         }
@@ -227,6 +242,14 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     InfoFilter.entries.forEach { f -> CineChip(f.label, filter == f, { filter = f }, gel = GelSky) }
+                }
+            }
+            if (folders.size > 1) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { CineChip("All folders", folder == null, { folder = null }, gel = GelSky) }
+                    items(folders, key = { it.first }) { (path, label) ->
+                        CineChip(label, folder == path, { folder = if (folder == path) null else path }, gel = GelSky)
+                    }
                 }
             }
             item {

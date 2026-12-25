@@ -128,4 +128,38 @@ class MediaInfoTest {
         assertTrue(passesInfoFilter(InfoFilter.STEREO, null, marked3d = true))
         assertFalse(passesInfoFilter(InfoFilter.STEREO, null, marked3d = false))
     }
+
+    private val detailed = film.copy(chapters = listOf(MediaChapter(0, "Opening"), MediaChapter(61_500, null)), tracks = listOf(
+        MediaTrack(MediaTrack.VIDEO, "video/hevc", "hvc1.2.4.L120.B0", width = 1440, height = 810, chroma = "4:2:0", scan = "Progressive",
+            tier = "Main", codedWidth = 1440, codedHeight = 816, crop = listOf(0, 0, 0, 6), fullRange = false)))
+
+    @Test fun setupDetailsAndChaptersAreShown() {
+        val sections = infoSections(detailed)
+        val video = sections.first { it.title == "Video" }.rows.toMap()
+        assertEquals("1440 × 816, 6 rows bottom hidden", video["Coded frame"])
+        assertEquals("Limited", video["Levels"]); assertEquals("4:2:0", video["Colour detail"])
+        assertEquals(listOf("0:00" to "Opening", "1:01" to "Chapter 2"), sections.last().rows)
+        assertEquals("None", infoSections(film.copy(chapters = emptyList())).first().rows.toMap()["Chapters"])
+        assertFalse("Chapters" in infoSections(film).first().rows.toMap())
+    }
+
+    @Test fun everyExportedValueSaysWhereItCameFromOrThatItIsMissing() {
+        val p = provenanceOf(detailed)
+        assertEquals(Provenance.CODEC_SETUP, p["scan"]); assertEquals(Provenance.CODEC_STRING, p["bitDepth"])
+        assertEquals(Provenance.NOT_STATED, p["stereo"]); assertEquals(Provenance.CALCULATED, p["averageBitrate"])
+        val json = JsonParser.parseString(renderMediaInfo(MediaInfoFormat.JSON, listOf(ExportEntry("X", detailed)))).asJsonObject
+        assertEquals("NOT_STATED", json.getAsJsonArray("files")[0].asJsonObject.getAsJsonObject("provenance")["range"].asString)
+        provenanceOf(MediaInfoRecord(null))
+    }
+
+    @Test fun hidingAFileOrFolderNamesItsRecords() {
+        val paths = listOf("/s/Movies/a.mkv", "/s/Private/b.mkv", "/s/c.mkv")
+        assertEquals(paths.drop(1), hiddenRecords(paths, setOf("/s/c.mkv"), setOf("/s/Private")))
+        assertTrue(hiddenRecords(paths, emptySet(), emptySet()).isEmpty())
+    }
+
+    @Test fun foldersWithTheSameNameShowTheirParent() {
+        assertEquals(listOf("/a/Movies" to "a/Movies 2", "/b/Movies" to "b/Movies 1", "/b/TV" to "TV 1"),
+            folderChoices(listOf("/a/Movies/1.mkv", "/a/Movies/2.mkv", "/b/Movies/3.mkv", "/b/TV/4.mkv")))
+    }
 }

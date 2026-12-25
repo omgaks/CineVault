@@ -1,6 +1,8 @@
 package com.sole.cinevault.mediainfo
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -14,6 +16,8 @@ import com.sole.cinevault.VideoDynamicRange
 import com.sole.cinevault.classifyVideoDynamicRange
 import com.sole.cinevault.library.readVersionFacts
 import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -25,6 +29,10 @@ import java.util.concurrent.TimeoutException
  */
 internal object MediaInspector {
     private const val TIMEOUT_S = 20L
+    private const val MIN_SAMPLE = 4 shl 20
+    private const val MAX_SAMPLE = 16 shl 20
+    /** The messages come before the picture data, so the start of the first picture is enough. */
+    private const val SEARCHED = 64 shl 10
 
     @OptIn(UnstableApi::class)
     fun inspect(context: Context, path: String, now: Long = System.currentTimeMillis()): MediaInfoRecord {
@@ -51,9 +59,12 @@ internal object MediaInspector {
             (0 until found[g].length).mapNotNull { track(found[g].getFormat(it)) }
         }
         if (tracks.isNotEmpty()) return base.copy(
-            outcome = InspectOutcome.READ, tracks = tracks,
+            outcome = InspectOutcome.READ, tracks = tracks.map { t ->
+                if (t === tracks.firstOrNull { it.isVideo }) mergedStereo(t, streamStereo(file, t.mime)) else t
+            },
             container = containerLabel(found?.takeIf { it.length > 0 }?.get(0)?.getFormat(0)?.containerMimeType, name),
-            durationMs = durationUs.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000 }
+            durationMs = durationUs.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000 },
+            chapters = ChapterReader.read(file)
         )
         val basic = readVersionFacts(path)
         if (basic.videoMime == null && basic.audioMime == null) return base
@@ -61,6 +72,29 @@ internal object MediaInspector {
             basic.videoMime?.let { MediaTrack(MediaTrack.VIDEO, it, width = basic.width, height = basic.height, range = basic.range) },
             basic.audioMime?.let { MediaTrack(MediaTrack.AUDIO, it, channels = basic.audioChannels) }
         ))
+    }
+
+    /** Reads one coded picture, without decoding it, to find 3D signalling inside the stream. */
+    private fun streamStereo(file: File, mime: String?): StreamStereo? {
+        if (mime == "video/mv-hevc") return StreamStereo("mvhevc")
+        if (mime != "video/avc" && mime != "video/hevc") return null
+        val extractor = MediaExtractor()
+        return try {
+            file.inputStream().use { extractor.setDataSource(it.fd) }
+            val index = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == mime } ?: return null
+            val format = extractor.getTrackFormat(index)
+            val room = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0
+            extractor.selectTrack(index)
+            val buffer = ByteBuffer.allocate(room.coerceIn(MIN_SAMPLE, MAX_SAMPLE))
+            val size = extractor.readSampleData(buffer, 0)
+            if (size <= 0) null else CodecSetupReader.streamStereo(mime, buffer.array().copyOf(minOf(size, SEARCHED)))
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null // Unsupported container or an oversized first picture: simply not known.
+        } finally {
+            extractor.release()
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -74,6 +108,7 @@ internal object MediaInspector {
         fun known(value: Int) = value.takeIf { it > 0 }
         val common = MediaTrack(kind, mimeOf(f), f.codecs, f.language, f.label, known(f.averageBitrate) ?: known(f.bitrate) ?: known(f.peakBitrate),
             default = (f.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0, forced = (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0)
+        val setup = if (kind == MediaTrack.VIDEO) CodecSetupReader.read(f.sampleMimeType, f.initializationData) else null
         return when (kind) {
             MediaTrack.VIDEO -> common.copy(
                 width = known(f.width), height = known(f.height), frameRate = f.frameRate.takeIf { it > 0f },
@@ -90,7 +125,24 @@ internal object MediaInspector {
                     C.COLOR_SPACE_BT2020 -> "BT.2020"
                     else -> null
                 },
-                bitDepth = f.colorInfo?.lumaBitdepth?.let(::known), hdrStatic = f.colorInfo?.hdrStaticInfo != null,
+                bitDepth = f.colorInfo?.lumaBitdepth?.let(::known) ?: setup?.bitDepth,
+                chroma = setup?.chroma, scan = setup?.scan, tier = setup?.tier,
+                codedWidth = setup?.codedWidth, codedHeight = setup?.codedHeight, crop = setup?.crop,
+                transfer = when (f.colorInfo?.colorTransfer) {
+                    C.COLOR_TRANSFER_SDR -> "BT.709 / SDR video"
+                    C.COLOR_TRANSFER_SRGB -> "sRGB"
+                    C.COLOR_TRANSFER_GAMMA_2_2 -> "Gamma 2.2"
+                    C.COLOR_TRANSFER_ST2084 -> "PQ (ST 2084)"
+                    C.COLOR_TRANSFER_HLG -> "HLG"
+                    C.COLOR_TRANSFER_LINEAR -> "Linear"
+                    else -> null
+                },
+                fullRange = when (f.colorInfo?.colorRange) {
+                    C.COLOR_RANGE_FULL -> true
+                    C.COLOR_RANGE_LIMITED -> false
+                    else -> null
+                },
+                hdrStatic = f.colorInfo?.hdrStaticInfo != null,
                 stereo = when (f.stereoMode) {
                     C.STEREO_MODE_LEFT_RIGHT -> "sbs"
                     C.STEREO_MODE_TOP_BOTTOM -> "tb"

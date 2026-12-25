@@ -18,7 +18,6 @@ internal fun addVideoToSecret(
     val updated = hiddenSetWith(hiddenPaths, item)
     saveSecretVideoPaths(context, updated)
     clearPlaybackPosition(context, item.video.path)
-    com.sole.cinevault.mediainfo.MediaInfoStore.forgetHidden(context, listOf(item.video.path))
     Toast.makeText(
         context,
         "Moved to Secret folder",
@@ -78,7 +77,6 @@ internal fun toggleVideosInSecretFolder(
         else hiddenPaths + pathSet
 
     saveSecretVideoPaths(context, updated)
-    if (!allHidden) com.sole.cinevault.mediainfo.MediaInfoStore.forgetHidden(context, pathSet)
     Toast.makeText(
         context,
         if (allHidden) {

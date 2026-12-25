@@ -11,8 +11,11 @@ import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
 import com.sole.cinevault.VoicePlayerRegistry
 import com.sole.cinevault.glasses.capture.GlassesCapture
+import com.sole.cinevault.glasses.stereo.StereoPlaybackMode
 import com.sole.cinevault.library.StereoFacts
+import com.sole.cinevault.library.loadSecretFolderPaths
 import com.sole.cinevault.library.loadSecretVideoPaths
+import com.sole.cinevault.library.videoIsInsideSecretFolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,11 +69,15 @@ internal object MediaInfoStore {
         MediaInfoDatabase.getInstance(context).mediaInfoDao().delete(path)
     }
 
-    /** Files moved to Secret leave the media database, like their resume positions do. */
-    fun forgetHidden(context: Context, paths: Collection<String>) {
+    /**
+     * Whatever is Secret leaves the media database, one file or a whole folder. The Secret lists
+     * call this themselves whenever they are saved, so no screen can forget to.
+     */
+    fun forgetHidden(context: Context) {
         val app = context.applicationContext
         MediaInfoScanner.scope.launch {
-            paths.forEach { path ->
+            ensureLoaded(app)
+            hiddenRecords(records.keys.toList(), loadSecretVideoPaths(app), loadSecretFolderPaths(app)).forEach { path ->
                 try { forget(app, path) } catch (_: SQLiteException) { }
             }
         }
@@ -78,9 +85,26 @@ internal object MediaInfoStore {
 
     fun scanFinished() { stereoRevision++ }
 
+    /**
+     * Layout this file states about itself, for the player when Media3 reports none. Only used when
+     * the stored frame size is the one playing now, so a replaced file can't inherit an old layout.
+     */
+    fun signalledLayout(path: String?, width: Int, height: Int): StereoPlaybackMode? =
+        signalledLayout(records[path ?: return null]?.video, width, height)
+
     fun stereoFacts(path: String): StereoFacts? =
         records[path]?.video?.let { StereoFacts(it.width, it.height, it.stereo) }
 }
+
+internal fun signalledLayout(video: MediaTrack?, width: Int, height: Int): StereoPlaybackMode? =
+    if (video == null || video.width != width || video.height != height) null else when (video.stereo) {
+        "sbs" -> StereoPlaybackMode.SIDE_BY_SIDE
+        "tb" -> StereoPlaybackMode.TOP_BOTTOM
+        else -> null
+    }
+
+internal fun hiddenRecords(paths: Collection<String>, hidden: Set<String>, folders: Set<String>): List<String> =
+    paths.filter { it in hidden || videoIsInsideSecretFolder(it, folders) }
 
 /** A failed second read of the same unchanged file never replaces what was read before. */
 internal fun keepBetter(old: MediaInfoRecord?, fresh: MediaInfoRecord): MediaInfoRecord =
@@ -144,7 +168,7 @@ internal object MediaInfoScanner {
                     }
                     waiting = false
                     // Hidden while the scan was running: leave it alone.
-                    if (path in loadSecretVideoPaths(app)) { jobs.remove(path); continue }
+                    if (hiddenRecords(listOf(path), loadSecretVideoPaths(app), loadSecretFolderPaths(app)).isNotEmpty()) { jobs.remove(path); continue }
                     jobs[path] = InfoJob.RUNNING
                     val record = runInterruptible { MediaInspector.inspect(app, path) }
                     MediaInfoStore.put(app, path, record)

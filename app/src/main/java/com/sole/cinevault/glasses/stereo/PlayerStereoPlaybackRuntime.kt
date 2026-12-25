@@ -26,6 +26,9 @@ internal fun rememberStereoPlaybackRuntime(
     player: Player,
     externalDisplayDestination: Boolean,
 ): StereoPlaybackRuntimeSnapshot {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // A film opened straight from Home may start before the library loaded these records.
+    LaunchedEffect(Unit) { com.sole.cinevault.mediainfo.MediaInfoStore.ensureLoaded(app) }
     val media = rememberTechnicalMedia(player)
     val uri = player.currentMediaItem?.localConfiguration?.uri
     StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
@@ -74,9 +77,11 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
     val declared = when (format?.stereoMode) {
         androidx.media3.common.C.STEREO_MODE_LEFT_RIGHT -> StereoPlaybackMode.SIDE_BY_SIDE
         androidx.media3.common.C.STEREO_MODE_TOP_BOTTOM -> StereoPlaybackMode.TOP_BOTTOM
-        else -> null
+        // The media database may know more: 3D signalling inside the stream, which Media3 skips.
+        else -> com.sole.cinevault.mediainfo.MediaInfoStore.signalledLayout(
+            uri?.takeIf { it.scheme == null || it.scheme == "file" }?.path, format?.width ?: 0, format?.height ?: 0)
     }
-    val media = remember(revision, item, format, size) {
+    val media = remember(revision, item, format, size, declared) {
         val source = SourceGeometry(format?.width ?: 0, format?.height ?: 0, format?.pixelWidthHeightRatio ?: 1f)
             .oriented(format?.rotationDegrees ?: 0, SourceGeometry(size.width, size.height, size.pixelWidthHeightRatio))
         TechnicalMedia(source.width, source.height, source.par,

@@ -30,12 +30,30 @@ internal data class MediaTrack(
     val colourSpace: String? = null,
     val bitDepth: Int? = null,
     val hdrStatic: Boolean? = null,
-    /** Container stereo signalling: "sbs", "tb" or "mono". */
+    /**
+     * 3D signalling: "sbs", "tb" or "mono", "conflict" when container and stream disagree, or a kind
+     * CineVault recognises but can't show in 3D ("mvc", "mvhevc", "frames", "interleaved").
+     */
     val stereo: String? = null,
     val channels: Int? = null,
     val sampleRate: Int? = null,
     val default: Boolean? = null,
-    val forced: Boolean? = null
+    val forced: Boolean? = null,
+    /** "4:2:0", "4:2:2", "4:4:4" or "4:0:0" (no colour). */
+    val chroma: String? = null,
+    val scan: String? = null,
+    /** HEVC tier, Main or High. */
+    val tier: String? = null,
+    val codedWidth: Int? = null,
+    val codedHeight: Int? = null,
+    /** Coded pixels that are never shown: left, top, right, bottom. */
+    val crop: List<Int>? = null,
+    val transfer: String? = null,
+    /** True for full-range levels (0-255), false for limited video levels. */
+    val fullRange: Boolean? = null,
+    /** The 3D signalling came from inside the video stream; the container is silent. */
+    val stereoInStream: Boolean? = null,
+    val rightEyeFirst: Boolean? = null
 ) {
     val isVideo get() = kind == VIDEO
     val isAudio get() = kind == AUDIO
@@ -55,6 +73,8 @@ internal data class MediaInfoRecord(
     val container: String? = null,
     val durationMs: Long? = null,
     val tracks: List<MediaTrack>? = null,
+    /** Empty when the file has none; null when this reader can't tell. */
+    val chapters: List<MediaChapter>? = null,
     val version: Int? = VERSION
 ) {
     val video get() = tracks?.firstOrNull { it.isVideo }
@@ -76,7 +96,8 @@ internal data class MediaInfoRecord(
         range = video?.let { rangeLabel(it) }, audioMime = audio.firstOrNull()?.mime, audioChannels = audio.firstOrNull()?.channels
     )
 
-    companion object { const val VERSION = 1 }
+    companion object { /** 2: chapters, colour detail, scan type, tier, crop and levels. Older records are read again. */
+    const val VERSION = 2 }
 }
 
 /** Dolby Vision is a format of its own; "HDR" is only said when the header proves it. */
@@ -103,7 +124,19 @@ internal fun frameRateLabel(fps: Float?): String? = fps?.takeIf { it.isFinite() 
 }
 
 internal fun stereoLabel(code: String?): String? = when (code) {
-    "sbs" -> "Side by side"; "tb" -> "Top/bottom"; "mono" -> "2D"; else -> null
+    "sbs" -> "Side by side"; "tb" -> "Top/bottom"; "mono" -> "2D"
+    "conflict" -> "Container and video stream disagree"
+    "mvc" -> "Two views (MVC), plays in 2D"; "mvhevc" -> "Two views (MV-HEVC), plays in 2D"
+    "frames" -> "Alternating frames, no 3D playback"; "interleaved" -> "Interleaved, no 3D playback"
+    else -> null
+}
+
+/** Container and stream are two separate statements: when they differ, neither is trusted. */
+internal fun mergedStereo(track: MediaTrack, stream: StreamStereo?): MediaTrack = when {
+    stream == null -> track
+    track.stereo == null -> track.copy(stereo = stream.code, stereoInStream = true, rightEyeFirst = stream.rightEyeFirst)
+    track.stereo == stream.code -> track.copy(rightEyeFirst = stream.rightEyeFirst)
+    else -> track.copy(stereo = "conflict")
 }
 
 /** One line for lists: "4K · HEVC 10-bit · HDR10/PQ · Dolby Atmos 5.1 · 2:20:11 · 18.2 GB". */
@@ -127,7 +160,8 @@ internal fun infoSections(record: MediaInfoRecord): List<InfoSection> {
     fun rows(vararg pairs: Pair<String, String?>) = pairs.mapNotNull { (k, v) -> v?.takeIf(String::isNotBlank)?.let { k to it } }
     val out = mutableListOf(InfoSection("File", rows(
         "Name" to record.name, "Size" to record.sizeBytes?.let(::formatFileSize), "Container" to record.container,
-        "Duration" to durationLabel(record.durationMs), "Average bitrate" to bitrateLabel(record.averageBitrate),
+        "Duration" to durationLabel(record.durationMs), "Average bitrate" to bitrateLabel(record.averageBitrate)?.let { "$it, calculated" },
+        "Chapters" to record.chapters?.let { if (it.isEmpty()) "None" else "${it.size}" },
         "Reader" to when (record.outcome) {
             InspectOutcome.READ -> "Complete"
             InspectOutcome.PARTIAL -> "Partial (Android reader)"
@@ -139,15 +173,18 @@ internal fun infoSections(record: MediaInfoRecord): List<InfoSection> {
     record.tracks.orEmpty().filter { it.isVideo }.forEachIndexed { i, t ->
         val codec = parseVideoCodecDetails(t.mime, t.codecs)
         out += InfoSection(if (i == 0) "Video" else "Video ${i + 1}", rows(
-            "Codec" to videoMimeLabel(t.mime), "Profile" to listOfNotNull(codec.profileLabel, codec.levelLabel).joinToString(" "),
+            "Codec" to videoMimeLabel(t.mime), "Profile" to listOfNotNull(codec.profileLabel, codec.levelLabel, t.tier?.let { "$it tier" }).joinToString(" "),
             "Codec string" to t.codecs,
             "Frame" to if (t.width != null && t.height != null) "${t.width} × ${t.height}" else null,
-            "Frame rate" to frameRateLabel(t.frameRate), "Bit depth" to bitDepthOf(t)?.let { "$it-bit" },
-            "Range" to (rangeLabel(t) ?: t.range), "Colour" to t.colourSpace,
+            "Coded frame" to if (t.crop != null && t.codedWidth != null) "${t.codedWidth} × ${t.codedHeight}, ${cropLabel(t.crop)} hidden" else null,
+            "Frame rate" to frameRateLabel(t.frameRate), "Scan" to t.scan, "Bit depth" to bitDepthOf(t)?.let { "$it-bit" },
+            "Colour detail" to t.chroma, "Range" to (rangeLabel(t) ?: t.range), "Colour" to t.colourSpace, "Transfer" to t.transfer,
+            "Levels" to t.fullRange?.let { if (it) "Full" else "Limited" },
             "HDR mastering data" to if (t.hdrStatic == true) "Present" else null,
             "Pixel shape" to t.pixelRatio?.takeIf { it > 0f && it != 1f }?.let { String.format(Locale.ROOT, "%.3f", it) },
             "Rotation" to t.rotation?.takeIf { it != 0 }?.let { "$it°" },
-            "3D signalling" to stereoLabel(t.stereo), "Bitrate" to bitrateLabel(t.bitrate?.toLong())
+            "3D signalling" to stereoLabel(t.stereo)?.let { it + (if (t.stereoInStream == true) ", from the video stream" else "") },
+            "Eye order" to t.rightEyeFirst?.let { if (it) "Right eye first" else "Left eye first" }, "Bitrate" to bitrateLabel(t.bitrate?.toLong())
         ))
     }
     record.audio.forEachIndexed { i, t ->
@@ -161,7 +198,42 @@ internal fun infoSections(record: MediaInfoRecord): List<InfoSection> {
         "${i + 1}" to listOfNotNull(t.language, t.label, t.mime?.substringAfterLast('/')?.removePrefix("x-"),
             "forced".takeIf { t.forced == true }).joinToString(" · ").ifBlank { "Unnamed" }
     })
+    record.chapters?.takeIf { it.isNotEmpty() }?.let { list ->
+        out += InfoSection("Chapters", list.mapIndexed { i, c ->
+            (chapterTime(c.startMs)) to (c.title ?: "Chapter ${i + 1}")
+        })
+    }
     return out.filter { it.rows.isNotEmpty() }
+}
+
+internal fun chapterTime(ms: Long?): String = durationLabel(ms) ?: "0:00"
+
+/** "6 rows at the bottom": which edges of the coded frame are cut off. */
+internal fun cropLabel(crop: List<Int>): String = listOf("left", "top", "right", "bottom").mapIndexedNotNull { i, side ->
+    crop.getOrNull(i)?.takeIf { it > 0 }?.let { "$it ${if (i % 2 == 0) "columns" else "rows"} $side" }
+}.joinToString(", ")
+
+/** Where each value of a record comes from, and what the file left unsaid. Written to the JSON export. */
+internal enum class Provenance { CONTAINER_OR_CODEC_HEADER, CODEC_SETUP, CODEC_STRING, VIDEO_STREAM, CALCULATED, NOT_STATED }
+
+internal fun provenanceOf(record: MediaInfoRecord): Map<String, Provenance> {
+    fun header(v: Any?) = if (v == null) Provenance.NOT_STATED else Provenance.CONTAINER_OR_CODEC_HEADER
+    fun setup(v: Any?) = if (v == null) Provenance.NOT_STATED else Provenance.CODEC_SETUP
+    val v = record.video
+    return linkedMapOf(
+        "container" to header(record.container), "durationMs" to header(record.durationMs), "chapters" to header(record.chapters),
+        "averageBitrate" to if (record.averageBitrate == null) Provenance.NOT_STATED else Provenance.CALCULATED,
+    ).apply {
+        if (v == null) return@apply
+        putAll(listOf("width" to header(v.width), "height" to header(v.height), "frameRate" to header(v.frameRate), "bitrate" to header(v.bitrate),
+            "range" to header(v.range), "colourSpace" to header(v.colourSpace), "transfer" to header(v.transfer), "fullRange" to header(v.fullRange),
+            "stereo" to if (v.stereoInStream == true) Provenance.VIDEO_STREAM else header(v.stereo), "chroma" to setup(v.chroma), "scan" to setup(v.scan), "tier" to setup(v.tier), "crop" to setup(v.crop),
+            "bitDepth" to when {
+                v.bitDepth != null -> Provenance.CONTAINER_OR_CODEC_HEADER
+                bitDepthOf(v) != null -> Provenance.CODEC_STRING
+                else -> Provenance.NOT_STATED
+            }))
+    }
 }
 
 /** Library-wide counts for the Studio's header. Only files that were actually read are counted. */
