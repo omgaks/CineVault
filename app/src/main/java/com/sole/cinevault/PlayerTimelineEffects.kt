@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.media3.exoplayer.ExoPlayer
 import com.sole.cinevault.library.VideoThumbnailHelper
 import com.sole.cinevault.library.savePlaybackPosition
@@ -38,6 +39,7 @@ internal fun PlayerTimelineEffects(
     onDurationChanged: (Long) -> Unit,
     onPlayingChanged: (Boolean) -> Unit,
     onBufferingSpinnerChanged: (Boolean) -> Unit,
+    onStallRecoveryOffered: (Boolean) -> Unit = {},
     onStuckBufferingChanged: (Boolean) -> Unit,
     onDroppedFrameNudgeCountChanged: (Int) -> Unit,
     onLastNudgeAtMsChanged: (Long) -> Unit,
@@ -59,24 +61,65 @@ internal fun PlayerTimelineEffects(
         }
     }
 
-    // B10-07: every stall leaves facts in the trace (b9 Promare 02:07 left none): where, how
-    // much was buffered, whether playback was wanted, the source kind (scheme only, no path),
-    // and how long it lasted. No retry or buffer change: the cause is not known yet.
+    // B10-07/B11-02: every stall leaves facts in the trace, and a stall that makes no progress
+    // gets one automatic same-position retry, then an explicit Retry / Back choice. Bytes read,
+    // the loading flag and the longest waiting read tell a blocked read from an idle reader.
+    val stallPolicy = remember(videoPath) { StallRecoveryPolicy() }
     LaunchedEffect(isBuffering, videoPath) {
-        if (isBuffering) {
-            val startedAt = android.os.SystemClock.elapsedRealtime()
-            com.sole.cinevault.glasses.GlassesTrace.event("buffering start " + bufferingFacts(player, videoPath))
-            try {
-                delay(15_000)
-                if (isBuffering) {
-                    com.sole.cinevault.glasses.GlassesTrace.event("buffering stuck 15s " + bufferingFacts(player, videoPath))
-                    onStuckBufferingChanged(true)
+        if (!isBuffering) {
+            onStallRecoveryOffered(false)
+            return@LaunchedEffect
+        }
+        val clock = { android.os.SystemClock.elapsedRealtime() }
+        val startedAt = clock()
+        val startPosition = player.currentPosition
+        val startBuffered = player.bufferedPosition
+        val startIo = com.sole.cinevault.playback.PlaybackIo.snapshot(startedAt)
+        var retried = false
+        var outcome = "ended"
+        com.sole.cinevault.glasses.GlassesTrace.event("buffering start " + bufferingFacts(player, videoPath))
+        try {
+            var nextSample = 5_000L
+            while (true) {
+                delay(1_000)
+                val stuckFor = clock() - startedAt
+                if (stuckFor >= nextSample && nextSample <= 60_000) {
+                    nextSample += 5_000
+                    com.sole.cinevault.glasses.GlassesTrace.event(
+                        "buffering sample afterMs=$stuckFor loading=${player.isLoading} " + bufferingFacts(player, videoPath) +
+                            " " + com.sole.cinevault.playback.PlaybackIo.snapshot(clock()).since(startIo))
                 }
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                com.sole.cinevault.glasses.GlassesTrace.event(
-                    "buffering end afterMs=${android.os.SystemClock.elapsedRealtime() - startedAt} positionMs=${player.currentPosition}")
+                if (stuckFor >= 15_000) onStuckBufferingChanged(true)
+                when (stallPolicy.decide(stuckFor, startPosition, player.currentPosition, startBuffered,
+                    player.bufferedPosition, player.playWhenReady, retried)) {
+                    StallAction.WAIT -> Unit
+                    StallAction.CANCEL -> { outcome = "cancelled (pause, seek or progress)"; break }
+                    StallAction.AUTO_RETRY -> {
+                        retried = true
+                        stallPolicy.recordAutoRetry(player.currentPosition)
+                        com.sole.cinevault.glasses.GlassesTrace.event(
+                            "buffering recovery attempt=1 action=same-position positionMs=${player.currentPosition}")
+                        // A seek inside the buffered range doesn't restart Media3's loader, so the
+                        // same player re-prepares at the same spot (the pattern Picture uses to
+                        // reinstall effects): same media item, tracks, effects and play intent.
+                        val at = player.currentPosition
+                        player.stop()
+                        player.prepare()
+                        player.seekTo(at)
+                    }
+                    StallAction.OFFER_RECOVERY -> {
+                        outcome = "recovery offered"
+                        com.sole.cinevault.glasses.GlassesTrace.event(
+                            "buffering recovery offered afterMs=$stuckFor retried=$retried positionMs=${player.currentPosition}")
+                        player.pause()
+                        onStallRecoveryOffered(true)
+                        break
+                    }
+                }
             }
+        } finally {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "buffering end afterMs=${clock() - startedAt} outcome=$outcome retried=$retried positionMs=${player.currentPosition}")
         }
     }
 

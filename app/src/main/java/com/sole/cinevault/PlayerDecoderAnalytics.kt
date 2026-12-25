@@ -37,6 +37,28 @@ internal fun PlayerDecoderAnalytics(
                 }
             }
 
+            // B11-02: Media3 retries a failed read with back-off and raises no player error
+            // until it gives up, so a stall could hide repeated load errors. Type only, no text.
+            private var loadErrors = 0
+
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData,
+                error: java.io.IOException,
+                wasCanceled: Boolean,
+            ) {
+                loadErrors++
+                if (loadErrors <= 20) com.sole.cinevault.glasses.GlassesTrace.event(
+                    "load error type=${error.javaClass.simpleName} data=${mediaLoadData.dataType} canceled=$wasCanceled " +
+                        "count=$loadErrors bytes=${loadEventInfo.bytesLoaded} positionMs=${eventTime.currentPlaybackPositionMs}")
+            }
+
+            override fun onIsLoadingChanged(eventTime: AnalyticsListener.EventTime, isLoading: Boolean) {
+                if (!isLoading) com.sole.cinevault.glasses.GlassesTrace.event(
+                    "loading stopped bufferedMs=${eventTime.totalBufferedDurationMs} positionMs=${eventTime.currentPlaybackPositionMs}")
+            }
+
             override fun onAudioUnderrun(
                 eventTime: AnalyticsListener.EventTime,
                 bufferSize: Int,

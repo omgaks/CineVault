@@ -920,6 +920,7 @@ fun VideoPlayerScreen(
         onDurationChanged = { duration = it },
         onBufferingSpinnerChanged = { playbackHealth.showBufferingSpinner = it },
         onStuckBufferingChanged = { playbackHealth.stuckBufferingHint = it },
+        onStallRecoveryOffered = { playbackHealth.stallRecoveryOffered = it },
         onDroppedFrameNudgeCountChanged = { playbackHealth.droppedFrameNudgeCount = it },
         onLastNudgeAtMsChanged = { playbackHealth.lastNudgeAtMs = it },
         onPreviewFramesChanged = { gestureUi.previewFrames = it },
@@ -1561,6 +1562,17 @@ fun VideoPlayerScreen(
             showGlassesConnectedHint = showGlassesConnectedHint,
             showBufferingSpinner = playbackHealth.showBufferingSpinner,
             stuckBufferingHint = playbackHealth.stuckBufferingHint,
+            stallRecoveryOffered = playbackHealth.stallRecoveryOffered,
+            onStallRetry = {
+                // Explicit Retry: same player, same spot, the user's request to play.
+                playbackHealth.stallRecoveryOffered = false
+                val at = exoPlayer.currentPosition
+                com.sole.cinevault.glasses.GlassesTrace.event("buffering recovery retry=user positionMs=$at")
+                exoPlayer.stop()
+                exoPlayer.prepare()
+                exoPlayer.seekTo(at)
+                exoPlayer.play()
+            },
             playerErrorMessage = playbackHealth.playerErrorMessage,
             sleepTimerActive = sleepTimerActive,
             sleepTimerRemainingMs = sleepTimerRemainingMs,
