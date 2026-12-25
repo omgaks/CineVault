@@ -98,7 +98,11 @@ object PictureFusionPlanner {
         return listOf(
             PictureStageDecision(PictureProcessingStage.SOURCE_ANALYSIS, input.source != null,
                 if (input.source != null) "${input.source.width}×${input.source.height}" else "waiting for the film's format"),
-            stage(PictureProcessingStage.ARTIFACT_REPAIR, p.deband > 0.01f, "smooths banding in flat areas", "gradients set to zero"),
+            stage(PictureProcessingStage.ARTIFACT_REPAIR, p.deband > 0.01f || p.denoise > 0.01f, when {
+                p.denoise <= 0.01f -> "smooths banding in flat areas"
+                p.deband <= 0.01f -> "reduces noise"
+                else -> "reduces noise and smooths banding"
+            }, "gradients and noise set to zero"),
             stage(PictureProcessingStage.CHROMA_RECONSTRUCTION, p.deband > 0.01f, "cleans colour in smooth areas", "gradients set to zero"),
             stage(PictureProcessingStage.RECONSTRUCTION, true,
                 if (film) "recovers fine detail, protecting faces and grain" else "firms up line art", ""),
@@ -114,7 +118,9 @@ object PictureFusionPlanner {
             stage(PictureProcessingStage.ADAPTIVE_SHARPEN, enlarges || p.sharpen > 0f,
                 if (enlarges) "once, after enlarging" else if (film) "kept inside the local range, so no halo" else "deepens thin lines",
                 "sharpness set to zero"),
-            stage(PictureProcessingStage.COLOUR_TONE, p.colour > 0f, "lifts muted colours, protecting skin", "colour set to zero"),
+            stage(PictureProcessingStage.COLOUR_TONE, p.colour > 0f || !p.tone.neutral,
+                listOfNotNull("lifts muted colours, protecting skin".takeIf { p.colour > 0f },
+                    "applies your light and colour changes".takeIf { !p.tone.neutral }).joinToString("; "), "colour and light set to zero"),
             stage(PictureProcessingStage.TEXTURE, p.grain > 0f || p.deband > 0f,
                 if (p.grain > 0f) "adds film grain" else "adds invisible dither against banding", "grain set to zero"),
             PictureStageDecision(PictureProcessingStage.DISPLAY_ADAPTATION, eyeStage, when {

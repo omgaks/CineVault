@@ -361,15 +361,15 @@ private fun MainPage(
     )
 
     SectionLabel("LOOK")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf(PicturePreset.NATURAL, PicturePreset.CINEMA, PicturePreset.VIVID, PicturePreset.SHARP)
-            .forEach { preset ->
-                Chip(
-                    preset.label, settings.preset == preset, available,
-                    Modifier.weight(1f)
-                ) { controller.selectPreset(preset) }
+    controller.offeredLooks.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            row.forEach { look ->
+                Chip(look.label, settings.preset == look.preset, available, Modifier.weight(1f)) { controller.selectPreset(look.preset) }
             }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
+    controller.appliedLine?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
 
     SectionLabel("INTENSITY · ${(settings.intensity * 100).toInt()}%")
     PictureSlider(
@@ -441,16 +441,60 @@ private fun FinePage(
         Spacer(Modifier.width(8.dp))
         Text(controller.statusLine, color = if (controller.statusLive) AmberCore else TextMuted, fontSize = 11.sp)
     }
-    LabeledSlider("Sharpness", settings.sharpen, enabled,
-        { controller.setFineTune(sharpen = it) }, { controller.commit() })
-    LabeledSlider("Smooth gradients", settings.deband, enabled,
-        { controller.setFineTune(deband = it) }, { controller.commit() })
-    LabeledSlider("Colour", settings.colour, enabled,
-        { controller.setFineTune(colour = it) }, { controller.commit() })
-    LabeledSlider("Film grain", settings.grain, enabled,
-        { controller.setFineTune(grain = it) }, { controller.commit() })
+    val tone = settings.tone
+    ControlGroup(controller, PictureControlGroup.DETAIL, enabled, startOpen = true) {
+        LabeledSlider("Sharpness", settings.sharpen, enabled, { controller.setFineTune(sharpen = it) }, controller::commit)
+        LabeledSlider("Film grain", settings.grain, enabled, { controller.setFineTune(grain = it) }, controller::commit)
+    }
+    ControlGroup(controller, PictureControlGroup.CLEANUP, enabled) {
+        LabeledSlider("Smooth gradients", settings.deband, enabled, { controller.setFineTune(deband = it) }, controller::commit)
+        LabeledSlider("Noise reduction", settings.denoise, enabled, { controller.setFineTune(denoise = it) }, controller::commit)
+        Text("Noise reduction softens fine detail in films. It suits anime and noisy recordings.",
+            color = TextMuted, fontSize = 12.sp)
+    }
+    ControlGroup(controller, PictureControlGroup.COLOUR, enabled) {
+        LabeledSlider("Vibrance", settings.colour, enabled, { controller.setFineTune(colour = it) }, controller::commit)
+        ToneSlider("Saturation", tone.saturation, enabled, controller) { controller.setTone(settings.tone.copy(saturation = it)) }
+        ToneSlider("Warmth", tone.warmth, enabled, controller) { controller.setTone(settings.tone.copy(warmth = it)) }
+        ToneSlider("Tint, green to magenta", tone.tint, enabled, controller) { controller.setTone(settings.tone.copy(tint = it)) }
+    }
+    ControlGroup(controller, PictureControlGroup.LIGHT, enabled) {
+        ToneSlider("Brightness", tone.brightness, enabled, controller) { controller.setTone(settings.tone.copy(brightness = it)) }
+        ToneSlider("Contrast", tone.contrast, enabled, controller) { controller.setTone(settings.tone.copy(contrast = it)) }
+        ToneSlider("Shadows", tone.shadows, enabled, controller) { controller.setTone(settings.tone.copy(shadows = it)) }
+        ToneSlider("Highlights", tone.highlights, enabled, controller) { controller.setTone(settings.tone.copy(highlights = it)) }
+    }
+    if (controller.stereoLooks && com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val swapped = com.sole.cinevault.glasses.stereo.StereoModePrefs.swapEyesSelected
+        Spacer(Modifier.height(10.dp))
+        Chip("Eye Swap", swapped, true, Modifier.fillMaxWidth()) {
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.setSwapEyes(context, !swapped)
+        }
+    }
     Spacer(Modifier.height(14.dp))
     HoldToCompareButton(enabled, controller)
+}
+
+/** PRISM-06: one collapsible Fine Tune section with its own reset. */
+@Composable
+private fun ControlGroup(
+    controller: PictureEnhanceController, group: PictureControlGroup, enabled: Boolean,
+    startOpen: Boolean = false, content: @Composable () -> Unit,
+) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(group.name) { mutableStateOf(startOpen) }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Chip(group.label + if (open) "  ⌃" else "  ⌄", open, true, Modifier.weight(1f)) { open = !open }
+        if (open) Chip("Reset", false, enabled, Modifier.width(72.dp)) { controller.resetGroup(group) }
+    }
+    if (open) content()
+}
+
+/** A slider with neutral in the middle; it settles on 0 when released close to it. */
+@Composable
+private fun ToneSlider(label: String, value: Float, enabled: Boolean, controller: PictureEnhanceController, onChange: (Float) -> Unit) {
+    Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    PictureSlider(value, enabled, onChange, { if (kotlin.math.abs(value) < .04f) onChange(0f); controller.commit() }, -1f..1f)
 }
 
 @Composable
@@ -546,11 +590,12 @@ private fun PictureSlider(
     enabled: Boolean,
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Slider(
             value, onChange, Modifier.weight(1f), enabled,
-            onValueChangeFinished = onFinished, valueRange = 0f..1f,
+            onValueChangeFinished = onFinished, valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = AmberCore, activeTrackColor = AmberGlow,
                 inactiveTrackColor = Color.White.copy(alpha = .15f),
@@ -559,7 +604,8 @@ private fun PictureSlider(
                 disabledInactiveTrackColor = Color.White.copy(alpha = .10f),
             ),
         )
-        Text("${(value * 100).toInt()}%", color = if (enabled) AmberCore else TextMuted,
+        val shown = (value * 100).roundToInt()
+        Text(if (range.start < 0f) "%+d".format(java.util.Locale.ROOT, shown).takeIf { shown != 0 } ?: "0" else "$shown%", color = if (enabled) AmberCore else TextMuted,
             fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.width(38.dp), textAlign = TextAlign.End)
     }
@@ -570,7 +616,7 @@ private fun LabeledSlider(
     label: String, value: Float, enabled: Boolean,
     onChange: (Float) -> Unit, onFinished: () -> Unit,
 ) {
-    Text(label, color = TextMuted, fontSize = 10.5.sp, modifier = Modifier.padding(top = 10.dp))
+    Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
     PictureSlider(value, enabled, onChange, onFinished)
 }
 

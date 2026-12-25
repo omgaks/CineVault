@@ -227,6 +227,7 @@ class PictureEnhanceController(
         monoEyeRequested = enabled
         topBottomRequested = topBottom
         nativeSbsRequested = nativeSbs
+        stereoLooks = enabled && (nativeSbs || topBottom)
         live.layout = when {
             nativeSbs -> 1
             topBottom -> 2
@@ -240,7 +241,7 @@ class PictureEnhanceController(
     private var setupFailed = false
     private var failureHandled = false
     private var lockedReason: String? = null
-    private var lastPreset = PicturePreset.NATURAL
+    private var lastPreset = PicturePreset.ADAPTIVE
     private var thermalListener: Any? = null
     private var lastFrames = 0L
     private var lastPollAtMs = 0L
@@ -322,10 +323,20 @@ class PictureEnhanceController(
     private fun qualityAdjust(content: PictureContent = resolvedContent()) =
         PictureSourceQualityPolicy.adjust(content, sourceQuality)
 
+    /** PRISM-06: what the Auto look means for this film right now. */
+    private fun adaptiveLook(content: PictureContent = resolvedContent(), quality: PictureSourceQualityProfile = sourceQuality) =
+        PictureLooks.adaptive(content, quality)
+
+    /** Native 3D is on the glasses, so the looks are the 3D ones. */
+    var stereoLooks by mutableStateOf(false)
+        private set
+    val offeredLooks: List<PictureLooks.Look> get() = PictureLooks.offered(resolvedContent(), stereoLooks, settings.preset)
+    val appliedLine: String? get() = PictureLooks.appliedLine(settings, resolvedContent(), stereoLooks, adaptiveLook())
+
     /** Re-derives a named preset's values for the current content and source. Custom is untouched. */
     private fun tuneAuto() {
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
-            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust())
+            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust(), adaptiveLook().base)
         }
     }
 
@@ -357,7 +368,8 @@ class PictureEnhanceController(
         val next = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise)
         if (next == (pendingSourceQuality ?: sourceQuality)) return
         val namedPreset = settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM
-        val changesPicture = namedPreset && qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next)
+        val changesPicture = namedPreset && (qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next) ||
+            (settings.preset == PicturePreset.ADAPTIVE && adaptiveLook().base != adaptiveLook(quality = next).base))
         if (mustWait(changesPicture)) {
             pendingSourceQuality = next
             return
@@ -489,7 +501,7 @@ class PictureEnhanceController(
 
     fun setEnabled(on: Boolean) {
         if (on) {
-            selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.NATURAL else lastPreset)
+            selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.ADAPTIVE else lastPreset)
         } else {
             if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
                 lastPreset = settings.preset
@@ -512,9 +524,11 @@ class PictureEnhanceController(
         settings = PictureProfiles.withPreset(
             settings,
             preset,
-            PictureProfiles.resolveContent(settings.content, detected),
+            resolvedContent(),
             qualityAdjust(),
+            adaptiveLook().base,
         )
+        com.sole.cinevault.glasses.GlassesTrace.event("picture look=$preset auto=${adaptiveLook().base} stereo=$stereoLooks")
         persist()
         applyEffects()
     }
@@ -532,8 +546,9 @@ class PictureEnhanceController(
             settings = PictureProfiles.withPreset(
                 settings,
                 settings.preset,
-                PictureProfiles.resolveContent(content, detected),
-                qualityAdjust(PictureProfiles.resolveContent(content, detected)),
+                resolvedContent(),
+                qualityAdjust(),
+                adaptiveLook().base,
             )
         }
         persist()
@@ -561,6 +576,7 @@ class PictureEnhanceController(
         deband: Float = settings.deband,
         colour: Float = settings.colour,
         grain: Float = settings.grain,
+        denoise: Float = settings.denoise,
     ) {
         settings = settings.copy(
             preset = if (settings.preset == PicturePreset.OFF) PicturePreset.OFF else PicturePreset.CUSTOM,
@@ -568,7 +584,20 @@ class PictureEnhanceController(
             deband = deband.coerceIn(0f, 1f),
             colour = colour.coerceIn(0f, 1f),
             grain = grain.coerceIn(0f, 1f),
+            denoise = denoise.coerceIn(0f, 1f),
         )
+        refreshLive()
+    }
+
+    /** Light and colour sit on top of any look, so moving them keeps the look's name. */
+    fun setTone(tone: PictureTone) {
+        settings = settings.copy(tone = tone.clamped())
+        refreshLive()
+    }
+
+    fun resetGroup(group: PictureControlGroup) {
+        settings = PictureProfiles.resetGroup(settings, group, resolvedContent(), lastPreset, qualityAdjust(), adaptiveLook().base)
+        persist()
         refreshLive()
     }
 
@@ -576,9 +605,10 @@ class PictureEnhanceController(
     fun resetFineTune() {
         settings = PictureProfiles.resetFineTune(
             settings,
-            PictureProfiles.resolveContent(settings.content, detected),
+            resolvedContent(),
             lastPreset,
             qualityAdjust(),
+            adaptiveLook().base,
         )
         persist()
         refreshLive()
@@ -590,9 +620,9 @@ class PictureEnhanceController(
         // doing so can disturb playback while Split View is active.
         comparing = false
         splitView = false
-        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected))
+        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected), adaptiveLook(detected).base)
         note = null
-        if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.NATURAL
+        if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.ADAPTIVE
         persist()
         refreshLive()
     }
@@ -769,7 +799,7 @@ class PictureEnhanceController(
     private fun refreshLive() {
         updatePerformancePlan()
         live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected,
-            conservative = effectiveClassification.conservative)
+            conservative = effectiveClassification.conservative, stereo = stereoLooks)
     }
 
     private fun updatePerformanceSource() {

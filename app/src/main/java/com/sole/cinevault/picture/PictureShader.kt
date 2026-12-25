@@ -91,6 +91,11 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uDeband",p.deband)
             glProgram.setFloatUniform("uColour",p.colour)
             glProgram.setFloatUniform("uGrain",p.grain)
+            glProgram.setFloatUniform("uDenoise",p.denoise * performanceScale)
+            val tone = p.tone
+            glProgram.setFloatUniform("uToneOn", if (tone.neutral) 0f else 1f)
+            glProgram.setFloatsUniform("uLight", floatArrayOf(tone.brightness, tone.contrast, tone.shadows, tone.highlights))
+            glProgram.setFloatsUniform("uHue", floatArrayOf(tone.saturation, tone.warmth, tone.tint))
             glProgram.setFloatUniform("uSplit",p.split)
             val adaptive=PictureAdaptiveRepairPolicy.forState(p.content,p.amount)
             glProgram.setFloatUniform("uRepairScale",adaptive.repair * performanceScale)
@@ -142,6 +147,9 @@ uniform vec2 uTexel;
 uniform float uLayout,uSwap;
 uniform vec4 uViewport;
 uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uFrame;
+uniform float uDenoise,uToneOn;
+uniform vec4 uLight;
+uniform vec3 uHue;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
 uniform float uAnimeEnabled,uAnimeLine,uAnimeFlat,uAnimeHalo;
 uniform float uAnimeReconstruct,uAnimeDiagonal,uAnimeChromaGuard;
@@ -201,6 +209,19 @@ void main(){
  // One noise value per pixel of this eye, so both eyes of a 3D film get the same grain.
  float noise=noise01(eyePixel);
 
+ // PRISM-05 noise reduction: averages the eight neighbours that look alike, so lines stay sharp.
+ // Off unless a look or the viewer asks (tools/prism/restore_bench.py: it helps drawn pictures only).
+ if(uDenoise>0.01){
+  float s=mix(0.008,0.035,uDenoise),k=1.0/(6.0*s*s),n=1.0; vec3 sum=e0;
+  for(int i=0;i<9;i++){
+   if(i==4) continue;
+   vec2 o=vec2(mod(float(i),3.0),floor(float(i)/3.0))-1.0;
+   vec3 q=eyeSample(uv+o*uTexel).rgb,d=q-e0;
+   float w=exp(-dot(o,o)/6.0-dot(d,d)*k); sum+=q*w; n+=w;
+  }
+  e=sum/n;
+ }
+
  // P3 edge-aware gradient repair.
  if(uDeband>0.01){
   float radiusPx=1.5+3.2*uDeband+0.8*(noise-0.5);
@@ -219,7 +240,7 @@ void main(){
   float lf=1.0-smoothstep(mix(0.006,0.020,uDeband)*0.55,mix(0.006,0.020,uDeband),lr);
   float cf=1.0-smoothstep(mix(0.008,0.026,uDeband)*0.55,mix(0.008,0.026,uDeband),cr);
   float ds=1.0-smoothstep(mix(0.0025,0.009,uDeband)*0.5,mix(0.0025,0.009,uDeband),lap);
-  e=mix(e0,directional,lf*cf*ds*mix(0.18,0.62,uDeband)*uRepairScale);
+  e=mix(e,directional,lf*cf*ds*mix(0.18,0.62,uDeband)*uRepairScale);
  }
 
  // P3 chroma reconstruction.
@@ -348,10 +369,22 @@ void main(){
  float vib=uColour*(1.0-chroma)*(1.0-0.75*skin);
  col=clamp(mix(vec3(lum),col,1.0+1.6*vib),0.0,1.0);
 
+ // PRISM-06 light and colour. Every curve keeps black black and white white and never folds back.
+ if(uToneOn>0.5){
+  float y=luma709(col); vec3 c=mix(vec3(y),col,1.0+(uHue.x>0.0?0.6:1.0)*uHue.x);
+  c*=vec3(1.0+0.12*uHue.y,1.0-0.10*uHue.z,1.0-0.12*uHue.y);
+  c*=y/max(luma709(c),0.0001);
+  float t=y+0.6*uLight.x*y*(1.0-y);
+  t+=0.7*uLight.y*t*(1.0-t)*(2.0*t-1.0);
+  t+=0.8*uLight.z*t*(1.0-t)*(1.0-t)*(1.0-t);
+  t+=0.8*uLight.w*(1.0-t)*t*t*t;
+  col=clamp(c*(t/max(y,0.0001)),0.0,1.0);
+ }
+
  float lo=luma709(col);
  float n=triangular(noise);
  float mask=smoothstep(0.03,0.12,lo)*(1.0-0.5*smoothstep(0.85,1.0,lo));
- col+=n*(uDeband*(0.85/255.0)+uGrain*0.035)*mask;
+ col+=n*(max(uDeband,uToneOn)*(0.85/255.0)+uGrain*0.035)*mask;
 
  vec3 outc=mix(e0,clamp(col,0.0,1.0),uAmount);
  if(uSplit>0.0){float sx=eyeUv.x;if(sx>uSplit)outc=e0;}

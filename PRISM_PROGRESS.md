@@ -19,13 +19,13 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-15 Capture Studio | CI_PASS | 5aa3593 | device: concurrency matrix |
 | B12-16 stereo evidence part 1 | CI_PASS | 293071f | part 2: 45-method audit from the b12 register; bounded visual check of an UNKNOWN_PACKING file (pair correlation of the two halves) |
 | B12-01 guided transitions + Continuity | IN_PROGRESS (diagnostics CI_PASS) | add5b95 | collect owner traces (Vivo and Xiaomi, five 2D↔3D switches each) and read the `continuity …` lines; then choose the recovery per observed pattern; guided panel via CineExperiencePanel |
-| B12-02 3D Cinema Living Collection | IMPLEMENTED_UNVERIFIED (first version CI_PASS 93ddead) | owner spec 06 added: turning 3D emblem, covers every 4 s, still while a film is open or the app is behind | Files marked only "3D" are candidates: own "Layout unknown" list and "N to confirm" on the tile, never in the film count. Device: tile, reduced motion, glasses copy |
+| B12-02 3D Cinema Living Collection | CI_PASS (93ddead, ea11ada) | owner spec 06 added: turning 3D emblem, covers every 4 s, still while a film is open or the app is behind | Files marked only "3D" are candidates: own "Layout unknown" list and "N to confirm" on the tile, never in the film count. Device: tile, reduced motion, glasses copy |
 | B12-03 version selector | CI_PASS | 93ddead | `FilmVersionPanel.kt` on the film page (two or more versions with the same TMDB id). Default: picked › exact file › 3D Cinema › "main copy" › part-watched › environment. Device: tablet, glasses 2D and glasses 3D |
 | B12-04 per-version resume | CI_PASS | 93ddead | No migration: positions were already per path. Fixed two film-level faults found by tests: a part-watched folded version vanished from Continue Watching, and "next" could be another version of the same film. `FilmVersionsTest` |
 | B12-05 illustrated dialogs | CI_PASS | 2285574, ad3253e, 93ddead (3D preparation), f968363 | `CineExperiencePanel` now also serves: film blocked in glasses 3D (Dolby Vision/HDR/protected; stays while the controls are hidden, with steps), subtitle delete, file delete (all four callers) and folder removal. Removing actions are outlined in red, never the filled default; on TV the remote starts on Cancel. Capture results stay in the Capture Studio status line on purpose (compact notes for minor events). Device: each panel on tablet, phone and in both eyes |
-| B12-17 Media Information Studio | IMPLEMENTED_UNVERIFIED (first version CI_PASS 41c6180) | per-file ticks, select or deselect the filtered list, search, 3D filter, read selected, pause, resume, stop, retry failed, per-file state | A failed second read keeps the earlier result. Still open from spec 06: folder scope, chapters, crop, chroma and scan type, field-coverage matrix, per-field provenance. Device: whole library, film started mid-scan, unreadable file |
+| B12-17 Media Information Studio | CI_PASS (41c6180, ea11ada) | per-file ticks, select or deselect the filtered list, search, 3D filter, read selected, pause, resume, stop, retry failed, per-file state | A failed second read keeps the earlier result. Still open from spec 06: folder scope, chapters, crop, chroma and scan type, field-coverage matrix, per-field provenance. Device: whole library, film started mid-scan, unreadable file |
 | B12-18 media database + exports | CI_PASS | 41c6180 | `cinevault_media_info.db` (new, one JSON record per path; re-read when size, date or reader version changes; deleted with the file). TXT/JSON/CSV to Downloads/CineVault/MediaInfo: titles and file names only, never folders, Secret or restricted items. Container 3D signalling and frame size now feed `classify` for 3D Cinema and the version list. Device: open each export in another app |
-| B12-19 StereoVision research | IMPLEMENTED_UNVERIFIED (S1) | S1 applied under spec 06 item 9 and PRISM-07 (no geometry change). Research on the other eleven techniques is only partly written up |
+| B12-19 StereoVision research | CI_PASS (S1, c925764) | S1 applied under spec 06 item 9 and PRISM-07 (no geometry change). Research on the other eleven techniques is only partly written up |
 
 ## PRISM
 
@@ -35,11 +35,11 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
 | PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps). Open: the technology ledger for every source in the owner's research portfolio |
 | PRISM-04 Fusion planner | CI_PASS 6172371 | `PictureFusionPlanner` decides passes, eye stage, enlargement and the single-sharpener rule; `PictureController.installPipeline` installs exactly its answer. Output is unchanged by design: 5,472 combinations match the old branches (`PictureFusionPlannerTest`). Every stage carries a reason, and one trace line per install names passes and stages. Removed the unused `PicturePipelineProfile`, `PictureStageSpec`, `PictureStageCapability` and `PicturePipelineProfiles` |
-| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
-| PRISM-06 presets | NOT_STARTED | spec received 26 Dec; next: map Natural/Cinema/Vivid/Sharp to the per-content families, group Fine Tune, wire only implemented controls |
-| PRISM-07 StereoVision | IN_PROGRESS | per-eye Half SBS reconstruction done (B12-19 S1). Next: stereo presets on confirmed stereo only, Half T/B vertical reconstruction |
+| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4; noise reduction added, off in Auto for films, see the clean-up benchmark) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
+| PRISM-06 presets | IMPLEMENTED_UNVERIFIED | `PictureLooks`: Auto and four looks per kind of film, 3D names only in native 3D, saved looks outside the four stay visible. Fine Tune is four collapsible sections (Detail, Clean-up, Colour, Light), each with its own reset, plus Eye Swap in native 3D. A line under the looks says what is applied and why. Old saved choices read back unchanged. Not done: a separate gamma slider (Brightness already is the midtone curve). Device: every slider moves the picture, panel height on tablet, phone and in both eyes |
+| PRISM-07 StereoVision | IN_PROGRESS | done: per-eye Half SBS columns (S1), Half top/bottom rows (S5), 3D looks without added grain. Next: device comfort and sharpness check; anything that moves depth needs an owner decision |
 | PRISM-08 Continuum/Neural | NOT_STARTED | spec received; offline research and prototypes only, no models added without approval |
-| PRISM-09 Intelligence Lab | IMPLEMENTED_UNVERIFIED | `PictureLab.kt`, collapsed section at the end of Picture Studio; unknown values say "Not available" (GPU time is one of them). Still open: drops, thermal state, A/B in both eyes check |
+| PRISM-09 Intelligence Lab | CI_PASS ea11ada | `PictureLab.kt`, collapsed section at the end of Picture Studio; unknown values say "Not available" (GPU time is one of them). Still open: drops, thermal state, A/B in both eyes check |
 | PRISM-10 regression + challenge report | IN_PROGRESS | interim challenge below; the final one follows PRISM-06 to PRISM-09 |
 
 ## Continuity research (B12-01 extension)
@@ -95,6 +95,28 @@ Applied (reversible, two lines of shader and one flag):
 
 The single configuration is not optimal across content, as the owner noted, so the forms differ by content.
 
+## PRISM-05 clean-up benchmark (26 Dec 2026, `tools/prism/restore_bench.py` and `looks_check.py`)
+
+Synthetic scenes, encoded with x264 (veryfast, CRF 17/25/31; the scripts ask for fast at 20/28/34, but this workspace replaced those settings), scored on brightness against the clean drawing. Host only, not real films.
+
+| Filter against "do nothing" | Film | Film with grain | Anime | Dark gradient |
+|---|---|---|---|---|
+| FFmpeg deblock | -2.7 to -0.2 dB | -1.3 to 0.0 | 0.0 | 0.0 |
+| FFmpeg hqdn3d | -3.1 to -0.7 | -0.3 to -0.2 | 0.0 | -3.5 to -0.5 |
+| FFmpeg nlmeans | -1.0 to -0.5 | -2.3 to +0.1 | 0.0 to +0.1 | +0.1 to +0.3 |
+| FFmpeg gradfun | -0.3 to -0.1 | 0.0 | -0.3 to 0.0 | -1.7 to -0.1 |
+| Bilateral, 8 reads (s .020) | -1.5 to -0.4 | -1.0 to 0.0 | +0.1 to +0.4 | +0.1 to +0.3 |
+| Bilateral, 24 reads (s .020) | -2.7 to -0.8 | -1.1 to -0.2 | +0.2 to +0.5 | +0.1 to +0.3 |
+
+Decisions:
+- **IMPLEMENT** the 8-read bilateral as "Noise reduction". It gets most of the 24-read version's gain on drawn pictures for a third of the texture reads.
+- **Never in Auto for films.** On compressed film every smoothing filter lost detail. Auto uses it only for compressed Anime and Animation.
+- **REJECT** separate deblock, hqdn3d and gradfun ports: no case where they beat the bilateral by a useful margin, and x264 already deblocks in its own loop. MPEG-2 and old MPEG-4 files were not tested.
+- Restoration, shipped shader: +0.56 dB on a noisy film at high bitrate (scored against the noise-free drawing), -0.3 to -0.4 dB on heavily compressed film. It is a choice for noisy sources, not a general improvement, and the panel says so.
+- Every look, Natural included, moves a clean source away from the original by design (Natural: film -3.0 dB, anime -7.8 dB at CRF 17, where the untouched file is already above 47 dB). PSNR can't say whether that looks better; only the device A/B can.
+
+Light and colour controls: black stays 0 and white 255 at both ends of every slider, greys stay neutral, no curve folds back, and identical eyes come out identical within one step of 255.
+
 ## B12-19 StereoVision research (26 Dec 2026)
 
 **S1. Native SBS resampling (proven in source, measured with the shipped shader).** `PictureShader.kt` snaps every packed sample to a source pixel centre (`if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize`). That was right when the pass was source-sized (8e8824bd). Since the output became the dual-eye surface shape (b9), the same line makes it a nearest-neighbour scaler: Half SBS columns are doubled, and a 2.40 film loses about a quarter of its rows because the eye frame is only as tall as the source (800 rows, 593 used) before Media3 enlarges it again. `SbsShaderSamplingTest` missed it because its port leaves the snap line out. `tools/prism/sbs_resample_harness.py`, synthetic scene, reference is the unsqueezed eye:
@@ -106,6 +128,8 @@ The single configuration is not optimal across content, as the owner noted, so t
 | Full SBS 3840x1080 | 58.8 dB | 58.8 | 58.8 | 58.8 |
 
 Applied after the owner's spec authorised correct per-eye sampling (06, item 9; PRISM-07): horizontal cubic resample inside each eye, limited to the local range, plus an eye frame of 1080 rows. Eye placement, fit, swap and seam clamping stay as they are; Full SBS is unchanged. Measured on the shipped shader: line positions 700.00 and 714.00 for true 700 and 714 (before: 699.96 and 713.94), so depth is unchanged; no light crosses the seam. Cost: three extra texture reads per pixel, and films shorter than 1080 rows now draw the 3840x1080 that 16:9 films already draw. Revert: restore the snap line and `packedOutputSize` in `PictureShader.kt`.
+
+**S5. Half top/bottom rows (PRISM-07).** Each eye of a Half top/bottom film has half its rows, and `MonoEyeVideoEffect` enlarged them with plain linear sampling. They are now rebuilt with the same limited Catmull-Rom as Half SBS columns, inside each eye. `tools/prism/tb_resample_harness.py`, app shader, synthetic scene: 32.5 to 33.4 dB (16:9) and 31.2 to 32.1 dB (2.40). Line positions stay 700.00 and 714.00, Eye Swap still swaps, no light crosses the seam. Three extra texture reads per pixel. The unused side-by-side branch of that shader was removed.
 
 **S2. Both eyes must be treated alike.** Studies find that blur in one eye is largely masked by the sharper eye, but a sharpness mismatch beyond a small level is itself uncomfortable (Croci et al., QoMEX 2019; De Silva et al., PV 2012). Rule: identical strength, noise and scaling in both eyes, no per-eye saving under load. The shader already does this, and F5 kept the grain identical per eye.
 

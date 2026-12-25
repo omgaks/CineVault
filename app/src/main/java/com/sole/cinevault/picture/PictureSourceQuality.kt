@@ -121,5 +121,6 @@ object PictureSourceQualityPolicy {
         deband = (tune.deband + adjust.debandShift).coerceIn(0f, 1f),
         colour = tune.colour,
         grain = (tune.grain * adjust.grainScale).coerceIn(0f, 1f),
+        denoise = tune.denoise,
     )
 }

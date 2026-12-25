@@ -126,7 +126,7 @@ class PictureLogicTest {
             sharpen = 0.9f, deband = 0.1f, colour = 0.9f, grain = 0.9f,
         )
         val reset = PictureProfiles.resetAll(custom, PictureContent.FILM)
-        assertEquals(PicturePreset.NATURAL, reset.preset)
+        assertEquals(PicturePreset.ADAPTIVE, reset.preset)
         assertEquals(PictureContent.AUTO, reset.content)
         assertEquals(0.9f, reset.intensity, 0.0001f)
         assertEquals(0f, reset.grain, 0.0001f)
