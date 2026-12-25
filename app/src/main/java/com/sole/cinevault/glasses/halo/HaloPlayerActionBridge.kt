@@ -23,6 +23,7 @@ class HaloPlayerActionBridge(
         viewportHeightPx: Int,
         playbackPositionMs: Long,
         durationMs: Long,
+        seekTrack: ClosedFloatingPointRange<Float>? = null,
     ): HaloPlayerGestureZone {
         require(viewportHeightPx > 0) { "viewportHeightPx must be > 0" }
 
@@ -33,6 +34,7 @@ class HaloPlayerActionBridge(
             viewportHeightPx = viewportHeightPx,
             playbackPositionMs = playbackPositionMs.coerceAtLeast(0L),
             durationMs = durationMs.coerceAtLeast(0L),
+            track = seekTrack,
         )
         actions.onUserActivity()
         return zone
@@ -69,7 +71,10 @@ class HaloPlayerActionBridge(
             }
 
             is HaloPlayerGestureIntent.Seek -> {
-                val target = HaloSeekProjection.targetPositionMs(
+                val track = active.track
+                val target = if (track != null) {
+                    HaloSeekProjection.underPointer(current.x, track, active.durationMs)
+                } else HaloSeekProjection.targetPositionMs(
                     startPositionMs = active.playbackPositionMs,
                     durationMs = active.durationMs,
                     horizontalDeltaFraction = intent.horizontalDeltaFraction,
@@ -102,6 +107,7 @@ class HaloPlayerActionBridge(
         val playbackPositionMs: Long,
         val durationMs: Long,
         val locked: kotlin.reflect.KClass<out HaloPlayerGestureIntent>? = null,
+        val track: ClosedFloatingPointRange<Float>? = null,
     )
 }
 
@@ -121,7 +127,35 @@ interface HaloCanonicalPlayerActions {
     fun onUserActivity()
 }
 
+/**
+ * B12-08: where the projected seek track lies in the glasses composition (root pixels), so a Halo
+ * scrub can place the thumb and preview exactly under the pointer (b11 clip 1000247587: the
+ * pad-relative seek kept the thumb a fixed distance from the pointer).
+ */
+object HaloSeekGeometry {
+    @Volatile private var left = 0f
+    @Volatile private var right = 0f
+    fun track(leftPx: Float, rightPx: Float) { left = leftPx; right = rightPx }
+    fun clear() { left = 0f; right = 0f }
+    /** The track as fractions of a surface at [surfaceLeftPx] with [surfaceWidthPx], or null. */
+    fun trackFraction(surfaceLeftPx: Float, surfaceWidthPx: Int): ClosedFloatingPointRange<Float>? {
+        if (surfaceWidthPx <= 0 || right - left < 8f) return null
+        val a = (left - surfaceLeftPx) / surfaceWidthPx
+        val b = (right - surfaceLeftPx) / surfaceWidthPx
+        return if (b > a && a > -0.05f && b < 1.05f) a..b else null
+    }
+}
+
 object HaloSeekProjection {
+    /** The film position under the pointer on the track; the same fraction draws thumb and preview. */
+    fun underPointer(pointerX: Float, track: ClosedFloatingPointRange<Float>, durationMs: Long): Long {
+        if (durationMs <= 0L) return 0L
+        val span = track.endInclusive - track.start
+        if (span <= 0f) return 0L
+        val fraction = ((pointerX - track.start) / span).coerceIn(0f, 1f)
+        return (fraction * durationMs).roundToLong().coerceIn(0L, durationMs)
+    }
+
     fun targetPositionMs(
         startPositionMs: Long,
         durationMs: Long,

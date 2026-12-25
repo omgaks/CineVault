@@ -186,6 +186,45 @@ class HaloPlayerActionBridgeTest {
         assertEquals(0, actions.seekCalls + actions.volumeCalls)
     }
 
+    // B12-08: with the projected track known, thumb and preview sit exactly under the pointer.
+    @Test
+    fun withTheTrackKnownTheThumbFollowsThePointerExactly() {
+        val actions = RecordingActions()
+        val bridge = HaloPlayerActionBridge(actions)
+        val track = 0.05f..0.95f
+        bridge.begin(HaloVector(0.50f, 0.20f), 1000, playbackPositionMs = 10_000L, durationMs = 90_000L, seekTrack = track)
+        listOf(0.60f, 0.80f, 0.40f, 0.10f, 0.55f, 0.95f, 0.02f).forEach { x ->
+            bridge.update(HaloVector(x, 0.21f))
+            val expected = (((x - 0.05f) / 0.90f).coerceIn(0f, 1f) * 90_000L).toLong()
+            assertEquals("x=$x", expected.toDouble(), actions.seekPositionMs.toDouble(), 2.0)
+        }
+    }
+
+    @Test
+    fun releaseCommitsTheLastPreviewedPositionWithoutAJump() {
+        val pending = PendingHaloSeek()
+        val actions = object : HaloCanonicalPlayerActions {
+            override fun onBrightnessDrag(deltaYPx: Float) {}
+            override fun onVolumeDrag(deltaYPx: Float) {}
+            override fun onSeekTo(positionMs: Long) = pending.preview(positionMs)
+            override fun onUserActivity() {}
+        }
+        val bridge = HaloPlayerActionBridge(actions)
+        bridge.begin(HaloVector(0.50f, 0.20f), 1000, 0L, 100_000L, seekTrack = 0f..1f)
+        bridge.update(HaloVector(0.70f, 0.20f))
+        bridge.update(HaloVector(0.30f, 0.20f))
+        assertEquals(30_000L, pending.finish(commit = true, remote = false))
+    }
+
+    @Test
+    fun trackGeometryOutsideTheSurfaceIsIgnored() {
+        HaloSeekGeometry.track(100f, 1900f)
+        assertEquals(0.05f, HaloSeekGeometry.trackFraction(0f, 2000)!!.start, 0.001f)
+        assertEquals(null, HaloSeekGeometry.trackFraction(5000f, 1000)) // another surface
+        HaloSeekGeometry.clear()
+        assertEquals(null, HaloSeekGeometry.trackFraction(0f, 2000))
+    }
+
     private class RecordingActions : HaloCanonicalPlayerActions {
         var brightnessCalls = 0
         var volumeCalls = 0

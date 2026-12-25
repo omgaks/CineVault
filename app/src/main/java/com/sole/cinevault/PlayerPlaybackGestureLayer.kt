@@ -199,7 +199,9 @@ internal fun PlayerPlaybackGestureLayer(
             )
         }
 
-    // Speed the film had before a multi-finger hold, restored when the fingers lift.
+    liveHaloSession.projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
+        // Speed the film had before a multi-finger hold, restored when the fingers lift.
     var speedBeforeHold by remember { mutableStateOf<Float?>(null) }
 
     val playbackGestureModifier =

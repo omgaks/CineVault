@@ -21,6 +21,11 @@ class HaloPlayerLiveSession(
         )
     )
 
+    /** Left edge of the gesture surface in root pixels, kept current by the drag modifier. */
+    @Volatile var surfaceLeftPx = 0f
+    /** True when this gesture surface is in the glasses composition, where the track was measured. */
+    @Volatile var projected = false
+
     fun onDragStart(
         xPx: Float,
         yPx: Float,
@@ -35,6 +40,7 @@ class HaloPlayerLiveSession(
         surfaceHeightPx = heightPx,
         playbackPositionMs = playbackPositionMs,
         durationMs = durationMs,
+        seekTrack = if (projected) HaloSeekGeometry.trackFraction(surfaceLeftPx, widthPx) else null,
     )
 
     fun onDrag(

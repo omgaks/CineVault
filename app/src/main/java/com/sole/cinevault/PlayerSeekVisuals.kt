@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -89,7 +91,14 @@ internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolea
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val trackWidth = maxWidth
+        val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+            com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
         Box(modifier = Modifier.fillMaxWidth().height(38.dp)
+            // B12-08: the track's place in the glasses so a Halo scrub puts the thumb under the pointer.
+            .then(if (projected) Modifier.onGloballyPositioned {
+                val b = it.boundsInRoot()
+                com.sole.cinevault.glasses.halo.HaloSeekGeometry.track(b.left, b.right)
+            } else Modifier)
             .pointerInput(duration) { detectTapGestures { o -> val p = positionFromX(o.x, size.width.toFloat()); localPosition = p; onPreviewPositionChanged(p); onSeekFinished(p) } }
             .pointerInput(duration) { detectDragGestures(
                 onDragStart = { o ->

@@ -4,6 +4,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 
 /**
  * Live-drag stabilization checkpoint.
@@ -27,7 +29,8 @@ fun Modifier.haloPlayerLiveDragGestures(
     onGestureEnd: () -> Unit,
     onSeekRelease: (Boolean) -> Unit,
 ): Modifier =
-    pointerInput(gestureKey, liveSession) {
+    onGloballyPositioned { liveSession.surfaceLeftPx = it.positionInRoot().x }
+    .pointerInput(gestureKey, liveSession) {
         var pending = false
         try {
             detectDragGestures(

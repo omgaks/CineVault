@@ -28,6 +28,7 @@ class HaloPlayerSessionController(
         surfaceHeightPx: Int,
         playbackPositionMs: Long,
         durationMs: Long,
+        seekTrack: ClosedFloatingPointRange<Float>? = null,
     ): HaloPlayerGestureZone? {
         if (surfaceWidthPx <= 0 || surfaceHeightPx <= 0) {
             active = false
@@ -46,6 +47,7 @@ class HaloPlayerSessionController(
             viewportHeightPx = surfaceHeightPx,
             playbackPositionMs = playbackPositionMs,
             durationMs = durationMs,
+            seekTrack = seekTrack,
         )
     }
 
