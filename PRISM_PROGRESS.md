@@ -18,7 +18,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-13/14 A2 header and rail | CI_PASS | 1359eef | device: every inventory row |
 | B12-15 Capture Studio | CI_PASS | 5aa3593 | device: concurrency matrix |
 | B12-16 stereo evidence part 1 | CI_PASS | 293071f | part 2: 45-method audit from the b12 register; bounded visual check of an UNKNOWN_PACKING file (pair correlation of the two halves) |
-| B12-01 guided transitions | NOT_STARTED | — | reuse CineExperiencePanel; offer on 3D Cinema "glasses in 2D" state; no system-prompt imitation |
+| B12-01 guided transitions + Continuity | IN_PROGRESS | (this batch) | collect owner traces (Vivo and Xiaomi, five 2D↔3D switches each) and read the `continuity …` lines; then choose the recovery per observed pattern; guided panel via CineExperiencePanel |
 | B12-02 3D Cinema Living Collection | NOT_STARTED | — | collection from `StereoPlaybackDetector.classify` (CONFIRMED/DETECTED/LIKELY) over folded films; first Movies tile; reduced-motion poster cycle |
 | B12-03 version selector | AUDITED | — | extend `planDuplicateFold` (LocalVideoLibraryScreen.kt ~509) and `sameFilmGroups` (library/Duplicatedetector.kt ~120); versions keyed by file path |
 | B12-04 per-version resume | AUDITED | — | resume is already per file path (`library/PlaybackMemory.kt`); prove with tests, no migration |
@@ -41,6 +41,15 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-08 Continuum/Neural | NOT_STARTED | research only until on-device budget is measured |
 | PRISM-09 Intelligence Lab | NOT_STARTED | — |
 | PRISM-10 regression + challenge report | NOT_STARTED | — |
+
+## Continuity research (B12-01 extension)
+
+- Android 16 QPR2 `DisplayManager`: `EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_ASK = 0` (default, shows the dialog), `DESKTOP = 1`, `MIRROR = 2`. They are `@hide`, keyed per display **unique id**, with no settings key. `setExternalDisplayConnectionPreference(String uniqueId, int)` is `@hide @RequiresPermission(MANAGE_DISPLAYS)`, and `getExternalDisplayConnectionPreference(String)` is `@hide`. Neither is SDK or System API, so CineVault must not call them, read them or reflect into them. `Display.getUniqueId()` is also hidden.
+- Supported public signals: `DisplayListener` add/remove/change, `Display.getMode()` / `getSupportedModes()`, `getFlags()` (`FLAG_PRESENTATION`), `getState()`, and `Display.getDeviceProductInfo()` (API 31: manufacturer PnP id, product id, model year).
+- Working hypothesis (unproven): the Vivo keeps the same logical display (a mode change), or re-adds it with the same unique id so its remembered per-display preference (Mirror) applies. The Xiaomi produces a remove/add (seen in b10/b11 traces) under a new id, or doesn't persist the preference, so Android asks again. A per-display preference keyed by unique id fits both if the glasses expose a different identity per mode on Xiaomi.
+- Implemented (diagnostics only, no behaviour change): `glasses/continuity/DisplayContinuity.kt` classifies each switch as MODE_CHANGE_SAME_DISPLAY, RECONNECT_SAME_PRODUCT, NEW_DISPLAY or DISCONNECTED. Trace lines: `continuity KIND id= product=<6-hex hash> mode= flags= state= presentation=`. No names or raw identifiers are logged.
+- Owner evidence needed: one manual trace per device covering connect, five hardware 2D↔3D switches and disconnect, plus whether the system prompt appeared each time.
+- Already preserved across a reconnect (b11): the library page (route adoption), one player and session, position and play intent (new Presentation only), exit protection. Continuity next: pause intent, subtitles and Picture/Audio state, checked across RECONNECT_SAME_PRODUCT with tests, and a guided panel only for NEW_DISPLAY / prompt-expected cases.
 
 ## PRISM-02 first-pass findings (source at 5aa3593)
 

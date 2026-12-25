@@ -32,14 +32,38 @@ fun rememberExternalDisplayState(): State<ExternalDisplayInfo> {
         val manager =
             context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
 
+        // B12-01 Continuity: classify each physical switch from public callbacks only.
+        val continuity = com.sole.cinevault.glasses.continuity.DisplayContinuityTracker()
+        fun snapshot(id: Int): com.sole.cinevault.glasses.continuity.DisplaySnapshot? {
+            val d = manager.getDisplay(id) ?: return null
+            if (id == Display.DEFAULT_DISPLAY) return null
+            val hash = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val info = d.deviceProductInfo
+                com.sole.cinevault.glasses.continuity.productHash(info?.manufacturerPnpId, info?.productId, info?.modelYear ?: -1)
+            } else "-"
+            val mode = d.mode
+            return com.sole.cinevault.glasses.continuity.DisplaySnapshot(id, hash, mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
+        }
+        fun continuityLine(kind: Any?, s: com.sole.cinevault.glasses.continuity.DisplaySnapshot?, id: Int) {
+            if (kind == null) return
+            val d = manager.getDisplay(id)
+            GlassesTrace.log(context, "continuity $kind id=$id product=${s?.productHash ?: "-"} " +
+                "mode=${s?.width ?: 0}x${s?.height ?: 0}@${"%.2f".format(java.util.Locale.ROOT, s?.refreshHz ?: 0f)} " +
+                "flags=0x${Integer.toHexString(d?.flags ?: 0)} state=${d?.state ?: -1} presentation=${d != null && (d.flags and Display.FLAG_PRESENTATION) != 0}")
+        }
+
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {
                 GlassesTrace.log(context, "Android display added id=$displayId")
+                snapshot(displayId)?.let { s ->
+                    continuityLine(continuity.added(s, android.os.SystemClock.elapsedRealtime()), s, displayId)
+                }
                 state.value = currentExternalDisplay(context)
             }
 
             override fun onDisplayRemoved(displayId: Int) {
                 GlassesTrace.log(context, "Android display removed id=$displayId")
+                continuityLine(continuity.removed(displayId, android.os.SystemClock.elapsedRealtime()), null, displayId)
                 state.value = currentExternalDisplay(context)
             }
 
@@ -49,6 +73,7 @@ fun rememberExternalDisplayState(): State<ExternalDisplayInfo> {
             override fun onDisplayChanged(displayId: Int) {
                 if (displayId == state.value.displayId) {
                     GlassesTrace.log(context, "Android display changed id=$displayId")
+                    snapshot(displayId)?.let { s -> continuityLine(continuity.changed(s), s, displayId) }
                 }
                 // B11-01: the tablet's own screen (mode, size, refresh) was never logged; a
                 // mirror mode switching it back and forth would be invisible otherwise.
