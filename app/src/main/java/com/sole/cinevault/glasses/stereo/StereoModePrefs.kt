@@ -30,6 +30,23 @@ internal object StereoModePrefs {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString("packing_$key", selection.name)
         }
+        confirmedRevision++
+    }
+
+    /** Bumped when a file's confirmed layout changes, so 3D Cinema and the version list follow. */
+    var confirmedRevision by mutableStateOf(0)
+        private set
+
+    /** The user's confirmed layouts for any files, read once: path -> choice (null = none). */
+    fun confirmedLookup(context: Context): (String) -> PackingChoice? {
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+            .filterKeys { it.startsWith("packing_") }
+        if (saved.isEmpty()) return { null }
+        return { path ->
+            swapPreferenceKey(path)?.let { key ->
+                PackingChoice.entries.firstOrNull { it.name == saved["packing_$key"] }
+            }?.takeIf { it != PackingChoice.AUTO }
+        }
     }
 
     private var titleKey: String? = null

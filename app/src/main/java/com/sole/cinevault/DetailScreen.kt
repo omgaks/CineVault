@@ -93,7 +93,8 @@ private object DetailScrollState {
 fun DetailScreen(
     item: VideoWithMetadata,
     onBack: () -> Unit,
-    onPlay: () -> Unit,
+    // Receives the version to play: the item itself unless the film has other versions.
+    onPlay: (VideoWithMetadata) -> Unit,
     onGenreClick: (String) -> Unit = {},
     onDirectorClick: (String) -> Unit = {},
     onActorClick: (Int, String, String?) -> Unit = { _, _, _ -> },
@@ -109,16 +110,33 @@ fun DetailScreen(
     // e.g. MainActivity's nav stack) should update whatever it holds for
     // this destination so `item` comes back in as the new value on the next
     // recomposition — DetailScreen itself doesn't own that state.
-    onMetadataUpdated: (VideoWithMetadata) -> Unit = {}
+    onMetadataUpdated: (VideoWithMetadata) -> Unit = {},
+    origin: FilmOrigin = FilmOrigin.FILM
 ) {
     val context = LocalContext.current
-    val fullPath = detailLocation(item.video.path)
-    val tracks by key(item.video.path) {
-        produceState<List<String>>(emptyList(), item.video.path) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { detailTracks(item.video.path) }
+    // B12-03: the film's versions. Everything about the file (resume, tracks, path, Trakt)
+    // follows the selected version; everything about the film stays on [item].
+    val confirmedRevision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
+    val versions = remember(item, libraryVideos, confirmedRevision) { filmVersions(context, item, libraryVideos) }
+    // Without connected glasses the film is watched on the tablet, whatever the 3D setting says.
+    val glasses3d = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+    var pickedHere by remember(item.video.path, origin) { mutableStateOf<String?>(null) }
+    val sharedPick = FilmVersionPicks.get(item)
+    val started = remember(versions, origin, glasses3d, sharedPick) { startVersion(context, item, versions, origin, glasses3d) }
+    val version = versions.firstOrNull { it.path == pickedHere } ?: started
+    val recommended = remember(versions, origin, glasses3d) {
+        recommendedVersion(versions, item.video.path, want3d = glasses3d || origin == FilmOrigin.CINEMA_3D)
+    }
+    val playItem = version.item
+    val playSelected = { onPlay(playItem) }
+    val fullPath = detailLocation(playItem.video.path)
+    val tracks by key(playItem.video.path) {
+        produceState<List<String>>(emptyList(), playItem.video.path) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { detailTracks(playItem.video.path) }
         }
     }
-    val savedPosition = remember(item.video.path) { loadPlaybackPosition(context, item.video.path) }
+    val savedPosition = remember(playItem.video.path) { loadPlaybackPosition(context, playItem.video.path) }
     val hasResumePosition = savedPosition > 15_000L
     val trailerSearchUrl = remember(item.title) { "https://www.youtube.com/results?search_query=${Uri.encode("${item.title} official trailer")}" }
 
@@ -308,7 +326,7 @@ fun DetailScreen(
                 // Tech badges — uniform height, glowing amber-glass border, small icon per type
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     TechBadge(text = item.type.uppercase(), icon = if (item.type.equals("tv", ignoreCase = true)) Icons.Rounded.Tv else Icons.Rounded.Movie)
-                    detailExtension(item.video.name)?.let {
+                    detailExtension(playItem.video.name)?.let {
                         TechBadge(text = it, icon = Icons.Rounded.InsertDriveFile)
                     }
                 }
@@ -447,10 +465,10 @@ fun DetailScreen(
                         isTelevision = isTelevision,
                         focusRequester = playFocusRequester,
                         shape = RoundedCornerShape(40.dp),
-                        onActivate = onPlay
+                        onActivate = playSelected
                     ) {
                     Button(
-                        onClick = onPlay, shape = RoundedCornerShape(40.dp),
+                        onClick = playSelected, shape = RoundedCornerShape(40.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AmberGlow, contentColor = Color.Black),
                         contentPadding = PaddingValues(
                             horizontal = if (hasResumePosition) 18.dp else 24.dp,
@@ -523,6 +541,17 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Metadata Studio", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                     }
+                    }
+                }
+
+                if (versions.size > 1) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    FilmVersionPanel(
+                        versions = versions, selectedPath = version.path, recommendedPath = recommended.path,
+                        isTelevision = isTelevision
+                    ) { chosen ->
+                        pickedHere = chosen.path
+                        FilmVersionPicks.pick(item, chosen.path)
                     }
                 }
 
@@ -603,8 +632,8 @@ fun DetailScreen(
                 Text(text = "File", color = TextFaint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 19.sp)
-                MovieIdentityExport(item)
-                TraktPanel(item)
+                MovieIdentityExport(playItem)
+                TraktPanel(playItem)
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }

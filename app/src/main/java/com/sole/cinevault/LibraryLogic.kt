@@ -22,8 +22,11 @@ enum class LibraryPanel(val title: String) {
     Scan("Scan")
 }
 
+/** B12-02: the 3D Cinema collection, opened from this chip or from the first Movies tile. */
+internal const val CATEGORY_3D = "3D Movies"
+
 internal val LIBRARY_CATEGORIES: List<String> = listOf(
-    "All", "Continue Watching", "Movies", "TV Shows", "Folders", "Favorites", "Secret"
+    "All", "Continue Watching", "Movies", CATEGORY_3D, "TV Shows", "Folders", "Favorites", "Secret"
 )
 
 /** A remembered category that no longer exists (for example Downloads) falls back to All. */

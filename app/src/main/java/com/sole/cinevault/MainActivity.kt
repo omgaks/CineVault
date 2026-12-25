@@ -514,7 +514,7 @@ fun CineVaultSplashScreen() {
 // history when you jump tabs).
 sealed class Destination {
     data class Tab(val index: Int) : Destination()
-    data class Detail(val item: VideoWithMetadata) : Destination()
+    data class Detail(val item: VideoWithMetadata, val origin: FilmOrigin = FilmOrigin.FILM) : Destination()
     data class TvShow(val group: TvGroup) : Destination()
     data class Player(val video: VideoFile, val mediaType: String, val episodeList: List<VideoWithMetadata>) : Destination()
     data class GenrePage(val genreName: String) : Destination()
@@ -886,6 +886,24 @@ fun CineVaultApp() {
             !isRestrictedFolderItem(item)
     }
 
+    // B12-03: starting a chosen version. A native 3D version on glasses still in their own 2D
+    // mode shows the optional preparation panel first.
+    var prepare3d by remember { mutableStateOf<VideoWithMetadata?>(null) }
+    fun startFilm(item: VideoWithMetadata) {
+        push(Destination.Player(item.video, item.type, buildPlaybackPlaylist(item, libraryVideos, isHiddenFromPlaylist)))
+    }
+    fun playVersion(item: VideoWithMetadata, native3d: Boolean) {
+        val guide = needs3dSwitchGuide(native3d, externalSession?.active == true,
+            com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+        if (guide) prepare3d = item else startFilm(item)
+    }
+    prepare3d?.let { film ->
+        Prepare3dDialog(
+            onPlay = { prepare3d = null; startFilm(film) },
+            onCancel = { prepare3d = null }
+        )
+    }
+
     // Home / Library buttons on the home-screen widget.
     LaunchedEffect(com.sole.cinevault.widget.WidgetPlayRequest.pendingTab) {
         val tab = com.sole.cinevault.widget.WidgetPlayRequest.pendingTab ?: return@LaunchedEffect
@@ -1031,9 +1049,10 @@ fun CineVaultApp() {
                     DetailScreen(
                         item = dest.item,
                         onBack = { pop() },
-                        onPlay = {
-                            // Pass full library so autoplay can find next video
-                            push(Destination.Player(dest.item.video, dest.item.type, buildPlaybackPlaylist(dest.item, libraryVideos, isHiddenFromPlaylist)))
+                        origin = dest.origin,
+                        onPlay = { chosen ->
+                            val native3d = filmVersions(context, chosen, listOf(chosen)).first().native3d
+                            playVersion(chosen, native3d)
                         },
                         onGenreClick = { genreName -> push(Destination.GenrePage(genreName)) },
                         onDirectorClick = { directorName -> push(Destination.DirectorPage(directorName)) },
@@ -1049,7 +1068,7 @@ fun CineVaultApp() {
                         },
                         onMetadataUpdated = { updated ->
                             // Refresh what's on screen right now, no back-out needed
-                            replaceTop(Destination.Detail(updated))
+                            replaceTop(dest.copy(item = updated))
                             // Patch the in-memory library so Library/Home/Search
                             // rows also show the corrected title/poster immediately,
                             // not just after the next full rescan.
@@ -1358,8 +1377,14 @@ fun CineVaultApp() {
                                 // whatever context invoked the lambda.
                                 scope.launch { saveLibraryCache(context = context, videos = sanitizeLibraryVideos(loadedVideos)) }
                             },
-                            onItemClick = { item -> push(Destination.Detail(item)) },
+                            onItemClick = { item -> push(Destination.Detail(item, FilmOrigin.EXACT_FILE)) },
                             onPlayClick = { item -> push(Destination.Player(item.video, item.type, buildPlaybackPlaylist(item, libraryVideos, isHiddenFromPlaylist))) },
+                            onFilmClick = { item, origin -> push(Destination.Detail(item, origin)) },
+                            onFilmPlay = { item, origin ->
+                                val start = startVersion(context, item, filmVersions(context, item, homeVisibleVideos), origin,
+                                    hardware3d = externalSession?.active == true && com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+                                playVersion(start.item, start.native3d)
+                            },
                             onTvGroupClick = { group -> push(Destination.TvShow(group)) },
                             onSecretChanged = { scope.launch { reloadAfterSecretChange() } },
                             onGenreClick = { genreName -> push(Destination.GenrePage(genreName)) },
