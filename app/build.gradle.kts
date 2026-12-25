@@ -181,6 +181,9 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3Version")
     // Picture enhancement: GPU video effects (GlEffect / setVideoEffects).
     implementation("androidx.media3:media3-effect:$media3Version")
+    // B12-17 (owner approved 26 Dec): file inspection without a player. Brings no new library:
+    // its own dependencies (exoplayer, effect, concurrent-futures) were already in the app.
+    implementation("androidx.media3:media3-inspector:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-cast:$media3Version")
 
