@@ -49,7 +49,12 @@ private fun Key(label: String, image: ImageVector, lit: Boolean = false, action:
     }
 }
 
-// Siblings of the Halo input layer. Only the actual controls participate in hit testing.
+/**
+ * B12-14 Platinum Command A2 (owner-approved, right-handed): status header on top, a compact left
+ * rail of six pills, and the rest of the tablet left as one uninterrupted Halo pad. Panels open
+ * inward from the rail, one at a time. Every b11 control keeps its handler; see the inventory in
+ * DECEMBER_ROADMAP (B12-14). Siblings of the Halo input layer: only real controls hit-test.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlatinumPad(
@@ -60,118 +65,80 @@ internal fun PlatinumPad(
     val context = LocalContext.current
     val session = LocalAppGlassesSession.current
     val view = ExternalViewportSessionState
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    var guide by remember(movie) { mutableStateOf(true) }
     var manual by remember(movie) { mutableStateOf(false) }
-    LaunchedEffect(guide, movie, manual) { if (guide && movie && !manual) { delay(12000); guide = false } }
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
-        val wide = maxWidth >= 800.dp * fontScale && maxHeight >= 540.dp * fontScale
-        val expanded = zoom || stereo
-        if (guide && !manual && !expanded && wide) Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension * .08f
-            val ink = Color.White.copy(.68f)
-            for (sx in listOf(-1, 1)) for (sy in listOf(-1, 1)) {
-                val x = center.x + sx * size.width * .33f
-                val y = center.y + sy * size.height * .25f + size.height * .035f
-                val arm = 28.dp.toPx()
-                val corner = Path().apply {
-                    moveTo(x - sx * arm, y)
-                    cubicTo(x, y, x, y, x, y - sy * arm)
-                }
-                drawPath(corner, ink, style = Stroke(1.dp.toPx()))
-            }
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.22f), Color.Transparent), center, r), r)
-            drawCircle(Color.White.copy(.08f), r * 3, style = Stroke(1f))
-            drawCircle(Color.LightGray, r, style = Stroke(1.dp.toPx()))
-            drawCircle(Color.White, 6.dp.toPx())
-            repeat(18) { i ->
-                val path = Path().apply {
-                    moveTo(0f, size.height * (.79f + i * .009f))
-                    cubicTo(size.width * .22f, size.height * 1.1f, size.width * .76f,
-                        size.height * 1.05f, size.width, size.height * (.91f - i * .01f))
-                }
-                drawPath(path, Color.White.copy(.13f), style = Stroke(1f))
-            }
-        }
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (wide) Box(Modifier.fillMaxWidth()) {
-                Text("▷  CineVault    │    C i n e m a   V o i d", Modifier.align(Alignment.CenterStart),
-                    color = Color.White, fontSize = 17.sp)
-                PadBattery(Modifier.align(Alignment.CenterEnd))
-                Text("Glasses Connected  ●", Modifier.align(Alignment.Center).platinum().padding(12.dp, 6.dp),
-                    color = Color.White, fontSize = 16.sp)
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 6.dp)) {
-                Key("Use Tablet", Icons.Outlined.Tablet, true, onTablet)
-                if (movie && ExternalPlayerHudState.swapAvailable) {
-                    val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
-                    Key("Swap Eyes", Icons.Outlined.SwapHoriz, prefs.swapEyesSelected) {
-                        if (ExternalPlayerHudState.swapAvailable) prefs.setSwapEyes(context, !prefs.swapEyesSelected)
+        val wide = maxWidth >= 700.dp
+        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CinemaVoidHeader(session?.display?.isConnected == true, wide, Modifier.fillMaxWidth())
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The rail: width fitted to its labels, not a fixed share of the screen.
+                Column(Modifier.width(IntrinsicSize.Max).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val fit = when (view.fit) {
+                        ScreenFit.AUTO -> "Fit"; ScreenFit.FILL -> "Fill"
+                        ScreenFit.ORIGINAL -> "Original"; ScreenFit.STRETCH -> "Stretch"
+                    }
+                    val sizeStatus = if (movie && transformable) "$fit · ${(view.transform.scale * 100).toInt()}%"
+                        else "Glasses ${(GlassesScreenSize.scale * 100).toInt()}%"
+                    RailPill("Screen Size", Icons.Outlined.AspectRatio, RailAmber, zoom, sizeStatus) {
+                        manual = false; onZoom()
+                    }
+                    RailPill("3D Cinema", Icons.Outlined.ViewInAr, RailViolet, stereo,
+                        if (movie) com.sole.cinevault.glasses.stereo.StereoModePrefs.packing.label
+                        else if (GlassesDisplay3d.active) "Glasses 3D" else "Glasses 2D") { manual = false; onStereo() }
+                    if (!ParentalPolicy.isKids) {
+                        val recording = GlassesCapture.active != null || GlassesCapture.tracing
+                        RailPill("Capture Studio", Icons.Outlined.CameraAlt, if (recording) RailRec else RailCyan,
+                            recording, if (recording) GlassesCapture.indicator else null) { session?.openCapture() }
+                    }
+                    RailPill("Keyboard", Icons.Outlined.Keyboard, RailMint, false, null) { GlassesKeyboardState.toggleManual() }
+                    RailPill(if (phone) "Use Phone" else "Use Tablet", if (phone) Icons.Outlined.PhoneAndroid else Icons.Outlined.Tablet,
+                        RailCopper, false, null, onTablet)
+                    RailPill("Guide", Icons.Outlined.Info, RailPlatinum, manual, null) {
+                        if (zoom) onZoom()
+                        if (stereo) onStereo()
+                        manual = !manual
                     }
                 }
-                Key("Zoom", Icons.Outlined.ZoomIn, zoom, onZoom)
-                Key("Keyboard", Icons.Outlined.Keyboard) { GlassesKeyboardState.toggleManual() }
-                Key("Audio Output", Icons.Outlined.VolumeUp) { session?.openOutput() }
-                Key("3D", Icons.Outlined.ViewInAr, stereo, onStereo)
-            }
-            if (expanded) FlowRow(
-                Modifier.fillMaxWidth().weight(1f, fill = false).padding(bottom = 68.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp), content = options
-            )
-        }
-        if (wide && !expanded && (transformable || !movie)) {
-            val scale = if (movie) view.transform.scale else GlassesScreenSize.scale
-            Column(Modifier.align(Alignment.CenterStart).platinum().padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Zoom", color = Color.White)
-                Key("In", Icons.Outlined.Add) {
-                    if (movie) view.size(scale + .05f) else GlassesScreenSize.bigger(context)
+                // One panel at a time, opening inward from the rail; the rest stays Halo pad.
+                if (zoom || stereo) FlowRow(
+                    Modifier.widthIn(max = 520.dp).platinum().padding(12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), content = options
+                ) else if (manual) Box(Modifier.widthIn(max = 520.dp).platinum().padding(12.dp)
+                    .verticalScroll(rememberScrollState())) {
+                    CinemaVoidGuide(rows = if (movie) PLAYER_GUIDE_ROWS else APP_GUIDE_ROWS, autoHideMs = null)
                 }
-                if (this@BoxWithConstraints.maxHeight >= 640.dp * fontScale) ZoomRail(scale, movie) {
-                    if (movie) view.size(it) else GlassesScreenSize.set(context, it)
-                }
-                Text("${(scale * 100).toInt()}%", Modifier.padding(8.dp), color = Color.White)
-                Key("Out", Icons.Outlined.Remove) {
-                    if (movie) view.size(scale - .05f) else GlassesScreenSize.smaller(context)
-                }
-            }
-            if (movie) Column(Modifier.align(Alignment.CenterEnd).platinum().padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Screen", color = Color.White)
-                Key("Fit", Icons.Outlined.FitScreen, view.fit == ScreenFit.AUTO) { view.reset() }
-                Key("Fill", Icons.Outlined.CropFree, view.fit == ScreenFit.FILL) {
-                    view.select(ScreenFit.FILL, GlassesDisplay3d.active)
-                }
-                Key("Original", Icons.Outlined.AspectRatio, view.fit == ScreenFit.ORIGINAL) { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            if (!ParentalPolicy.isKids) Key(GlassesCapture.indicator, Icons.Outlined.CameraAlt) { session?.openCapture() }
-            if (guide && !manual && !expanded && wide) {
-                Row(Modifier.weight(1f, false).platinum().padding(14.dp, 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Hint(Icons.Outlined.TouchApp, "One finger", "Move pointer")
-                    Hint(Icons.Outlined.PanTool, "Two fingers", "Back")
-                    if (transformable) Hint(Icons.Outlined.ZoomIn, "Pinch", "Zoom")
-                    Hint(Icons.Outlined.BackHand, "Five fingers", "Use tablet")
-                }
-            }
-            Key("Guide", Icons.Outlined.Info, manual) {
-                if (zoom) onZoom()
-                if (stereo) onStereo()
-                manual = !manual
-                guide = manual
-            }
-        }
-        if (guide && !expanded && manual) Box(Modifier.align(Alignment.Center).heightIn(max = maxHeight * .45f)
-            .verticalScroll(rememberScrollState()).platinum().padding(12.dp)) {
-            CinemaVoidGuide(rows = if (movie) PLAYER_GUIDE_ROWS else APP_GUIDE_ROWS, autoHideMs = null)
+    }
+}
+
+// Approved A2 accents: soft outlines, never bright fills.
+private val RailAmber = Color(0xffe0a64a)
+private val RailViolet = Color(0xffa58bff)
+private val RailCyan = Color(0xff63d2e6)
+private val RailRec = Color(0xffff6b6b)
+private val RailMint = Color(0xff72e0b4)
+private val RailCopper = Color(0xffd08b5b)
+private val RailPlatinum = Color(0xffd9d9de)
+
+@Composable
+private fun RailPill(label: String, image: ImageVector, accent: Color, lit: Boolean, status: String?, action: () -> Unit) {
+    val edge = RoundedCornerShape(12.dp)
+    Row(Modifier.fillMaxWidth().clip(edge)
+        .background(Brush.verticalGradient(listOf(if (lit) Color(0xff3a3a3e) else Color(0xff232326), Color(0xff0c0c0d))))
+        .border(1.dp, accent.copy(alpha = if (lit) .95f else .55f), edge)
+        .semantics { selected = lit; if (status != null) stateDescription = status }
+        .clickable(role = Role.Button, onClick = action)
+        .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(image, null, Modifier.size(22.dp), accent)
+        Column {
+            Text(label, color = Color.White, fontSize = 15.sp, maxLines = 1)
+            if (status != null) Text(status, color = accent, fontSize = 12.sp, maxLines = 1)
         }
     }
 }

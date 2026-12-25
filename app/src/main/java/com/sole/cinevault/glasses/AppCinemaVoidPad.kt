@@ -131,65 +131,76 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 onZoom = { adjust = !adjust; formats = false },
                 onStereo = { formats = !formats; adjust = false },
             ) {
-                if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
-                    holdRate = nextHoldRate(holdRate)
-                    ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
-                }
-                if (externalFilmPlaying && formats) StereoModePrefs.evidence?.let { found ->
-                    // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
-                    Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",
-                        color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
-                }
-                if (externalFilmPlaying) {
-                    if (formats) PackingChoice.entries.forEach { choice ->
-                        GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
-                            StereoModePrefs.selectPacking(traceContext, choice)
-                            ExternalViewportSessionState.reset()
-                            // B12-16: a harmless setting change keeps the panel open.
+                // B12-14: two panels. Every b11 control is still here; see the roadmap inventory.
+                if (formats) {
+                    if (externalFilmPlaying) {
+                        StereoModePrefs.evidence?.let { found ->
+                            // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
+                            Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",
+                                color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
                         }
+                        PackingChoice.entries.forEach { choice ->
+                            GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
+                                StereoModePrefs.selectPacking(traceContext, choice)
+                                ExternalViewportSessionState.reset()
+                                // B12-16: a harmless setting change keeps the panel open.
+                            }
+                        }
+                        if (ExternalPlayerHudState.swapAvailable) {
+                            GlassPill("Eye Swap", selected = StereoModePrefs.swapEyesSelected) {
+                                if (ExternalPlayerHudState.swapAvailable) StereoModePrefs.setSwapEyes(traceContext, !StereoModePrefs.swapEyesSelected)
+                            }
+                        } else Text(when {
+                            !GlassesDisplay3d.active -> "Eye Swap · switch glasses to hardware 3D first"
+                            ExternalPlayerHudState.sourceMode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D ->
+                                "Eye Swap · select an SBS or top/bottom layout"
+                            else -> "Eye Swap requires an active, compatible SDR stereo processor. HDR stays protected."
+                        }, color = AmberCore)
                     }
+                    Text("Glasses hardware mode", color = androidx.compose.ui.graphics.Color.LightGray)
+                    GlassesDisplayModePill(traceContext)
                 }
-                if (canTransformVideo) {
-                    val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
-                    GlassPill(if (adjust) "Done · $zoomPercent%" else "Screen $zoomPercent%") { adjust = !adjust; formats = false }
-                    if (adjust) {
-                        val view = ExternalViewportSessionState
-                        GlassPill("Auto Fit") { view.reset() }
-                        GlassPill("Fill") { view.select(ScreenFit.FILL, GlassesDisplay3d.active) }
-                        GlassPill("Original") { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
-                        GlassPill("Stretch") { view.select(ScreenFit.STRETCH, GlassesDisplay3d.active) }
+                if (adjust) {
+                    val view = ExternalViewportSessionState
+                    if (canTransformVideo) {
+                        val zoomPercent = (view.transform.scale * 100f).toInt()
+                        Text("Film picture · $zoomPercent%", color = androidx.compose.ui.graphics.Color.White)
+                        GlassPill("Auto Fit", selected = view.fit == ScreenFit.AUTO) { view.reset() }
+                        GlassPill("Fill", selected = view.fit == ScreenFit.FILL) { view.select(ScreenFit.FILL, GlassesDisplay3d.active) }
+                        GlassPill("Original", selected = view.fit == ScreenFit.ORIGINAL) { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
+                        GlassPill("Stretch", selected = view.fit == ScreenFit.STRETCH) { view.select(ScreenFit.STRETCH, GlassesDisplay3d.active) }
+                        GlassPill("Back row") { view.size(.70f) }
+                        GlassPill("Middle row") { view.size(.85f) }
+                        GlassPill("Front row") { view.size(1f) }
+                    }
+                    Text("Advanced", color = androidx.compose.ui.graphics.Color.LightGray)
+                    if (canTransformVideo) {
+                        Text("Film zoom (50–200%)", color = androidx.compose.ui.graphics.Color.LightGray)
                         androidx.compose.material3.Slider(
                             value = view.transform.scale.coerceIn(.5f, 2f),
                             onValueChange = { view.size(it) }, valueRange = .5f..2f,
                             modifier = Modifier.width(160.dp)
                         )
-                        GlassPill("Back row") { view.size(.70f) }
-                        GlassPill("Middle row") { view.size(.85f) }
-                        GlassPill("Front row") { view.size(1f) }
                         GlassPill("−") { view.size(view.transform.scale - .05f) }
                         GlassPill("+") { view.size(view.transform.scale + .05f) }
                         GlassPill("←") { view.applyPadGesture(1f,-.03f,0f) }
                         GlassPill("→") { view.applyPadGesture(1f,.03f,0f) }
                         GlassPill("↑") { view.applyPadGesture(1f,0f,-.03f) }
                         GlassPill("↓") { view.applyPadGesture(1f,0f,.03f) }
+                        GlassPill("Reset picture") { view.reset() }
+                    }
+                    Text("Glasses screen size (75–100%)", color = androidx.compose.ui.graphics.Color.LightGray)
+                    GlassSizeCapsule(
+                        scale = GlassesScreenSize.scale,
+                        onSmaller = { GlassesScreenSize.smaller(traceContext) },
+                        onReset = { GlassesScreenSize.set(traceContext, 1f) },
+                        onBigger = { GlassesScreenSize.bigger(traceContext) },
+                    )
+                    if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
+                        holdRate = nextHoldRate(holdRate)
+                        ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
                     }
                 }
-
-                if (externalFilmPlaying && formats && !ExternalPlayerHudState.swapAvailable) {
-                    Text(when {
-                        !GlassesDisplay3d.active -> "Swap Eyes · switch glasses to hardware 3D first"
-                        ExternalPlayerHudState.sourceMode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D ->
-                            "Swap Eyes · select an SBS or top/bottom movie"
-                        else -> "Swap Eyes requires an active, compatible SDR stereo processor. HDR stays protected."
-                    }, color = AmberCore)
-                }
-                GlassesDisplayModePill(traceContext)
-                GlassSizeCapsule(
-                    scale = GlassesScreenSize.scale,
-                    onSmaller = { GlassesScreenSize.smaller(traceContext) },
-                    onReset = { GlassesScreenSize.set(traceContext, 1f) },
-                    onBigger = { GlassesScreenSize.bigger(traceContext) },
-                )
             }
         }
     } else {

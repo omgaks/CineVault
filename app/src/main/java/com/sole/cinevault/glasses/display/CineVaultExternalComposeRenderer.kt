@@ -74,6 +74,7 @@ internal class CineVaultExternalComposeRenderer(
         val window = openWindow(displayId) ?: return
         com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
         GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        com.sole.cinevault.glasses.GlassesLinkState.presentationShowing = true
         GlassesTrace.log(activity, "presentation shown display=$displayId")
         presentation = window
         attachedDisplayId = displayId
@@ -93,6 +94,7 @@ internal class CineVaultExternalComposeRenderer(
         val window = openWindow(id) ?: return
         com.sole.cinevault.glasses.capture.GlassesCapture.window = window.window
         GlassesTrace.presentation = Integer.toHexString(System.identityHashCode(window))
+        com.sole.cinevault.glasses.GlassesLinkState.presentationShowing = true
         presentation = window
         // The old window's dismiss listener ignores it (it is no longer current), and its
         // stale generation leaves the shared glasses state to the new window.
@@ -487,6 +489,7 @@ private class CineVaultExternalPresentation(
         // Only the current window may release the shared controls and per-display viewport.
         if (com.sole.cinevault.glasses.GlassesFilmOwner.end(generation)) {
             GlassesTrace.presentation = "-"
+            com.sole.cinevault.glasses.GlassesLinkState.presentationShowing = false
             GlassesBackBridge.handler = null
             ExternalViewportSessionState.unbindProfile(display.name)
             if (GlassesDisplay3d.wideDetected && com.sole.cinevault.CineVaultPlayerHolder.currentPlayer != null) {
