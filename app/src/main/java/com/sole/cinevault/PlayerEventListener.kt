@@ -155,6 +155,12 @@ internal fun PlayerEventListener(
             override fun onPlayerError(error: PlaybackException) {
                 if (player.receiverTransport()?.remote == true) return
                 com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
+                // Continuity: which component failed (Media3's fixed names) and how many display
+                // reconnects this process has seen; no messages or frames (AGENTS trace rules).
+                (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let { exo ->
+                    com.sole.cinevault.glasses.GlassesTrace.event("error owner type=${exoErrorType(exo.type)} renderer=${exo.rendererName ?: "-"} " +
+                        "index=${exo.rendererIndex} reconnects=${com.sole.cinevault.glasses.continuity.DisplayContinuityCounters.reconnects}")
+                }
                 val writeFailed = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
                 if (writeFailed && audioFxController.enabled) {
                     val format = player.audioFormat
@@ -309,4 +315,12 @@ internal fun PlayerEventListener(
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+}
+
+internal fun exoErrorType(type: Int): String = when (type) {
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_SOURCE -> "source"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER -> "renderer"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_UNEXPECTED -> "unexpected"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_REMOTE -> "remote"
+    else -> "other"
 }

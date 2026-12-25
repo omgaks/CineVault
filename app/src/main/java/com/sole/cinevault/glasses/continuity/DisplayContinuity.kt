@@ -35,6 +35,11 @@ internal data class DisplaySnapshot(
     val refreshHz: Float,
 )
 
+/** Process-wide counts for error attribution (b11 Vivo: three errors after 12 reconnects). */
+internal object DisplayContinuityCounters {
+    @Volatile var reconnects = 0
+}
+
 /** Pure state machine fed by display callbacks; deterministic for tests. */
 internal class DisplayContinuityTracker(private val reconnectWindowMs: Long = 8_000) {
     private var current: DisplaySnapshot? = null
@@ -48,6 +53,7 @@ internal class DisplayContinuityTracker(private val reconnectWindowMs: Long = 8_
         if (previous == null) return DisplayTransition.NEW_DISPLAY
         val quick = nowMs - removedAtMs <= reconnectWindowMs
         val sameProduct = previous.productHash != "-" && previous.productHash == snapshot.productHash
+        if (quick) DisplayContinuityCounters.reconnects++
         return if (quick && sameProduct) DisplayTransition.RECONNECT_SAME_PRODUCT else DisplayTransition.NEW_DISPLAY
     }
 
