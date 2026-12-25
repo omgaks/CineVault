@@ -101,6 +101,13 @@ class FilmVersionsTest {
         assertEquals(stereo.video.path, start(stereo, progress = setOf(stereo.video.path)))
     }
 
+    @Test fun aPickOutside3dCinemaDoesNotReachIntoIt() {
+        val picks = com.sole.cinevault.FilmVersionPicks
+        assertEquals(picks.key("p", 1, FilmOrigin.FILM), picks.key("p", 1, FilmOrigin.EXACT_FILE))
+        assertFalse(picks.key("p", 1, FilmOrigin.FILM) == picks.key("p", 1, FilmOrigin.CINEMA_3D))
+        assertFalse(picks.key("p", 1, FilmOrigin.FILM) == picks.key("q", 1, FilmOrigin.FILM))
+    }
+
     @Test fun no3dVersionMeansThe2dOneIsRecommendedNotInvented() {
         assertEquals(uhd.video.path, recommendedVersion(versions(flat, uhd), uhd.video.path, want3d = true).path)
         assertEquals(stereo.video.path, recommendedVersion(versions(stereo), stereo.video.path, want3d = false).path)

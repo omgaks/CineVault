@@ -122,7 +122,7 @@ fun DetailScreen(
     val glasses3d = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true &&
         com.sole.cinevault.glasses.display.GlassesDisplay3d.active
     var pickedHere by remember(item.video.path, origin) { mutableStateOf<String?>(null) }
-    val sharedPick = FilmVersionPicks.get(item)
+    val sharedPick = FilmVersionPicks.get(item, origin)
     val started = remember(versions, origin, glasses3d, sharedPick) { startVersion(context, item, versions, origin, glasses3d) }
     val version = versions.firstOrNull { it.path == pickedHere } ?: started
     val recommended = remember(versions, origin, glasses3d) {
@@ -565,7 +565,7 @@ fun DetailScreen(
                         isTelevision = isTelevision
                     ) { chosen ->
                         pickedHere = chosen.path
-                        FilmVersionPicks.pick(item, chosen.path)
+                        FilmVersionPicks.pick(item, origin, chosen.path)
                     }
                 }
 

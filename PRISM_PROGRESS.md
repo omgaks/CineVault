@@ -25,7 +25,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-05 illustrated dialogs | IMPLEMENTED_UNVERIFIED | 2285574, ad3253e, 93ddead (3D preparation), this commit | `CineExperiencePanel` now also serves: film blocked in glasses 3D (Dolby Vision/HDR/protected; stays while the controls are hidden, with steps), subtitle delete, file delete (all four callers) and folder removal. Removing actions are outlined in red, never the filled default; on TV the remote starts on Cancel. Capture results stay in the Capture Studio status line on purpose (compact notes for minor events). Device: each panel on tablet, phone and in both eyes |
 | B12-17 Media Information Studio | CI_PASS | 1467ed7 (dependency, checksum probe), 41c6180 | Owner approved `media3-inspector` 1.9.0; only its own .aar and .module needed new checksums (reported by Gradle in CI), no new transitive or native library. `mediainfo/MediaInspector.kt` (local files only, header read, 20 s limit, Android reader as fallback), Library tools › Media Information Studio, "Media info" on the film page. The batch waits while a film is open or a capture/trace runs. Device: scan the whole library, start a film mid-scan, one unreadable file |
 | B12-18 media database + exports | CI_PASS | 41c6180 | `cinevault_media_info.db` (new, one JSON record per path; re-read when size, date or reader version changes; deleted with the file). TXT/JSON/CSV to Downloads/CineVault/MediaInfo: titles and file names only, never folders, Secret or restricted items. Container 3D signalling and frame size now feed `classify` for 3D Cinema and the version list. Device: open each export in another app |
-| B12-19 StereoVision research | NOT_STARTED | — | see PRISM-07 |
+| B12-19 StereoVision research | RESEARCH DONE, one owner decision | see "B12-19 StereoVision research" below: the native 3D resampler drops detail; a measured fix is ready and waits for approval because it touches the verified native 3D path |
 
 ## PRISM
 
@@ -35,12 +35,12 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
 | PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
 | PRISM-04 Fusion planner | IMPLEMENTED_UNVERIFIED | `PictureFusionPlanner` decides passes, eye stage, enlargement and the single-sharpener rule; `PictureController.installPipeline` installs exactly its answer. Output is unchanged by design: 5,472 combinations match the old branches (`PictureFusionPlannerTest`). Every stage carries a reason, and one trace line per install names passes and stages. Removed the unused `PicturePipelineProfile`, `PictureStageSpec`, `PictureStageCapability` and `PicturePipelineProfiles` |
-| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4 for tests and lint) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
-| PRISM-06 presets | NOT_STARTED | — |
-| PRISM-07 StereoVision | NOT_STARTED | — |
-| PRISM-08 Continuum/Neural | NOT_STARTED | research only until on-device budget is measured |
-| PRISM-09 Intelligence Lab | NOT_STARTED | — |
-| PRISM-10 regression + challenge report | NOT_STARTED | — |
+| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
+| PRISM-06 presets | BLOCKED | needs the owner's PRISM package (preset requirements are not in the repository) |
+| PRISM-07 StereoVision | BLOCKED | needs the PRISM package; first candidate is the B12-19 resampler |
+| PRISM-08 Continuum/Neural | BLOCKED | research only until an on-device budget is measured; needs the PRISM package |
+| PRISM-09 Intelligence Lab | BLOCKED | needs the PRISM package; `PictureFusionPlanner` stages and reasons and the media database are ready to feed it |
+| PRISM-10 regression + challenge report | IN_PROGRESS | interim challenge below; the final one follows PRISM-06 to PRISM-09 |
 
 ## Continuity research (B12-01 extension)
 
@@ -94,6 +94,24 @@ Applied (reversible, two lines of shader and one flag):
 - **Native 3D:** unchanged per eye; seam clamping is covered by the harness.
 
 The single configuration is not optimal across content, as the owner noted, so the forms differ by content.
+
+## B12-19 StereoVision research (26 Dec 2026)
+
+**S1. Native SBS resampling (proven in source, measured with the shipped shader).** `PictureShader.kt` snaps every packed sample to a source pixel centre (`if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize`). That was right when the pass was source-sized (8e8824bd). Since the output became the dual-eye surface shape (b9), the same line makes it a nearest-neighbour scaler: Half SBS columns are doubled, and a 2.40 film loses about a quarter of its rows because the eye frame is only as tall as the source (800 rows, 593 used) before Media3 enlarges it again. `SbsShaderSamplingTest` missed it because its port leaves the snap line out. `tools/prism/sbs_resample_harness.py`, synthetic scene, reference is the unsqueezed eye:
+
+| Source | Today | Linear | Cubic | Cubic + 1080-row eye frame |
+|---|---|---|---|---|
+| Half SBS 1920x1080 | 34.3 dB, edge roughness x3.28 | 36.1, x0.74 | 37.0, x0.80 | 37.0, x0.80 |
+| Half SBS 1920x800 (2.40) | 30.3 dB, x1.42 | 31.3, x0.53 | 31.4, x0.55 | **37.1, x0.81** |
+| Full SBS 3840x1080 | 58.8 dB | 58.8 | 58.8 | 58.8 |
+
+Proposal (not applied): horizontal cubic resample inside each eye, limited to the local range, plus an eye frame of 1080 rows. Eye placement, fit, swap and seam clamping stay as they are; Full SBS is unchanged. Cost: three extra texture reads per pixel, and for films shorter than 1080 rows the pass draws the 3840x1080 that 16:9 films already draw.
+
+**S2. Both eyes must be treated alike.** Studies find that blur in one eye is largely masked by the sharper eye, but a sharpness mismatch beyond a small level is itself uncomfortable (Croci et al., QoMEX 2019; De Silva et al., PV 2012). Rule: identical strength, noise and scaling in both eyes, no per-eye saving under load. The shader already does this, and F5 kept the grain identical per eye.
+
+**S3. Depth comfort.** About one degree of screen disparity is the usual limit; a 3% of width rule is also quoted (review: arXiv 1703.04574; ITU-R BT.2293). A depth or convergence control would therefore need the glasses' field of view and a hard cap. Not started; needs an owner decision.
+
+**S4. Recognising an unmarked 3D file by comparing its two halves (B12-16 part 2).** Technically simple, but correlating the halves of a frame to detect packing is the subject of several patents (for example US 8861837, US 9106894, US 9729852, US 9325964). Their status was not checked. REJECTED for now: the ask-once flow stays, and container signalling (B12-18) covers files that declare themselves.
 
 ## Resume commands
 

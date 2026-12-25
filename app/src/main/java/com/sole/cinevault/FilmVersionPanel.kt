@@ -64,14 +64,17 @@ import kotlinx.coroutines.withContext
 
 /**
  * The version picked on a film page, for this session. Shared by the tablet and the glasses so
- * both show the same choice. The permanent choice stays "Make this the main one".
+ * both show the same choice. The permanent choice stays "Make this the main one". Picks made from
+ * 3D Cinema are kept apart: choosing 2D on the tablet yesterday must not make 3D Cinema open in 2D.
  */
 internal object FilmVersionPicks {
     private val picks = mutableStateMapOf<String, String>()
-    private fun key(item: VideoWithMetadata) =
-        com.sole.cinevault.profiles.ProfileStore.activeProfileId() + "|" + item.tmdbId
-    fun get(item: VideoWithMetadata): String? = picks[key(item)]
-    fun pick(item: VideoWithMetadata, path: String) { picks[key(item)] = path }
+    internal fun key(profile: String, tmdbId: Int?, origin: FilmOrigin) =
+        "$profile|$tmdbId|" + if (origin == FilmOrigin.CINEMA_3D) "3d" else "film"
+    private fun key(item: VideoWithMetadata, origin: FilmOrigin) =
+        key(com.sole.cinevault.profiles.ProfileStore.activeProfileId(), item.tmdbId, origin)
+    fun get(item: VideoWithMetadata, origin: FilmOrigin): String? = picks[key(item, origin)]
+    fun pick(item: VideoWithMetadata, origin: FilmOrigin, path: String) { picks[key(item, origin)] = path }
 }
 
 internal fun filmVersions(context: Context, item: VideoWithMetadata, library: List<VideoWithMetadata>): List<FilmVersion> {
@@ -84,7 +87,7 @@ internal fun startVersion(
     context: Context, item: VideoWithMetadata, versions: List<FilmVersion>, origin: FilmOrigin, hardware3d: Boolean
 ): FilmVersion = initialVersion(
     versions, item.video.path, origin, hardware3d = hardware3d,
-    picked = if (origin == FilmOrigin.EXACT_FILE) null else FilmVersionPicks.get(item),
+    picked = if (origin == FilmOrigin.EXACT_FILE) null else FilmVersionPicks.get(item, origin),
     mainChoices = loadMainCopyChoices(context),
     inProgress = PlaybackProgressCache.positions.filterValues { it > 15_000L }.keys.toSet()
 )
