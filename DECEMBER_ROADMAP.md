@@ -537,3 +537,18 @@ Source for R-items: the b9→b10 master assignment's B10-09 summary (the full in
 
 Coverage levels: all new tests are **JVM unit tests run by CI** (`./gradlew test`). The shader test checks the sampling math, not the GPU. Instrumented tests compile in CI but are not run (no emulator). Everything optical, audio timing and Halo feel is **physical-only** (b10 checklist).
 
+## b10 physical review → b11 stabilization · 25 December (PR 179)
+
+Baseline b10 = 3371448 (owner: 100 pass / 9 fail / 10 skipped / 3 pending of 122; skipped and pending are not passes). Evidence: traces T1 (173451), T2 (181101), T3 (181409) and screenshots 1000247554, 7565–7574, kept private and outside the repository.
+
+| Item | Evidence | Cause (proof level) | Change | Status |
+|---|---|---|---|---|
+| B11-01 details flicker | T1 36–73: one remove/add per hardware switch, new presentation at the right size, no loop | Fresh glasses copy published its default Home before following the tablet (`MainActivity` route effects): **proven** by a test over real route rules and session state (b10 behaviour loses the film page in some orders). The sustained flicker itself: **not proven** | Glasses copy adopts the session page on first publish (`shouldAdoptSessionRoute`). Diagnostics: route publish/follow/adopt (hashed), churn alarm, host configuration changes, window focus, tablet display mode/refresh | Route retention CI PASS; **flicker OPEN** |
+| B11-02 Promare stall | T2 2759–2795: buffered frozen 111540 ms for 32 s, no error, ended by disposal | Loader made no progress; DefaultLoadControl byte cap ruled out on Pad 7 budget; blocked read vs idle reader **unknown** | `PlaybackIo` bytes (playback vs seek indexer) and longest waiting read; loading flag; Media3 load errors (type only); seek-index use; 5 s samples. One automatic same-player re-prepare at the same spot after 15 s without progress, then pause with a Retry / Back panel; cancelled by pause, seek, progress, close or new title | Recovery CI PASS; **cause OPEN** |
+| B11-03 exit in 3D | owner fail | Since Android 12, Back on a root launcher activity backgrounds instead of finishing, so the b10 `onStop` reminder never ran: **confirmed** (MainActivity is the launcher root, targetSdk 36) | Pre-exit panel while the glasses report 3D: steps, Cancel, Exit anyway (finishes the activity). Clears itself if the glasses go 2D. Late toast removed | CI PASS, physical pending |
+| B11-04 Picture Auto | T2: 12 cache hits, 8 inconclusive replayed | Weak results cached forever; early lookup before the format was known: **proven in source** | Weak/inconclusive expire after 3 days; Look Again bypasses both cache reads; analysis waits for the real format; raw pixel status labelled experimental, fresh/remembered, two lines | CI PASS; **classifier upgrade OPEN** (no lawful corpus) |
+| B11-05 regression | T3 82–93 one write error, one retry | Existing bounded repair works | Tests only: per-owner audio repair, Capture with Subtitle Master, delete dialog, Sub Deck anchor | CI PASS (device tests compiled, not run) |
+| B11-06 Subtitle Master jump | owner observation | Anchored window was bottom-aligned from its own height, so each tab of a different height moved the top, with a 250 ms slide: **proven in source** | Top edge locked while anchored (moves up only when needed), no replayed slide; Sub Deck only; unused anchor parameters removed | CI PASS, physical pending |
+| B11-09 panel | — | — | Reusable `CineExperiencePanel` used by B11-02 and B11-03 | Foundation only |
+| B11-07 / B11-08 / Phase C/E | — | — | Not started: recommended for b12 | Deferred |
+

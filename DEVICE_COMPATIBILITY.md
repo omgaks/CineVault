@@ -58,3 +58,6 @@ Android low-RAM status, up to 2 GiB RAM or a heap class up to 128 MiB selects sm
 - **HDR in glasses 3D:** HDR10, HLG and Dolby Vision are not copied to both eyes. Playback pauses with a notice. Live HDR→SDR tone-mapping is not enabled on any device until verified.
 - **Actual audio device:** the pill reads Android's media routing (Android 13+). On older versions it falls back to the selected route name, which may not be where sound plays.
 - **Halo long-press:** the Halo pointer drifts while held, so hold gestures are unreliable in the glasses; tap equivalents are provided where removal needs it.
+- **Back on Home (Android 12+):** a root launcher activity is backgrounded, not finished, by Back. CineVault's 3D exit prompt is the only point where it explicitly finishes; task swipe and force stop run no app code, so no prompt can appear there.
+- **Mirror prompt on hardware mode change (Xiaomi Pad 7):** Android asks to mirror the display after each RayNeo 2D↔3D switch. CineVault does not answer, suppress or imitate it.
+
