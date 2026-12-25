@@ -544,11 +544,46 @@ Baseline b10 = 3371448 (owner: 100 pass / 9 fail / 10 skipped / 3 pending of 122
 | Item | Evidence | Cause (proof level) | Change | Status |
 |---|---|---|---|---|
 | B11-01 details flicker | T1 36–73: one remove/add per hardware switch, new presentation at the right size, no loop | Fresh glasses copy published its default Home before following the tablet (`MainActivity` route effects): **proven** by a test over real route rules and session state (b10 behaviour loses the film page in some orders). The sustained flicker itself: **not proven** | Glasses copy adopts the session page on first publish (`shouldAdoptSessionRoute`). Diagnostics: route publish/follow/adopt (hashed), churn alarm, host configuration changes, window focus, tablet display mode/refresh | Route retention CI PASS; **flicker OPEN** |
-| B11-02 Promare stall | T2 2759–2795: buffered frozen 111540 ms for 32 s, no error, ended by disposal | Loader made no progress; DefaultLoadControl byte cap ruled out on Pad 7 budget; blocked read vs idle reader **unknown** | `PlaybackIo` bytes (playback vs seek indexer) and longest waiting read; loading flag; Media3 load errors (type only); seek-index use; 5 s samples. One automatic same-player re-prepare at the same spot after 15 s without progress, then pause with a Retry / Back panel; cancelled by pause, seek, progress, close or new title | Recovery CI PASS; **cause OPEN** |
+| B11-02 Promare stall | T2 2759–2795: buffered frozen 111540 ms for 32 s, no error, ended by disposal | Loader made no progress; DefaultLoadControl byte cap ruled out on Pad 7 budget; blocked read vs idle reader **unknown** | `PlaybackIo` bytes (playback vs seek indexer) and longest waiting read; loading flag; Media3 load errors (type only); seek-index use; 5 s samples. Rolling no-progress timer (restarts at the last playback or buffer advance). One automatic same-player re-prepare at the same spot after 15 s without progress; the retry gets its own 15 s window, then pause with a Retry / Back panel. One automatic retry per spot per film. Cancelled by pause, seek, remote playback, a replaced player owner, close or new title | Recovery CI PASS; **cause OPEN** |
 | B11-03 exit in 3D | owner fail | Since Android 12, Back on a root launcher activity backgrounds instead of finishing, so the b10 `onStop` reminder never ran: **confirmed** (MainActivity is the launcher root, targetSdk 36) | Pre-exit panel while the glasses report 3D: steps, Cancel, Exit anyway (finishes the activity). Clears itself if the glasses go 2D. Late toast removed | CI PASS, physical pending |
 | B11-04 Picture Auto | T2: 12 cache hits, 8 inconclusive replayed | Weak results cached forever; early lookup before the format was known: **proven in source** | Weak/inconclusive expire after 3 days; Look Again bypasses both cache reads; analysis waits for the real format; raw pixel status labelled experimental, fresh/remembered, two lines | CI PASS; **classifier upgrade OPEN** (no lawful corpus) |
 | B11-05 regression | T3 82–93 one write error, one retry | Existing bounded repair works | Tests only: per-owner audio repair, Capture with Subtitle Master, delete dialog, Sub Deck anchor | CI PASS (device tests compiled, not run) |
 | B11-06 Subtitle Master jump | owner observation | Anchored window was bottom-aligned from its own height, so each tab of a different height moved the top, with a 250 ms slide: **proven in source** | Top edge locked while anchored (moves up only when needed), no replayed slide; Sub Deck only; unused anchor parameters removed | CI PASS, physical pending |
 | B11-09 panel | — | — | Reusable `CineExperiencePanel` used by B11-02 and B11-03 | Foundation only |
-| B11-07 / B11-08 / Phase C/E | — | — | Not started: recommended for b12 | Deferred |
+| B11-07 / B11-08 / Phase C/E | — | — | Moved to b12 (owner accepted 25 Dec); requirements below | Deferred, not cancelled |
 
+## b12 requirements register · deferred from b11 (owner accepted 25 Dec)
+
+These were approved in the b11 assignment and deferred so b11 stays a stabilization build. They are deferred, not cancelled. The approved requirements are kept here in full. Audit the live code before starting each one. The architecture rules still apply: one CineVault, one authoritative ExoPlayer and playback session, one grouped poster per movie, one consistent interface, no RayNeo hardware commands, no parallel decoder, no unnecessary dependencies, no broad rewrite. Foundation already landed in b11: `CineExperiencePanel` (B11-02 recovery, B11-03 exit).
+
+### B12-01 · Seamless guided hardware mode transitions (from B11-01 / Phase C)
+- When the glasses physically switch between hardware 2D and 3D: preserve the existing session; keep the selected movie or current library screen; preserve playback position, tracks, subtitles and FX; keep the tablet interface stable; avoid unnecessary navigation and activity recreation.
+- Reattach the Presentation when Android reports a valid external display; validate display geometry before rendering; restore the right 2D or per-eye 3D interface.
+- Optional illustrated preparation message before a switch. Direct physical switching must also work without the preparation button.
+- Respect Android's mirror-display permission request. Never bypass, auto-accept, impersonate or imitate it.
+- A brief hardware blackout may be unavoidable; persistent tablet flicker is not. The B11-01 flicker finding stays OPEN until confirmed on the device.
+- Illustrated transition, compatibility and recovery dialogs. Never report a successful switch unless it is known.
+
+### B12-02 · Dedicated 3D Cinema category and first library tile (B11-07)
+- A 3D Movies category alongside Movies, Shows and Folders. A premium 3D Cinema tile first in the Movies library whenever native 3D movies exist. Both open the same virtual collection.
+- Show the real number of native 3D titles, existing posters and metadata, each grouped movie once. Include movies with at least one identified native stereo version.
+- Browsable with or without glasses; search and sorting; filters for recognized formats (Half-SBS, Full-SBS, Top-and-Bottom) where supported. Opening from the collection prioritizes the native 3D version. Updates automatically after library changes.
+- Never duplicate or move files. Use existing metadata, validated filename detection and user-confirmed stereo information. Never classify 2D as native 3D because the glasses are in hardware 3D, and never treat every wide video as SBS. Manual stereo-format correction where needed. No expensive full-library decoding; reuse the existing library indexing.
+
+### B12-03 · Grouped movie version selector (B11-08)
+- Keep one poster per movie, with every distinct version individually accessible and playable (example: Into the Spider-Verse 1080p 2D, 1080p Half-SBS 3D, 4K HDR 2D) through a premium version selector.
+- Show verified details where available: 2D or native 3D, stereo packing, resolution, video codec, HDR / Dolby Vision, audio format, file size, availability.
+- Recommend by viewing environment: tablet → 2D; glasses hardware 2D → 2D; glasses hardware 3D → native 3D; 3D Cinema collection → native 3D first. Never override the user's explicit choice.
+- One version only: keep the current simple Play. Native 3D chosen in hardware 2D: use the safe illustrated switch-preparation flow (B12-01).
+- Preserve source identity, permissions, history, preferences and metadata. Removing a 3D source updates the collection without removing an available 2D version. Removing a library folder never deletes original files.
+- If a database migration is required, implement and test it without loss of existing user data.
+
+### B12-04 · Version-specific resume behaviour (B11-08)
+- Keep a resume position per version. Never blindly transfer timestamps between different cuts or editions.
+- Continue Watching, history and watched state stay correct per movie and per version; migration of existing resume data is tested on disposable fixtures first.
+
+### B12-05 · Expanded premium illustrated experience dialogs (B11-09 / Phase E)
+- Progressively replace important plain-text messages with one reusable CineVault component (extend `CineExperiencePanel`, no separate implementations): metallic panels and borders, existing amber, cyan and purple accents, meaningful icons, clear type, restrained motion, concise steps, relevant actions.
+- Initial uses: glasses connected; hardware 2D/3D transition; physical switching instructions; display reconnection; return-to-2D exit (done in b11); Dolby Vision compatibility warnings; buffering and recovery (done in b11); capture saved or unavailable; folder removal; subtitle confirmations.
+- Compact notifications for minor events, interactive dialogs for important decisions. No unnecessary interruptions, excessive effects or clutter.
+- Preserve per-eye rendering in hardware 3D, Halo and touch, accessibility and readable text, modal focus and input routing, phone and tablet layouts, reduced motion and performance budgets. Never report success (switch, recovery, file saved) unless known. Never imitate Android system permission dialogs.
