@@ -23,7 +23,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-03 version selector | AUDITED | — | extend `planDuplicateFold` (LocalVideoLibraryScreen.kt ~509) and `sameFilmGroups` (library/Duplicatedetector.kt ~120); versions keyed by file path |
 | B12-04 per-version resume | AUDITED | — | resume is already per file path (`library/PlaybackMemory.kt`); prove with tests, no migration |
 | B12-05 illustrated dialogs | IN_PROGRESS | 2285574, ad3253e (panel + two uses) | convert DV guard, capture result, folder removal, subtitle delete |
-| B12-17 Media Information Studio | NOT_STARTED | — | Media3 `MetadataRetriever`/track formats first; FFmpeg only if already bundled; batch job off main |
+| B12-17 Media Information Studio | AUDITED | — | Media3 1.9.0 moved inspection (MetadataRetriever, duration, formats) into the new `media3-inspector` module, which is not yet a dependency. Adding it is an Apache-2.0 Media3 module at the same version, but it is still a new dependency, so it needs owner sign-off and a dependency-verification update. Fallback with no new dependency: Android `MediaExtractor`/`MediaMetadataRetriever` plus the existing Jellyfin FFmpeg decoder (decode only, not probing). Batch job off main, paused while playback or capture is active |
 | B12-18 media database + exports | NOT_STARTED | — | one per-file record (Room or prefs per existing pattern), TXT/JSON/CSV to Downloads/CineVault/MediaInfo via MediaStore like TraceExport |
 | B12-19 StereoVision research | NOT_STARTED | — | see PRISM-07 |
 
@@ -35,7 +35,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
 | PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
 | PRISM-04 Fusion planner | NOT_STARTED | pure recipe planner over `PicturePipelineProfile` (PicturePipeline.kt); no-op identity test first |
-| PRISM-05 engines | IN_PROGRESS | sharpening: Film CAS bounded to local range; Anime enlargement sharpens once after the resample (CI harness `picture/prism/SharpenStackHarnessTest`). Device A/B pending. Next: grain hash (F5), luma weights (F3) |
+| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620) | sharpening: Film CAS bounded to local range; Anime enlargement sharpens once after the resample (CI harness `picture/prism/SharpenStackHarnessTest`). Device A/B pending. Next: grain hash (F5), luma weights (F3) |
 | PRISM-06 presets | NOT_STARTED | — |
 | PRISM-07 StereoVision | NOT_STARTED | — |
 | PRISM-08 Continuum/Neural | NOT_STARTED | research only until on-device budget is measured |
