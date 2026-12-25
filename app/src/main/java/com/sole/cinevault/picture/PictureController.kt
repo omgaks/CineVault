@@ -796,13 +796,17 @@ class PictureEnhanceController(
                 lockedReason != null -> lockedReason
                 format == null -> null
                 PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.HDR_PASSTHROUGH ->
-                    "HDR or unknown colour transfer — original playback protected"
+                    protectedPlaybackReason(format)
                 format.height > 1440 || format.width > 2560 -> "Enhancement unavailable at this resolution"
                 else -> null
             }
             val next: PictureAvailability =
                 if (reason == null) PictureAvailability.Available else PictureAvailability.Unavailable(reason)
-            if (next != availability) availability = next
+            if (next != availability) {
+                availability = next
+                // B12-12: which guard made Picture unavailable, in fixed words only.
+                com.sole.cinevault.glasses.GlassesTrace.event("picture availability " + availabilityTraceLabel(reason))
+            }
         }
         // Detach only for a real HDR signal. An untagged file keeps its colour-neutral eye
         // stage (enhancement is already off for it), avoiding a restart and a black picture.
@@ -1004,4 +1008,27 @@ internal fun requestedStatusLine(requested: Boolean, unavailableReason: String?)
     unavailableReason == null -> "Off"
     requested -> "Requested · not active" + unavailableReason.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     else -> "Not available"
+}
+
+/**
+ * B12-12: the guard is unchanged (fail closed), but the reason now says which case it is. An
+ * untagged HEVC/MKV whose bit depth is not reported cannot be proven SDR, which is different from
+ * a real HDR or Dolby Vision signal.
+ */
+internal fun protectedPlaybackReason(format: androidx.media3.common.Format): String {
+    val colour = format.colorInfo
+    val hdr = format.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION ||
+        colour?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_ST2084 ||
+        colour?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_HLG ||
+        colour?.hdrStaticInfo != null
+    return if (hdr) "HDR source — original playback protected"
+    else "Colour format not identified (bit depth not reported) — original playback protected"
+}
+
+internal fun availabilityTraceLabel(reason: String?): String = when {
+    reason == null -> "available"
+    reason.startsWith("HDR source") -> "unavailable reason=hdr"
+    reason.startsWith("Colour format not identified") -> "unavailable reason=unknown-colour"
+    reason.contains("resolution") -> "unavailable reason=resolution"
+    else -> "unavailable reason=locked"
 }
