@@ -20,6 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.core.content.FileProvider
 import com.sole.cinevault.profiles.ParentalPolicy
 import com.sole.cinevault.ui.theme.*
@@ -93,97 +97,47 @@ internal fun CapturePanel(connected: Boolean) {
                     if (state.active != null || state.tracing) Text(state.indicator, color = Color(0xFFFF8080))
                 }
                 Text(section, style = MaterialTheme.typography.headlineMedium)
-                if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray)
-                if (!state.tracing) LatestTraceActions(state)
-                if (state.active == CaptureKind.Clip) {
-                    FlowRow {
-                        CaptureAction(if (state.paused) "Resume video" else "Pause video", false) { state.paused = !state.paused }
-                        CaptureAction("Stop video", false) { state.stop("user") }
-                    }
-                }
-                if (state.tracing) {
-                    FlowRow {
-                        CaptureAction(if (state.tracePaused) "Resume trace" else "Pause trace", false) { state.tracePaused = !state.tracePaused }
-                        CaptureAction("Stop trace", false) { state.stopTrace("user") }
-                    }
-                }
+                // B12-15: one reserved status line; it never pushes the tiles around.
+                Text(state.status.ifBlank { " " }, color = Color.LightGray, maxLines = 2,
+                    modifier = Modifier.heightIn(min = 40.dp))
                 key(section, directory) {
                     Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (section) {
                             "Gallery" -> Gallery()
                             "History" -> History(directory)
+                            "Settings" -> CaptureSettings(state, directory, connected, ready, sizes, selected, { selected = it }, logs, { logs = it })
                             else -> {
-                                Text(if (state.view == CaptureView.FULL) "Glasses window as shown · Silent video · Up to 90 seconds and 30 fps"
-                                    else "External movie surface only · Silent video · Up to 90 seconds and 30 fps")
-                                if (Build.VERSION.SDK_INT >= 26) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CaptureAction("Clean movie", state.view == CaptureView.CLEAN) { state.view = CaptureView.CLEAN }
-                                    CaptureAction("Full experience", state.view == CaptureView.FULL) { state.view = CaptureView.FULL }
-                                    if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
-                                        StereoView.entries.forEach { option ->
-                                            CaptureAction(when (option) {
-                                                StereoView.PACKED -> "Packed 3D"
-                                                StereoView.LEFT -> "Left eye"
-                                                StereoView.RIGHT -> "Right eye"
-                                            }, state.view == CaptureView.FULL && state.eye == option) {
-                                                // Picking an eye switches to Full experience, the view that can crop one.
-                                                state.view = CaptureView.FULL
-                                                state.eye = option
-                                            }
-                                        }
-                                    }
-                                }
-                                if (state.view == CaptureView.FULL) Text("Full experience keeps controls, Studios, Halo, subtitles and notices exactly as shown. " +
-                                    "It records the digital frame CineVault sends to the glasses, not what the glasses' optics show. " +
-                                    "Protected or HDR films stay black.")
+                                Text(captureModeLine(state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26, state.eye,
+                                    com.sole.cinevault.glasses.display.GlassesDisplay3d.active), color = Color.LightGray)
                                 val free = state.active == null
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), free && ready) {
+                                // B12-15: three fixed tiles; recording controls live inside their own tile.
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), free && ready,
+                                        note = if (state.active == CaptureKind.Clip) "Unavailable while video records" else null) {
                                         state.start(context, CaptureKind.Frame, logs = logs)
                                     }
-                                    StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366), free && ready && selected != null) {
+                                    val clip = state.active == CaptureKind.Clip
+                                    StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366),
+                                        clip || (free && ready && selected != null),
+                                        live = if (clip) RecordingTile(captureClock(state.seconds), state.paused, red = true,
+                                            onPause = { state.paused = !state.paused }, onStop = { state.stop("user") }) else null) {
                                         state.start(context, CaptureKind.Clip, selected, logs)
                                     }
-                                    StudioTile(if (state.tracing) "Stop Trace" else "Record Trace", Icons.Outlined.CenterFocusStrong,
-                                        Color.White, state.tracing || connected) {
-                                        if (state.tracing) state.stopTrace("user") else state.start(context, CaptureKind.Trace)
+                                    StudioTile("Record Trace", Icons.Outlined.CenterFocusStrong, Color(0xFF9FE7F5),
+                                        state.tracing || connected,
+                                        live = if (state.tracing) RecordingTile(captureClock(state.traceSeconds), state.tracePaused, red = false,
+                                            onPause = { state.tracePaused = !state.tracePaused }, onStop = { state.stopTrace("user") }) else null) {
+                                        state.start(context, CaptureKind.Trace)
                                     }
-                                    StudioTile("History", Icons.Outlined.History, Color(0xFFD4A1FF), true) { section = "History" }
                                 }
-                                OutlinedButton(onClick = { section = "Gallery" }, modifier = Modifier.heightIn(min = 62.dp)) {
-                                    Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.White)
-                                    Text("  Gallery   ·   Saved images, videos and traces", color = Color.White)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                                    CaptureAction("Gallery", false) { section = "Gallery" }
+                                    CaptureAction("History", false) { section = "History" }
+                                    CaptureAction("Settings", false) { section = "Settings" }
                                 }
-                                Text("Private Gallery and History · always saved")
-                                if (Build.VERSION.SDK_INT >= 29 && !ParentalPolicy.isKids) {
-                                    val settings = remember(directory) { gallerySettings(context) }
-                                    var enabled by remember(directory) { mutableStateOf(settings.getBoolean("auto", true)) }
-                                    CaptureAction("Auto-save to device Gallery", enabled) {
-                                        enabled = !enabled
-                                        settings.edit().putBoolean("auto", enabled).apply()
-                                    }
-                                    Text(if (enabled) "Eligible photos and videos are also visible outside CineVault."
-                                        else "Device Gallery off · traces stay private")
-                                    val traceSettings = remember(directory) { traceDownloadsSettings(context) }
-                                    var traceAuto by remember(directory) { mutableStateOf(traceDownloadsEnabled(context)) }
-                                    CaptureAction("Auto-save traces to Downloads", traceAuto) {
-                                        traceAuto = !traceAuto
-                                        traceSettings.edit().putBoolean("auto", traceAuto).apply()
-                                    }
-                                    Text(if (traceAuto) "Stopped traces are also saved as text in Downloads/CineVault/Traces."
-                                        else "Traces stay private in History")
-                                }
-                                if (free && ready) {
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (!state.tracing) CaptureAction("Attach trace", logs) { logs = !logs }
-                                        sizes.forEach { size ->
-                                            CaptureAction("${size.width} × ${size.height}", selected == size) { selected = size }
-                                        }
-                                    }
-                                    if (selected == null) Text("No compatible hardware AVC recording size detected.")
-                                } else if (free) Text("Start an eligible local SDR movie for frame capture. Protected output is excluded.")
-                                Text("Trace can start before playback, includes the events just before Start and keeps running through minimize and reconnect until Stop (up to 20 minutes). Screenshots and video can be taken while it runs; each is noted in the trace by file name. Video excludes Halo and menus. Packed output keeps both eyes. Video stops on display loss or backgrounding.")
+                                if (!free || !ready) Text(if (free) "Start an eligible local SDR movie for screenshots and video. Protected output is excluded."
+                                    else " ", color = Color.LightGray)
                             }
                         }
                     }
@@ -193,19 +147,119 @@ internal fun CapturePanel(connected: Boolean) {
     }
 }
 
+/** B12-15: what an active Video or Trace tile shows inside itself. */
+internal class RecordingTile(val clock: String, val paused: Boolean, val red: Boolean,
+                             val onPause: () -> Unit, val onStop: () -> Unit)
+
+internal fun captureClock(seconds: Int): String = "%02d:%02d".format(seconds.coerceAtLeast(0) / 60, seconds.coerceAtLeast(0) % 60)
+
+/** Truthful one-line summary of the selected capture mode (B12-15 copy audit). */
+internal fun captureModeLine(full: Boolean, eye: StereoView, stereo: Boolean): String {
+    val mode = if (full) "Full Experience · controls, Studios, Halo, subtitles and notices as sent to the glasses"
+        else "Clean Movie · film surface only"
+    val eyes = if (!stereo) "" else " · " + when (eye) {
+        StereoView.PACKED -> "both eyes"; StereoView.LEFT -> "left eye"; StereoView.RIGHT -> "right eye"
+    }
+    return mode + eyes
+}
+
 @Composable
-private fun StudioTile(label: String, icon: ImageVector, tint: Color, available: Boolean, action: () -> Unit) {
+private fun StudioTile(label: String, icon: ImageVector, tint: Color, available: Boolean,
+                       note: String? = null, live: RecordingTile? = null, action: () -> Unit) {
     val accent = if (available) tint else Color.Gray
-    Surface(onClick = action, enabled = available, modifier = Modifier.width(198.dp).heightIn(min = 138.dp),
+    // Fixed size in every state: starting, recording, paused, saved or failed never moves it.
+    Surface(onClick = action, enabled = available && live == null, modifier = Modifier.width(198.dp).height(150.dp),
         color = Color.Transparent, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, accent)) {
         Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xff353537), Color(0xff080809), accent.copy(alpha = .17f))))
-            .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, null, Modifier.size(42.dp), tint = accent)
-            Spacer(Modifier.height(10.dp))
-            Text(label, color = if (available) Color.White else Color.LightGray, style = MaterialTheme.typography.titleMedium)
+            .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (live == null) {
+                Icon(icon, null, Modifier.size(40.dp), tint = accent)
+                Spacer(Modifier.height(8.dp))
+                Text(label, color = if (available) Color.White else Color.LightGray, style = MaterialTheme.typography.titleMedium)
+                Text(note ?: " ", color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+            } else {
+                val dot = if (live.red) Color(0xFFFF4D5E) else Color(0xFF9FE7F5)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (live.red) "●" else "◆", color = dot.copy(alpha = if (live.paused) .45f else 1f))
+                    Text((if (live.red) " REC " else " TRACE ") + live.clock + if (live.paused) " · paused" else "",
+                        color = Color.White, style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = live.onPause, contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text(if (live.paused) "Resume" else "Pause", color = Color.White) }
+                    OutlinedButton(onClick = live.onStop, contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop", color = Color.White) }
+                }
+            }
         }
     }
 }
+
+/**
+ * B12-15: infrequent options moved off the main face: capture mode and eye, saving, trace export,
+ * resolution, attach trace, the latest trace actions and the help text. Nothing removed.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CaptureSettings(state: GlassesCapture, directory: File, connected: Boolean, ready: Boolean,
+                            sizes: List<FrameSize>, selected: FrameSize?, onSize: (FrameSize) -> Unit,
+                            logs: Boolean, onLogs: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val idle = state.active == null
+    if (Build.VERSION.SDK_INT >= 26) {
+        Text("Capture mode" + if (!idle) " · locked while recording" else "")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CaptureAction("Full Experience", state.view == CaptureView.FULL) { if (idle) state.view = CaptureView.FULL }
+            CaptureAction("Clean Movie", state.view == CaptureView.CLEAN) { if (idle) state.view = CaptureView.CLEAN }
+            if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active) StereoView.entries.forEach { option ->
+                CaptureAction(when (option) {
+                    StereoView.PACKED -> "Packed 3D"; StereoView.LEFT -> "Left eye"; StereoView.RIGHT -> "Right eye"
+                }, state.view == CaptureView.FULL && state.eye == option) {
+                    // Picking an eye switches to Full Experience, the view that can crop one.
+                    if (idle) { state.view = CaptureView.FULL; state.eye = option }
+                }
+            }
+        }
+    }
+    Text("Private Gallery and History · always saved")
+    if (Build.VERSION.SDK_INT >= 29 && !ParentalPolicy.isKids) {
+        val settings = remember(directory) { gallerySettings(context) }
+        var enabled by remember(directory) { mutableStateOf(settings.getBoolean("auto", true)) }
+        CaptureAction("Auto-save to device Gallery", enabled) {
+            enabled = !enabled
+            settings.edit().putBoolean("auto", enabled).apply()
+        }
+        Text(if (enabled) "Eligible photos and videos are also visible outside CineVault."
+            else "Device Gallery off · traces stay private")
+        val traceSettings = remember(directory) { traceDownloadsSettings(context) }
+        var traceAuto by remember(directory) { mutableStateOf(traceDownloadsEnabled(context)) }
+        CaptureAction("Auto-save traces to Downloads", traceAuto) {
+            traceAuto = !traceAuto
+            traceSettings.edit().putBoolean("auto", traceAuto).apply()
+        }
+        Text(if (traceAuto) "Stopped traces are also saved as text in Downloads/CineVault/Traces."
+            else "Traces stay private in History")
+    }
+    if (!state.tracing) LatestTraceActions(state)
+    if (idle && ready) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!state.tracing) CaptureAction("Attach trace", logs) { onLogs(!logs) }
+            sizes.forEach { size -> CaptureAction("${size.width} × ${size.height}", selected == size) { onSize(size) } }
+        }
+        if (selected == null) Text("No compatible hardware AVC recording size detected.")
+    }
+    Text(CAPTURE_HELP)
+}
+
+/** B12-15 copy audit: matches the source (both kinds use the Full Experience compositor). */
+internal const val CAPTURE_HELP = "Full Experience screenshots and video include controls, Studios, Halo, subtitles and notices " +
+    "exactly as CineVault sends them to the glasses (the digital frame, not what the optics show). Clean Movie keeps the " +
+    "film surface only. Protected or HDR films stay black. Video is silent, up to 90 seconds at up to 30 fps, and stops on " +
+    "display loss or backgrounding. A trace can start before playback, includes the events just before Start, keeps running " +
+    "through minimize and reconnect until Stop (up to 20 minutes) and runs alongside screenshots and video; each capture is " +
+    "noted in it by file name. A screenshot cannot be taken while video records. Closing Capture Studio stops nothing."
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

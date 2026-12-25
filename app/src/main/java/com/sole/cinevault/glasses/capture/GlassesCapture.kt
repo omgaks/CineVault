@@ -147,6 +147,9 @@ internal object GlassesCapture {
         get() = showing
         set(value) {
             if (value) opening++
+            // B12-15: each new opening starts in Full Experience when idle; an active recording
+            // keeps the mode it started with.
+            if (value && !showing && active == null && Build.VERSION.SDK_INT >= 26) view = CaptureView.FULL
             showing = value
         }
     var active by mutableStateOf<CaptureKind?>(null)
