@@ -31,11 +31,11 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 
 | ID | Status | Next exact action |
 |---|---|---|
-| PRISM-01 Content Intelligence | NOT_STARTED | depends on B12-18 record |
+| PRISM-01 Content Intelligence | IN_PROGRESS | Already in place before PRISM: `PictureContentDetector`, `PictureClassificationCombiner`, `PictureSourceQualityProfiler`. Added: bit depth from the codec string when the colour header is silent (Main 10), and the B12-18 record for files that aren't playing. Anything further needs the owner's PRISM package |
 | PRISM-02 Picture renderer audit | AUDITED (first pass, below) | timing/thermal inventory needs a device; finish manual-slider-to-uniform map |
 | PRISM-03 research + harness | IN_PROGRESS (first host harness) | JVM port of the shader maths for synthetic fixtures (identity, ramps, edges, grain, packed per-eye ramps) |
-| PRISM-04 Fusion planner | NOT_STARTED | pure recipe planner over `PicturePipelineProfile` (PicturePipeline.kt); no-op identity test first |
-| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 in this commit) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
+| PRISM-04 Fusion planner | IMPLEMENTED_UNVERIFIED | `PictureFusionPlanner` decides passes, eye stage, enlargement and the single-sharpener rule; `PictureController.installPipeline` installs exactly its answer. Output is unchanged by design: 5,472 combinations match the old branches (`PictureFusionPlannerTest`). Every stage carries a reason, and one trace line per install names passes and stages. Removed the unused `PicturePipelineProfile`, `PictureStageSpec`, `PictureStageCapability` and `PicturePipelineProfiles` |
+| PRISM-05 engines | IN_PROGRESS (sharpening CI_PASS 2a64620; F3 and F5 CI_PASS bf14db4 for tests and lint) | The shipped GLSL was compiled as GLSL ES 1.00 (ANGLE/SwiftShader): all shaders link, and noise pixels match the Kotlin port within 8e-6 over 392,000 pixels. Device A/B pending: grain on a dark flat scene, red and blue line art with Anime enlargement |
 | PRISM-06 presets | NOT_STARTED | — |
 | PRISM-07 StereoVision | NOT_STARTED | — |
 | PRISM-08 Continuum/Neural | NOT_STARTED | research only until on-device budget is measured |

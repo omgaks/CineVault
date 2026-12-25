@@ -890,6 +890,25 @@ class PictureEnhanceController(
         }
     }
 
+    private fun fusionSource(): PictureFusionPlanner.Source? = player.videoFormat?.let { format ->
+        PictureFusionPlanner.Source(format.width, format.height,
+            verifiedSdr = PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT,
+            eyeSafe = PictureHdrRouting.eyeCopySafe(format))
+    }
+
+    private fun fusionInput() = PictureFusionPlanner.Input(
+        active = isActive, content = resolvedContent(),
+        heavyAnimeEligible = effectiveClassification.heavyAnimeEligible, source = fusionSource(),
+        outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight,
+        eye = when {
+            !monoEyeRequested -> PictureEyeRequest.NONE
+            nativeSbsRequested -> PictureEyeRequest.SIDE_BY_SIDE
+            topBottomRequested -> PictureEyeRequest.TOP_BOTTOM
+            else -> PictureEyeRequest.COPY
+        },
+        load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
+    )
+
     /**
      * The one and only change to the Media3 effect list. [restart] is needed when the player
      * is already prepared, because the renderer builds its effect pipeline when it is enabled.
@@ -900,53 +919,31 @@ class PictureEnhanceController(
             val needsRestart = restart && player.playbackState != Player.STATE_IDLE
             val resumeAt = player.currentPosition.coerceAtLeast(0L)
             val resumePlaying = player.playWhenReady
-            // Keep the existing enhancement as the first pass. Upscaling is allowed only
-            // for confirmed SDR anime with a verified 4K output capability.
-            val format = player.videoFormat
-            // Heavy anime stages need real evidence (or your manual choice), never a guess.
-            val anime = effectiveClassification.heavyAnimeEligible
-            val hdr = format == null ||
-                PictureHdrRouting.decide(format).route != PictureHdrPolicy.Route.SDR_ENHANCEMENT
-            // Fail closed until the surface owner supplies actual pixel dimensions.
-            val plan = PictureAnime4kPolicy.plan(
-                PictureAnime4kPolicy.Input(
-                    animeSelected = anime && isActive && !monoEyeRequested,
-                    sourceWidth = format?.width ?: 0,
-                    sourceHeight = format?.height ?: 0,
-                    outputWidth = outputSurfaceWidth,
-                    outputHeight = outputSurfaceHeight,
-                    rendererSupportsOutputScaling = outputSurfaceWidth > 0 && outputSurfaceHeight > 0,
-                    hdrSource = hdr,
-                    // PRISM-02 F4: the measured load now reaches the upscale decision.
-                    thermalLimited = performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL,
-                    droppedFramePressure = badDropWindows > 0,
-                )
-            )
-            // A verified-SDR glasses chain keeps the enhancement pass even while Picture is off:
-            // it then copies pixels unchanged, so toggling never stops and re-prepares the
-            // decoder (b8: ~650 ms gap and a resized flash on every toggle).
-            val sdr = format != null &&
-                PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
-            val effects = if (monoEyeRequested && !nativeSbsRequested && !sdr) {
-                emptyList()
-            } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
-                listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
-            } else {
-                listOf(effect)
-            }
-            live.sharpenAfterResample = effects.any { it is PictureAnime4kUpscaleEffect }
-            val eyeSafe = format != null && PictureHdrRouting.eyeCopySafe(format)
-            val mono = monoEyeRequested && eyeSafe && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
+            // PRISM-04: one planner decides the chain. Heavy anime stages need real evidence (or your
+            // manual choice); a verified-SDR glasses chain keeps the enhancement pass even while
+            // Picture is off, copying pixels unchanged, so toggling never restarts the decoder (b8).
+            val plan = PictureFusionPlanner.plan(fusionInput())
+            live.sharpenAfterResample = plan.sharpenAfterResample
             // SBS already has the correct geometry. Swap and enhance within the same
             // source-sized pass. The swap uniform changes without stopping the decoder.
-            player.setVideoEffects(if (mono && !nativeSbsRequested)
-                effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
-            enhancementInstalled = !mono || sdr
-            topBottomInstalled = mono && topBottomRequested
-            nativeSbsInstalled = mono && nativeSbsRequested
-            packedShapeInstalled = mono && nativeSbsRequested
-            monoEyeInstalled = mono
-            installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
+            player.setVideoEffects(plan.passes.map { pass ->
+                when (pass) {
+                    PicturePass.ENHANCE -> effect
+                    PicturePass.ENLARGE -> PictureAnime4kUpscaleEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
+                    PicturePass.EYE_COPY -> monoEyeEffect
+                    PicturePass.EYE_TOP_BOTTOM -> topBottomEffect
+                }
+            })
+            // Fixed words only: which passes and stages were chosen, never a name or path.
+            com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
+                "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")
+            val sdr = fusionSource()?.verifiedSdr == true
+            enhancementInstalled = !plan.eyeStage || sdr
+            topBottomInstalled = plan.eyeStage && topBottomRequested
+            nativeSbsInstalled = plan.eyeStage && nativeSbsRequested
+            packedShapeInstalled = plan.eyeStage && nativeSbsRequested
+            monoEyeInstalled = plan.eyeStage
+            installedUpscale = plan.enlarge.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
             installedAtMs = SystemClock.elapsedRealtime()
             badDropWindows = 0

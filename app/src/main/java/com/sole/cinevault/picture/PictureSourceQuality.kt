@@ -69,7 +69,9 @@ object PictureSourceQualityProfiler {
             quality = PictureSourceIntelligence.classifyQuality(resolution, bitrate),
             scalingNeed = PictureSourceIntelligence.classifyScalingNeed(resolution),
             codec = codecLabel(format.sampleMimeType),
-            bitDepth = format.colorInfo?.lumaBitdepth?.takeIf { it > 0 },
+            // PRISM-01: most HEVC files state their depth only in the codec string (Main 10).
+            bitDepth = format.colorInfo?.lumaBitdepth?.takeIf { it > 0 }
+                ?: com.sole.cinevault.parseVideoCodecDetails(format.sampleMimeType, format.codecs).inferredBitDepth,
             frameRate = format.frameRate.takeIf { it.isFinite() && it > 0f },
             hdr = !PictureHdrRouting.eyeCopySafe(format) ||
                 PictureHdrRouting.decide(format).hdrDetected,
