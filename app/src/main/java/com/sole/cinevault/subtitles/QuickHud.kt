@@ -154,6 +154,7 @@ fun QuickHud(
         initialOffset = initialOffset,
         containerSize = containerSize,
         modifier = modifier,
+        keepTopWhileResizing = true,
     ) { dragHandleModifier ->
         LumenGhostScope(ghost) {
             Box {
