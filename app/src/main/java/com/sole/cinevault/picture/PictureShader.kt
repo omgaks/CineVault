@@ -119,7 +119,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uMovieTextureCeiling",movie.textureCeiling)
             glProgram.setFloatUniform("uMovieFaceRecovery",movie.faceRecoveryScale)
 
-            glProgram.setFloatUniform("uSeed",((presentationTimeUs/1000L)%997L).toFloat()/997f)
+            glProgram.setFloatUniform("uFrame",PictureNoise.frameIndex(presentationTimeUs))
             glProgram.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
             live.frames++
@@ -141,7 +141,7 @@ uniform sampler2D uTexSampler;
 uniform vec2 uTexel;
 uniform float uLayout,uSwap;
 uniform vec4 uViewport;
-uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uSeed;
+uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uFrame;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
 uniform float uAnimeEnabled,uAnimeLine,uAnimeFlat,uAnimeHalo;
 uniform float uAnimeReconstruct,uAnimeDiagonal,uAnimeChromaGuard;
@@ -149,8 +149,7 @@ uniform float uMovieEnabled,uMovieDetail,uMovieTexture,uMovieGrainProtect;
 uniform float uMovieSkinProtect,uMovieHalo,uMovieChromaGuard,uMovieSharpenCeiling;
 uniform float uMovieStructureFloor,uMovieTextureCeiling,uMovieFaceRecovery;
 varying vec2 vTexSamplingCoord;
-float rand(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-float luma709(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+${PictureNoise.GLSL}float luma709(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
 vec2 chromaRG(vec3 c){float y=luma709(c);return vec2(c.r-y,c.b-y);}
 vec3 fromLumaChroma(float y,vec2 c){
   float r=y+c.x,b=y+c.y;
@@ -188,10 +187,12 @@ void main(){
  vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=eyeSample(uv).rgb;
  if(uAmount<=0.002){gl_FragColor=vec4(e0,1.0);return;} vec3 e=e0;
 
+ // One noise value per pixel of this eye, so both eyes of a 3D film get the same grain.
+ float noise=noise01(eyePixel);
+
  // P3 edge-aware gradient repair.
  if(uDeband>0.01){
-  vec2 seedXY=eyePixel+vec2(uSeed*61.0,uSeed*29.0);
-  float radiusPx=1.5+3.2*uDeband+0.8*(rand(seedXY)-0.5);
+  float radiusPx=1.5+3.2*uDeband+0.8*(noise-0.5);
   vec2 dx=vec2(radiusPx*uTexel.x,0.0),dy=vec2(0.0,radiusPx*uTexel.y);
   vec3 l=eyeSample(uv-dx).rgb,r=eyeSample(uv+dx).rgb;
   vec3 t=eyeSample(uv-dy).rgb,b=eyeSample(uv+dy).rgb;
@@ -336,8 +337,8 @@ void main(){
  float vib=uColour*(1.0-chroma)*(1.0-0.75*skin);
  col=clamp(mix(vec3(lum),col,1.0+1.6*vib),0.0,1.0);
 
- float lo=luma709(col); vec2 ns=eyePixel+vec2(uSeed*113.0,uSeed*71.0);
- float n=rand(ns)+rand(ns*1.37+17.0)-1.0;
+ float lo=luma709(col);
+ float n=triangular(noise);
  float mask=smoothstep(0.03,0.12,lo)*(1.0-0.5*smoothstep(0.85,1.0,lo));
  col+=n*(uDeband*(0.85/255.0)+uGrain*0.035)*mask;
 

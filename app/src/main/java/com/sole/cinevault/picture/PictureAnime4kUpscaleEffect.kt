@@ -107,9 +107,11 @@ private class Anime4kUpscaleProgram(
             uniform sampler2D uTexSampler;
             uniform vec2 uTexel;
             varying vec2 vTexSamplingCoord;
+            // PRISM-05 (F3): BT.709 luma, the same weights as the main picture pass (upstream uses
+            // BT.601). The two passes now agree on which red and blue lines count as edges.
             float lum(vec2 uv) {
                 return dot(texture2D(uTexSampler, clamp(uv, 0.0, 1.0)).rgb,
-                           vec3(0.299, 0.587, 0.114));
+                           vec3(0.2126, 0.7152, 0.0722));
             }
             void main() {
                 vec2 uv = vTexSamplingCoord;
