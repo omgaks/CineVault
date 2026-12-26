@@ -105,4 +105,14 @@ class StudioStereoDownmixTest {
         assertEquals(1f, output.float, 0f)
         assertEquals(1f, output.float, 0f)
     }
+
+    @Test fun coherentChannelsNeverRequireHardClipping() {
+        for (layout in listOf(3, 4, 5, 6, 8)) {
+            val matrix = stereoDownmixMatrix(layout)!!
+            for (ear in 0..1) {
+                val sum = matrix.indices.filter { it % 2 == ear }.sumOf { kotlin.math.abs(matrix[it].toDouble()) }
+                assertEquals(1.0, sum, 0.000001)
+            }
+        }
+    }
 }

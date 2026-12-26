@@ -49,9 +49,9 @@ internal fun stereoDownmixMatrix(channels: Int): FloatArray? {
         8 -> listOf(1f to 0f, 0f to 1f, c to c, 0f to 0f, c to 0f, 0f to c, c to 0f, 0f to c) // 7.1
         else -> return null
     }
-    // Moderate headroom (-4.6 dB) keeps dialogue level close to the original; the output stage
-    // clamps the rare peaks instead of making every film several dB quieter.
-    val gain = 1f / (1f + c)
+    // Bound each output even for coherent full-scale channels. One gain preserves
+    // the image, costs no audio latency and requires no state across seeks.
+    val gain = 1f / maxOf(pairs.sumOf { it.first.toDouble() }, pairs.sumOf { it.second.toDouble() }).toFloat()
     val matrix = FloatArray(channels * 2)
     pairs.forEachIndexed { index, (left, right) ->
         matrix[index * 2] = left * gain
