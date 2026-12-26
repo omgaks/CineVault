@@ -21,6 +21,7 @@ jobs:
       - name: Start disposable API 35 emulator
         run: |
           set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
@@ -36,5 +37,5 @@ jobs:
       - name: Show startup failure
         if: failure()
         run: |
-          adb logcat -d -b crash | head -70
+          "$ANDROID_HOME/platform-tools/adb" logcat -d -b crash | head -70
           find app/build/outputs/androidTest-results -name '*.xml' -exec head -40 {} \;
