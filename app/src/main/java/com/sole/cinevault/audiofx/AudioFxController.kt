@@ -143,10 +143,8 @@ internal class AudioFxController(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
-    // B12-09: the reverb is the output-mix auxiliary effect fed only by CineVault's own track.
-    private var auxReverb: ReverbEffectHandle? = null
-    var reverbState by mutableStateOf(ReverbState.OFF)
-        private set
+    /** B13-10: read when shown. The reverb works inside the player, see [RoomReverb]. */
+    val reverbState: ReverbState get() = RoomReverb.state()
     private var loudnessEnhancer: LoudnessEnhancer? = null
     // API 28+ only — a real multi-band-EQ -> multi-band-compressor ->
     // limiter mastering chain, built into Android since Oreo. Null below
@@ -452,7 +450,7 @@ internal class AudioFxController(private val context: Context) {
         // explain.
         if (currentPlayer === player) {
             player.volume = 1f
-            detachReverb(player)
+            RoomReverb.wanted = null
             currentPlayer = null
             loudnessGate.invalidate()
             isAnalyzingLoudness = false
@@ -834,7 +832,7 @@ internal class AudioFxController(private val context: Context) {
         dispose(equalizer); equalizer = null
         dispose(bassBoost); bassBoost = null
         dispose(virtualizer); virtualizer = null
-        detachReverb(currentPlayer)
+        RoomReverb.wanted = null
         dispose(loudnessEnhancer); loudnessEnhancer = null
         if (Build.VERSION.SDK_INT >= 28) { dispose(dynamicsProcessing); dynamicsProcessing = null }
     }
@@ -901,40 +899,9 @@ internal class AudioFxController(private val context: Context) {
         if (attachedSessionId != 0) applyReverb()
     }
 
-    /**
-     * B12-09: (re)decides the reverb for the attached player: create the output-mix effect only
-     * when a preset is wanted, take it only if CineVault has control, read the preset back, and
-     * attach or zero this player's send. Nothing outside CineVault's track is changed.
-     */
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun applyReverb() {
-        val wanted = enabled && reverbPreset != PresetReverb.PRESET_NONE
-        if (wanted && auxReverb == null) auxReverb = OutputMixReverb.create()
-        val decision = ReverbRouting.decide(auxReverb, reverbPreset, enabled)
-        val player = currentPlayer
-        when (val send = decision.send) {
-            is ReverbSend.Attach -> runCatching {
-                player?.setAuxEffectInfo(androidx.media3.common.AuxEffectInfo(send.effectId, send.sendLevel))
-            }
-            ReverbSend.Detach -> detachReverb(player, release = !wanted || decision.state != ReverbState.APPLIED)
-        }
-        if (decision.state != reverbState || decision.state != ReverbState.OFF) {
-            com.sole.cinevault.glasses.GlassesTrace.event("reverb state=${decision.state} preset=$reverbPreset")
-        }
-        reverbState = decision.state
-    }
-
-    /** Zero send for [player] and release the instance CineVault created (never another app's). */
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun detachReverb(player: ExoPlayer?, release: Boolean = true) {
-        runCatching {
-            player?.setAuxEffectInfo(androidx.media3.common.AuxEffectInfo(androidx.media3.common.AuxEffectInfo.NO_AUX_EFFECT_ID, 0f))
-        }
-        if (release) {
-            runCatching { auxReverb?.release() }
-            auxReverb = null
-            if (reverbState == ReverbState.APPLIED) reverbState = ReverbState.OFF
-        }
+        RoomReverb.wanted = if (enabled) RoomShapes.byPreset[reverbPreset] else null
+        if (RoomReverb.wanted != null) com.sole.cinevault.glasses.GlassesTrace.event("reverb state=$reverbState room=$reverbPreset engine=cinevault")
     }
 
     fun setLoudnessGain(millibels: Int) {
@@ -1018,6 +985,29 @@ internal class AudioFxController(private val context: Context) {
         setLoudnessGain(preset.loudnessGainMillibels)
         updateCompressorAmount(preset.compressorAmount)
         updateLimiterEnabled(preset.limiterEnabled)
+    }
+
+    /** The experience whose every value is set right now, or null after any change by hand. */
+    val currentExperience: SoundExperience?
+        get() = if (!enabled) null else SOUND_EXPERIENCES.firstOrNull {
+            bandLevelsDb == experienceBands(it) && bassBoostStrength == it.bass && virtualizerStrength == it.width &&
+                reverbPreset == it.room && compressorAmount == it.compressor && limiterEnabled == it.limiter && loudnessGainMillibels == 0
+        }
+
+    private fun experienceBands(e: SoundExperience) =
+        e.bands(bandCenterFreqHz).map { it.coerceIn(bandLevelRangeDb.first, bandLevelRangeDb.last) }
+
+    fun applyExperience(e: SoundExperience) {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio experience=${SOUND_EXPERIENCES.indexOf(e)}")
+        // First, because the equalizer's bands are only known once the effects are attached.
+        updateEnabled(true)
+        experienceBands(e).forEachIndexed { index, db -> setBandLevel(index, db) }
+        updateBassBoostStrength(e.bass)
+        updateVirtualizerStrength(e.width)
+        updateReverbPreset(e.room)
+        setLoudnessGain(0)
+        updateCompressorAmount(e.compressor)
+        updateLimiterEnabled(e.limiter)
     }
 
     fun deletePreset(name: String) {

@@ -83,6 +83,7 @@ class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) 
             // tap and Android's effects see the same stereo signal the listener hears.
             .setAudioProcessors(arrayOf(
                 com.sole.cinevault.audiofx.StudioStereoDownmixProcessor(),
+                com.sole.cinevault.audiofx.RoomReverbProcessor(),
                 com.sole.cinevault.audiofx.PcmTapAudioProcessor(),
             ))
             // Same output Media3 would build itself; it only also tells us the real route.

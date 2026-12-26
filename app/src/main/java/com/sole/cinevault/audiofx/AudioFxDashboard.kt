@@ -241,6 +241,22 @@ internal fun AudioFxDashboard(
         SpectrumVisualizer(fft = controller.fft, waveform = controller.waveform)
 
         Spacer(modifier = Modifier.height(14.dp))
+        AmberSectionPill("Experience")
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 6.dp)
+        ) {
+            SOUND_EXPERIENCES.forEach { e ->
+                LumenChip(e.name, controller.currentExperience == e) { controller.applyExperience(e) }
+            }
+        }
+        androidx.compose.material3.Text(
+            controller.currentExperience?.note ?: "Sets tone, bass, width, room and dynamics together. You can change any of them after.",
+            color = com.sole.cinevault.ui.theme.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
         AmberSectionPill("Reverb")
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -251,10 +267,10 @@ internal fun AudioFxDashboard(
                 LumenChip(label, controller.reverbPreset == value) { controller.updateReverbPreset(value) }
             }
         }
-        // B12-09: what Android actually applied, not just the chip that was tapped.
+        // What is really happening to the sound, not just the chip that was tapped.
         if (controller.reverbPreset != android.media.audiofx.PresetReverb.PRESET_NONE) {
             androidx.compose.material3.Text(
-                ReverbRouting.label(controller.reverbState),
+                RoomReverb.label(controller.reverbState),
                 color = if (controller.reverbState == ReverbState.APPLIED) com.sole.cinevault.ui.theme.TextMuted
                     else com.sole.cinevault.ui.theme.AmberCore,
                 fontSize = 12.sp,
