@@ -68,6 +68,25 @@ Evidence: 8 traces, 15 screenshots, 2 clips, 3 media exports, kept outside Git. 
 
 Corrections to the review: the recovery failure was neither a stale owner nor effect restarts (13-01a). In 13-03 the 1.7778 shape itself was not on screen: the cover hid it, and the damage came after the cover was lifted. In B13-09 there was no mismatch between requested and actual output: "selected=Tablet" in the trace is Android's own media picker label, while CineVault asked for HDMI and got HDMI. The traces contain no attempt to choose another output, because the selector never appeared.
 
+CI: 5 of 5 on `d924ff3d` + `c150d7ce` + `e67d6412` (run on e67d6412) and on `bc3ab917`. `d924ff3d` alone failed one outdated test (PlaybackIoTest wording), corrected in c150d7ce. Rows marked FIXED are CI_PASS and PHYSICAL_PENDING.
+
+**Checkpoint: recommended commit for the private b13 build is `bc3ab917737e8cdbf147867fd324769da9e1f7e5`** (later commits up to this line only change documents). Building it needs the owner's authorisation; Codex packages it.
+
+Open after b13: what fills memory in Promare (`bufferKb`), the second decoder start at film opening (about 0.5 s of black in 3D), manual link/unlink of film copies, provider keys in the private build, Vivo continuity trace, device cost and looks A/B for PRISM-05 to 07.
+
+### b13 challenge review (same session, not a second reviewer)
+
+| # | Challenge | Result |
+|---|---|---|
+| D1 | Can the new black cover stay on for ever? | It opens on the first frame after the old renderer stops, or on any frame drawn 250 ms later, and on every failure path. If no frame is ever drawn, the screen stays black, as before |
+| D2 | Can the loading floor use too much memory? | It only loads below 4 s ahead and stops at 8 s, so it can pass the size limit by a few seconds of film. Not measured on a device |
+| D3 | Is Promare's freeze proven to be this deadlock? | No. The traces fit it and the replay reproduces it, but no trace shows the player's memory use |
+| D4 | Does the double tap take a tap away from a button? | No, but a double tap with the pointer resting on a visible button presses that button twice |
+| D5 | Were the tablet keyboard, selector and dialogs seen working? | No. Compiled and unit-tested only; focus, per-eye drawing and the keyboard need the device |
+| D6 | Is the new reverb better than Android's? | It is measurable and equal on every output. Whether it sounds better is a listening question |
+| D7 | Can grouping hide a different film? | Two films with the same title and year and similar length would fold together. The copies sheet still lists both; there is no unlink yet |
+| D8 | Can automatic resume surprise? | It can start sound within 45 s of plugging the glasses back in, but only for a film CineVault itself paused |
+
 ## Continuity research (B12-01 extension)
 
 - Android 16 QPR2 `DisplayManager`: `EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_ASK = 0` (default, shows the dialog), `DESKTOP = 1`, `MIRROR = 2`. They are `@hide`, keyed per display **unique id**, with no settings key. `setExternalDisplayConnectionPreference(String uniqueId, int)` is `@hide @RequiresPermission(MANAGE_DISPLAYS)`, and `getExternalDisplayConnectionPreference(String)` is `@hide`. Neither is SDK or System API, so CineVault must not call them, read them or reflect into them. `Display.getUniqueId()` is also hidden.
@@ -255,7 +274,7 @@ Written by the same session that did the work, by re-reading the diff against it
 | C4 | Did the planner change the picture? | No difference in 5,472 combinations. The copy of the old rules in the test was made by hand, so a shared misreading is possible |
 | C5 | Is "exact on every GPU" proven for the grain? | By arithmetic, and on one software GLES compiler. Not yet on the Vivo or Xiaomi GPU |
 | C6 | Can the version selector name a version wrongly? | A stereo label can come from a file or folder name; those say "(likely)". Resolution, codec and size come from the file |
-| C7 | Unmatched films | Two files without the same TMDB id are not grouped, and Home and TV Home still list each version separately |
+| C7 | Unmatched films | Library grouping without a TMDB id was added in b13; Home and TV Home still list each version separately |
 | C8 | 3D Cinema on the tablet without glasses | It opens the 3D file as asked, so the packed picture shows until glasses are connected |
 | C9 | Were the new checksums verified independently? | No. They are what Gradle downloaded from Google's repository in CI (trust on first use), like the generated entries before them |
 | C11 | Do the looks really improve films? | Not shown. Every look moves a clean file away from its original by design; only the device A/B can judge taste |
