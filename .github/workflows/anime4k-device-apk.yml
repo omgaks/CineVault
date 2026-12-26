@@ -1,14 +1,14 @@
-name: Anime4K Device Test APK
+name: CineVault Test private b13 unsigned transfer
 
 on:
   workflow_dispatch:
     inputs:
       architecture:
-        description: ARM64 default, ARM32 compatibility or both
+        description: Permanent test package, Universal only
         required: true
         type: choice
-        default: arm64
-        options: [arm64, arm32, universal]
+        default: universal
+        options: [universal]
 
 permissions:
   contents: read
@@ -19,14 +19,19 @@ concurrency:
 
 jobs:
   debug-apk:
+    if: inputs.architecture == 'universal' && github.actor == 'omgaks' && github.ref == 'refs/heads/ci/private-b13-device'
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
-      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
+      CINEVAULT_BUILD_NUMBER: "13"
+      CINEVAULT_PRIVATE_TEST: "true"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+        with:
+          ref: 8198bc7513bd9989a5d63e1b387db3ff30b10924
+          persist-credentials: false
       - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -35,6 +40,8 @@ jobs:
           java-version: "17"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-disabled: true
       # A distinct application ID allows side-by-side installation without
       # touching the user's existing signed CineVault or its private data.
       - name: Set separate test application ID
@@ -45,9 +52,72 @@ jobs:
           text = path.read_text()
           original = 'applicationId = "com.sole.cinevault"'
           assert text.count(original) == 1, "Unexpected application ID configuration"
-          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.anime4ktest"'))
+          text = text.replace('android {', 'android {\n    packaging.jniLibs.useLegacyPackaging = targetArchitecture == "universal"', 1)
+          text = text.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig = null; isDebuggable = false }', 1)
+          for name in ("app/src/main/AndroidManifest.xml", "app/src/main/res/values/strings.xml"):
+              resource = Path(name)
+              resource.write_text(resource.read_text().replace('android:label="CineVault"', 'android:label="CineVault Test"').replace('name="app_name">CineVault<', 'name="app_name">CineVault Test<'))
+          path.write_text(text.replace(original, 'applicationId = "com.sole.cinevault.test"'))
           PY
-      - name: Build device-test APK
-        run: bash gradlew assembleDebug --no-daemon
-      - name: Verify device package without distribution
-        run: python3 scripts/verify_apk.py app/build/outputs/apk/debug "$ORG_GRADLE_PROJECT_cinevaultArch"
+      - name: Record deferred provider acceptance
+        run: |
+          test ! -e local.properties
+          echo "b13 offline service scope. Online metadata, artwork and subtitle provider acceptance deferred. No API credentials supplied." >> "$GITHUB_STEP_SUMMARY"
+      - name: Build and encrypt one unsigned Universal b13 package
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = 8198bc7513bd9989a5d63e1b387db3ff30b10924
+          cat > "$RUNNER_TEMP/public.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEDzCCAnegAwIBAgIUMldL0zT9n7w/papMDW3g/HmjsTEwDQYJKoZIhvcNAQEL
+          BQAwFzEVMBMGA1UEAwwMYjExLXRyYW5zZmVyMB4XDTI2MTIyNTA3NDkzOFoXDTI3
+          MDEyNDA3NDkzOFowFzEVMBMGA1UEAwwMYjExLXRyYW5zZmVyMIIBojANBgkqhkiG
+          9w0BAQEFAAOCAY8AMIIBigKCAYEAhWnLAobQl3J9yDWYmwa37kIwCQqmoeTlfRgH
+          W0vvUvAex3cjsJ52ibYNlaBaxblC4OWgDeCedxP3vOyYnt/o+6PY1UywK/3TycD6
+          m1pZcDvSlhluMa837ypKkhhA/i0i/rKUb6WorXQrOG2NZwk1zsFvGaUDfIu0OATj
+          1m2uHyNp8deyHt3VlBJ+gjNnqzqDkPqGJIPXU0boIHCiUUQU06HBBR+RnPaQ/Svw
+          mM7G35CnCBAUh9fFR1Rp5Ds6xJy2dC9DT273DMsfJvRzylfYAsSt4TMX8pUNMoVB
+          nSK1Jn2zoBGix6O10KP9f4O4x4rG9/rIVy8T8q1GPF8LQzYehT7myOpv5ke4Rvnu
+          NFag/3IWhuTMn8g8b3N+iXCI+AKE1d7QnXXB2HDp9LcfyjPXlhZyr0/9++i055Kq
+          RwyikiZNYONf7DYog+I07e8XZRgxodlnEO/IQ9D1o2OXZNNC9rBcdDZM97c+7LSu
+          DlCmx71pg1ea+4i+cscQ7dwyA2UBAgMBAAGjUzBRMB0GA1UdDgQWBBT+ThsiiMmC
+          5jV7ZVRFMUp1vFALQDAfBgNVHSMEGDAWgBT+ThsiiMmC5jV7ZVRFMUp1vFALQDAP
+          BgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAYf0AopbKJizcLNbHM
+          Ko1489mi+eBQFXkog8296NZesAx4kbLC/KHcm87nKkcg0uupR4MAdvjXqPQ/8AMi
+          cG2+gCY93U8+7xUrWHAz4U8RwF7bFn2pj0MVR0Vuy4ir6CrWi8/JxW4QLLAJDfn3
+          lpAq/hg85mTRG8YeClEFuU7glpTX4iEHVUhh2Vctgxk10Wwn3aC88VTHLtxCI86P
+          fnoTp9gF8dxZvK3twQ/u2YRFz9yvM6aNQSfsLYSJfnL/lncLepePsb6n+zr60ICx
+          800ebESKmriiwuKHQsdE8PeAqjYWc20XcAJda7OotuFisxK61hEISUAeGB4VjZ3u
+          YO3hLy+5eQXlZI2M94kaUthQLKfQLgh88/FqBD06u9KVddUmnd4GpHeRdTh50tOB
+          qtBE+u7zaBjf3GwF8z4TL5XZxNBzUn2bcp3bvt5qIcImaSZK8HePL4w8euG30h0t
+          oNHca2j+wh5kz4CaAUDJRSrMw4l7fIH7MJyXl0AUgucryME=
+          -----END CERTIFICATE-----
+          CERT
+          mkdir protected
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for arch in universal; do
+            export ORG_GRADLE_PROJECT_cinevaultArch="$arch"
+            if ! bash gradlew :app:assembleDebug --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" --no-daemon --no-build-cache > "$RUNNER_TEMP/gradle-private.log" 2>&1; then
+              echo "Private compilation failed. Raw logs withheld."
+              grep -E '^> Task |^e: file:|^Execution failed for task|^> |^FAILURE:|^Caused by:|^Gradle build daemon disappeared' "$RUNNER_TEMP/gradle-private.log" | tail -25 | cut -c1-230 || true
+              exit 1
+            fi
+            dir=app/build/outputs/apk/debug
+            python3 scripts/verify_apk.py "$dir" "$arch"
+            apk="$dir/$(jq -r .file build-record.json)"
+            test "$(jq -r .application build-record.json)" = com.sole.cinevault.test
+            "$(dirname "$tools")/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -E "^package: name='com[.]sole[.]cinevault[.]test' versionCode='13' versionName='2[.]0'" "$RUNNER_TEMP/badging"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "protected/$arch.cms" "$RUNNER_TEMP/public.pem"
+            mv "$apk" "$RUNNER_TEMP/$arch.apk"
+          done
+      - name: Clear temporary Gradle log
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gradle-private.log"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: b13-encrypted
+          path: protected/*.cms
+          retention-days: 1
+          if-no-files-found: error
