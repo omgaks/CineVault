@@ -11,6 +11,7 @@ internal class CineAudioRouteController(
     private val devices: () -> List<CineAudioRouteDevice>,
     private val request: (Int?) -> Int?,
     private val trace: (String) -> Unit,
+    private val released: () -> Unit = {},
 ) {
     constructor(context: Context, player: ExoPlayer) : this(
         { AndroidAudioRouteDiscovery.discover(context) },
@@ -20,7 +21,11 @@ internal class CineAudioRouteController(
             sink?.id
         },
         { GlassesTrace.event(it) },
+        { RoutedOutput.clear() },
     )
+    /** What CineVault last asked Android for, or null while the system decides. */
+    val requested: CineAudioRouteDevice? get() = outputs.find { it.id == appliedId }
+    private var appliedId by mutableStateOf<Int?>(null)
     var outputs by mutableStateOf(emptyList<CineAudioRouteDevice>())
         private set
     var manual by mutableStateOf<CineAudioRouteDevice?>(null)
@@ -34,7 +39,9 @@ internal class CineAudioRouteController(
     private var headphones: Int? = null
     private var glasses = false
     private var live = false
-    private var applied: Int? = null
+    private var applied: Int?
+        get() = appliedId
+        set(value) { appliedId = value }
 
     fun bind(projected: Boolean, remote: String?) {
         live = true
@@ -62,7 +69,7 @@ internal class CineAudioRouteController(
             return
         }
         manual = device
-        feedback = if (device == null) "Automatic routing requested" else "Preference requested · Android controls delivery"
+        feedback = if (device == null) "Automatic routing requested" else ""
         route()
     }
 
@@ -95,5 +102,6 @@ internal class CineAudioRouteController(
             feedback = "Android denied the system routing reset"
         }
         applied = null
+        released()
     }
 }

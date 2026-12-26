@@ -21,12 +21,16 @@ private class Layer(val render: @Composable () -> Unit)
 private val Windows = staticCompositionLocalOf<MutableList<Layer>?> { null }
 
 // Scoped to one Presentation. A second Android window would have an incompatible window token.
+// [frame] places the dialogs themselves, for example once per eye over a film in 3D mode.
 @Composable
-internal fun ProjectedWindows(content: @Composable () -> Unit) {
+internal fun ProjectedWindows(
+    frame: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    content: @Composable () -> Unit,
+) {
     val stack = remember { mutableStateListOf<Layer>() }
     CompositionLocalProvider(Windows provides stack) {
         content()
-        stack.forEach { layer -> key(layer) { layer.render() } }
+        if (stack.isNotEmpty()) frame { stack.forEach { layer -> key(layer) { layer.render() } } }
     }
 }
 

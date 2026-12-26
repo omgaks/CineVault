@@ -202,9 +202,11 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     }
                 }
             }
+            com.sole.cinevault.glasses.keyboard.TabletKeyboardField(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp))
         }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
+            com.sole.cinevault.glasses.keyboard.TabletKeyboardField(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp))
             FlowRow(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

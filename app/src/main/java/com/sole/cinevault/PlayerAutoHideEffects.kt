@@ -40,10 +40,13 @@ internal fun PlayerAutoHideEffects(
     onHideDualSubsWindow: () -> Unit,
     externalInteractionKey: Int = 0,
 ) {
-    val projected = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true
+    val glassesSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    val projected = glassesSession?.active == true
     // A Studio or window open on the glasses keeps the controls (WP6); on the tablet the
     // existing menu rules below decide.
-    val glassesPanelOpen = projected && com.sole.cinevault.glasses.PlayerOutput.panelOpen
+    // Audio Output lives with the controls too: hiding them would close it after a few seconds.
+    val glassesPanelOpen = projected && (com.sole.cinevault.glasses.PlayerOutput.panelOpen ||
+        (glassesSession?.audioOpen == true && glassesSession.outputProjected))
     // Controls and top bar hide after inactivity on the tablet and on the glasses alike.
     run {
         LaunchedEffect(

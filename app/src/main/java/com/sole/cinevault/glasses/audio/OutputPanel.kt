@@ -32,6 +32,7 @@ internal fun AudioOutputButton() {
 internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Unit) {
     val receiver = controller?.receiver
     val system = reportedOutput(receiver)
+    LaunchedEffect(Unit) { com.sole.cinevault.glasses.GlassesTrace.event("audio selector shown local=${receiver == null}") }
     com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = close, containerColor = Color(0xff161619),
         title = { Text("Audio Output", color = Color.White) },
         confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
@@ -42,8 +43,11 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                         Text(receiver)
                         Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
                     } else {
-                        Text("Android system route · " + system.name)
-                        Text("Player preferences can differ from the system route.")
+                        val asked = controller?.requested?.let { outputDisplayName(it.name, it.kind.outputType(), "Connected device") }
+                        val routed = RoutedOutput.device?.let { outputDisplayName(it.productName?.toString().orEmpty(), actualOutputType(it.type), "Connected device") }
+                        // Never compared by name: the same device can carry two names.
+                        val same = RoutedOutput.device?.id == controller?.requested?.id
+                        Text(if (controller == null) "Android's output: " + system.name else routeStatus(if (same) routed else asked, routed))
                         if (controller != null) {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Text("Automatic", Modifier.weight(1f))
@@ -75,7 +79,8 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
     if (Build.VERSION.SDK_INT < 30) return fallback
     val context = LocalContext.current.applicationContext
     var observed by remember(context) { mutableStateOf(fallback) }
-    DisposableEffect(context) {
+    val routedId = RoutedOutput.device?.id
+    DisposableEffect(context, routedId) {
         var active = true
         var lastRaw: String? = null
         val router = try { MediaRouter2.getInstance(context) } catch (_: SecurityException) { null }
@@ -95,7 +100,7 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
             // Where Android actually sends media now (Android 13+), which can differ from both
             // the requested device and the selected route: b9 requested HDMI on every open while
             // the system route stayed Tablet, and nothing measured where sound really played.
-            val actual = actualMediaDevice(context)
+            val actual = RoutedOutput.device ?: actualMediaDevice(context)
             val actualType = actual?.let { actualOutputType(it.type) } ?: OutputType.UNKNOWN
             val actualName = actual?.productName?.toString().orEmpty()
             val summary = "selected=\"${raw.take(80)}\"/$type actual=${if (actual == null) "unknown" else "$actualType"}"

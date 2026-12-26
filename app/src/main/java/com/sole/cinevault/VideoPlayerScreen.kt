@@ -1370,7 +1370,8 @@ fun VideoPlayerScreen(
             !subtitleAiUi.showSubtitleTranslationPanel) { playerMenuCloseCoordinator.closeAll() }
         SideEffect { remoteKeysMenuOpen = panelVisible }
         if (glasses.isActive) SideEffect {
-            com.sole.cinevault.glasses.PlayerOutput.panelOpen = panelVisible
+            com.sole.cinevault.glasses.PlayerOutput.panelOpen = panelVisible ||
+                (panelHost?.audioOpen == true && panelHost.outputProjected)
         }
         LaunchedEffect(panelVisible, pictureController.panelOpen, showAudioFxDashboard) {
             com.sole.cinevault.glasses.GlassesTrace.event(

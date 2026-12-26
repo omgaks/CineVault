@@ -45,8 +45,10 @@ internal class KeyboardSession(val connection: InputConnection, val info: Editor
 internal object GlassesKeyboardState {
     var session by mutableStateOf<KeyboardSession?>(null)
     var manualOpen by mutableStateOf(false)
+    /** Typing happens on the tablet with the person's own keyboard, so the drawn one stays away. */
+    var onTablet by mutableStateOf(true)
 
-    val visible: Boolean get() = session != null || manualOpen
+    val visible: Boolean get() = (session != null && !onTablet) || manualOpen
 
     fun toggleManual() { manualOpen = !manualOpen }
     fun close() { manualOpen = false }
@@ -79,7 +81,7 @@ internal fun enterEditorAction(imeOptions: Int): Int {
 private fun InputConnection.perform(action: KeyAction, info: EditorInfo?) {
     when (action) {
         is KeyAction.Text -> commitText(action.value, 1)
-        KeyAction.Delete -> {
+        KeyAction.Delete -> if (!deleteBackwards()) {
             sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
             sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
         }

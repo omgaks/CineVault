@@ -85,6 +85,9 @@ class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) 
                 com.sole.cinevault.audiofx.StudioStereoDownmixProcessor(),
                 com.sole.cinevault.audiofx.PcmTapAudioProcessor(),
             ))
+            // Same output Media3 would build itself; it only also tells us the real route.
+            .setAudioOutputProvider(com.sole.cinevault.glasses.audio.RouteReportingOutputProvider(
+                androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build()))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()

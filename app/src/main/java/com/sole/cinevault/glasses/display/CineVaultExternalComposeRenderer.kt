@@ -375,7 +375,14 @@ private class CineVaultExternalPresentation(
                                     // Project the host-owned UI only, never a second player.
                                     com.sole.cinevault.glasses.PlayerOutput.external?.let { film ->
                                         // The movie owns its viewport. The app-size preference applies to navigation.
-                                        Box(Modifier.fillMaxSize()) { film() }
+                                        // B13-09: the film needs its own dialog and typing hosts. Without them every
+                                        // dialog opened from the projected player (Audio Output, subtitle choice)
+                                        // found no window to draw in and showed on neither screen.
+                                        GlassesTextInputHost {
+                                            ProjectedWindows(frame = { ExternalFlatControlsLayer(duplicateEyes = fullFrameFilm, content = it) }) {
+                                                Box(Modifier.fillMaxSize()) { film() }
+                                            }
+                                        }
                                     }
 
                                     if (filmActive) {

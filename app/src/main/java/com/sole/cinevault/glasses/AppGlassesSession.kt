@@ -55,6 +55,7 @@ internal class AppGlassesSession(
         panelRevision++
         outputProjected = projected
         audioOpen = true
+        GlassesTrace.event("audio selector requested projected=$projected")
     }
 
     fun closeOutput(ticket: Long) {
