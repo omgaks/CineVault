@@ -202,6 +202,10 @@ class PictureEnhanceController(
         val format = player.videoFormat ?: return true
         return PictureHdrRouting.eyeCopySafe(format)
     }
+    private val eyeFrameGate = EyeFrameGate()
+    /** The eye layout just changed and no frame made with it is on screen yet: show black. */
+    var eyeFramePending by mutableStateOf(false)
+        private set
     private var enhancementInstalled = false
     /** The installed picture pass outputs the dual-eye surface shape (native SBS). */
     private var packedShapeInstalled = false
@@ -274,6 +278,17 @@ class PictureEnhanceController(
     }
 
     private val analyticsListener = object : AnalyticsListener {
+        override fun onVideoDisabled(
+            eventTime: AnalyticsListener.EventTime,
+            decoderCounters: androidx.media3.exoplayer.DecoderCounters,
+        ) = eyeFrameGate.rendererStopped()
+
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+            if (!eyeFrameGate.frameShown(renderTimeMs)) return
+            eyeFramePending = false
+            com.sole.cinevault.glasses.GlassesTrace.event("eye layout first frame shown")
+        }
+
         override fun onDroppedVideoFrames(
             eventTime: AnalyticsListener.EventTime,
             droppedFrames: Int,
@@ -414,6 +429,7 @@ class PictureEnhanceController(
             return
         }
         currentPath = path
+        openEyeGate()
         // A retained SDR effect must never be carried into a different title.
         // The new title is prepared by its own session owner.
         if (pipelineInstalled) {
@@ -745,6 +761,7 @@ class PictureEnhanceController(
 
         val eyeOutputFailed = monoEyeInstalled || nativeSbsRequested
         failureHandled = true
+        openEyeGate()
         val cause = generateSequence<Throwable>(error) { it.cause }.last().message.orEmpty()
         lastError = "${error.errorCodeName}${if (cause.isNotBlank()) ": " + cause.take(140) else ""}"
         lockedReason = if (eyeOutputFailed) "Glasses GPU output failed on this video" else "Stopped: the GPU filter failed on this video"
@@ -788,6 +805,11 @@ class PictureEnhanceController(
     }
 
     // ── Internals ────────────────────────────────────────────────────────────────
+
+    private fun openEyeGate() {
+        eyeFrameGate.abandon()
+        eyeFramePending = false
+    }
 
     private fun persist() {
         if (currentPath.isEmpty()) return
@@ -980,6 +1002,9 @@ class PictureEnhanceController(
             com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
                 "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")
             val sdr = fusionSource()?.verifiedSdr == true
+            val eyeLayoutChanges = monoEyeInstalled != plan.eyeStage ||
+                topBottomInstalled != (plan.eyeStage && topBottomRequested) ||
+                nativeSbsInstalled != (plan.eyeStage && nativeSbsRequested)
             enhancementInstalled = !plan.eyeStage || sdr
             topBottomInstalled = plan.eyeStage && topBottomRequested
             nativeSbsInstalled = plan.eyeStage && nativeSbsRequested
@@ -991,12 +1016,17 @@ class PictureEnhanceController(
             badDropWindows = 0
             performance.resetWindow()
             if (needsRestart) {
+                if (eyeLayoutChanges) {
+                    eyeFrameGate.restarted(SystemClock.elapsedRealtime())
+                    eyeFramePending = true
+                }
                 player.stop()
                 player.prepare()
                 player.seekTo(resumeAt)
                 player.playWhenReady = resumePlaying
             }
         } catch (_: Throwable) {
+            openEyeGate()
             setupFailed = true
             installedUpscale = null
             pipelineInstalled = false

@@ -115,8 +115,10 @@ internal fun PlayerVideoSurface(
     val eyes = request.applied(matchingEyeOutput)
     // Native SBS before its eye stage runs is drawn stretched by the decoder; show black until
     // the correctly shaped stage is installed. Never for HDR, protected or failed cases.
-    val sbsStartupMask = externalOwner && nativeSbsRequested &&
-        pictureOwner?.eyeStagePending(topBottomRequested, nativeSbsRequested) == true
+    // B13-03: installed isn't shown yet. The old layout's last frame stays on the surface until the
+    // new one draws, stretched by the new size, so every layout waits for its own first frame.
+    val sbsStartupMask = externalOwner && (pictureOwner?.eyeFramePending == true || (nativeSbsRequested &&
+        pictureOwner?.eyeStagePending(topBottomRequested, nativeSbsRequested) == true))
     androidx.compose.runtime.LaunchedEffect(request, aspect, stereoRuntime.media.height, eyes, display.wideDetected, display.enabled) {
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect

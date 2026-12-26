@@ -174,6 +174,8 @@ internal object GlassesCapture {
         private set
     var tracePaused by mutableStateOf(false)
     var traceSeconds by mutableIntStateOf(0)
+    var traceDropped by mutableIntStateOf(0)
+        private set
     private var traceStopping = false
     private var traceInterrupted = false
     val indicator get() = captureIndicator(active, paused, seconds, tracing, tracePaused, traceSeconds)
@@ -304,6 +306,7 @@ internal object GlassesCapture {
         traceInterrupted = false
         tracePaused = false
         traceSeconds = 0
+        traceDropped = 0
         scope.launch {
             var started = false
             var saved = false
@@ -338,6 +341,7 @@ internal object GlassesCapture {
                         }
                     }
                     traceSeconds = (clock.elapsed / 1000).toInt()
+                    traceDropped = GlassesTrace.recordingDropped
                     if (tracePaused != held) {
                         held = tracePaused
                         GlassesTrace.pauseRecording(held)

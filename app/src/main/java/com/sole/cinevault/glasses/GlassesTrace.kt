@@ -13,12 +13,15 @@ internal class DiagnosticBuffer(private val limit: Int = 250) {
     /** The newest [count] lines, oldest first. */
     @Synchronized fun tail(count: Int): List<String> = entries.toList().takeLast(count)
     private val entries = ArrayDeque<String>()
+    /** Oldest lines given up because the buffer was full. */
+    @get:Synchronized var dropped = 0
+        private set
     @Synchronized fun append(line: String) {
-        if (entries.size == limit) entries.removeFirst()
+        if (entries.size == limit) { entries.removeFirst(); dropped++ }
         entries.addLast(line.take(512))
     }
     @Synchronized fun text() = entries.joinToString("\n")
-    @Synchronized fun clear() = entries.clear()
+    @Synchronized fun clear() { entries.clear(); dropped = 0 }
 }
 
 /**
@@ -31,8 +34,8 @@ internal class DiagnosticBuffer(private val limit: Int = 250) {
 internal object GlassesTrace {
     /** Session lines kept in memory and in each persisted session file. */
     const val SESSION_LINES = 600
-    /** Upper bound for one manual trace (about 2 MB at the 512-character line cap). */
-    const val TRACE_LINES = 4000
+    /** Upper bound for one manual trace (about 4 MB at the 512-character line cap). */
+    const val TRACE_LINES = 8000
     /** Session lines copied into a manual trace so it shows what led up to Start. */
     const val PRE_ROLL_LINES = 150
     val privateTestBuild get() = com.sole.cinevault.glasses.capture.isPrivateTestIdentity(
@@ -121,11 +124,14 @@ internal object GlassesTrace {
         event("trace started")
     }
     /** The manual trace so far, for crash checkpoints; null when none is recording. */
-    fun recordingSnapshot(): String? = recording?.let { "$build\n${it.text()}" }
+    fun recordingSnapshot(): String? = recording?.let(::recordingText)
+    /** Lines the running trace had to give up; 0 while it is complete. */
+    val recordingDropped: Int get() = recording?.dropped ?: 0
+    private fun recordingText(trace: DiagnosticBuffer) = build + "\n" + droppedNote(trace.dropped) + trace.text()
     fun finishRecording(): String {
         paused = false
         event("trace stopped")
-        val result = "$build\n${recording?.text().orEmpty()}"
+        val result = recording?.let(::recordingText) ?: "$build\n"
         recording = null
         return result
     }
@@ -143,6 +149,9 @@ internal object GlassesTrace {
         directory?.let { updates.trySend(it) }
     }
 }
+
+/** B13-02: a trace that lost its oldest lines says so on top; a complete one says nothing. */
+internal fun droppedNote(dropped: Int) = if (dropped <= 0) "" else "--- oldest $dropped lines dropped: trace reached its size limit ---\n"
 
 /** Session lines placed ahead of a manual trace, marked so they are not read as recorded. */
 internal fun preRoll(lines: List<String>): List<String> =

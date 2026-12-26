@@ -110,4 +110,14 @@ class TraceSavingTest {
         assertNull(private.publicPath)
         assertFalse(private.inDownloads)
     }
+
+    @Test
+    fun theStatusLineSaysWhenATraceIsFullPausedOrStillRunning() {
+        assertTrue(traceStatusLine(false, false, 0, "").contains("before connecting"))
+        assertTrue(traceStatusLine(true, false, 0, "").contains("Recording"))
+        assertTrue(traceStatusLine(true, true, 0, "").contains("paused"))
+        assertTrue(traceStatusLine(true, false, 12, "").contains("12 lines"))
+        assertEquals("Trace saved privately · x.txt", traceStatusLine(false, false, 0, "Trace saved privately · x.txt"))
+        assertFalse(traceStatusLine(false, false, 0, "Saved to Gallery").contains("Gallery"))
+    }
 }

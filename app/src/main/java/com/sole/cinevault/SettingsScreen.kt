@@ -1090,6 +1090,7 @@ fun SettingsScreen(
                     LaunchedEffect(showCrashLog) {
                         com.sole.cinevault.glasses.capture.GlassesCapture.recoverInterruptedTraces(context)
                     }
+                    com.sole.cinevault.glasses.capture.TraceControls()
                     com.sole.cinevault.glasses.capture.LatestTraceActions()
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

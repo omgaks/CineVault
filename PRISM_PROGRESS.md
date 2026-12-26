@@ -44,6 +44,23 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-09 Intelligence Lab | CI_PASS ea11ada | `PictureLab.kt`, collapsed section at the end of Picture Studio; unknown values say "Not available" (GPU time is one of them). Still open: drops, thermal state, A/B in both eyes check |
 | PRISM-10 regression + challenge report | IN_PROGRESS | interim challenge below; the final one follows PRISM-06 to PRISM-09 |
 
+## b13 (owner evidence of 26 Dec 2026, build ea11adaf)
+
+Evidence: 8 traces, 15 screenshots, 2 clips, 3 media exports, kept outside Git. "Physical" is always the owner's check; nothing below claims it.
+
+| ID | Finding | Cause | Status |
+|---|---|---|---|
+| B13-01a | Stalled films never recovered by themselves | **PROVEN.** `receiverTransport()` returns an object for local playback too, so `!= null` marked every stall as "remote" and ended the watch on its first tick (all 1.0 s "cancelled" lines). Also: a seek inside one long wait ended the watch for good | FIXED, host tests; physical pending |
+| B13-01b | Promare froze with 0.5 to 0.8 s still buffered | **STRONGLY SUPPORTED.** Media3 stops loading at its size limit and gives up kept-back film only below 0.5 s ahead; the decoder ran dry above that, so neither side moved. All ten stalls sit at the end of the last loaded piece. `LoadFloorTest` freezes under the old rule and runs under the new one | FIXED (`CineLoadControl`: always load below 4 s ahead); physical pending |
+| B13-01c | What fills the memory so early in Promare | **OPEN.** Suspect: five heavily styled subtitle tracks. New `bufferKb` in the trace answers it | needs one Promare trace |
+| B13-02 | Tracing could only be started inside Capture Studio, with glasses connected | source | FIXED: Record trace in Settings > Diagnostics and in the player's info panel; one trace runs through connect and disconnect. Traces also dropped their oldest lines silently (6262 is exactly 4,000 lines and has lost its start): the limit is 8,000 and a loss is stated on screen and in the file |
+| B13-03 | Picture stretched at every start on 3D glasses | **PROVEN.** The black cover was lifted when the eye layout was installed, 0.36 to 0.89 s before the first frame made with it. The previous frame was meanwhile stretched to the new size. Seen at every dual-eye start in the traces (for example 6262, 13:56:52.907 to 53.363) | FIXED (`EyeFrameGate`), host tests; physical pending. Still open: the second start of the decoder itself (about 0.5 s) |
+| B13-04 | Halo pointer, thumb and preview separate | **SOURCE, not visible in the traces.** The "slide up for finer scrubbing" rule slowed the thumb when the pointer drifted up; the last step of the pointer was lost on release; taking hold needed 450 ms | FIXED: no slow scrub on the glasses, release lands exactly, 160 ms hold when the pointer is on the bar, `halo scrub end` trace line; physical pending |
+| B13-05 | Double tap followed the resting pointer, not the finger | **PROVEN** (22f7: pointer fixed at x=785, every double tap went forward; at x=119 every one went back) | FIXED (`PadTapSide`), host tests; physical pending. A visible button under the pointer still gets the tap |
+| B13-06 to B13-12 | see the package | | NOT_STARTED |
+
+Corrections to the review: the recovery failure was neither a stale owner nor effect restarts (13-01a). In 13-03 the 1.7778 shape itself was not on screen: the cover hid it, and the damage came after the cover was lifted.
+
 ## Continuity research (B12-01 extension)
 
 - Android 16 QPR2 `DisplayManager`: `EXTERNAL_DISPLAY_CONNECTION_PREFERENCE_ASK = 0` (default, shows the dialog), `DESKTOP = 1`, `MIRROR = 2`. They are `@hide`, keyed per display **unique id**, with no settings key. `setExternalDisplayConnectionPreference(String uniqueId, int)` is `@hide @RequiresPermission(MANAGE_DISPLAYS)`, and `getExternalDisplayConnectionPreference(String)` is `@hide`. Neither is SDK or System API, so CineVault must not call them, read them or reflect into them. `Display.getUniqueId()` is also hidden.

@@ -486,3 +486,31 @@ internal fun LatestTraceActions(state: GlassesCapture = GlassesCapture) {
         }
     }
 }
+
+/**
+ * B13-02: start and stop a trace from anywhere, with or without glasses. The same trace keeps
+ * running through connect, disconnect, background and other films until Stop.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TraceControls(modifier: Modifier = Modifier, state: GlassesCapture = GlassesCapture) {
+    if (ParentalPolicy.isKids) return
+    val context = LocalContext.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.tracing) {
+                CaptureAction("Stop trace · " + captureClock(state.traceSeconds), true) { state.stopTrace("user") }
+                CaptureAction(if (state.tracePaused) "Resume trace" else "Pause trace", false) { state.tracePaused = !state.tracePaused }
+            } else CaptureAction("Record trace", false) { state.start(context, CaptureKind.Trace) }
+        }
+        Text(traceStatusLine(state.tracing, state.tracePaused, state.traceDropped, state.status), color = Color.LightGray)
+    }
+}
+
+internal fun traceStatusLine(tracing: Boolean, paused: Boolean, dropped: Int, last: String): String = when {
+    tracing && dropped > 0 -> "Trace is full · the oldest $dropped lines were dropped. Stop to save it now."
+    tracing && paused -> "Trace paused · Resume or Stop"
+    tracing -> "Recording · keeps going when glasses connect or disconnect. Stops by itself after 20 minutes."
+    last.contains("race") -> last
+    else -> "Start before connecting glasses to record the whole connection. No film names are saved."
+}
