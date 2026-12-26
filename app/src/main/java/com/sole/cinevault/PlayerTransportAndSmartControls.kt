@@ -363,8 +363,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             val bounded = playerBoundedSeekPosition(pos, duration)
             onPositionChanged(bounded)
             onPreviewPositionChanged(bounded)
-            // Show the nearest cached frame straight away, then replace it with the real frame
-            // at this exact spot. Older requests are dropped as the finger moves on.
+            // Show the nearest cached frame straight away, then a nearby keyframe.
+            // Only a settled seek warrants decoding the closest presentation frame. Older requests are dropped as the finger moves on.
             VideoThumbnailHelper
                 .nearestPreviewFrame(previewFrames, bounded)
                 ?.let(onPreviewBitmapChanged)
@@ -372,7 +372,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 liveFrameJob.value = previewScope.launch {
                     delay(40)
                     val bmp = livePreview.frameAt(bounded)
-                    if (bmp != null && isDraggingSeekbarNow()) onPreviewBitmapChanged(bmp)
+                    if (bmp != null && isDraggingSeekbarNow() && getPreviewPosition() == bounded) onPreviewBitmapChanged(bmp)
                 }
             }
         },
@@ -411,12 +411,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
                 }
             } else {
                 liveFrameJob.value = previewScope.launch {
-                    val bmp =
-                        VideoThumbnailHelper.generateFrameAtTime(
-                            context,
-                            currentVideoPath,
-                            safe,
-                        )
+                    val bmp = livePreview.frameAt(safe, settled = true)
                     if (bmp != null && getPreviewPosition() == safe) {
                         onPreviewBitmapChanged(bmp)
                     }

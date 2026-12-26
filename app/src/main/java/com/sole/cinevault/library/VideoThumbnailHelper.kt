@@ -427,7 +427,7 @@ class LivePreviewFrames(private val context: Context, private val videoPath: Str
     private val closed = java.util.concurrent.atomic.AtomicBoolean()
     private var retriever: MediaMetadataRetriever? = null
 
-    suspend fun frameAt(positionMs: Long): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun frameAt(positionMs: Long, settled: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         synchronized(lock) {
             coroutineContext.ensureActive()
             if (closed.get()) return@synchronized null
@@ -443,8 +443,13 @@ class LivePreviewFrames(private val context: Context, private val videoPath: Str
                 }
                 r.getFrameAtTime(
                     positionMs.coerceAtLeast(0L) * 1000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                )?.let { frame -> with(VideoThumbnailHelper) { frame.scaleForPreview() } }
+                    if (settled) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                )?.let { frame ->
+                    if (closed.get() || !(coroutineContext[kotlinx.coroutines.Job]?.isActive ?: true)) {
+                        frame.recycle()
+                        null
+                    } else with(VideoThumbnailHelper) { frame.scaleForPreview() }
+                }
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 closeRetriever()
