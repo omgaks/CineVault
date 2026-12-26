@@ -162,4 +162,13 @@ class MediaInfoTest {
         assertEquals(listOf("/a/Movies" to "a/Movies 2", "/b/Movies" to "b/Movies 1", "/b/TV" to "TV 1"),
             folderChoices(listOf("/a/Movies/1.mkv", "/a/Movies/2.mkv", "/b/Movies/3.mkv", "/b/TV/4.mkv")))
     }
+
+    @Test fun revisionChangeCannotBorrowPreviousFactsOrLeakIntoExport() {
+        val old = film.copy(localRevision = "private-revision-a")
+        val fresh = old.copy(localRevision = "private-revision-b", outcome = InspectOutcome.UNREADABLE)
+        assertEquals(fresh, keepBetter(old, fresh))
+        MediaInfoFormat.entries.forEach {
+            assertFalse(renderMediaInfo(it, listOf(ExportEntry("Movie", old))).contains("private-revision"))
+        }
+    }
 }

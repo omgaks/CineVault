@@ -91,6 +91,7 @@ internal object MediaInfoStore {
 
     suspend fun put(context: Context, path: String, fresh: MediaInfoRecord, access: InfoAccess): Boolean =
         loading.withLock {
+            if (fresh.localRevision != null && fresh.localRevision != MediaInspector.revision(path)) return@withLock false
             val record = keepBetter(records[path], fresh)
             try {
                 val dao = MediaInfoDatabase.getInstance(context).mediaInfoDao()
@@ -155,7 +156,7 @@ internal fun hiddenRecords(paths: Collection<String>, hidden: Set<String>, folde
 /** A failed second read of the same unchanged file never replaces what was read before. */
 internal fun keepBetter(old: MediaInfoRecord?, fresh: MediaInfoRecord): MediaInfoRecord =
     if (old != null && fresh.outcome == InspectOutcome.UNREADABLE && jobResult(old.outcome) == InfoJob.DONE &&
-        old.sizeBytes == fresh.sizeBytes && old.modifiedAt == fresh.modifiedAt) old else fresh
+        old.sizeBytes == fresh.sizeBytes && old.modifiedAt == fresh.modifiedAt && old.localRevision == fresh.localRevision) old else fresh
 
 /** Headers are read only while nothing time-critical uses the disk or the decoder. */
 internal fun scanMayRun(playerOpen: Boolean, capturing: Boolean, tracing: Boolean) = !playerOpen && !capturing && !tracing
@@ -205,7 +206,8 @@ internal object MediaInfoScanner {
                 val pending = paths.distinct().filter { path ->
                     val file = File(path)
                     path.startsWith("/") && !path.startsWith("//") && (again ||
-                        needsInspection(MediaInfoStore.records[path], file.isFile, file.length(), file.lastModified()))
+                        needsInspection(MediaInfoStore.records[path], file.isFile, file.length(), file.lastModified()) ||
+                        (file.isFile && MediaInfoStore.records[path]?.localRevision != MediaInspector.revision(path)))
                 }
                 pending.forEach { jobs[it] = InfoJob.QUEUED }
                 for (path in pending) {

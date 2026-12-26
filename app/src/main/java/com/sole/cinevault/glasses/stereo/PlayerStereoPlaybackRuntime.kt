@@ -74,12 +74,23 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
     val uri = item?.localConfiguration?.uri
     val size = player.videoSize
     val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
+    val localPath = uri?.takeIf { it.scheme == null || it.scheme == "file" }?.path
+    val cached = localPath?.let { com.sole.cinevault.mediainfo.MediaInfoStore.records[it] }
+    // Key the initial false as well as the IO so a previous movie cannot lend its verification.
+    var verified by remember(player, item, cached) { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(player, item, cached) {
+        if (localPath != null && cached?.localRevision != null && cached.video?.stereo in listOf("sbs", "tb")) {
+            verified = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                cached.localRevision == com.sole.cinevault.mediainfo.MediaInspector.revision(localPath)
+            }
+        }
+    }
     val declared = when (format?.stereoMode) {
         androidx.media3.common.C.STEREO_MODE_LEFT_RIGHT -> StereoPlaybackMode.SIDE_BY_SIDE
         androidx.media3.common.C.STEREO_MODE_TOP_BOTTOM -> StereoPlaybackMode.TOP_BOTTOM
         // The media database may know more: 3D signalling inside the stream, which Media3 skips.
-        else -> com.sole.cinevault.mediainfo.MediaInfoStore.signalledLayout(
-            uri?.takeIf { it.scheme == null || it.scheme == "file" }?.path, format?.width ?: 0, format?.height ?: 0)
+        else -> if (verified) com.sole.cinevault.mediainfo.signalledLayout(
+            cached?.video, format?.width ?: 0, format?.height ?: 0) else null
     }
     val media = remember(revision, item, format, size, declared) {
         val source = SourceGeometry(format?.width ?: 0, format?.height ?: 0, format?.pixelWidthHeightRatio ?: 1f)

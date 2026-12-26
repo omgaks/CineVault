@@ -75,7 +75,9 @@ internal data class MediaInfoRecord(
     val tracks: List<MediaTrack>? = null,
     /** Empty when the file has none; null when this reader can't tell. */
     val chapters: List<MediaChapter>? = null,
-    val version: Int? = VERSION
+    val version: Int? = VERSION,
+    /** Private local revision hint only. Never export filesystem identifiers. */
+    val localRevision: String? = null
 ) {
     val video get() = tracks?.firstOrNull { it.isVideo }
     val audio get() = tracks.orEmpty().filter { it.isAudio }

@@ -28,6 +28,21 @@ import java.util.concurrent.TimeoutException
  * addresses are never opened here, so those files stay "not checked".
  */
 internal object MediaInspector {
+    /** IO only. Inode catches atomic replacement, change time catches in-place edits.
+     * A provider or unknown revision cannot authorize a cached stereo conversion. */
+    fun revision(path: String): String? {
+        if (!path.startsWith("/") || path.startsWith("//")) return null
+        return try {
+            val st = android.system.Os.stat(path)
+            val nanos = if (android.os.Build.VERSION.SDK_INT >= 27) st.st_ctim.tv_nsec else 0L
+            "${st.st_dev}:${st.st_ino}:${st.st_ctime}:$nanos:${st.st_size}:${st.st_mtime}"
+        } catch (_: android.system.ErrnoException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
     private const val TIMEOUT_S = 20L
     private const val MIN_SAMPLE = 4 shl 20
     private const val MAX_SAMPLE = 16 shl 20
@@ -40,7 +55,8 @@ internal object MediaInspector {
         if (!path.startsWith("/") || path.startsWith("//")) return MediaInfoRecord(name, inspectedAt = now)
         val file = File(path)
         if (!file.isFile) return MediaInfoRecord(name, inspectedAt = now, outcome = InspectOutcome.MISSING)
-        val base = MediaInfoRecord(name, file.length(), file.lastModified(), now, InspectOutcome.UNREADABLE)
+        val base = MediaInfoRecord(name, file.length(), file.lastModified(), now, InspectOutcome.UNREADABLE,
+            localRevision = revision(path))
         val read: Pair<TrackGroupArray, Long>? = try {
             MetadataRetriever.Builder(context, MediaItem.fromUri(Uri.fromFile(file))).build().use { retriever ->
                 retriever.retrieveTrackGroups().get(TIMEOUT_S, TimeUnit.SECONDS) to

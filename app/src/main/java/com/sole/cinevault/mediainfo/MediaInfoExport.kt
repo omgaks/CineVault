@@ -32,7 +32,7 @@ internal fun renderMediaInfo(format: MediaInfoFormat, entries: List<ExportEntry>
     } + "\n"
     MediaInfoFormat.JSON -> GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
         .toJson(mapOf("format" to "cinevault-media-info", "version" to MediaInfoRecord.VERSION,
-            "files" to entries.map { mapOf("title" to it.title, "record" to it.record, "provenance" to provenanceOf(it.record)) }))
+            "files" to entries.map { mapOf("title" to it.title, "record" to it.record.copy(localRevision = null), "provenance" to provenanceOf(it.record)) }))
     MediaInfoFormat.CSV -> (listOf(CSV_HEADER) + entries.map(::csvRow)).joinToString("\r\n") { row -> row.joinToString(",", transform = ::csvCell) } + "\r\n"
 }
 
