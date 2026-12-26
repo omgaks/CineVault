@@ -21,7 +21,7 @@ internal class CineAudioRouteController(
             sink?.id
         },
         { GlassesTrace.event(it) },
-        { RoutedOutput.clear() },
+        { RoutedOutput.clear(player) },
     )
     /** What CineVault last asked Android for, or null while the system decides. */
     val requested: CineAudioRouteDevice? get() = outputs.find { it.id == appliedId }

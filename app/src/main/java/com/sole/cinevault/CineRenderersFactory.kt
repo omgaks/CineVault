@@ -70,6 +70,8 @@ fun extensionRendererModeForAudioPreference(
 @UnstableApi
 class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
 
+    internal val routeOwner = Any()
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -88,7 +90,7 @@ class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) 
             ))
             // Same output Media3 would build itself; it only also tells us the real route.
             .setAudioOutputProvider(com.sole.cinevault.glasses.audio.RouteReportingOutputProvider(
-                androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build()))
+                androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build(), routeOwner))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()

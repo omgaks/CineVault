@@ -114,6 +114,7 @@ internal fun createPlayerRuntime(
     val decoderSelector = RecoveryAwareMediaCodecSelector()
 
     val renderersFactory = CineRenderersFactory(context)
+    renderersFactory
         .setExtensionRendererMode(
             extensionRendererModeForAudioPreference(audioRendererPreference)
         )
@@ -134,6 +135,7 @@ internal fun createPlayerRuntime(
         )
         .build()
 
+    com.sole.cinevault.glasses.audio.RoutedOutput.bind(renderersFactory.routeOwner, player)
     return PlayerRuntime(
         player = player,
         trackSelector = trackSelector,

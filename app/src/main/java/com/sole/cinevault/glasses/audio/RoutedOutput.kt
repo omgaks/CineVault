@@ -26,27 +26,57 @@ internal object RoutedOutput {
     private val main = Handler(Looper.getMainLooper())
     private var current: AudioTrack? = null
 
-    fun follow(track: AudioTrack) {
-        val listener = AudioRouting.OnRoutingChangedListener { routing ->
-            val routed = routing.routedDevice
-            if (current !== track || routed == null || routed.id == device?.id) return@OnRoutingChangedListener
-            device = routed
-            com.sole.cinevault.glasses.GlassesTrace.event("audio track routed kind=${actualOutputType(routed.type)}")
-        }
-        main.post { current = track }
-        track.addOnRoutingChangedListener(listener, main)
+    private var listener: AudioRouting.OnRoutingChangedListener? = null
+    private var owner: Any? = null
+    private var player = java.lang.ref.WeakReference<Any>(null)
+
+    fun bind(token: Any, active: Any) {
+        detach()
+        owner = token
+        player = java.lang.ref.WeakReference(active)
     }
 
-    /** The next film's track may already be followed, so only the shown device is forgotten. */
-    fun clear() { device = null }
+    private fun detach() {
+        listener?.let { current?.removeOnRoutingChangedListener(it) }
+        listener = null
+        current = null
+        device = null
+    }
+
+    fun follow(token: Any, track: AudioTrack?) {
+        main.post {
+            if (token !== owner) return@post
+            detach()
+            if (track == null || track.state == AudioTrack.STATE_UNINITIALIZED) return@post
+            current = track
+            val observer = AudioRouting.OnRoutingChangedListener { routing ->
+                if (owner === token && current === track) {
+                    val routed = routing.routedDevice
+                    device = routed
+                    com.sole.cinevault.glasses.GlassesTrace.event(
+                        "audio track routed kind=" + (routed?.let { actualOutputType(it.type) } ?: "unknown"))
+                }
+            }
+            listener = observer
+            track.addOnRoutingChangedListener(observer, main)
+            device = track.routedDevice
+        }
+    }
+
+    fun clear(active: Any) {
+        if (player.get() !== active) return
+        owner = null
+        player.clear()
+        detach()
+    }
 }
 
 /** The player's normal audio output, plus the listener above. Sound itself is untouched. */
 @OptIn(UnstableApi::class)
-internal class RouteReportingOutputProvider(wrapped: AudioOutputProvider) : ForwardingAudioOutputProvider(wrapped) {
+internal class RouteReportingOutputProvider(wrapped: AudioOutputProvider, private val owner: Any) : ForwardingAudioOutputProvider(wrapped) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
         val output = super.getAudioOutput(config)
-        (output as? AudioTrackAudioOutput)?.let { RoutedOutput.follow(it.audioTrack) }
+        RoutedOutput.follow(owner, (output as? AudioTrackAudioOutput)?.audioTrack)
         return output
     }
 }

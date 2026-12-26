@@ -103,11 +103,11 @@ internal fun reportedOutput(receiver: String?): OutputLabel {
             val actual = RoutedOutput.device ?: actualMediaDevice(context)
             val actualType = actual?.let { actualOutputType(it.type) } ?: OutputType.UNKNOWN
             val actualName = actual?.productName?.toString().orEmpty()
-            val summary = "selected=\"${raw.take(80)}\"/$type actual=${if (actual == null) "unknown" else "$actualType"}"
+            val evidence = if (RoutedOutput.device != null) "track" else "system"
+            val summary = "selected=$type observed=$actualType source=$evidence"
             if (summary != lastRaw) {
                 lastRaw = summary
-                // Raw names stay in diagnostics only; the pill shows a plain name.
-                com.sole.cinevault.glasses.GlassesTrace.event("audio route $summary actualName=\"${actualName.take(80)}\"")
+                com.sole.cinevault.glasses.GlassesTrace.event("audio route $summary")
             }
             val shownName = when {
                 actual == null -> outputDisplayName(raw, type, fallback.name)
