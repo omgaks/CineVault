@@ -28,4 +28,15 @@ class EmergencyRefillTest {
         assertFalse(EmergencyRefill(false).permit(true, 10, 0, 0, 1, 0))
         assertFalse(EmergencyRefill(true).permit(true, 10, 0, 36 shl 20, Long.MAX_VALUE, 0))
     }
+
+    @Test fun inFlightOvershootCannotBuyAnotherRefillAtTheAbsoluteCap() {
+        val refill = EmergencyRefill(false)
+        fun ask(t: Long, mb: Int, ahead: Long) =
+            refill.permit(true, ahead, t, mb shl 20, Long.MAX_VALUE, t)
+        assertTrue(ask(0, 155, 500))
+        assertFalse(ask(100, 162, 800))
+        assertFalse(ask(200, 150, 500))
+        assertFalse(ask(300, 160, 8000))
+        assertFalse(ask(400, 160, 500))
+    }
 }

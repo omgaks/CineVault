@@ -40,4 +40,15 @@ class EyeFrameGateTest {
         assertFalse(gate.pending)
         assertFalse(gate.frameShown(5000, surface, surface))
     }
+
+    @Test fun replacementWhilePausedRequiresMatchingFrameEvenAfterDeadline() {
+        val old = gate.restarted(0)
+        val next = gate.restarted(100)
+        gate.stoppedThrough(next, 120)
+        gate.stoppedThrough(old, 121)
+        val replacement = Any()
+        assertFalse(gate.frameShown(9000, surface, replacement))
+        assertTrue(gate.pending)
+        assertTrue(gate.frameShown(9100, replacement, replacement))
+    }
 }

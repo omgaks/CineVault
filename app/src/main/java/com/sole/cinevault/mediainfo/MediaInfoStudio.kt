@@ -185,8 +185,9 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
         exporting = true
         scope.launch {
             message = try {
+                val exportJob = coroutineContext[kotlinx.coroutines.Job]
                 val name = withContext(Dispatchers.IO) { saveMediaInfo(context, format, entries, System.currentTimeMillis()) {
-                    access.valid() && visibleForInfo(context, paths)
+                    exportJob?.isActive == true && access.valid() && visibleForInfo(context, paths)
                 } }
                 "Saved $name (${entries.size} files) in Downloads/CineVault/MediaInfo"
             } catch (_: IOException) {

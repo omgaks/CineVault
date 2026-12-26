@@ -45,8 +45,15 @@ internal suspend fun commitVisibleInfo(
     allowed: () -> Boolean, write: suspend () -> Unit, purge: suspend () -> Unit, publish: () -> Unit,
 ): Boolean {
     if (!allowed()) return false
-    write()
-    if (!allowed()) { purge(); return false }
+    // Room may commit before the suspended caller observes cancellation.
+    var authorized = false
+    try {
+        write()
+    } finally {
+        authorized = allowed()
+        if (!authorized) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { purge() }
+    }
+    if (!authorized) return false
     publish()
     return true
 }
@@ -104,7 +111,7 @@ internal object MediaInfoStore {
                         if (old?.video?.stereo != record.video?.stereo) stereoRevision++
                     },
                 )
-            } catch (_: SQLiteException) { false }
+            } catch (_: SQLiteException) { loaded = false; false }
         }
 
     suspend fun forget(context: Context, path: String) = loading.withLock {

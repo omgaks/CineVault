@@ -25,4 +25,23 @@ class InfoPrivacyTest {
         assertFalse(commitVisibleInfo({ false }, { fail() }, { fail() }, { fail() }))
         assertTrue(commitVisibleInfo({ true }, { stored = true }, { fail() }, { assertTrue(stored) }))
     }
+
+    @Test fun cancellationAfterCommitStillPurgesRevokedRow() = runBlocking {
+        var visible = true
+        var stored = false
+        val task = launch(start = CoroutineStart.UNDISPATCHED) {
+            commitVisibleInfo({ visible }, {
+                stored = true
+                awaitCancellation()
+            }, {
+                yield()
+                stored = false
+            }, { fail("published after cancellation") })
+        }
+        assertTrue(stored)
+        visible = false
+        task.cancelAndJoin()
+        assertFalse(stored)
+        assertTrue(task.isCancelled)
+    }
 }

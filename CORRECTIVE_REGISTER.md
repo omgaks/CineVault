@@ -226,3 +226,11 @@ The Web of Time 2019 and The Web of Lies 2019 both normalize to the with year nu
 **Disposition** — d549fb6b · Preserve Web in normal titles. Test title collisions and WEB-DL suffix. No checkpoint rewrite.
 
 **Remaining verification** — Add both examples at equal duration in either order, mixed language cases, and a genuine WEB-DL pair. Require separation of unrelated films and preserved per-file progress.
+
+## b13 final targeted review after 516f53d060e188826816d49d8cc1f82739930328
+
+The input passed [five checks](https://github.com/omgaks/CineVault/actions/runs/51931865543), 2,115 JVM tests, none skipped. Final focused host harness passed 23 tests including the three new cases. Use the PR checks on the commit containing this section for final CI.
+
+- CV01 retained. The allocator is sampled on callbacks. Already in-flight reads can exceed a threshold, so the limits bound additional emergency permission, not process RSS. Tested overshoot, attempted reactivation, time and progress. At 8 seconds ahead the latch resets but the absolute cap still applies. Watchdog unchanged. Measure allocation peak and Promare on hardware. Root cause open.
+- CV02 retained. Tested stale stop tickets and output replacement beyond the deadline without playback progress. Timeout gives guidance and does not release the mask. Only matching output after the playback fence qualifies. Physical paused startup, fast reconnection, real renderer timestamps, eye geometry and HDR still require device evidence.
+- CV03 corrected. Previously cancellation after Room committed could skip the second authorization check. Recheck in finally and finish revoked-row cleanup even on cancellation. Mark load dirty on SQLite failure, recheck hidden paths before restart publication and include active job in export authorization. A failed physical delete may leave a private row until reconciliation. No promise of retroactive removal of already exported files. Exercise interruption, storage fault and restart on Android. No schema change.
