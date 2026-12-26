@@ -651,3 +651,7 @@ Source: `glasses/PlatinumPad.kt` (main face) and `glasses/AppCinemaVoidPad.kt` (
 #### b12 continuation, 26 December (ba3ba129 onwards)
 
 B12-02, 03, 04, 05, 17 and 18 are implemented and pass CI; B12-19 research is done. Status, commits, evidence and the interim challenge review are in PRISM_PROGRESS.md. Physical checks are still pending for all of them.
+
+### Post-challenge corrective work
+
+[Consolidated issue register](CORRECTIVE_REGISTER.md) tracks CV01–CV22. Physical acceptance and signing are separate decisions.
