@@ -1,0 +1,40 @@
+name: Playback startup gate
+on:
+  pull_request:
+    branches: [fix/glasses-rendering-playback-recovery, main]
+permissions:
+  contents: read
+jobs:
+  startup:
+    name: Open local movies on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Start disposable API 35 emulator
+        run: |
+          set -eu
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "emulator" "$image" > /dev/null
+          echo no | avdmanager create avd --name smoke -k "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -noaudio -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/avd.log"; exit 1; }
+          adb shell getprop ro.product.cpu.abilist
+          adb shell input keyevent 82
+      - name: Exercise production playback and retained settings
+        run: |
+          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.PlaybackStartupTest --max-workers=2 --no-daemon
+      - name: Show startup failure
+        if: failure()
+        run: |
+          adb logcat -d -b crash | head -70
+          find app/build/outputs/androidTest-results -name '*.xml' -exec head -40 {} \;

@@ -1,0 +1,74 @@
+package com.sole.cinevault
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.media3.common.Player
+import androidx.test.platform.app.InstrumentationRegistry
+import com.sole.cinevault.library.VideoFile
+import com.sole.cinevault.picture.*
+import com.sole.cinevault.profiles.ProfileStore
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/** A real local movie, Compose player, Media3 and per-title preferences on a disposable device. */
+class PlaybackStartupTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun openDisposeAndReopenMovies() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val prefs = ProfileStore.prefsFor(context, "cinevault_picture_memory")
+        val movie = mutableStateOf<VideoFile?>(null)
+        compose.setContent {
+            movie.value?.let { VideoPlayerScreen(it, emptyList(), onBack = {}, onPlayNext = {}) }
+        }
+        var previous: PictureEnhanceController? = null
+        // b12 stored seven fields. OFF normally removes the key, also exercise an explicit OFF row.
+        val cases = listOf(null, "OFF", "ADAPTIVE", "CINEMA", "SHARP")
+        for ((index, preset) in cases.withIndex()) {
+            val stereo = index >= 3
+            val asset = if (stereo) "startup-HSBS.mp4" else "startup-mono.mp4"
+            val file = File(context.cacheDir, "smoke-$index-$asset")
+            instrumentation.context.assets.open(asset).use { src -> file.outputStream().use { src.copyTo(it) } }
+            val key = PictureMemory.key(file.path)
+            try {
+                val row = preset?.let { "$it,AUTO,0.6,0.4,0.2,0.3,0.0" }
+                prefs.edit().putString(key, row).apply()
+                compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.cacheDir.path) }
+                compose.waitUntil(timeoutMillis = 45_000) {
+                    var playing = false
+                    instrumentation.runOnMainSync {
+                        val player = CineVaultPlayerHolder.currentPlayer
+                        check(player?.playerError == null) { "Playback failed: ${player?.playerError?.errorCodeName}" }
+                        playing = player != null && player.playbackState == Player.STATE_READY &&
+                            player.videoSize.width > 0 && player.currentPosition > 0
+                    }
+                    playing
+                }
+                compose.runOnIdle {
+                    val controller = checkNotNull(PictureEnhanceRegistry.current)
+                    assertNotSame(previous, controller)
+                    previous = controller
+                    assertTrue(controller.ownsPlayer(checkNotNull(CineVaultPlayerHolder.currentPlayer)))
+                    assertEquals(PicturePreset.valueOf(preset ?: "OFF"), controller.settings.preset)
+                    if (stereo) {
+                        val owner = Any()
+                        controller.project(owner, enabled = true, topBottom = false, nativeSbs = true)
+                        assertTrue(controller.stereoLooks)
+                        controller.unproject(owner)
+                    }
+                }
+            } finally {
+                compose.runOnIdle { movie.value = null }
+                compose.runOnIdle {
+                    assertNull(PictureEnhanceRegistry.current)
+                    assertNull(CineVaultPlayerHolder.currentPlayer)
+                }
+                prefs.edit().remove(key).apply()
+                file.delete()
+            }
+        }
+    }
+}

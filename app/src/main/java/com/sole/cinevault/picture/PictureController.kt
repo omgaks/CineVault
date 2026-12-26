@@ -324,27 +324,6 @@ class PictureEnhanceController(
         }
     }
 
-    init {
-        player.addListener(playerListener)
-        player.addAnalyticsListener(analyticsListener)
-        if (Build.VERSION.SDK_INT >= 29) registerThermalListener()
-
-        // If this title was left on, install the pipeline NOW — before the first prepare() —
-        // so opening it never needs a restart.
-        if (!initialPath.isNullOrEmpty()) {
-            val saved = PictureMemory.load(context, initialPath)
-            if (saved != null && saved.preset != PicturePreset.OFF) {
-                currentPath = initialPath
-                settings = saved
-                if (saved.preset != PicturePreset.CUSTOM) lastPreset = saved.preset
-                refreshLive()
-                // Defer until Media3 exposes a verified SDR video format.
-                // Installing before format detection can attach an SDR-only shader to HDR.
-            }
-        }
-        evaluateAvailability()
-    }
-
     // ── Video binding ────────────────────────────────────────────────────────────
 
     private fun resolvedContent() = PictureProfiles.resolveContent(settings.content, detected)
@@ -375,6 +354,28 @@ class PictureEnhanceController(
     private var pendingSourceQuality: PictureSourceQualityProfile? = null
     /** Set when the first frame of the current title is on screen; before that, changes are free. */
     private var firstFrameShown = false
+
+    // Listener callbacks and both startup paths read delegated state. Initialize it all first.
+    init {
+        player.addListener(playerListener)
+        player.addAnalyticsListener(analyticsListener)
+        if (Build.VERSION.SDK_INT >= 29) registerThermalListener()
+
+        // If this title was left on, install the pipeline NOW — before the first prepare() —
+        // so opening it never needs a restart.
+        if (!initialPath.isNullOrEmpty()) {
+            val saved = PictureMemory.load(context, initialPath)
+            if (saved != null && saved.preset != PicturePreset.OFF) {
+                currentPath = initialPath
+                settings = saved
+                if (saved.preset != PicturePreset.CUSTOM) lastPreset = saved.preset
+                refreshLive()
+                // Defer until Media3 exposes a verified SDR video format.
+                // Installing before format detection can attach an SDR-only shader to HDR.
+            }
+        }
+        evaluateAvailability()
+    }
 
     fun setSourceFileBytes(path: String, bytes: Long) {
         if (path != currentPath || bytes <= 0L || bytes == sourceFileBytes) return
