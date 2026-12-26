@@ -13,6 +13,7 @@ import org.junit.Test
 import java.io.File
 
 /** A real local movie, Compose player, Media3 and per-title preferences on a disposable device. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackStartupTest {
     @get:Rule val compose = createComposeRule()
 
@@ -47,13 +48,18 @@ class PlaybackStartupTest {
                         val player = CineVaultPlayerHolder.currentPlayer
                         check(player?.playerError == null) { "Playback failed: ${player?.playerError?.errorCodeName}" }
                         check(file.exists())
+                        // A video-effect restart can clear Player.videoSize even after first-frame delivery.
+                        // Check the active decoder itself and the fixture format, not the UI size cache.
+                        val counters = player?.videoDecoderCounters
+                        counters?.ensureUpdated()
+                        val rendered = (counters?.renderedOutputBufferCount ?: 0) > 0
                         val state = "case=$index state=${player?.playbackState} ready=${player?.playWhenReady} " +
-                            "video=${player?.videoSize?.width} suppression=${player?.playbackSuppressionReason} " +
+                            "width=${player?.videoFormat?.width} rendered=$rendered suppression=${player?.playbackSuppressionReason} " +
                             "active=${PictureEnhanceRegistry.current != null} items=${player?.mediaItemCount}"
                         if (state != last) android.util.Log.i("CineStartupTest", state)
                         last = state
                         playing = player != null && player.playbackState == Player.STATE_READY &&
-                            player.videoSize.width > 0 && player.currentPosition > 0
+                            player.videoFormat?.width == 160 && rendered && player.currentPosition > 0
                     }
                     playing
                 }
