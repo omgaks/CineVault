@@ -39,6 +39,8 @@ class PictureLabTest {
 
     @Test fun unidentifiedColourIsNotCalledSdrOrHdr() {
         assertEquals("Not identified, left untouched", report(PictureFusionPlanner.Source(1920, 1080, false, true))["Colour"])
-        assertEquals("24 per second", report(fps = 24.3f)["Processed frames"])
+        assertEquals(NOT_AVAILABLE, report(fps = Float.POSITIVE_INFINITY)["Processed frames"])
+        assertEquals(NOT_AVAILABLE, report(fps = Float.NaN)["Processed frames"])
+        assertEquals("24 per second · filter only", report(fps = 24.3f)["Processed frames"])
     }
 }

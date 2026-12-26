@@ -976,7 +976,9 @@ class PictureEnhanceController(
         source = fusionSource(), quality = sourceQuality, classification = effectiveClassification,
         manualContent = settings.content != PictureContent.AUTO, visualVerdict = visualVerdict?.reason,
         plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
-        performance = performancePlan, processedFps = processedFps, installed = pipelineInstalled,
+        performance = performancePlan, processedFps = processedFps?.takeIf {
+            pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
+        }, installed = pipelineInstalled,
         outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
         unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
     )

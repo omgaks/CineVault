@@ -51,7 +51,7 @@ internal fun pictureLabReport(
             "Quality" to if (effective == tier) name(tier) else "${name(tier)} requested, ${name(effective)} applied · ${performance.reason.lowercase()}",
             "Passes" to if (installed) plan.passes.joinToString(" → ") { it.label } else "None",
             "Output surface" to size(outputWidth, outputHeight),
-            "Processed frames" to (processedFps?.takeIf { it >= 1f }?.let { "${it.toInt()} per second" } ?: NOT_AVAILABLE),
+            "Processed frames" to (processedFps?.takeIf { it.isFinite() && it >= 1f }?.let { "${it.toInt()} per second · filter only" } ?: NOT_AVAILABLE),
             // Media3 doesn't report how long its GPU passes take.
             "GPU time per frame" to NOT_AVAILABLE,
             unavailableReason?.let { "Blocked by" to it },

@@ -100,8 +100,9 @@ private fun imeActionFor(options: Int): ImeAction = when (enterEditorAction(opti
 @Composable
 internal fun TabletKeyboardField(modifier: Modifier = Modifier) {
     val session = GlassesKeyboardState.session ?: return
+    fun ownsInput() = GlassesKeyboardState.session === session && GlassesKeyboardState.onTablet
     if (!GlassesKeyboardState.onTablet) {
-        TextButton(modifier = modifier, onClick = { GlassesKeyboardState.onTablet = true }) {
+        TextButton(modifier = modifier, onClick = { if (GlassesKeyboardState.session === session) GlassesKeyboardState.onTablet = true }) {
             Text("Type with my keyboard", color = AmberCore)
         }
         return
@@ -112,6 +113,7 @@ internal fun TabletKeyboardField(modifier: Modifier = Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(session) {
         withFrameNanos { }
+        if (!ownsInput()) return@LaunchedEffect
         focus.requestFocus()
         keyboard?.show()
         // The app can change the field itself (its clear button, a suggestion). Follow that.
@@ -119,6 +121,7 @@ internal fun TabletKeyboardField(modifier: Modifier = Modifier) {
         var seen: String? = null
         while (true) {
             delay(500)
+            if (!ownsInput()) return@LaunchedEffect
             val remote = session.connection.wholeText() ?: continue
             if (remote == mirrored) seen = null
             else if (remote == seen) {
@@ -137,7 +140,8 @@ internal fun TabletKeyboardField(modifier: Modifier = Modifier) {
     ) {
         OutlinedTextField(
             value = value,
-            onValueChange = { next ->
+            onValueChange = edit@{ next ->
+                if (!ownsInput()) return@edit
                 val changed = next.text != value.text
                 value = next
                 if (changed) {
@@ -152,14 +156,16 @@ internal fun TabletKeyboardField(modifier: Modifier = Modifier) {
                 keyboardType = keyboardTypeFor(type),
                 imeAction = if (multiline) ImeAction.Default else imeActionFor(session.info.imeOptions)),
             keyboardActions = KeyboardActions(onAny = {
-                session.connection.performEditorAction(enterEditorAction(session.info.imeOptions))
-                keyboard?.hide()
+                if (ownsInput()) {
+                    session.connection.performEditorAction(enterEditorAction(session.info.imeOptions))
+                    if (ownsInput()) keyboard?.hide()
+                }
             }),
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                 focusedLabelColor = AmberCore, focusedBorderColor = AmberCore, cursorColor = AmberCore),
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        TextButton(onClick = { keyboard?.hide(); GlassesKeyboardState.onTablet = false }) {
+        TextButton(onClick = { if (ownsInput()) { keyboard?.hide(); GlassesKeyboardState.onTablet = false } }) {
             Text("Use glasses keys", color = Color.White)
         }
     }
