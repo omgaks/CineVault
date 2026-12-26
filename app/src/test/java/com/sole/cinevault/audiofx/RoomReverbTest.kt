@@ -17,7 +17,7 @@ class RoomReverbTest {
     private val shapes = RoomShapes.byPreset
     private fun engine(shape: RoomShape?) = RoomReverbEngine(rate).apply { select(shape); repeat(rate / 10) { process(0f, 0f) } }
 
-    @After fun reset() { RoomReverb.wanted = null; RoomReverb.channels = 0 }
+    @After fun reset() { RoomReverb.wanted = null; RoomReverb.configured(Any(), 0) }
 
     private fun impulse(shape: RoomShape, seconds: Int = 4): Pair<Float, FloatArray> {
         val e = engine(shape)
@@ -95,6 +95,21 @@ class RoomReverbTest {
     @Test fun theStateFollowsTheRealSound() {
         assertEquals(ReverbState.OFF, RoomReverb.state())
         RoomReverb.wanted = shapes[2]; assertEquals(ReverbState.WAITING, RoomReverb.state())
-        RoomReverb.channels = 2; assertEquals(ReverbState.APPLIED, RoomReverb.state())
+        fun open() = RoomReverbProcessor().apply {
+            configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+        }
+        val a = open()
+        assertEquals(ReverbState.WAITING, RoomReverb.state())
+        val b = open()
+        a.queueInput(ByteBuffer.allocateDirect(800))
+        assertEquals(ReverbState.WAITING, RoomReverb.state())
+        b.queueInput(ByteBuffer.allocateDirect(800))
+        assertEquals(ReverbState.APPLIED, RoomReverb.state())
+        a.reset()
+        assertEquals(ReverbState.APPLIED, RoomReverb.state())
+        b.flush()
+        assertEquals(ReverbState.WAITING, RoomReverb.state())
+        b.reset()
     }
 }

@@ -35,7 +35,7 @@ internal data class SoundExperience(
 }
 
 internal val SOUND_EXPERIENCES = listOf(
-    SoundExperience("Studio Reference", "Nothing added. The film as it was mixed.", listOf(60 to 0, 14_000 to 0)),
+    SoundExperience("Studio Reference", "Flat tone, no room effects. Studio may mix surround to stereo.", listOf(60 to 0, 14_000 to 0)),
     SoundExperience("Private Theatre", "A small, warm room.",
         listOf(60 to 2, 230 to 1, 910 to 0, 3_600 to 1, 14_000 to -1), bass = 250, width = 200, room = 1),
     SoundExperience("Grand Cinema", "Large room, deeper bass, wide sound.",

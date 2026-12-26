@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * Android's PresetReverb reported every preset as applied, yet the owner heard little difference
  * (b12 traces: APPLIED for presets 1 to 6). It is a vendor effect on one output's mix; whether it is
  * audible on HDMI, Bluetooth or USB is up to the device, and an app cannot measure it. This one works
- * the same on every output, and its decay is measured in RoomReverbTest.
+ * available on compatible stereo PCM paths, and its decay is measured in RoomReverbTest.
  *
  * The direct sound passes unchanged and undelayed, so lip sync doesn't move. Speech sits in the
  * middle of the stereo image, so the middle feeds the room less than the sides do.
@@ -80,6 +80,7 @@ internal class RoomReverbEngine(private val sampleRate: Int) {
     var right = 0f; private set
 
     /** Nothing is added and nothing is ringing: the caller can copy the sound untouched. */
+    fun processing(room: RoomShape) = !changing && shape == room && level > 0f
     val idle: Boolean get() = shape == null && !changing
 
     /** Takes effect within 40 ms, fading so a change never clicks. */
@@ -175,22 +176,57 @@ internal class RoomReverbEngine(private val sampleRate: Int) {
 internal enum class ReverbState { OFF, APPLIED, WAITING, UNSUPPORTED }
 
 internal object RoomReverb {
-    /** The room wanted for the film playing now; null is none. */
-    @Volatile var wanted: RoomShape? = null
-    /** Channels of the sound now going through, 0 before the first sound. Written by the player. */
-    @Volatile var channels = 0
+    private var owner: Any? = null
+    private var channels = 0
+    private val observed = androidx.compose.runtime.mutableStateOf(ReverbState.OFF)
+    @Volatile private var request: RoomShape? = null
+    @Volatile private var acknowledged: Any? = null
 
-    fun state(): ReverbState = when {
-        wanted == null -> ReverbState.OFF
-        channels == 0 -> ReverbState.WAITING
-        channels == 2 -> ReverbState.APPLIED
-        else -> ReverbState.UNSUPPORTED
+    var wanted: RoomShape?
+        get() = request
+        @Synchronized set(value) {
+            if (request == value) return
+            request = value
+            invalidateEvidence()
+        }
+
+    private fun invalidateEvidence() {
+        acknowledged = null
+        observed.value = when {
+            request == null -> ReverbState.OFF
+            channels == 0 || channels == 2 -> ReverbState.WAITING
+            else -> ReverbState.UNSUPPORTED
+        }
     }
+
+    @Synchronized fun configured(sink: Any, count: Int) {
+        owner = sink
+        channels = count
+        invalidateEvidence()
+    }
+
+    @Synchronized fun invalidate(sink: Any, reset: Boolean) {
+        if (owner !== sink) return
+        if (reset) { owner = null; channels = 0 }
+        invalidateEvidence()
+    }
+
+    fun processed(sink: Any, room: RoomShape) {
+        if (acknowledged === sink) return
+        synchronized(this) {
+            if (owner === sink && channels == 2 && request == room) {
+                acknowledged = sink
+                observed.value = ReverbState.APPLIED
+            }
+        }
+    }
+
+    fun state(): ReverbState = observed.value
 
     fun label(state: ReverbState): String = when (state) {
         ReverbState.OFF -> "Off"
-        ReverbState.APPLIED -> "Applied inside CineVault · same on every output"
-        ReverbState.WAITING -> "Starts with the sound"
+        ReverbState.APPLIED -> "Processed in CineVault · stereo PCM"
+        ReverbState.WAITING -> "Waiting for stereo PCM"
         ReverbState.UNSUPPORTED -> "Not applied · needs stereo sound"
     }
 }
@@ -198,12 +234,13 @@ internal object RoomReverb {
 /** Untouched copy while no room is chosen. Stereo PCM only; Audio Studio already folds surround to stereo. */
 @OptIn(UnstableApi::class)
 internal class RoomReverbProcessor : BaseAudioProcessor() {
+    private val sink = Any()
     private var engine: RoomReverbEngine? = null
     private var floatSamples = false
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val pcm = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
-        RoomReverb.channels = if (pcm) inputAudioFormat.channelCount else -1
+        RoomReverb.configured(sink, if (pcm) inputAudioFormat.channelCount else -1)
         if (!pcm || inputAudioFormat.channelCount != 2) { engine = null; return AudioProcessor.AudioFormat.NOT_SET }
         floatSamples = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
         engine = RoomReverbEngine(inputAudioFormat.sampleRate)
@@ -214,7 +251,8 @@ internal class RoomReverbProcessor : BaseAudioProcessor() {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val reverb = engine
-        reverb?.select(RoomReverb.wanted)
+        val room = RoomReverb.wanted
+        reverb?.select(room)
         val output = replaceOutputBuffer(size)
         if (reverb == null || reverb.idle) { output.put(inputBuffer).flip(); return }
         val input = inputBuffer.order(ByteOrder.nativeOrder())
@@ -228,14 +266,15 @@ internal class RoomReverbProcessor : BaseAudioProcessor() {
             }
         }
         inputBuffer.position(inputBuffer.limit())
+        if (room != null && output.position() > 0 && reverb.processing(room)) RoomReverb.processed(sink, room)
         output.flip()
     }
 
     private fun sample(value: Float) = (value * 32768f).roundToInt().coerceIn(-32768, 32767).toShort()
 
     /** A seek: the old scene's echo must not ring into the new one. */
-    override fun onFlush() { engine?.clear() }
-    override fun onReset() { engine = null; RoomReverb.channels = 0 }
+    override fun onFlush() { engine?.clear(); RoomReverb.invalidate(sink, false) }
+    override fun onReset() { engine = null; RoomReverb.invalidate(sink, true) }
 }
 
 /** The reverberation time of a decaying signal, as acoustics measures it. */
