@@ -106,6 +106,27 @@ internal fun folderChoices(paths: List<String>): List<Pair<String, String>> {
     }
 }
 
+/** B13-08: where the person was in the studio, kept while a film plays or another screen is open. */
+internal class MediaInfoStudioPlace {
+    var filter by mutableStateOf(InfoFilter.ALL)
+    var query by mutableStateOf("")
+    var folder by mutableStateOf<String?>(null)
+    var picked by mutableStateOf<Set<String>>(emptySet())
+    var row = 0
+    var rowOffset = 0
+
+    companion object {
+        private var owner: String? = null
+        private var place = MediaInfoStudioPlace()
+
+        /** One place per profile and app session; another profile starts fresh. */
+        fun forProfile(profile: String): MediaInfoStudioPlace {
+            if (owner != profile) { owner = profile; place = MediaInfoStudioPlace() }
+            return place
+        }
+    }
+}
+
 /**
  * B12-17: Media Information Studio, opened from Library tools. [videos] must already exclude
  * Secret and restricted items, so neither the scan nor an export can include them.
@@ -117,12 +138,17 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
     val scope = rememberCoroutineScope()
     val scanner = MediaInfoScanner
     LaunchedEffect(Unit) { MediaInfoStore.ensureLoaded(context) }
-    var filter by remember { mutableStateOf(InfoFilter.ALL) }
-    var query by remember { mutableStateOf("") }
+    val place = MediaInfoStudioPlace.forProfile(com.sole.cinevault.profiles.ProfileStore.activeProfileId())
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(place.row, place.rowOffset)
+    androidx.compose.runtime.DisposableEffect(place) {
+        onDispose { place.row = list.firstVisibleItemIndex; place.rowOffset = list.firstVisibleItemScrollOffset }
+    }
+    var filter by place::filter
+    var query by place::query
     val folders = remember(videos) { folderChoices(videos.map { it.video.path }) }
-    var folder by remember { mutableStateOf<String?>(null) }
+    var folder by place::folder
     // Files, not films: a film with a 2D and a 3D copy has two rows with their own ticks.
-    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var picked by place::picked
     val confirmedRevision = StereoModePrefs.confirmedRevision
     val marked3d = remember(videos, confirmedRevision) {
         val confirmed = StereoModePrefs.confirmedLookup(context)
@@ -167,6 +193,7 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
 
     Box(Modifier.fillMaxSize().background(SpaceBlack), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = list,
             modifier = Modifier.fillMaxSize().widthIn(max = 840.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

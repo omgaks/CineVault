@@ -72,7 +72,9 @@ internal object FilmVersionPicks {
     internal fun key(profile: String, tmdbId: Int?, origin: FilmOrigin) =
         "$profile|$tmdbId|" + if (origin == FilmOrigin.CINEMA_3D) "3d" else "film"
     private fun key(item: VideoWithMetadata, origin: FilmOrigin) =
-        key(com.sole.cinevault.profiles.ProfileStore.activeProfileId(), item.tmdbId, origin)
+        key(com.sole.cinevault.profiles.ProfileStore.activeProfileId(), item.tmdbId, origin) +
+            // Films without an online match must not share one remembered pick.
+            if (item.tmdbId == null) "|" + (com.sole.cinevault.library.filmNameKey(item.video.name)?.toString() ?: item.video.path) else ""
     fun get(item: VideoWithMetadata, origin: FilmOrigin): String? = picks[key(item, origin)]
     fun pick(item: VideoWithMetadata, origin: FilmOrigin, path: String) { picks[key(item, origin)] = path }
 }

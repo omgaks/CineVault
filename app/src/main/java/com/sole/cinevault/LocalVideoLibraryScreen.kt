@@ -246,9 +246,10 @@ fun LocalVideoLibraryScreen(
 
     // Back always closes the front-most window first.
     androidx.activity.compose.BackHandler(enabled = openPanel != null) { openPanel = null }
-    // Back from 3D Cinema returns to Movies, where its tile is.
+    // Back from 3D Cinema returns to the page its tile was opened from.
+    var cinemaOpenedFrom by remember { mutableStateOf("Movies") }
     androidx.activity.compose.BackHandler(enabled = openPanel == null && selectedCategory == CATEGORY_3D) {
-        selectedCategory = "Movies"
+        selectedCategory = cinemaOpenedFrom
     }
 
     // A scan keeps running when its card is closed. When it finishes and the
@@ -513,10 +514,13 @@ fun LocalVideoLibraryScreen(
     // now (visibleSortedVideos already excludes Secret-hidden entries) —
     // duplicate detection has no business surfacing anything from Secret
     // outside of it, same boundary every other category already respects.
+    val mediaInfo = com.sole.cinevault.mediainfo.MediaInfoStore
+    LaunchedEffect(Unit) { mediaInfo.ensureLoaded(context) }
+    val stereoRevision = mediaInfo.stereoRevision
     val duplicateGroups = remember(visibleSortedVideos) { findDuplicateGroups(context, visibleSortedVideos) }
     // Copies of the same film are folded behind the best one. Nothing is deleted.
-    val foldPlan = remember(duplicateGroups, visibleSortedVideos, mainCopyChoices) {
-        // Same film (same TMDB id) first, whatever the quality; then same-size copies of
+    val foldPlan = remember(duplicateGroups, visibleSortedVideos, mainCopyChoices, stereoRevision) {
+        // Same film first, whatever the quality (see groupFilmVersions); then same-size copies of
         // anything that has no film identity.
         val byFilm = sameFilmGroups(visibleSortedVideos)
         val taken = byFilm.flatten().map { it.video.path }.toSet()
@@ -536,9 +540,6 @@ fun LocalVideoLibraryScreen(
 
     // B12-02: 3D Cinema. Follows the library and every confirmed layout by itself.
     val confirmedRevision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
-    val mediaInfo = com.sole.cinevault.mediainfo.MediaInfoStore
-    LaunchedEffect(Unit) { mediaInfo.ensureLoaded(context) }
-    val stereoRevision = mediaInfo.stereoRevision
     val cinemaAll = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision, stereoRevision) {
         cinema3dFilms(foldedVideos, foldPlan.groupsByMain, videosByPath,
             com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context), mediaInfo::stereoFacts)
@@ -775,9 +776,10 @@ fun LocalVideoLibraryScreen(
                 viewMode = viewMode,
                 onItemClick = { onFilmClick(it, origin) },
                 onPlayClick = { onFilmPlay(it, origin) },
-                leadingTile = if (shownCategory == "Movies" && cinemaAll.isNotEmpty()) {
+                leadingTile = if (showsCinemaTile(shownCategory, cinemaAll.size)) {
                     {
                         val open = {
+                            cinemaOpenedFrom = shownCategory
                             selectedCategory = CATEGORY_3D
                             scope.launch { gridState.scrollToItem(0) }
                             Unit

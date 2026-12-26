@@ -67,11 +67,11 @@ internal fun nativeLayout(
 }
 
 /**
- * Every version of [item]'s film, [item] included. Only an identified film (TMDB id) can have
- * versions; an episode, an unmatched file or a file missing from [library] stands alone.
+ * Every version of [item]'s film, [item] included, by the same rules as the library's folding.
+ * An episode, a restricted file or a file missing from [library] stands alone.
  */
 internal fun versionsOf(item: VideoWithMetadata, library: List<VideoWithMetadata>): List<VideoWithMetadata> =
-    sameFilmGroups(library.filter { it.tmdbId != null && it.tmdbId == item.tmdbId && !it.type.equals("restricted", true) })
+    sameFilmGroups(library)
         .firstOrNull { group -> group.any { it.video.path == item.video.path } }
         ?: listOf(item)
 

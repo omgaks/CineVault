@@ -92,6 +92,8 @@ internal object MediaInfoStore {
     fun signalledLayout(path: String?, width: Int, height: Int): StereoPlaybackMode? =
         path?.let { signalledLayout(records[it]?.video, width, height) }
 
+    fun runtimeMs(path: String): Long? = records[path]?.durationMs
+
     fun stereoFacts(path: String): StereoFacts? =
         records[path]?.video?.let { StereoFacts(it.width, it.height, it.stereo) }
 }
