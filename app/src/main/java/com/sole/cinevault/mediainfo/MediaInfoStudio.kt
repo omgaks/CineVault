@@ -171,11 +171,13 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
         }
     }
     val chosen = remember(videos, picked) { videos.filter { it.video.path in picked } }
+    // Selection can survive a rescan or a visibility change. Never broaden a stale selection.
+    val selectionChanged = picked.size != chosen.size
 
     fun export(format: MediaInfoFormat) {
-        if (exporting) return
+        if (exporting || selectionChanged) return
         val access = InfoAccess()
-        val targets = chosen.ifEmpty { shown }
+        val targets = if (picked.isEmpty()) shown else chosen
         val paths = targets.map { it.video.path }
         val entries = targets.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
         if (entries.isEmpty()) { message = "Nothing to export yet. Read your files first."; return }
@@ -296,10 +298,10 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (chosen.isEmpty()) "Export this list (${shown.size})" else "Export selected (${chosen.size})", color = TextMuted, fontSize = CineType.Label)
+                    Text(if (selectionChanged) "Selection changed. Clear and select again." else if (chosen.isEmpty()) "Export this list (${shown.size})" else "Export selected (${chosen.size})", color = TextMuted, fontSize = CineType.Label)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MediaInfoFormat.entries.forEach { f ->
-                            CineButton(f.name, onClick = { export(f) }, style = CineButtonStyle.Quiet, enabled = !exporting)
+                            CineButton(f.name, onClick = { export(f) }, style = CineButtonStyle.Quiet, enabled = !exporting && !selectionChanged)
                         }
                     }
                     message?.let { Text(it, color = GelMint, fontSize = CineType.Label) }
