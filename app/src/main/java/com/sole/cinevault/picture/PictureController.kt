@@ -206,6 +206,20 @@ class PictureEnhanceController(
         return PictureHdrRouting.eyeCopySafe(format)
     }
     private val eyeFrameGate = EyeFrameGate()
+    private val gateHandler by lazy { android.os.Handler(player.applicationLooper) }
+    private var boundHolder: android.view.SurfaceHolder? = null
+    internal fun bindEyeSurface(holder: android.view.SurfaceHolder) { boundHolder = holder }
+    internal fun unbindEyeSurface(holder: android.view.SurfaceHolder?) {
+        if (holder === boundHolder) boundHolder = null
+    }
+    var eyeFrameDelayed by mutableStateOf(false)
+        private set
+    private val eyeDeadline = Runnable {
+        if (!released && eyeFramePending) {
+            eyeFrameDelayed = true
+            com.sole.cinevault.glasses.GlassesTrace.event("eye frame timeout · mask retained")
+        }
+    }
     /** The eye layout just changed and no frame made with it is on screen yet: show black. */
     var eyeFramePending by mutableStateOf(false)
         private set
@@ -281,14 +295,11 @@ class PictureEnhanceController(
     }
 
     private val analyticsListener = object : AnalyticsListener {
-        override fun onVideoDisabled(
-            eventTime: AnalyticsListener.EventTime,
-            decoderCounters: androidx.media3.exoplayer.DecoderCounters,
-        ) = eyeFrameGate.rendererStopped()
-
         override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
-            if (!eyeFrameGate.frameShown(renderTimeMs)) return
-            eyeFramePending = false
+            if (!eyeFramePending) return
+            val current = boundHolder?.surface?.takeIf { it.isValid } ?: return
+            if (!eyeFrameGate.frameShown(renderTimeMs, output, current)) return
+            openEyeGate()
             com.sole.cinevault.glasses.GlassesTrace.event("eye layout first frame shown")
         }
 
@@ -800,6 +811,8 @@ class PictureEnhanceController(
 
     fun release() {
         released = true
+        openEyeGate()
+        boundHolder = null
         outputLease.release()
         try {
             player.removeListener(playerListener)
@@ -812,6 +825,8 @@ class PictureEnhanceController(
     // ── Internals ────────────────────────────────────────────────────────────────
 
     private fun openEyeGate() {
+        gateHandler.removeCallbacks(eyeDeadline)
+        eyeFrameDelayed = false
         eyeFrameGate.abandon()
         eyeFramePending = false
     }
@@ -1021,11 +1036,22 @@ class PictureEnhanceController(
             badDropWindows = 0
             performance.resetWindow()
             if (needsRestart) {
-                if (eyeLayoutChanges) {
-                    eyeFrameGate.restarted(SystemClock.elapsedRealtime())
+                val ticket = if (eyeLayoutChanges || eyeFramePending) {
                     eyeFramePending = true
-                }
+                    eyeFrameDelayed = false
+                    gateHandler.removeCallbacks(eyeDeadline)
+                    gateHandler.postDelayed(eyeDeadline, 8_000L)
+                    eyeFrameGate.restarted(SystemClock.elapsedRealtime())
+                } else null
                 player.stop()
+                if (ticket != null) {
+                    // Drain the old renderer before accepting even a fast first frame.
+                    val main = gateHandler
+                    android.os.Handler(player.playbackLooper).post {
+                        val stoppedAt = SystemClock.elapsedRealtime()
+                        main.post { eyeFrameGate.stoppedThrough(ticket, stoppedAt) }
+                    }
+                }
                 player.prepare()
                 player.seekTo(resumeAt)
                 player.playWhenReady = resumePlaying

@@ -1,37 +1,43 @@
 package com.sole.cinevault.picture
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 class EyeFrameGateTest {
-    @Test fun theOldPipelinesLateFirstFrameDoesNotOpenThePicture() {
-        // b12 trace 6262: install .889, stale first frame .894, renderer off, real frame 53.363.
-        val gate = EyeFrameGate()
-        gate.restarted(889)
-        assertFalse(gate.frameShown(880)); assertTrue(gate.pending)
-        gate.rendererStopped()
-        assertTrue(gate.frameShown(1363)); assertFalse(gate.pending)
+    private val gate = EyeFrameGate()
+    private val surface = Any()
+
+    @Test fun oldPipelineCannotRevealEvenAfterDelay() {
+        val ticket = gate.restarted(889)
+        assertFalse(gate.frameShown(880, surface, surface))
+        assertFalse(gate.frameShown(1363, surface, surface))
+        gate.stoppedThrough(ticket, 920)
+        assertFalse(gate.frameShown(919, surface, surface))
+        assertTrue(gate.frameShown(1363, surface, surface))
+        assertFalse(gate.pending)
     }
 
-    @Test fun aMissingStopReportCannotLeaveTheScreenBlack() {
-        val gate = EyeFrameGate()
-        gate.restarted(1_000)
-        assertFalse(gate.frameShown(1_100))
-        assertTrue(gate.frameShown(1_300))
+    @Test fun soleFastFrameAfterFenceNeedsNoDisableEvent() {
+        val ticket = gate.restarted(1000)
+        gate.stoppedThrough(ticket, 1001)
+        assertFalse(gate.frameShown(1050, surface, Any()))
+        assertTrue(gate.frameShown(1100, surface, surface))
+        assertFalse(gate.frameShown(1300, surface, surface))
     }
 
-    @Test fun aSecondRestartWaitsAgainAndFailureOpens() {
-        val gate = EyeFrameGate()
-        gate.restarted(0); gate.rendererStopped()
-        gate.restarted(50)
-        assertFalse("stop belonged to the first restart", gate.frameShown(60))
-        gate.abandon(); assertFalse(gate.pending)
+    @Test fun staleFenceAndSurfaceReplacement() {
+        val stale = gate.restarted(0)
+        val active = gate.restarted(50)
+        gate.stoppedThrough(stale, 60)
+        assertFalse(gate.frameShown(61, surface, surface))
+        gate.stoppedThrough(active, 70)
+        assertFalse(gate.frameShown(8000, surface, null))
+        gate.abandon()
+        assertFalse(gate.pending)
     }
 
     @Test fun ordinaryPlaybackIsNeverHidden() {
-        val gate = EyeFrameGate()
-        gate.rendererStopped()
-        assertFalse(gate.pending); assertFalse(gate.frameShown(5_000)); assertFalse(gate.pending)
+        assertFalse(gate.pending)
+        assertFalse(gate.frameShown(5000, surface, surface))
     }
 }

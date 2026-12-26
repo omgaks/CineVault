@@ -2,6 +2,7 @@ package com.sole.cinevault
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import com.sole.cinevault.glasses.display.CineVaultRenderDestination
@@ -324,6 +325,7 @@ internal fun PlayerVideoSurface(
                     alpha = if (cinemaVoidHost) 0f else 1f,
                 ),
             onRelease = { view ->
+                pictureOwner?.unbindEyeSurface((view.videoSurfaceView as? android.view.SurfaceView)?.holder)
                 view.player = null
                 com.sole.cinevault.glasses.GlassesTrace.event("surface detached dest=$renderDestination")
             },
@@ -346,6 +348,9 @@ internal fun PlayerVideoSurface(
             update = { playerView ->
                 playerView.duplicateSubtitleEyes = dualEyeVideo
                 playerView.resizeMode = resolvedResizeMode
+                if (externalOwner) (playerView.videoSurfaceView as? android.view.SurfaceView)?.holder?.let {
+                    pictureOwner?.bindEyeSurface(it)
+                }
                 if (!cinemaVoidHost && playerView.player !== player) {
                     playerView.player = player
                 } else if (cinemaVoidHost && playerView.player != null) {
@@ -361,7 +366,18 @@ internal fun PlayerVideoSurface(
         // commands cannot duplicate its pixels. Cover unsupported output until
         // a matching packed path is available or the display returns to 2D.
         if (eyes.maskSingleEye || sbsStartupMask) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                if (pictureOwner?.eyeFrameDelayed == true) {
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+                        repeat(2) {
+                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                androidx.compose.material3.Text("Video unavailable. Go Back and reopen the film.",
+                                    color = androidx.compose.ui.graphics.Color.White)
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (cinemaVoidHost) {
             CinemaVoidControllerSurface(
