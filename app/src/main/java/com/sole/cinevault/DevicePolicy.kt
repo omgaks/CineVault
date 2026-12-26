@@ -5,7 +5,8 @@ internal data class DeviceBudget(val compact: Boolean) {
     val previewKb = (if (compact) 6 else 20) * 1024
     val thumbnailKb = (if (compact) 10 else 28) * 1024
     val parallelMetadata = if (compact) 2 else 6
-    val backBufferMs = if (compact) 5_000 else 30_000
+    /** Covers one 10 s step back without reading again. Kept data counts towards the memory limit (B13-01). */
+    val backBufferMs = if (compact) 5_000 else 15_000
     val maxBufferMs = if (compact) 25_000 else 50_000
 
     companion object {

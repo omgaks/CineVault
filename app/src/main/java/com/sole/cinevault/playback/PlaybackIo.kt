@@ -15,6 +15,9 @@ internal object PlaybackIo {
     private val indexer = AtomicLong()
     private val inFlight = ConcurrentHashMap<Any, Long>()
 
+    /** Memory the player holds for loaded data, played or not. */
+    @Volatile var bufferBytes = 0
+
     fun readStarted(reader: Any, nowMs: Long) { inFlight[reader] = nowMs }
 
     fun readFinished(reader: Any, bytes: Int) {
@@ -29,10 +32,11 @@ internal object PlaybackIo {
         playbackBytes = total.get() - indexer.get(),
         indexerBytes = indexer.get(),
         longestReadMs = inFlight.values.minOrNull()?.let { nowMs - it } ?: 0L,
+        bufferKb = bufferBytes / 1024,
     )
 }
 
-internal data class IoSnapshot(val playbackBytes: Long, val indexerBytes: Long, val longestReadMs: Long) {
+internal data class IoSnapshot(val playbackBytes: Long, val indexerBytes: Long, val longestReadMs: Long, val bufferKb: Int = 0) {
     fun since(start: IoSnapshot): String =
-        "playbackBytes=+${playbackBytes - start.playbackBytes} indexBytes=+${indexerBytes - start.indexerBytes} longestReadMs=$longestReadMs"
+        "playbackBytes=+${playbackBytes - start.playbackBytes} indexBytes=+${indexerBytes - start.indexerBytes} longestReadMs=$longestReadMs bufferKb=$bufferKb"
 }

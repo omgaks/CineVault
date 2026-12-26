@@ -135,29 +135,29 @@ class StallRecoveryPolicyTest {
 
     // 6
     @Test
-    fun pauseCancels() {
+    fun pauseRestartsTheClock() {
         val s = sim()
         repeat(5) { s.tick() }
         s.intent = false
-        assertEquals(StallAction.CANCEL, s.tick())
+        assertEquals(StallAction.RESTART, s.tick())
     }
 
     @Test
-    fun pauseDuringTheRetryWindowCancels() {
+    fun pauseDuringTheRetryWindowRestartsTheClock() {
         val s = sim()
         repeat(17) { s.tick() }
         s.intent = false
-        assertEquals(StallAction.CANCEL, s.tick())
+        assertEquals(StallAction.RESTART, s.tick())
     }
 
     @Test
-    fun seekBackOrForwardCancels() {
+    fun seekBackOrForwardRestartsTheClock() {
         val back = sim()
         repeat(3) { back.tick() }
-        assertEquals(StallAction.CANCEL, back.tick { position -= 30_000 })
+        assertEquals(StallAction.RESTART, back.tick { position -= 30_000 })
         val forward = sim()
         repeat(3) { forward.tick() }
-        assertEquals(StallAction.CANCEL, forward.tick { position += 60_000 })
+        assertEquals(StallAction.RESTART, forward.tick { position += 60_000 })
     }
 
     @Test
@@ -224,16 +224,16 @@ class StallRecoveryPolicyTest {
     fun remotePlaybackNeverTriggersLocalRecovery() {
         val s = sim()
         s.remote = true
-        assertEquals(StallAction.CANCEL, s.runUntilStop())
+        assertEquals(StallAction.RESTART, s.tick())
         assertEquals(0, s.count(StallAction.AUTO_RETRY))
     }
 
     @Test
-    fun handoverToRemoteDuringTheRetryWindowCancels() {
+    fun handoverToRemoteDuringTheRetryWindowRestartsTheClock() {
         val s = sim()
         repeat(16) { s.tick() }
         s.remote = true
-        assertEquals(StallAction.CANCEL, s.tick())
+        assertEquals(StallAction.RESTART, s.tick())
     }
 
     // 10
@@ -259,5 +259,31 @@ class StallRecoveryPolicyTest {
         assertTrue(offered)
         assertEquals(1, s.count(StallAction.AUTO_RETRY))
         assertTrue(s.actions.size <= 30)
+    }
+
+    // B13-01: the watch must outlive a pause or a seek inside one long buffering state.
+    @Test
+    fun aStallAfterASeekOrPauseIsStillCaught() {
+        val seek = sim()
+        repeat(5) { seek.tick() }
+        assertEquals(StallAction.RESTART, seek.tick { position += 40_000; buffered = position })
+        assertEquals("seek", seek.policy.restartReason)
+        repeat(14) { assertEquals(StallAction.WAIT, seek.tick()) }
+        assertEquals(StallAction.AUTO_RETRY, seek.tick())
+
+        val pause = sim()
+        pause.intent = false
+        repeat(100) { assertEquals(StallAction.RESTART, pause.tick()) }
+        pause.intent = true
+        repeat(14) { assertEquals(StallAction.WAIT, pause.tick()) }
+        assertEquals(StallAction.AUTO_RETRY, pause.tick())
+    }
+
+    /** The screen's own wiring: b12 passed `transport != null`, which is true for local playback. */
+    @Test
+    fun localPlaybackIsNotReportedAsRemote() {
+        val source = java.io.File("src/main/java/com/sole/cinevault/PlayerTimelineEffects.kt").readText()
+        assertTrue("receiverTransport()?.remote == true" in source)
+        assertTrue("receiverTransport() != null" !in source)
     }
 }

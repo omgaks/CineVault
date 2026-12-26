@@ -56,7 +56,7 @@ internal fun PlayerDecoderAnalytics(
 
             override fun onIsLoadingChanged(eventTime: AnalyticsListener.EventTime, isLoading: Boolean) {
                 if (!isLoading) com.sole.cinevault.glasses.GlassesTrace.event(
-                    "loading stopped bufferedMs=${eventTime.totalBufferedDurationMs} positionMs=${eventTime.currentPlaybackPositionMs}")
+                    "loading stopped bufferedMs=${eventTime.totalBufferedDurationMs} positionMs=${eventTime.currentPlaybackPositionMs} bufferKb=${com.sole.cinevault.playback.PlaybackIo.bufferBytes / 1024}")
             }
 
             override fun onAudioUnderrun(

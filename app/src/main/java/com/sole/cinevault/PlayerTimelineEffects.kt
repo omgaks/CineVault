@@ -66,16 +66,16 @@ internal fun PlayerTimelineEffects(
     // the loading flag and the longest waiting read tell a blocked read from an idle reader.
     val stallPolicy = remember(videoPath) { StallRecoveryPolicy() }
     LaunchedEffect(isBuffering, videoPath) {
-        if (!isBuffering) {
-            onStallRecoveryOffered(false)
-            return@LaunchedEffect
-        }
+        // The offer itself stays until the film is asked to play again (Retry, Play, a new film);
+        // data arriving late must not leave a paused film with no explanation.
+        if (!isBuffering) return@LaunchedEffect
         val clock = { android.os.SystemClock.elapsedRealtime() }
         val startedAt = clock()
         val startIo = com.sole.cinevault.playback.PlaybackIo.snapshot(startedAt)
         stallPolicy.begin(startedAt, player.currentPosition, player.bufferedPosition)
         var retried = false
         var outcome = "ended"
+        var restarted: String? = null
         com.sole.cinevault.glasses.GlassesTrace.event("buffering start " + bufferingFacts(player, videoPath))
         try {
             var nextSample = 5_000L
@@ -91,10 +91,16 @@ internal fun PlayerTimelineEffects(
                 if (stuckFor >= 15_000) onStuckBufferingChanged(true)
                 when (stallPolicy.tick(clock(), player.currentPosition, player.bufferedPosition,
                     playIntent = player.playWhenReady,
-                    remote = player.receiverTransport() != null,
+                    // The transport object exists for local playback too: testing it for null marked every
+                    // stall as remote and ended the watch after one second (B13-01, b11 and b12).
+                    remote = player.receiverTransport()?.remote == true,
                     currentOwner = ownsPlayerSlot(CineVaultPlayerHolder.currentPlayer, player))) {
                     StallAction.WAIT -> Unit
-                    StallAction.CANCEL -> { outcome = "cancelled (pause, seek, remote or owner change)"; break }
+                    StallAction.CANCEL -> { outcome = "cancelled reason=owner"; break }
+                    StallAction.RESTART -> if (restarted != stallPolicy.restartReason) {
+                        restarted = stallPolicy.restartReason
+                        com.sole.cinevault.glasses.GlassesTrace.event("buffering watch restarted reason=$restarted afterMs=$stuckFor positionMs=${player.currentPosition}")
+                    }
                     StallAction.AUTO_RETRY -> {
                         retried = true
                         stallPolicy.recordAutoRetry(clock(), player.currentPosition)
@@ -131,6 +137,7 @@ internal fun PlayerTimelineEffects(
             }
             onDurationChanged(player.duration.coerceAtLeast(1L))
             onPlayingChanged(player.isPlaying)
+            if (player.playWhenReady) onStallRecoveryOffered(false)
             delay(350)
         }
     }
