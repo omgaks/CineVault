@@ -8,9 +8,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.util.fastAny
 import com.sole.cinevault.glasses.halo.HaloPointerMapper
+import com.sole.cinevault.glasses.halo.HaloSeekGeometry
+import com.sole.cinevault.glasses.halo.padHoldMs
 import com.sole.cinevault.glasses.halo.HaloRemoteInputSession
 import com.sole.cinevault.glasses.halo.PAD_HOLD_SLOP_FRACTION
-import com.sole.cinevault.glasses.halo.PAD_HOLD_TO_DRAG_MS
 import com.sole.cinevault.glasses.halo.PAD_SECOND_FINGER_WAIT_MS
 import com.sole.cinevault.glasses.halo.PAD_TWO_FINGER_TAP_MS
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +53,7 @@ internal fun Modifier.appPadTouch(
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
             onActivity()
             var pos = first.position
+            if (playerPad) PadTapSide.record(first.position.x / w) else PadTapSide.clear()
 
             // Give a second finger a moment to land before treating this as a pointer press.
             var early: Int? = null
@@ -97,7 +99,7 @@ internal fun Modifier.appPadTouch(
                 val event = if (held) {
                     awaitPointerEvent(PointerEventPass.Final)
                 } else {
-                    val left = PAD_HOLD_TO_DRAG_MS - (System.currentTimeMillis() - anchorTime)
+                    val left = padHoldMs(HaloSeekGeometry.pointerOnTrack) - (System.currentTimeMillis() - anchorTime)
                     withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent(PointerEventPass.Final) }
                 }
 

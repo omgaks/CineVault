@@ -83,6 +83,9 @@ class HaloCanonicalDragDispatcher(
         cancelled: Boolean,
     ): Boolean {
         val active = session ?: return false
+        // The release carries the pointer's last step. Compose ignores movement in the release
+        // itself, so without this the seek landed slightly behind the pointer.
+        if (!cancelled && position != active.lastPosition) move(position)
         active.lastPosition = position
 
         session = null

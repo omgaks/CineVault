@@ -110,6 +110,8 @@ fun HaloCanonicalCineVaultSurface(
             com.sole.cinevault.glasses.GlassesTrace.pointer(
                 frame.position.x, frame.position.y, sample.pressed, sample.moveOnly)
             haloPosition = frame.position
+            HaloSeekGeometry.pointerAt(
+                frame.position.x * HaloSurfaceBounds.projectedWidthPx(rootView.width), frame.position.y * rootView.height)
             haloStable = frame.stability.isStable
             lastMoveStamp = now
 

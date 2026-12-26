@@ -135,8 +135,18 @@ interface HaloCanonicalPlayerActions {
 object HaloSeekGeometry {
     @Volatile private var left = 0f
     @Volatile private var right = 0f
-    fun track(leftPx: Float, rightPx: Float) { left = leftPx; right = rightPx }
-    fun clear() { left = 0f; right = 0f }
+    @Volatile private var top = 0f
+    @Volatile private var bottom = 0f
+
+    /** The Halo pointer rests on the visible seek bar. */
+    @Volatile var pointerOnTrack = false
+        private set
+
+    fun track(leftPx: Float, rightPx: Float, topPx: Float = 0f, bottomPx: Float = 0f) {
+        left = leftPx; right = rightPx; top = topPx; bottom = bottomPx
+    }
+    fun clear() { left = 0f; right = 0f; top = 0f; bottom = 0f; pointerOnTrack = false }
+    fun pointerAt(xPx: Float, yPx: Float) { pointerOnTrack = bottom > top && xPx in left..right && yPx in top..bottom }
     /** The track as fractions of a surface at [surfaceLeftPx] with [surfaceWidthPx], or null. */
     fun trackFraction(surfaceLeftPx: Float, surfaceWidthPx: Int): ClosedFloatingPointRange<Float>? {
         if (surfaceWidthPx <= 0 || right - left < 8f) return null
