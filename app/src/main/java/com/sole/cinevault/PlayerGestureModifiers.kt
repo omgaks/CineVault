@@ -68,7 +68,7 @@ fun Modifier.videoPlaybackGestures(
             onDoubleTap = { offset ->
                 // B13-05: from the tablet pad, the side the finger tapped, not where the pointer rests.
                 val pointer = offset.x / size.width.coerceAtLeast(1)
-                val finger = com.sole.cinevault.glasses.PadTapSide.recent()
+                val finger = com.sole.cinevault.glasses.PadTapSide.consume()
                 val zone = com.sole.cinevault.glasses.tapZone(finger ?: pointer)
                 if (finger != null) com.sole.cinevault.glasses.GlassesTrace.event(
                     "pad double tap finger=$zone pointer=${com.sole.cinevault.glasses.tapZone(pointer)}")

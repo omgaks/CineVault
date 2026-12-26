@@ -13,10 +13,10 @@ class PadTapSideTest {
     @After fun reset() { PadTapSide.clear(); HaloSeekGeometry.clear() }
 
     /** What the film does with a double tap: the pad's finger if there was one, else the touch itself. */
-    private fun zone(finger: Float?, pointer: Float, now: Long = 1_000): TapZone {
-        PadTapSide.clear()
-        finger?.let { PadTapSide.record(it, now - 5) }
-        return tapZone(PadTapSide.recent(now) ?: pointer)
+    private fun zone(finger: Float?, pointer: Float): TapZone {
+        var zone = tapZone(pointer)
+        PadTapSide.duringRelease(finger) { zone = tapZone(PadTapSide.consume() ?: pointer) }
+        return zone
     }
 
     @Test fun theFingersSideWinsWhereverThePointerRests() {
@@ -29,14 +29,19 @@ class PadTapSideTest {
 
     @Test fun repeatedAndAlternatingTapsFollowEachFinger() {
         val taps = listOf(0.9f, 0.9f, 0.9f, 0.1f, 0.1f, 0.9f, 0.1f)
-        assertEquals(taps.map { if (it > 0.5f) TapZone.RIGHT else TapZone.LEFT }, taps.mapIndexed { i, x -> zone(x, 0.785f, 1_000L + i * 300) })
+        assertEquals(taps.map { if (it > 0.5f) TapZone.RIGHT else TapZone.LEFT }, taps.map { x -> zone(x, 0.785f) })
     }
 
     @Test fun aTouchOnTheScreenItselfIsUnchangedAndOldPadTapsExpire() {
         assertEquals(TapZone.RIGHT, zone(null, 0.9f))
-        PadTapSide.record(0.1f, 1_000)
-        assertNull(PadTapSide.recent(1_701))
-        assertNull("clock going backwards", PadTapSide.recent(900))
+        PadTapSide.duringRelease(0.1f) { }
+        assertNull(PadTapSide.consume())
+        PadTapSide.duringRelease(0.9f) {
+            assertEquals(0.9f, PadTapSide.consume()!!, 0f)
+            assertNull(PadTapSide.consume())
+        }
+        runCatching { PadTapSide.duringRelease(0.9f) { error("cancel") } }
+        assertNull(PadTapSide.consume())
     }
 
     @Test fun seekBarIsTakenSoonerOnlyWhileThePointerIsOnIt() {

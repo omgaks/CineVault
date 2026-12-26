@@ -53,7 +53,11 @@ internal fun Modifier.appPadTouch(
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
             onActivity()
             var pos = first.position
-            if (playerPad) PadTapSide.record(first.position.x / w) else PadTapSide.clear()
+            fun release(position: Offset, moveOnly: Boolean) {
+                PadTapSide.duringRelease(if (playerPad && moveOnly) first.position.x / w else null) {
+                    send(position, pressed = false, moveOnly = moveOnly)
+                }
+            }
 
             // Give a second finger a moment to land before treating this as a pointer press.
             var early: Int? = null
@@ -85,7 +89,7 @@ internal fun Modifier.appPadTouch(
                 }
                 2 -> { // quick tap
                     send(first.position, pressed = true, moveOnly = true)
-                    send(pos, pressed = false, moveOnly = true)
+                    release(pos, true)
                     return@awaitEachGesture
                 }
             }
@@ -124,7 +128,7 @@ internal fun Modifier.appPadTouch(
                 }
                 pos = mine.position
                 if (down == 0 || !mine.pressed) {
-                    send(pos, pressed = false, moveOnly = !held)
+                    release(pos, !held)
                     break
                 }
                 if (!held) {
