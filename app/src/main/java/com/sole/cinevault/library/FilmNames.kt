@@ -76,9 +76,17 @@ internal fun groupFilmVersions(
     }
     groups.forEach { group -> group.forEach { index(group, it) } }
     // Dated files first, so a file without a year meets complete groups.
-    films.filter { it.tmdbId == null }.sortedBy { keys[it.video.path]?.year == null }.forEach { file ->
+    films.filter { it.tmdbId == null }.sortedWith(compareBy<VideoWithMetadata>(
+        { keys[it.video.path]?.year == null }, { it.video.path },
+    )).forEach { file ->
         val matching = keys[file.video.path]?.let { byTitle[it.title] }.orEmpty().filter { group -> group.any { fits(file, it) } }
-        val group = matching.singleOrNull() ?: mutableListOf<VideoWithMetadata>().also { groups += it }
+        // Runtime proximity is not transitive. Do not bridge different cuts via
+        // an intermediate file, or join a conflicting year via an undated one.
+        val group = matching.singleOrNull()?.takeIf { members ->
+            members.all { member ->
+                keys[member.video.path]?.title != keys[file.video.path]?.title || fits(file, member)
+            }
+        } ?: mutableListOf<VideoWithMetadata>().also { groups += it }
         group += file
         index(group, file)
     }

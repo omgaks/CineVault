@@ -75,6 +75,14 @@ class FilmNamesTest {
         assertTrue("fits both", names(listOf(film(a, 1), film(b, 2), film(c))).isEmpty())
     }
 
+    @Test fun runtimeChainsCannotMergeDistantFilms() {
+        val paths = listOf("Example.1080p.mkv", "Example.2160p.mkv", "Example.720p.mkv")
+        val times = paths.zip(listOf(6000000L, 6080000L, 6160000L)).toMap()
+        val grouped = names(paths.map { film(it) }, times)
+        assertEquals(listOf(paths.take(2).toSet()), grouped)
+        assertEquals(grouped, names(paths.reversed().map { film(it) }, times))
+    }
+
     @Test fun onlyFilmsAreGrouped() {
         val a = "Show.2013.mkv"; val b = "Show.2013.1080p.mkv"
         for (type in listOf("tv", "restricted", "local")) assertTrue(names(listOf(film(a, type = type), film(b, type = type))).isEmpty())
