@@ -8,6 +8,8 @@ enum class PictureEvidenceSource(val label: String) {
     MANUAL("Manual"),
     /** A manual choice the user applied to the whole series; inherited by this episode. */
     SERIES("Series choice"),
+    /** Your choice for another copy of the same film, for example its 2D version. */
+    SAME_FILM("Your choice for this film"),
     LIBRARY("Library"),
     VISUAL("Visual analysis"),
     COMBINED("Combined evidence"),
@@ -40,7 +42,7 @@ data class PictureClassification(
      */
     val heavyAnimeEligible: Boolean
         get() = content == PictureContent.ANIME && when (source) {
-            PictureEvidenceSource.MANUAL, PictureEvidenceSource.SERIES -> true
+            PictureEvidenceSource.MANUAL, PictureEvidenceSource.SERIES, PictureEvidenceSource.SAME_FILM -> true
             PictureEvidenceSource.LIBRARY, PictureEvidenceSource.COMBINED -> confidence != PictureConfidence.LOW
             PictureEvidenceSource.FILENAME, PictureEvidenceSource.VISUAL, PictureEvidenceSource.FALLBACK -> false
         }
@@ -54,6 +56,9 @@ data class PictureClassification(
 
         fun series(content: PictureContent) = PictureClassification(
             content, PictureConfidence.HIGH, PictureEvidenceSource.SERIES, "chosen by you for the whole series")
+
+        fun sameFilm(content: PictureContent) = PictureClassification(
+            content, PictureConfidence.HIGH, PictureEvidenceSource.SAME_FILM, "chosen by you on another copy")
     }
 }
 
@@ -227,7 +232,7 @@ object PictureClassificationCombiner {
         library: PictureClassification,
         visual: com.sole.cinevault.picture.visual.VisualVerdict?,
     ): PictureClassification {
-        if (library.source == PictureEvidenceSource.MANUAL || library.source == PictureEvidenceSource.SERIES) return library
+        if (library.source in setOf(PictureEvidenceSource.MANUAL, PictureEvidenceSource.SERIES, PictureEvidenceSource.SAME_FILM)) return library
         val seen = visual?.content ?: return if (visual?.mixed == true)
             library.copy(conflict = library.conflict ?: "picture frames were mixed") else library
         val looks = "picture looks like ${seen.label.lowercase()}"

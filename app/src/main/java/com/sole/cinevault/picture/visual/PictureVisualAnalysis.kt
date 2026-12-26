@@ -120,7 +120,9 @@ object PictureVisualAnalysis {
         if (!single.tryLock()) return VisualOutcome.Skipped("another analysis is running")
         try {
             val started = SystemClock.elapsedRealtime()
-            val times = PictureFrameAnalyzer.sampleTimesMs(durationMs)
+            val look = withContext(Dispatchers.IO) { PictureVisualCache.nextLook(context, identity) }
+            val times = PictureFrameAnalyzer.sampleTimesMs(durationMs, look = look)
+            com.sole.cinevault.glasses.GlassesTrace.event("picture visual look=$look")
             if (times.isEmpty()) return VisualOutcome.Skipped("clip too short")
             val frames = source.frames(times, FRAME_WIDTH, identity.layout, mayContinue)
             if (frames.size < PictureVisualThresholds.MIN_ACCEPTED) {
@@ -151,7 +153,7 @@ object PictureVisualAnalysis {
  */
 object PictureVisualCache {
     private const val PREFS = "cinevault_picture_visual"
-    private const val MAX_ENTRIES = 600
+    private const val MAX_ENTRIES = 1_200 // two per film: the result and its look count
     private const val FORMAT = "2"
 
     internal fun key(identity: VisualIdentity, version: Int = PictureVisualAnalysis.CLASSIFIER_VERSION): String {
@@ -183,6 +185,16 @@ object PictureVisualCache {
                 medianNoise = p[5].takeIf { it != "-" }?.toFloat(),
             )
         }.getOrNull()
+    }
+
+    /** 0 for the first look at this film, then 1, 2, ... A plain number, dropped with the oldest entries. */
+    fun nextLook(context: Context, identity: VisualIdentity): Int {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val name = "look" + key(identity)
+        // A result from before looks were counted means the first six moments were already used.
+        val look = prefs.getInt(name, if (prefs.contains(key(identity))) 1 else 0)
+        prefs.edit().putInt(name, look + 1).apply()
+        return look
     }
 
     private fun savedAt(text: String): Long = text.substringAfterLast('|').toLongOrNull() ?: 0L

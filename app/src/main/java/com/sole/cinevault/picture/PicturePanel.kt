@@ -274,10 +274,13 @@ private fun MainPage(
             Text("PICTURE", color = AmberCore, fontSize = 15.sp, fontWeight = FontWeight.Black)
             Text("ENHANCEMENT ENGINE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
+        // B13-12: the Lab was only at the very end of this panel, and nobody found it.
+        Chip("Lab", controller.labOpen, true, Modifier.width(56.dp)) { controller.labOpen = !controller.labOpen }
         IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextMuted)
         }
     }
+    if (controller.labOpen) PictureLabSection(controller)
 
     PictureReferenceRow(controller, Modifier.padding(top = 8.dp))
 
@@ -386,15 +389,15 @@ private fun MainPage(
 
     Spacer(Modifier.height(12.dp))
     HoldToCompareButton(available && on, controller)
-    PictureLabSection(controller)
+    if (!controller.labOpen) PictureLabSection(controller)
 }
 
 /** PRISM-09: collapsed by default. While open it reads the engine once a second; closed it costs nothing. */
 @Composable
 private fun PictureLabSection(controller: PictureEnhanceController) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val open = controller.labOpen
     Spacer(Modifier.height(10.dp))
-    Chip(if (open) "Intelligence Lab  ⌃" else "Intelligence Lab  ⌄", open, true, Modifier.fillMaxWidth()) { open = !open }
+    Chip(if (open) "Intelligence Lab  ⌃" else "Intelligence Lab  ⌄", open, true, Modifier.fillMaxWidth()) { controller.labOpen = !open }
     if (!open) return
     val report by produceState(controller.labReport(), controller) {
         while (true) { value = controller.labReport(); delay(1_000) }

@@ -487,10 +487,20 @@ fun VideoPlayerScreen(
     )
     val externalDisplay = glasses.display
     var projectedId by remember(exoPlayer) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(glasses.isActive, externalDisplay.displayId) {
+    val resumeAfterReconnect = remember(exoPlayer) { com.sole.cinevault.glasses.continuity.ResumeAfterReconnect() }
+    val waitingFor3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.let { it.wanted3dOnReconnect && !it.active }
+    LaunchedEffect(glasses.isActive, externalDisplay.displayId, waitingFor3d) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (externalDisplay.displayId == null) resumeAfterReconnect.lostAgain(now)
+        else if (glasses.isActive && !transport.remote && !castBusy && !dlnaOwnsControls &&
+            resumeAfterReconnect.shouldPlay(currentVideo.path, exoPlayer.playWhenReady, waitingFor3d, now)) {
+            exoPlayer.play()
+            com.sole.cinevault.glasses.GlassesTrace.event("glasses back · resumed playback positionMs=${exoPlayer.currentPosition}")
+        }
         if (com.sole.cinevault.glasses.lostLocalDisplay(projectedId, externalDisplay.displayId,
                 transport.remote || castBusy || dlnaOwnsControls, exoPlayer.playWhenReady)) {
             exoPlayer.pause()
+            resumeAfterReconnect.paused(currentVideo.path, now)
             com.sole.cinevault.glasses.GlassesTrace.event("display lost · paused local playback")
         }
         projectedId = externalDisplay.displayId?.takeIf { glasses.isActive }
@@ -1163,6 +1173,7 @@ fun VideoPlayerScreen(
             artwork = (if (episode) pictureMeta?.episodeStill else null)
                 ?: pictureMeta?.posterUrl ?: pictureMeta?.backdropUrl,
             seriesKey = pictureMeta?.tmdbId?.takeIf { episode && it > 0 }?.let { "tv$it" },
+            filmKey = if (episode) null else com.sole.cinevault.picture.pictureFilmKey(pictureMeta?.tmdbId, currentVideo.name),
         )
         com.sole.cinevault.glasses.GlassesTrace.event(
             "picture reference artwork=${reference.artwork != null} episode=$episode series=${reference.seriesKey != null}")

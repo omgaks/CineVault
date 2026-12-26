@@ -48,14 +48,18 @@ internal fun CapturePanel(connected: Boolean) {
     var sizes by remember(source) { mutableStateOf(emptyList<FrameSize>()) }
     var selected by remember(source) { mutableStateOf<FrameSize?>(null) }
     var ready by remember(source) { mutableStateOf(false) }
+    var access by remember(source) { mutableStateOf<FilmAccess?>(null) }
+    var limit by remember(source) { mutableStateOf(PictureLimit.NONE) }
     LaunchedEffect(source, connected, state.active, state.view, state.eye) {
         ready = false
         if (state.active != null || !connected || source == null) return@LaunchedEffect
         try {
-            if (!source.allowed(context.applicationContext)) return@LaunchedEffect
+            access = source.access(context.applicationContext)
+            if (access != FilmAccess.ALLOWED) return@LaunchedEffect
             var last: FrameSize? = null
             while (isActive) {
                 val full = state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+                limit = source.pictureLimit()
                 ready = source === state.source && (if (full) source.fullValid() else source.valid())
                 val window = state.window
                 val size = if (!ready) null else if (full && window != null) {
@@ -125,7 +129,7 @@ internal fun CapturePanel(connected: Boolean) {
                                         state.start(context, CaptureKind.Clip, selected, logs)
                                     }
                                     StudioTile("Record Trace", Icons.Outlined.CenterFocusStrong, Color(0xFF9FE7F5),
-                                        state.tracing || connected,
+                                        true,
                                         live = if (state.tracing) RecordingTile(captureClock(state.traceSeconds), state.tracePaused, red = false,
                                             onPause = { state.tracePaused = !state.tracePaused }, onStop = { state.stopTrace("user") }) else null) {
                                         state.start(context, CaptureKind.Trace)
@@ -136,8 +140,8 @@ internal fun CapturePanel(connected: Boolean) {
                                     CaptureAction("History", false) { section = "History" }
                                     CaptureAction("Settings", false) { section = "Settings" }
                                 }
-                                if (!free || !ready) Text(if (free) "Start an eligible local SDR movie for screenshots and video. Protected output is excluded."
-                                    else " ", color = Color.LightGray)
+                                Text(captureNote(connected, source != null, access, state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26,
+                                    limit, ready).takeIf { free } ?: " ", color = Color.LightGray)
                             }
                         }
                     }

@@ -52,6 +52,8 @@ class PictureEnhanceController(
     var settings by mutableStateOf(PictureSettings())
         private set
     var panelOpen by mutableStateOf(false)
+    /** The Intelligence Lab, opened from the top of the panel or from its end. */
+    var labOpen by mutableStateOf(false)
     var comparing by mutableStateOf(false)
         private set
     var splitView by mutableStateOf(false)
@@ -105,7 +107,8 @@ class PictureEnhanceController(
     val effectiveClassification: PictureClassification
         get() = when {
             settings.content == PictureContent.AUTO -> classification
-            seriesInherited == settings.content -> PictureClassification.series(settings.content)
+            seriesInherited == settings.content -> if (reference?.seriesKey != null) PictureClassification.series(settings.content)
+                else PictureClassification.sameFilm(settings.content)
             else -> PictureClassification.manual(settings.content)
         }
 
@@ -460,7 +463,7 @@ class PictureEnhanceController(
         val (content, inherited) = PictureSeriesPolicy.resolve(
             saved = settings.content,
             explicitAuto = PictureMemory.isExplicitAuto(context, path),
-            series = reference?.seriesKey?.let { PictureSeriesMemory.load(context, it) },
+            series = (reference?.seriesKey ?: reference?.filmKey)?.let { PictureSeriesMemory.load(context, it) },
         )
         settings = settings.copy(content = content)
         seriesInherited = inherited
@@ -556,6 +559,8 @@ class PictureEnhanceController(
         seriesInherited = null
         val episode = reference?.seriesKey != null
         if (currentPath.isNotEmpty()) PictureMemory.setExplicitAuto(context, currentPath, episode && content == PictureContent.AUTO)
+        // A film is the same kind of film in every copy; Auto clears the shared choice.
+        if (!episode) reference?.filmKey?.let { PictureSeriesMemory.save(context, it, content) }
         offerSeriesScope = episode
         // A named preset follows the content type; Custom keeps the user's sliders.
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {

@@ -13,7 +13,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | B12-06 trace saving | CI_PASS | dd44c74 | device: start/stop on tablet and glasses; kill mid-trace, reopen Capture Studio |
 | B12-07 loudness off main | CI_PASS | f79f2cd | device: seek and open panels during analysis |
 | B12-08 Halo lock + thumb under pointer | CI_PASS | d5124de, e515007 | device: forward/back scrub, both eyes |
-| B12-09 reverb (output-mix aux, scoped permission) | CI_PASS | 7caa93b | device: every preset, PCM routes, Adaptive on/off |
+| B12-09 reverb (output-mix aux, scoped permission) | SUPERSEDED by B13-10 | 7caa93b | device: every preset, PCM routes, Adaptive on/off |
 | B12-10 projected Output selector | CI_PASS | 4deaf51 | device |
 | B12-11 Sub Deck height animation | CI_PASS | 71cb1ee | device |
 | B12-12 Picture reason, Promare | CI_PASS (cause OPEN) | d83a8f7, da7a048 | device: Promare 1:30–3:15, note the Picture reason |
@@ -40,7 +40,7 @@ Statuses: NOT_STARTED, AUDITED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, CI_PASS, PH
 | PRISM-05 engines | IN_PROGRESS | CI_PASS: film sharpening 2a64620, F3 and F5 bf14db4, noise reduction ef99c2f. CI_PASS 4660deb: EASU replaces the Anime enlargement, Sharpness works during it, and the full-Sharpness fault F9 is fixed. Next: device A/B; the choice for film enlargement (candidate below) |
 | PRISM-06 presets | CI_PASS ef99c2f | `PictureLooks`: Auto and four looks per kind of film, 3D names only in native 3D, saved looks outside the four stay visible. Fine Tune is four collapsible sections (Detail, Clean-up, Colour, Light), each with its own reset, plus Eye Swap in native 3D. A line under the looks says what is applied and why. Old saved choices read back unchanged. Not done: a separate gamma slider (Brightness already is the midtone curve). Device: every slider moves the picture, panel height on tablet, phone and in both eyes |
 | PRISM-07 StereoVision | CI_PASS 827bb84 | done: per-eye Half SBS columns (S1), Half top/bottom rows (S5), 3D looks without added grain. Next: device comfort and sharpness check; anything that moves depth needs an owner decision |
-| PRISM-08 Continuum/Neural | NOT_STARTED (verdicts in the ledger) | next: host-only temporal noise reduction test with cut detection on a moving synthetic scene. Neural work stays blocked on the owner's approval of weights and a runtime |
+| PRISM-08 Continuum/Neural | RESEARCH DONE: **reject** temporal noise reduction for now | bench below. Neural work stays blocked on the owner's approval of weights and a runtime |
 | PRISM-09 Intelligence Lab | CI_PASS ea11ada | `PictureLab.kt`, collapsed section at the end of Picture Studio; unknown values say "Not available" (GPU time is one of them). Still open: drops, thermal state, A/B in both eyes check |
 | PRISM-10 regression + challenge report | IN_PROGRESS | interim challenge below; the final one follows PRISM-06 to PRISM-09 |
 
@@ -53,6 +53,7 @@ Evidence: 8 traces, 15 screenshots, 2 clips, 3 media exports, kept outside Git. 
 | B13-01a | Stalled films never recovered by themselves | **PROVEN.** `receiverTransport()` returns an object for local playback too, so `!= null` marked every stall as "remote" and ended the watch on its first tick (all 1.0 s "cancelled" lines). Also: a seek inside one long wait ended the watch for good | FIXED, host tests; physical pending |
 | B13-01b | Promare froze with 0.5 to 0.8 s still buffered | **STRONGLY SUPPORTED.** Media3 stops loading at its size limit and gives up kept-back film only below 0.5 s ahead; the decoder ran dry above that, so neither side moved. All ten stalls sit at the end of the last loaded piece. `LoadFloorTest` freezes under the old rule and runs under the new one | FIXED (`CineLoadControl`: always load below 4 s ahead); physical pending |
 | B13-01c | What fills the memory so early in Promare | **OPEN.** Suspect: five heavily styled subtitle tracks. New `bufferKb` in the trace answers it | needs one Promare trace |
+| B13-13 | Capture Studio said "unavailable" without a reason | source. The calibration clip was refused because only files in the library may be captured | FIXED: one sentence names the reason (not in the library, private, protected, HDR, glasses not connected) and says beforehand when a film will be black. A file without a colour label counts as SDR, as it already did for the glasses picture. A trace can start without glasses |
 | B13-02 | Tracing could only be started inside Capture Studio, with glasses connected | source | FIXED: Record trace in Settings > Diagnostics and in the player's info panel; one trace runs through connect and disconnect. Traces also dropped their oldest lines silently (6262 is exactly 4,000 lines and has lost its start): the limit is 8,000 and a loss is stated on screen and in the file |
 | B13-03 | Picture stretched at every start on 3D glasses | **PROVEN.** The black cover was lifted when the eye layout was installed, 0.36 to 0.89 s before the first frame made with it. The previous frame was meanwhile stretched to the new size. Seen at every dual-eye start in the traces (for example 6262, 13:56:52.907 to 53.363) | FIXED (`EyeFrameGate`), host tests; physical pending. Still open: the second start of the decoder itself (about 0.5 s) |
 | B13-04 | Halo pointer, thumb and preview separate | **SOURCE, not visible in the traces.** The "slide up for finer scrubbing" rule slowed the thumb when the pointer drifted up; the last step of the pointer was lost on release; taking hold needed 450 ms | FIXED: no slow scrub on the glasses, release lands exactly, 160 ms hold when the pointer is on the bar, `halo scrub end` trace line; physical pending |
@@ -61,7 +62,9 @@ Evidence: 8 traces, 15 screenshots, 2 clips, 3 media exports, kept outside Git. 
 | B13-07 | Copies not grouped | **PROVEN (source).** Grouping needed an online match (TMDB id) | FIXED: `groupFilmVersions` also joins the same title and year; without a year the title must match and running times agree within 90 s (needs the media scan). A file fitting two films joins neither. No manual link or unlink yet. Metadata keys in the private build remain a packaging check for Codex |
 | B13-08 | Typing without delete; Media Information loses its place | **Delete: STRONGLY SUPPORTED.** The drawn keyboard sent key events, which Android drops for a window without input focus | FIXED: delete edits the text directly. A field in the glasses now opens the owner's own keyboard on the tablet (`TabletKeyboard.kt`), mirrored into the glasses. Studio filter, search, folder, ticks and scroll survive a film; the scan already did |
 | B13-09 | Audio Output opened on neither screen | **PROVEN (source).** The projected film was drawn outside `ProjectedWindows`, so every dialog opened from the player in the glasses had no window and drew nothing (also the subtitle choice sheet) | FIXED: the film has its own dialog and typing hosts, once per eye in 3D; controls stay while the selector is open. The real route now comes from the film's own audio track (`RoutedOutput`), shown as playing on / asked for |
-| B13-10 to B13-12 | reverb, continuity, classification | | NOT_STARTED |
+| B13-10 | Reverb reported as applied but hardly heard | **OPEN for the old effect:** Android's reverb is a vendor effect on one output's mix and can't be measured from the app | REPLACED: CineVault's own reverb inside the player (`RoomReverb.kt`), stereo, no added delay, no new dependency. Host measurements: decay 0.31, 0.55, 0.94, 1.5 and 2.4 s from Small Room to Large Hall, added sound 7 to 8 dB under the film, speech 10 to 13 dB under, no clipping, no click on change, bit-exact when off. The `MODIFY_AUDIO_SETTINGS` permission is gone again. Six Experiences added (Studio Reference to Midnight Cinema), each setting tone, bass, width, room and dynamics. Listening check pending |
+| B13-11 | Playback stops at every 2D/3D switch | **PROVEN.** The glasses' screen disappears for 1.5 to 7 s, CineVault pauses, and nothing resumed it | FIXED (`ResumeAfterReconnect`): resumes only its own pause, same film, within 45 s; a 3D film waits until the glasses are back in 3D. The existing return-to-3D reminder and the bounded audio retry are unchanged. Android's prompt on the Xiaomi stays; no public API can answer it. Vivo trace still needed |
+| B13-12 | Spider-Verse treated as a film | **PROVEN from traces:** no title in the private build had an online match (`matched=false`, no genres), so only the picture check was left, and it was unclear. A second look used the same six moments, so it could only repeat itself | FIXED: each look uses other moments; a content choice made on one copy applies to every copy of that film; the Lab opens from the top of Picture. Online matching itself needs the provider keys in the private build (Codex) |
 
 Corrections to the review: the recovery failure was neither a stale owner nor effect restarts (13-01a). In 13-03 the 1.7778 shape itself was not on screen: the cover hid it, and the damage came after the cover was lifted. In B13-09 there was no mismatch between requested and actual output: "selected=Tablet" in the trace is Android's own media picker label, while CineVault asked for HDMI and got HDMI. The traces contain no attempt to choose another output, because the selector never appeared.
 
@@ -160,6 +163,20 @@ Decisions:
 - Every look, Natural included, moves a clean source away from the original by design (Natural: film -3.0 dB, anime -7.8 dB at CRF 17, where the untouched file is already above 47 dB). PSNR can't say whether that looks better; only the device A/B can.
 
 Light and colour controls: black stays 0 and white 255 at both ends of every slider, greys stay neutral, no curve folds back, and identical eyes come out identical within one step of 255.
+
+## PRISM-08 temporal noise reduction (26 Dec 2026, `tools/prism/temporal_noise_bench.py`)
+
+Synthetic moving scene with a hard cut; closeness to the clean picture in dB, light noise. Host only. "Spatial" stands in for the noise reduction already shipped.
+
+| Camera | Spatial | Time only, guarded, cut reset | Time and space | Plain frame blending |
+|---|---|---|---|---|
+| Still | 42.9 | 43.4 | **44.0** | 44.9 |
+| Slow pan (0.37 px per frame) | **43.1** | 40.7 | 42.6 | 34.0 |
+| Pan (2.3 px per frame) | **43.1** | 37.6 | 41.9 | 26.0 |
+
+- **REJECT** without motion search. It gains about 1 dB only when the camera is perfectly still and loses as soon as it moves. With strong noise the shipped filter won in every case.
+- Plain blending leaves trails about 10 to 40 times stronger behind moving edges and shows the old scene after a cut.
+- Real motion search needs several more passes and a stored frame per eye. Not worth it before the device cost of the present passes is known.
 
 ## PRISM-03 technology ledger
 

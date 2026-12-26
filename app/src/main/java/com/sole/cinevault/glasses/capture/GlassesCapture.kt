@@ -12,7 +12,6 @@ import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import com.sole.cinevault.glasses.display.GlassesDisplay3d
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import com.sole.cinevault.library.*
-import com.sole.cinevault.picture.PictureHdrPolicy
 import com.sole.cinevault.picture.PictureHdrRouting
 import com.sole.cinevault.profiles.*
 import kotlinx.coroutines.*
@@ -89,16 +88,33 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
             drm = item.drmConfiguration != null || format.drmInitData != null,
             local = File(path).isAbsolute && (item.uri.scheme == null || item.uri.scheme == "file") &&
                 item.uri.path == path,
-            sdr = PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT,
+            // Same rule as the glasses copy: only a real HDR signal excludes a film, not a missing label.
+            sdr = PictureHdrRouting.eyeCopySafe(format),
             kids = ParentalPolicy.isKids,
         ).eligible
     }
 
-    suspend fun allowed(context: Context): Boolean = withContext(Dispatchers.IO) {
+    suspend fun allowed(context: Context): Boolean = access(context) == FilmAccess.ALLOWED
+
+    /** Why a film may not be captured at all, so the Studio can say it (P1: "unavailable" said nothing). */
+    suspend fun access(context: Context): FilmAccess = withContext(Dispatchers.IO) {
         val item = loadLibraryCache(context)?.videos?.singleOrNull { it.video.path == path }
-            ?: return@withContext false
-        !isRestrictedFolderItem(item) &&
-            !isSecretItem(item, loadSecretVideoPaths(context), loadSecretFolderPaths(context))
+        when {
+            item == null -> FilmAccess.NOT_IN_LIBRARY
+            isRestrictedFolderItem(item) ||
+                isSecretItem(item, loadSecretVideoPaths(context), loadSecretFolderPaths(context)) -> FilmAccess.PRIVATE
+            else -> FilmAccess.ALLOWED
+        }
+    }
+
+    /** The film's own picture can't be copied for a reason that won't pass: its protection or its HDR. */
+    fun pictureLimit(): PictureLimit {
+        val format = player.videoFormat ?: return PictureLimit.NONE
+        return when {
+            player.currentMediaItem?.localConfiguration?.drmConfiguration != null || format.drmInitData != null -> PictureLimit.PROTECTED
+            !com.sole.cinevault.picture.PictureHdrRouting.eyeCopySafe(format) -> PictureLimit.HDR
+            else -> PictureLimit.NONE
+        }
     }
 
     private val callbacks = Handler(Looper.getMainLooper())

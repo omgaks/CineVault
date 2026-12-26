@@ -320,15 +320,22 @@ object PictureFrameAnalyzer {
         return VisualVerdict(top, confidence, accepted.size, rejected, votes, "$count of ${accepted.size} frames agree", noise)
     }
 
+    private val LOOK_SHIFTS = floatArrayOf(.65f, .3f, .85f, .5f)
+
     /**
      * Where to sample: about six points spread across the film, skipping the opening (logos)
      * and the end (credits). Empty for clips too short to sample meaningfully.
+     *
+     * [look] counts earlier looks at this film. Each look uses other moments: repeating the same six
+     * frames could only repeat an unclear answer (B13-12).
      */
-    fun sampleTimesMs(durationMs: Long, count: Int = 6): List<Long> {
+    fun sampleTimesMs(durationMs: Long, count: Int = 6, look: Int = 0): List<Long> {
         if (durationMs < 120_000L || count <= 0) return emptyList()
         val start = durationMs * 0.12
         val end = durationMs * 0.85
         val step = (end - start) / max(1, count - 1)
-        return List(count) { (start + step * it).toLong() }
+        if (look <= 0) return List(count) { (start + step * it).toLong() }
+        val shift = LOOK_SHIFTS[(look - 1) % LOOK_SHIFTS.size]
+        return List(count) { (start + (end - start) * (it + shift) / count).toLong() }
     }
 }

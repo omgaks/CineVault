@@ -55,7 +55,14 @@ data class PictureReference(
     val artwork: String?,
     /** Profile-local series identity ("tv<tmdbId>") for an episode, else null. */
     val seriesKey: String?,
+    /** Shared by every copy of one film (2D, 3D, 4K), so what kind of film it is is chosen once. */
+    val filmKey: String? = null,
 )
+
+/** Null when the file can't be told apart safely: no online match and no year in its name. */
+internal fun pictureFilmKey(tmdbId: Int?, fileName: String): String? =
+    tmdbId?.takeIf { it > 0 }?.let { "film$it" }
+        ?: com.sole.cinevault.library.filmNameKey(fileName)?.takeIf { it.year != null }?.let { "name" + it.toString().hashCode().toString(16) }
 
 /**
  * Optional series-wide manual content choice, per profile. Only saved when the user picks
@@ -127,7 +134,7 @@ internal fun pictureProfileLine(result: PictureClassification): String = buildSt
     append(result.content.label)
     append(" · ")
     append(result.source.label)
-    if (result.source != PictureEvidenceSource.MANUAL && result.source != PictureEvidenceSource.SERIES &&
+    if (result.source !in setOf(PictureEvidenceSource.MANUAL, PictureEvidenceSource.SERIES, PictureEvidenceSource.SAME_FILM) &&
         result.source != PictureEvidenceSource.FALLBACK) {
         append(" · ")
         append(result.confidence.name.lowercase())

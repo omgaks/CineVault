@@ -173,6 +173,16 @@ class PictureFrameAnalysisTest {
         assertTrue(PictureFrameAnalyzer.sampleTimesMs(60_000L).isEmpty())
     }
 
+    @Test fun `every new look uses other moments inside the same safe range`() {
+        val film = 100 * 60_000L
+        val looks = (0..4).map { PictureFrameAnalyzer.sampleTimesMs(film, look = it) }
+        looks.forEach { t ->
+            assertEquals(6, t.size)
+            assertTrue(t.first() >= 12 * 60_000L && t.last() <= 85 * 60_000L && t == t.sorted())
+        }
+        for (a in 0..3) assertTrue("look $a", looks[a].zip(looks[a + 1]).count { (x, y) -> kotlin.math.abs(x - y) > 60_000L } >= 5)
+    }
+
     @Test fun `eligibility skips network, protected, HDR, above 4K and short clips`() {
         fun check(path: String = "/storage/x.mkv", stream: Boolean = false, drm: Boolean = false,
                   hdr: Boolean = false, height: Int = 1080, duration: Long = 5_400_000L) =
