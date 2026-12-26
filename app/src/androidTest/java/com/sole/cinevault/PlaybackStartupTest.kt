@@ -22,7 +22,9 @@ class PlaybackStartupTest {
         val prefs = ProfileStore.prefsFor(context, "cinevault_picture_memory")
         val movie = mutableStateOf<VideoFile?>(null)
         compose.setContent {
-            movie.value?.let { VideoPlayerScreen(it, emptyList(), onBack = {}, onPlayNext = {}) }
+            val item = movie.value
+            if (item == null) androidx.compose.material3.Text("Library")
+            else VideoPlayerScreen(item, emptyList(), onBack = {}, onPlayNext = {})
         }
         var previous: PictureEnhanceController? = null
         // b12 stored seven fields. OFF normally removes the key, also exercise an explicit OFF row.
@@ -30,22 +32,24 @@ class PlaybackStartupTest {
         for ((index, preset) in cases.withIndex()) {
             val stereo = index >= 3
             val asset = if (stereo) "startup-HSBS.mp4" else "startup-mono.mp4"
-            val file = File(context.cacheDir, "smoke-$index-$asset")
+            val file = File(context.filesDir, "smoke-$index-$asset")
             instrumentation.context.assets.open(asset).use { src -> file.outputStream().use { src.copyTo(it) } }
             val key = PictureMemory.key(file.path)
             try {
                 val row = preset?.let { "$it,AUTO,0.6,0.4,0.2,0.3,0.0" }
                 prefs.edit().putString(key, row).apply()
-                compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.cacheDir.path) }
+                compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.filesDir.path) }
+                compose.waitForIdle()
                 var last = ""
                 compose.waitUntil(timeoutMillis = 45_000) {
                     var playing = false
                     instrumentation.runOnMainSync {
                         val player = CineVaultPlayerHolder.currentPlayer
                         check(player?.playerError == null) { "Playback failed: ${player?.playerError?.errorCodeName}" }
+                        check(file.exists())
                         val state = "case=$index state=${player?.playbackState} ready=${player?.playWhenReady} " +
                             "video=${player?.videoSize?.width} suppression=${player?.playbackSuppressionReason} " +
-                            "active=${PictureEnhanceRegistry.current != null}"
+                            "active=${PictureEnhanceRegistry.current != null} items=${player?.mediaItemCount}"
                         if (state != last) android.util.Log.i("CineStartupTest", state)
                         last = state
                         playing = player != null && player.playbackState == Player.STATE_READY &&
@@ -66,6 +70,11 @@ class PlaybackStartupTest {
                         controller.unproject(owner)
                     }
                 }
+            } catch (e: Throwable) {
+                com.sole.cinevault.glasses.GlassesTrace.currentText().lines().takeLast(32).forEach {
+                    android.util.Log.i("CineStartupTest", it)
+                }
+                throw e
             } finally {
                 compose.runOnIdle { movie.value = null }
                 compose.runOnIdle {
