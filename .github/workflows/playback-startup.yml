@@ -26,7 +26,12 @@ jobs:
           sudo chmod g+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager --install "emulator" "$image" > /dev/null
-          echo no | avdmanager create avd --name smoke -k "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name smoke -k "$image" -d pixel_4 -p "$ANDROID_AVD_HOME/smoke.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -noaudio -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/avd.log"; exit 1; }
           adb shell getprop ro.product.cpu.abilist
@@ -37,5 +42,5 @@ jobs:
       - name: Show startup failure
         if: failure()
         run: |
-          "$ANDROID_HOME/platform-tools/adb" logcat -d -b crash | head -70
+          timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -b crash | head -70 || true
           find app/build/outputs/androidTest-results -name '*.xml' -exec head -40 {} \;
