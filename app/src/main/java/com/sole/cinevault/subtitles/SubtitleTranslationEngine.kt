@@ -173,7 +173,13 @@ object SubtitleTranslationEngine {
     private suspend fun detectSourceLanguage(sample: String): String? {
         if (sample.isBlank()) return null
 
-        val identifier = LanguageIdentification.getClient()
+        val identifier = try {
+            LanguageIdentification.getClient()
+        } catch (_: RuntimeException) {
+            return null
+        } catch (_: LinkageError) {
+            return null
+        }
         return try {
             val code = identifier.identifyLanguage(sample).await()
             if (code == "und") null else mlKitCodeForLanguageTag(code)

@@ -37,6 +37,8 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
     showGlassesConnectedHint: Boolean,
     showBufferingSpinner: Boolean,
     stuckBufferingHint: Boolean,
+    stallRecoveryOffered: Boolean = false,
+    onStallRetry: () -> Unit = {},
     playerErrorMessage: String?,
     sleepTimerActive: Boolean,
     sleepTimerRemainingMs: Long,
@@ -53,6 +55,7 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
     smallMenuMaxHeight: Dp,
     onShowControls: () -> Unit,
     onBack: () -> Unit,
+    retryWithoutFx: Boolean,
     onRetry: () -> Unit,
     onSpeedSelected: (Float) -> Unit,
     onDismissSpeedMenu: () -> Unit,
@@ -83,12 +86,15 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
             showGlassesConnectedHint = showGlassesConnectedHint,
             showBufferingSpinner = showBufferingSpinner,
             stuckBufferingHint = stuckBufferingHint,
+            stallRecoveryOffered = stallRecoveryOffered,
+            onStallRetry = onStallRetry,
             playerErrorMessage = playerErrorMessage,
             sleepTimerActive = sleepTimerActive,
             sleepTimerRemainingMs = sleepTimerRemainingMs,
             translationSuccessLanguage = translationSuccessLanguage,
             translationSuccessBottomPadding = translationSuccessBottomPadding,
             onBack = onBack,
+            retryWithoutFx = retryWithoutFx,
             onRetry = onRetry,
         )
 
@@ -96,7 +102,7 @@ internal fun BoxScope.PlayerAuxiliarySurfaces(
         // Drawn here they sat underneath it, so the dismiss layer swallowed every tap and scroll.
     }
     if (LocalCineVaultRenderDestination.current == CineVaultRenderDestination.EXTERNAL_DISPLAY &&
-        GlassesDisplay3d.active && ExternalPlayerHudState.fullFrame3d) {
+        GlassesDisplay3d.active && ExternalPlayerHudState.perEyeHud) {
         ExternalFlatControlsLayer(duplicateEyes = true) {
             Box(Modifier.fillMaxSize(), content = layers)
         }

@@ -63,6 +63,7 @@ fun rememberHeadGestureDetector(
     onGesture: (HeadGesture) -> Unit,
 ): Boolean {
     val context = LocalContext.current
+    val currentGesture by androidx.compose.runtime.rememberUpdatedState(onGesture)
     var available by remember { mutableStateOf(false) }
 
     DisposableEffect(enabled) {
@@ -143,7 +144,7 @@ fun rememberHeadGestureDetector(
                                     abs(yawDelta) < SHAKE_YAW_THRESHOLD_DEG * RETURN_FRACTION
                                 when {
                                     returned -> {
-                                        armedGesture?.let(onGesture)
+                                        armedGesture?.let(currentGesture)
                                         state = GestureState.COOLDOWN
                                         cooldownUntil = now + COOLDOWN_MS
                                         armedGesture = null

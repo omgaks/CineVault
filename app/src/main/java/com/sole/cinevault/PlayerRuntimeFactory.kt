@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.sole.cinevault.smb.cineVaultMediaSourceFactory
@@ -110,19 +109,12 @@ internal fun createPlayerRuntime(
             .build()
     }
 
-    val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            15_000,
-            50_000,
-            1_500,
-            3_000
-        )
-        .setBackBuffer(30_000, true)
-        .build()
+    val loadControl = com.sole.cinevault.playback.CineLoadControl(DeviceCapabilities.budget(context))
 
     val decoderSelector = RecoveryAwareMediaCodecSelector()
 
     val renderersFactory = CineRenderersFactory(context)
+    renderersFactory
         .setExtensionRendererMode(
             extensionRendererModeForAudioPreference(audioRendererPreference)
         )
@@ -143,6 +135,7 @@ internal fun createPlayerRuntime(
         )
         .build()
 
+    com.sole.cinevault.glasses.audio.RoutedOutput.bind(renderersFactory.routeOwner, player)
     return PlayerRuntime(
         player = player,
         trackSelector = trackSelector,

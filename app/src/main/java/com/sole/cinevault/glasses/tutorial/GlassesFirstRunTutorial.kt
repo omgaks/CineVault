@@ -59,15 +59,15 @@ private data class TutorialCard(val title: String, val body: String)
 private val CARDS = listOf(
     TutorialCard(
         title = "Your tablet is now a remote",
-        body = "With glasses connected, this screen dims and becomes a touch surface — drag to move the pointer, tap to click, just like a trackpad."
+        body = "With glasses connected, the tablet dims and becomes a touch surface — drag to move the pointer, tap to click, just like a trackpad."
     ),
     TutorialCard(
         title = "Drag to point, tap to click",
-        body = "The amber halo follows your finger. A short pulse confirms a tap landed — that's the only feedback you'll get on a dark screen, so it's worth knowing to look for."
+        body = "Move the Halo with one finger. An amber pulse means the app handled your tap. A red ring means it missed."
     ),
     TutorialCard(
         title = "Five fingers, anytime, brings you back",
-        body = "Spread five fingers on the tablet at any point to end the glasses session immediately and return to normal playback. Works even mid-gesture."
+        body = "Spread five fingers to use the tablet temporarily. Tap Back to Glasses to return to the touchpad."
     ),
 )
 

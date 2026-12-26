@@ -4,48 +4,36 @@ import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
 import com.sole.cinevault.ui.theme.AmberCore
 import com.sole.cinevault.ui.theme.TextBright
-import com.sole.cinevault.ui.theme.TextMuted
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
+import com.sole.cinevault.ui.theme.TextMuted
 
 /**
  * What the glasses show on top of the film besides the picture and subtitles.
@@ -71,6 +59,14 @@ internal object ExternalPlayerHudState {
     var swapAvailable by mutableStateOf(false)
     var fullFrame3d by mutableStateOf(false)
     var nativeStereoFilm by mutableStateOf(false)
+    /** Glasses in 3D but the film can't be shown there (HDR, protected, unsupported): masked. */
+    var maskedDual by mutableStateOf(false)
+    /**
+     * Player controls, menus and docks go into each eye whenever the window is split by the
+     * glasses, playable or masked. b9 (1000247525): masked Dolby Vision drew the notice per eye
+     * but the controls once across both, while Halo already mapped per eye.
+     */
+    val perEyeHud get() = fullFrame3d || maskedDual
 
     var stereoNotice by mutableStateOf<com.sole.cinevault.glasses.stereo.StereoNotice?>(null)
 
@@ -99,65 +95,12 @@ internal object ExternalPlayerHudState {
         stereoNotice = null
         fullFrame3d = false
         nativeStereoFilm = false
+        maskedDual = false
         seekPreviewVisible = false
         seekPreviewBitmap = null
         gestureLabel = ""
         gestureValue = null
         gestureProgress = null
-    }
-}
-
-internal fun formatHudTime(ms: Long): String {
-    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
-
-@Composable
-internal fun ExternalPlayerHudOverlay(player: Player, modifier: Modifier = Modifier) {
-    val hud = ExternalPlayerHudState
-
-    // Gesture messages disappear by themselves.
-    var gestureShown by remember { mutableStateOf(false) }
-    LaunchedEffect(hud.gestureStamp) {
-        if (hud.gestureStamp != 0L) {
-            gestureShown = true
-            delay(1300)
-            gestureShown = false
-        }
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
-        ExternalStereoNoticeOverlay()
-
-        AnimatedVisibility(
-            visible = hud.controlsVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            ExternalPlayerControls(player = player, title = hud.title)
-        }
-
-        AnimatedVisibility(
-            visible = gestureShown && !hud.seekPreviewVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            GesturePill(hud.gestureLabel, hud.gestureValue, hud.gestureProgress)
-        }
-
-        AnimatedVisibility(
-            visible = hud.seekPreviewVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            SeekPreview(hud.seekPreviewBitmap, hud.seekPreviewMs, player.duration)
-        }
     }
 }
 
@@ -190,13 +133,17 @@ internal fun ExternalStereoNoticeOverlay(modifier: Modifier = Modifier) {
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = noticeShown && hud.stereoNotice != null,
+            visible = com.sole.cinevault.glasses.stereo.stereoNoticeVisible(hud.stereoNotice, noticeShown, hud.controlsVisible),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
         ) {
             hud.stereoNotice?.let { n ->
-                Column(
+                if (n.needsAction) com.sole.cinevault.CineExperiencePanel(
+                    icon = androidx.compose.material.icons.Icons.Rounded.HdrOn,
+                    accent = com.sole.cinevault.ui.theme.GelSky,
+                    title = n.title, body = n.detail, steps = n.steps, actions = emptyList(),
+                ) else Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color.Black.copy(alpha = 0.72f))
@@ -237,30 +184,39 @@ private fun GesturePill(label: String, value: String?, progress: Int?) {
     }
 }
 
+/**
+ * After a reconnect the glasses can come back in 2D though they were in 3D before. Say so once
+ * and leave the switch to the glasses' own button: CineVault sends no mode command.
+ */
 @Composable
-private fun SeekPreview(bitmap: Bitmap?, positionMs: Long, durationMs: Long) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.72f))
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.width(240.dp).height(135.dp).clip(RoundedCornerShape(10.dp)),
-            )
+internal fun GlassesReturnTo3dPrompt(show: Boolean, timing: String, modifier: Modifier = Modifier) {
+    var visible by remember(show) { mutableStateOf(false) }
+    LaunchedEffect(show) {
+        if (show) {
+            com.sole.cinevault.glasses.GlassesTrace.event("reconnect desired3d=true confirmed=false timing=$timing · prompt shown")
+            delay(600)
+            visible = true
+            delay(15_000)
+            visible = false
         }
-        Text(
-            text = formatHudTime(positionMs) + if (durationMs > 0) "  /  " + formatHudTime(durationMs) else "",
-            color = AmberCore,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-        )
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.padding(top = 40.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Glasses came back in 2D", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Switch the glasses to 3D with their own control to continue in 3D.", color = TextBright, fontSize = 13.sp)
+        }
     }
 }
 
@@ -291,9 +247,9 @@ internal fun GlassesReturnTo2dNote(show: Boolean, modifier: Modifier = Modifier)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Dual-eye video unavailable", color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(com.sole.cinevault.GLASSES_3D_BLOCKED_TITLE, color = AmberCore, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Switch the glasses to 2D and turn off any forced 3D setting to see the original picture.",
+                com.sole.cinevault.GLASSES_SWITCH_TO_2D,
                 color = TextBright,
                 fontSize = 13.sp,
             )

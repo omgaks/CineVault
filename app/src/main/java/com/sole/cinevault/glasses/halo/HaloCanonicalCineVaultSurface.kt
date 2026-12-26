@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 /**
  * Canonical CineVault surface for Halo.
  *
- * D4-20 closes the activation pipeline by routing confirmed outcomes through
+ * Feedback closes the activation pipeline by routing confirmed outcomes through
  * the canonical feedback policy before rendering success feedback.
  * Android/Compose still owns the real target hit test. The surface no longer
  * defines success semantics itself; HaloActivationFeedbackPolicy owns that contract.
@@ -82,6 +82,7 @@ fun HaloCanonicalCineVaultSurface(
             )
         )
     }
+    var miss by remember { mutableStateOf(false) }
     var pulseGeneration by remember { mutableStateOf(0) }
     var pulseProgress by remember { mutableFloatStateOf(0f) }
 
@@ -109,6 +110,8 @@ fun HaloCanonicalCineVaultSurface(
             com.sole.cinevault.glasses.GlassesTrace.pointer(
                 frame.position.x, frame.position.y, sample.pressed, sample.moveOnly)
             haloPosition = frame.position
+            HaloSeekGeometry.pointerAt(
+                frame.position.x * HaloSurfaceBounds.projectedWidthPx(rootView.width), frame.position.y * rootView.height)
             haloStable = frame.stability.isStable
             lastMoveStamp = now
 
@@ -131,7 +134,6 @@ fun HaloCanonicalCineVaultSurface(
             frame.clickEvents
                 .firstOrNull { it.type == HaloClickEventType.CLICK }
                 ?.let { click ->
-                    com.sole.cinevault.glasses.GlassesTrace.event("pointer click")
                     val decision = HaloTargetActivationPolicy.decide(
                         awareness = currentAwareness,
                         clickQualified = true,
@@ -155,7 +157,9 @@ fun HaloCanonicalCineVaultSurface(
                         visualPulseRequested = click.feedback.visualPulse,
                     )
 
-                    if (feedback.showSuccessPulse) {
+                    com.sole.cinevault.glasses.GlassesTrace.event("halo activation=$outcome decision=$decision")
+                    miss = outcome == HaloTargetActivationOutcome.UNHANDLED || outcome == HaloTargetActivationOutcome.BLOCKED
+                    if (feedback.showSuccessPulse || miss) {
                         pulseController.trigger(now)
                         pulseProgress = 1f
                         pulseGeneration += 1
@@ -254,6 +258,7 @@ fun HaloCanonicalCineVaultSurface(
                             stable = haloStable,
                             awareness = awareness,
                             pulseProgress = pulseProgress,
+                            miss = miss,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -267,6 +272,7 @@ fun HaloCanonicalCineVaultSurface(
                             stable = haloStable,
                             awareness = awareness,
                             pulseProgress = pulseProgress,
+                            miss = miss,
                             modifier = Modifier.fillMaxHeight().fillMaxWidth(0.5f),
                         )
                     }
@@ -282,6 +288,7 @@ private fun HaloCursor(
     stable: Boolean,
     awareness: HaloTargetAwareness,
     pulseProgress: Float,
+    miss: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -379,7 +386,7 @@ private fun HaloCursor(
         if (pulse > 0f) {
             val base = if (stable) precisionRing else normalRing
             drawCircle(
-                Color.White.copy(alpha = .55f * pulse),
+                (if (miss) Color(0xFFFF5555) else Color(0xFFFFC15A)).copy(alpha = .65f * pulse),
                 base + pulseExpansion * (1f - pulse),
                 centre,
                 style = Stroke(stroke),

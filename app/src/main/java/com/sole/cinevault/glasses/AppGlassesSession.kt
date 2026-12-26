@@ -1,5 +1,6 @@
 package com.sole.cinevault.glasses
 
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -26,9 +28,62 @@ import com.sole.cinevault.glasses.display.rememberSharedCineVaultExternalRuntime
 @Stable
 internal class AppGlassesSession(
     val display: ExternalDisplayInfo,
-    val active: Boolean,
+    val host: android.app.Activity?,
+    val library: androidx.compose.runtime.MutableState<List<com.sole.cinevault.VideoWithMetadata>>,
     val disable: () -> Unit,
-)
+) {
+    var output by mutableStateOf<com.sole.cinevault.glasses.audio.CineAudioRouteController?>(null)
+    var closePlayerPanels: (() -> Unit)? = null
+    var audioOpen by mutableStateOf(false)
+    var panelRevision by mutableLongStateOf(0L)
+        private set
+
+    /** Shows or hides the tablet's Capture Studio; replaceable in JVM tests. */
+    internal var showCapture: (Boolean) -> Unit = { com.sole.cinevault.glasses.capture.GlassesCapture.open = it }
+
+    /**
+     * True when the Output selector belongs to the player in the glasses (B12-10: the projected
+     * player pill opened it on the tablet in b11). The same route controller serves both.
+     */
+    var outputProjected by mutableStateOf(false)
+        private set
+
+    fun openOutput(projected: Boolean = false) {
+        // Like every player Studio, opening it closes the other player panels and Capture Studio.
+        closePlayerPanels?.invoke()
+        showCapture(false)
+        panelRevision++
+        outputProjected = projected
+        audioOpen = true
+        GlassesTrace.event("audio selector requested projected=$projected")
+    }
+
+    fun closeOutput(ticket: Long) {
+        if (panelRevision == ticket) audioOpen = false
+    }
+
+    /**
+     * Capture opens on the tablet only. It no longer closes the Studio open in the glasses
+     * (b9 031057 lines 73-79: Studio closed ~1.5 s before every Full capture), so that Studio
+     * is what the screenshot shows. The tablet's own Output sheet still closes.
+     */
+    fun openCapture() {
+        // A selector open in the glasses stays open, like any projected Studio.
+        if (!outputProjected) audioOpen = false
+        panelRevision++
+        showCapture(true)
+    }
+    var reclassify by mutableStateOf(false)
+    var active by mutableStateOf(false)
+    var showTutorial by mutableStateOf(false)
+    var finishTutorial: () -> Unit = {}
+    var intro by mutableStateOf(true)
+    var pad by mutableStateOf(false)
+    var playback by mutableStateOf(false)
+    var nodEnabled by mutableStateOf(host?.getSharedPreferences("cinema_input", 0)?.getBoolean("double_nod", false) == true)
+}
+
+internal val LocalWindowGeneration = staticCompositionLocalOf { -1L }
 
 internal val LocalAppGlassesSession = staticCompositionLocalOf<AppGlassesSession?> { null }
 
@@ -57,10 +112,20 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         )
     }
 
+    val library = remember(activity, com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
+        mutableStateOf<List<com.sole.cinevault.VideoWithMetadata>>(emptyList())
+    }
+    val session = remember(activity, externalDisplay, library) {
+        AppGlassesSession(externalDisplay, activity, library) {
+            lifecycle = ExternalDisplayLifecyclePolicy.disableCurrentSession(lifecycle)
+        }
+    }
+    val glasses = chooseDisplay(externalDisplay, session)
     val shared = rememberSharedCineVaultExternalRuntime(
+        session = session,
         activity = activity,
         externalDisplay = externalDisplay,
-        enabled = lifecycle.isSessionEnabled,
+        enabled = glasses && lifecycle.isSessionEnabled,
     )
 
     LaunchedEffect(externalDisplay.displayId, shared.active, lifecycle.isSessionEnabled) {
@@ -74,13 +139,28 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         onDispose { GlassesTrace.log(context, "session ended (app root left composition)") }
     }
 
-    val session = remember(externalDisplay, shared.active, lifecycle) {
-        AppGlassesSession(
-            display = externalDisplay,
-            active = shared.active,
-            disable = { lifecycle = ExternalDisplayLifecyclePolicy.disableCurrentSession(lifecycle) },
-        )
+    androidx.compose.runtime.SideEffect { session.active = shared.active }
+    val window = activity?.window
+    val foreground by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val awake = foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && (shared.active || session.playback)
+    DisposableEffect(window, awake) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val acquired = awake && window != null && window.attributes.flags and flag == 0
+        if (acquired) window?.addFlags(flag)
+        onDispose { if (acquired) window?.clearFlags(flag) }
+    }
+    DisposableEffect(window, awake && session.pad && shared.active) {
+        val original = window?.attributes?.screenBrightness
+        val dim = awake && session.pad && shared.active && window != null
+        if (dim) window?.attributes = window?.attributes?.apply { screenBrightness = 0.02f }
+        onDispose {
+            if (dim && original != null) window?.attributes = window?.attributes?.apply { screenBrightness = original }
+        }
     }
     CompositionLocalProvider(LocalAppGlassesSession provides session, content = content)
     com.sole.cinevault.glasses.capture.CapturePanel(shared.active)
+    if (session.audioOpen && !session.outputProjected) {
+        val ticket = session.panelRevision
+        com.sole.cinevault.glasses.audio.OutputPanel(session.output) { session.closeOutput(ticket) }
+    }
 }

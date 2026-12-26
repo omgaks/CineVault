@@ -8,12 +8,18 @@ internal enum class PackingChoice(val label: String, val mode: StereoPlaybackMod
     FULL_TB("Full T/B", StereoPlaybackMode.TOP_BOTTOM, true)
 }
 
-/** Decoded orientation and pixel ratio from VideoSize. No URI or provider credentials. */
+/** Source orientation and pixel ratio before video effects. No URI or provider credentials. */
 internal data class TechnicalMedia(
     val width: Int, val height: Int, val pixelRatio: Float,
     val codec: String?, val transfer: Int?, val declared: StereoPlaybackMode?,
-    val name: String
+    val name: String,
+    /** Immediate parent folder name only (never logged); B12-16 evidence, suggestion only. */
+    val parent: String = "",
 ) {
+    /** B12-16: canonical classification for the panel, notices and library. */
+    fun evidence(confirmed: PackingChoice?): StereoEvidence =
+        StereoPlaybackDetector.classify(name, parent, width, height, declared, confirmed)
+
     fun decision(override: StereoPlaybackMode?, external: Boolean): StereoPlaybackDecision {
         val evidence = declared?.let {
             StereoPlaybackDecision(it, StereoDetectionConfidence.STRONG, "selected track")
@@ -40,4 +46,15 @@ internal data class OutputRequest(val mode: StereoPlaybackMode, val dual: Boolea
     val native get() = dual && mode == StereoPlaybackMode.SIDE_BY_SIDE
     val vertical get() = dual && mode == StereoPlaybackMode.TOP_BOTTOM
     fun applied(matches: Boolean) = EyePresentation(mode, dual, matches && dual)
+}
+
+// VideoSize can describe the packed effect output. Feeding it back into
+// source detection changes both packing and fit after the first frame.
+internal data class SourceGeometry(val width: Int, val height: Int, val par: Float) {
+    fun oriented(rotation: Int, fallback: SourceGeometry): SourceGeometry {
+        if (width <= 0 || height <= 0) return fallback
+        val ratio = par.takeIf { it.isFinite() && it > 0f } ?: 1f
+        return if (rotation == 90 || rotation == 270) SourceGeometry(height, width, 1f / ratio)
+        else copy(par = ratio)
+    }
 }

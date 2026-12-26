@@ -124,16 +124,12 @@ class SubtitleSearchCoordinator(
             val openSubsList = (openSubsResult as? SubtitleSearchListResult.Success)?.results.orEmpty()
             val subDlList = (subDlResult as? SubtitleSearchListResult.Success)?.results.orEmpty()
             val merged = subDlList + openSubsList
-            when {
-                merged.isNotEmpty() -> { searchUi.searchResults = merged; searchUi.searchStatus = "" }
-                openSubsResult is SubtitleSearchListResult.HttpError && subDlResult is SubtitleSearchListResult.HttpError -> {
-                    searchUi.searchResults = emptyList()
-                    searchUi.searchStatus = "Subtitle providers unavailable: OpenSubtitles ${openSubsResult.detail}; SubDL ${subDlResult.detail}"
-                }
-                openSubsResult is SubtitleSearchListResult.HttpError -> { searchUi.searchResults = emptyList(); searchUi.searchStatus = "OpenSubtitles failed (${openSubsResult.detail}); SubDL found no results" }
-                subDlResult is SubtitleSearchListResult.HttpError -> { searchUi.searchResults = emptyList(); searchUi.searchStatus = "SubDL failed (${subDlResult.detail}); OpenSubtitles found no results" }
-                else -> { searchUi.searchResults = emptyList(); searchUi.searchStatus = "No subtitles found for this search" }
-            }
+            searchUi.searchResults = merged
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "subtitle search openSubtitles=${providerOutcome(openSubsResult).javaClass.simpleName} " +
+                    "subdl=${providerOutcome(subDlResult).javaClass.simpleName} results=${merged.size}")
+            searchUi.searchStatus = if (merged.isNotEmpty()) "" else subtitleSearchStatus(
+                providerOutcome(openSubsResult), providerOutcome(subDlResult))
         }
     }
 
@@ -299,3 +295,44 @@ class SubtitleSearchCoordinator(
         }
     }
 }
+
+/** What one provider's search came to, kept apart so the message never blurs the cases. */
+internal sealed class ProviderOutcome {
+    object Results : ProviderOutcome()
+    object NoResults : ProviderOutcome()
+    object KeyMissing : ProviderOutcome()
+    object KeyRefused : ProviderOutcome()
+    object Busy : ProviderOutcome()
+    data class Failed(val code: Int) : ProviderOutcome()
+}
+
+internal fun providerOutcome(result: SubtitleSearchListResult): ProviderOutcome = when (result) {
+    is SubtitleSearchListResult.Success ->
+        if (result.results.isEmpty()) ProviderOutcome.NoResults else ProviderOutcome.Results
+    is SubtitleSearchListResult.HttpError -> providerOutcome(result.code, result.detail)
+    SubtitleSearchListResult.NoResults -> ProviderOutcome.NoResults
+}
+
+internal fun providerOutcome(code: Int, detail: String): ProviderOutcome = when {
+    detail == SUBTITLE_KEY_MISSING -> ProviderOutcome.KeyMissing
+    code == 401 || code == 403 -> ProviderOutcome.KeyRefused
+    code == 429 -> ProviderOutcome.Busy
+    else -> ProviderOutcome.Failed(code)
+}
+
+private fun ProviderOutcome.phrase(): String = when (this) {
+    ProviderOutcome.Results -> "found subtitles"
+    ProviderOutcome.NoResults -> "found no results"
+    ProviderOutcome.KeyMissing -> "isn't set up in this build (no API key)"
+    ProviderOutcome.KeyRefused -> "refused this build's API key"
+    ProviderOutcome.Busy -> "is busy, try again shortly"
+    is ProviderOutcome.Failed -> if (code > 0) "had a server error (HTTP $code)" else "couldn't be reached"
+}
+
+/** Status line when neither provider returned subtitles. No keys, URLs or file names. */
+internal fun subtitleSearchStatus(openSubtitles: ProviderOutcome, subDl: ProviderOutcome): String =
+    if (openSubtitles == ProviderOutcome.NoResults && subDl == ProviderOutcome.NoResults) {
+        "No subtitles found for this search"
+    } else {
+        "OpenSubtitles ${openSubtitles.phrase()}; SubDL ${subDl.phrase()}"
+    }

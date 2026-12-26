@@ -13,8 +13,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun PlayerEventListener(
+    audioFxController: com.sole.cinevault.audiofx.AudioFxController,
     context: Context,
     scope: CoroutineScope,
     player: ExoPlayer,
@@ -55,11 +57,16 @@ internal fun PlayerEventListener(
         subtitleUri: android.net.Uri?,
     ) -> Unit,
 ) {
+    val sinkRepair = androidx.compose.runtime.remember(player, currentVideoPath) { SinkRepair() }
+    val completion = androidx.compose.runtime.remember(player, currentVideoPath) { CompletionLatch() }
     DisposableEffect(
         player, currentVideoPath, currentMediaType, isStreamMedia, episodeList,
         autoPlayEnabled, errorRetryCount, playbackEngineMode,
         softwareFallbackAvailable, audioLanguageCheckedForPath,
     ) {
+        // Damaged-container recovery is bounded per spot in the file.
+        var containerSkips = 0
+        var containerSkipFrom = Long.MIN_VALUE
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 onBufferingChanged(state == Player.STATE_BUFFERING)
@@ -89,16 +96,23 @@ internal fun PlayerEventListener(
                         }
                     }
                 }
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED && completion.accept(
+                        local = player.receiverTransport()?.remote != true,
+                        validItem = player.currentMediaItem != null && player.duration > 0L,
+                        error = player.playerError != null,
+                    )) {
                     com.sole.cinevault.glasses.GlassesTrace.event("completed at=${player.currentPosition}")
                     if (!isStreamMedia) {
-                        com.sole.cinevault.library.clearPlaybackPosition(context, currentVideoPath)
-                        recordWatchHistory(context, currentVideoPath, cleanVideoTitle(currentVideoPath))
+                        recordCompletion(context, currentVideoPath)
                     }
                     onVideoEndedChanged(true)
-                    if (autoPlayEnabled && episodeList.isNotEmpty()) {
-                        val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
-                        val next = nextPlaylistIndex(index, episodeList.size)?.let { episodeList[it] }
+                    val index = episodeList.indexOfFirst { it.video.path == currentVideoPath }
+                    val nextIndex = completedNextIndex(autoPlayEnabled, index, episodeList.size)
+                    if (nextIndex == null) {
+                        player.pause()
+                        player.seekTo(0L)
+                    } else {
+                        val next = episodeList.getOrNull(nextIndex)
                         if (next != null) {
                             // A collection-page marathon gets the same "Up next" countdown TV episodes
                             // do (Cancel / Play now), instead of jumping straight to the next film.
@@ -127,21 +141,53 @@ internal fun PlayerEventListener(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && player.receiverTransport()?.remote == true) {
+                    player.pause()
+                    return
+                }
+                if (isPlaying) {
+                    completion.playing()
+                    onVideoEndedChanged(false)
+                }
                 onPlayingChanged(isPlaying)
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (player.receiverTransport()?.remote == true) return
                 com.sole.cinevault.glasses.GlassesTrace.event("error code=${error.errorCode} at=${player.currentPosition} causes=" + generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName })
+                // Continuity: which component failed (Media3's fixed names) and how many display
+                // reconnects this process has seen; no messages or frames (AGENTS trace rules).
+                (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let { exo ->
+                    com.sole.cinevault.glasses.GlassesTrace.event("error owner type=${exoErrorType(exo.type)} renderer=${exo.rendererName ?: "-"} " +
+                        "index=${exo.rendererIndex} reconnects=${com.sole.cinevault.glasses.continuity.DisplayContinuityCounters.reconnects}")
+                }
+                val writeFailed = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+                if (writeFailed && audioFxController.enabled) {
+                    val format = player.audioFormat
+                    com.sole.cinevault.glasses.GlassesTrace.log(context,
+                        "write failed FX on channels=${format?.channelCount} rate=${format?.sampleRate} route=${audioFxController.currentOutputProfile?.name}")
+                    audioFxController.bypass("sink_write")
+                }
                 // Picture enhancement runs on its own GPU pipeline. If that pipeline is what
                 // failed, the Picture controller removes it and resumes playback here, so the
                 // normal retry / software-fallback / error-screen logic must not run.
-                if (com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                if (!writeFailed && com.sole.cinevault.picture.PictureEnhanceRegistry.current
                         ?.consumeEffectFailure(error) == true
                 ) {
                     return
                 }
                 val positionAtError = player.currentPosition.coerceAtLeast(0L)
                 val attribution = attributePlaybackFailure(error)
+                // A supported decoder can still lose AudioTrack during a route change.
+                // Reprepare the same item once, without replacing tracks or the player.
+                if (sinkRepair.claim(error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+                        player.currentMediaItem != null, player.receiverTransport()?.remote == true)) {
+                    com.sole.cinevault.glasses.GlassesTrace.log(context,
+                        "audio sink write failed session=${player.audioSessionId} position=$positionAtError retry=1")
+                    if (player.isCurrentMediaItemSeekable) player.seekTo(positionAtError)
+                    player.prepare() // preserves playWhenReady and selector overrides
+                    return
+                }
 
                 // D15-R1: a bad/unsupported subtitle must not take the movie down
                 // with it. Media3 reports subtitle decoder failures as renderer
@@ -203,8 +249,29 @@ internal fun PlayerEventListener(
                     engineMode = playbackEngineMode,
                     softwareFallbackAvailable = softwareFallbackAvailable,
                 )
+                if (invalidVarint(error)) {
+                    if (positionAtError > containerSkipFrom + 120_000L || positionAtError < containerSkipFrom) containerSkips = 0
+                    val duration = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET } ?: -1L
+                    val target = containerSkipTarget(positionAtError, duration, containerSkips)
+                    val format = player.videoFormat
+                    com.sole.cinevault.glasses.GlassesTrace.event(
+                        "extractor damaged element type=${error.errorCodeName} " +
+                            "cause=\"${sanitizedCause(playbackFailureRootCause(error))?.take(160)}\" " +
+                            "container=${format?.containerMimeType} video=${format?.sampleMimeType} " +
+                            "positionMs=$positionAtError durationMs=$duration attempt=$containerSkips " +
+                            "action=${if (target != null) "resume at $target" else "stop"}"
+                    )
+                    if (target != null) {
+                        containerSkips++
+                        containerSkipFrom = positionAtError
+                        val resume = player.playWhenReady
+                        player.prepare()
+                        player.seekTo(target)
+                        player.playWhenReady = resume
+                        return
+                    }
+                }
                 val recovery = if (invalidVarint(error)) {
-                    com.sole.cinevault.glasses.GlassesTrace.event("extractor invalid varint · manual retry only")
                     PlaybackRecoveryDecision(PlaybackRecoveryAction.FAIL, errorRetryCount)
                 } else routeRecoveryForFailure(
                     attribution = attribution,
@@ -237,7 +304,8 @@ internal fun PlayerEventListener(
                             "${playbackFailureStreamLabel(attribution)}: "
                         } else ""
                         onPlayerErrorMessageChanged(if (invalidVarint(error))
-                            "Could not read a container element. Retry starts up to 30 seconds earlier. Progress retained."
+                            "This file is damaged here and CineVault couldn't read past it. Progress retained; " +
+                                "the film is not marked as watched."
                             else streamPrefix + friendlyPlaybackError(error))
                         onPlayingChanged(false)
                     }
@@ -247,4 +315,12 @@ internal fun PlayerEventListener(
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+}
+
+internal fun exoErrorType(type: Int): String = when (type) {
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_SOURCE -> "source"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER -> "renderer"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_UNEXPECTED -> "unexpected"
+    androidx.media3.exoplayer.ExoPlaybackException.TYPE_REMOTE -> "remote"
+    else -> "other"
 }

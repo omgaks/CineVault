@@ -36,6 +36,8 @@ fun friendlyPlaybackError(error: PlaybackException): String {
     )
 }
 
+// The frame-processor error codes are Media3 unstable API; reading them changes nothing.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal fun friendlyPlaybackErrorForCode(
     errorCode: Int,
     errorCodeName: String,
@@ -43,6 +45,8 @@ internal fun friendlyPlaybackErrorForCode(
     causeMessage: String? = null,
     httpStatusDetail: String? = null,
 ): String {
+    if (errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
+        return "Audio output stopped accepting sound. Reconnect the audio device or select another track, then retry."
     val detail = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
             "File not found. It may have been moved, renamed, or the drive " +
@@ -57,8 +61,12 @@ internal fun friendlyPlaybackErrorForCode(
                 "or network share, check the connection."
 
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-            "The server rejected the request for this stream." +
-                (httpStatusDetail?.let { " (HTTP $it)" } ?: "")
+            when (httpStatusDetail?.substringBefore(' ')?.toIntOrNull()) {
+                401, 403 -> "Access to this stream was denied or expired. Reopen the network library and reconnect if needed."
+                404, 410 -> "This shared video is no longer available. Refresh the network library and check the sharing device."
+                408, 429, 502, 503, 504 -> "The streaming server is temporarily unavailable. Check the sharing device and network, then retry."
+                else -> "The server rejected the request for this stream."
+            } + (httpStatusDetail?.substringBefore(' ')?.toIntOrNull()?.let { " (HTTP $it)" } ?: "")
 
         PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
             "The server returned this link as something other than a " +
@@ -104,6 +112,16 @@ internal fun friendlyPlaybackErrorForCode(
                 "Couldn't read this source (unspecified I/O error)."
             }
         }
+
+        // WP12: protected and picture-processing failures get a reason and a way forward
+        // instead of a generic message or an unexplained black screen.
+        in PlaybackException.ERROR_CODE_DRM_UNSPECIFIED..PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED ->
+            "This video is copy-protected and can't be played or processed here."
+
+        PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+        PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ->
+            "The picture effects couldn't process this video (often HDR or an unusual format). " +
+                "Turn Picture off for this film and play it again."
 
         else -> originalMessage ?: "Playback error"
     }

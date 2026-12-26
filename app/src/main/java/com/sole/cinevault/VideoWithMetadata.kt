@@ -30,13 +30,9 @@ data class VideoWithMetadata(
     val collectionName: String? = null,
     val curatedCollections: List<String> = emptyList(),
     val cast: List<CastEntry> = emptyList(),
-    // P5 Animation Intelligence evidence. F1 establishes the contract;
-    // F2 classifies and fills the classification fields.
+    // Evidence for Picture Enhancement's content classifier (PictureContentDetector).
+    // The unfinished F2 subtype/confidence/source/evidence/version fields were never written
+    // or read and were removed; Gson ignores them in older cached library JSON.
     val originalLanguage: String? = null,
     val metadataKeywords: List<String> = emptyList(),
-    val animationSubtype: String? = null,
-    val animationConfidence: Float? = null,
-    val animationClassificationSource: String? = null,
-    val animationEvidence: List<String> = emptyList(),
-    val animationClassifierVersion: Int = 0,
 )

@@ -77,3 +77,36 @@ internal fun renameCapture(file: File, input: String): File {
         return destination
     } finally { CaptureArchives.done(archive) }
 }
+
+/** Never attach a cached diagnostic trace to a different movie with the same name. */
+@Synchronized
+internal fun migrateGallery(old: File, dir: File) {
+    if (old.name != dir.name || !old.isDirectory || (!dir.mkdirs() && !dir.isDirectory)) return
+    val types = setOf("png", "mp4", "txt")
+    old.listFiles()?.filter { it.isFile && it.extension in types }
+        ?.groupBy { it.nameWithoutExtension }?.forEach { (base, items) ->
+            if (captureBase(base) == null) return@forEach
+            val archive = File(dir, "$base.zip")
+            if (!CaptureArchives.claim(archive)) return@forEach
+            try {
+                if (archive.exists() || types.any { File(dir, "$base.$it").exists() }) return@forEach
+                val moved = mutableListOf<File>()
+                for (item in items) {
+                    if (!item.renameTo(File(dir, item.name))) {
+                        moved.forEach { File(dir, it.name).renameTo(it) }
+                        break
+                    }
+                    moved.add(item)
+                }
+            } finally {
+                CaptureArchives.done(archive)
+            }
+        }
+}
+
+/** Stream the digest during the existing copy. Renaming a capture must not publish it twice. */
+internal fun copyForGallery(file: File, out: java.io.OutputStream): Pair<Long, String> {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val bytes = java.security.DigestInputStream(file.inputStream(), digest).use { it.copyTo(out) }
+    return bytes to digest.digest().joinToString("") { "%02x".format(it) }
+}

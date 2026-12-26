@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-15 — canonical click-delivery policy.
+ * Canonical click-delivery policy.
  *
  * A qualified Halo click may be delivered only while the current root surface
  * is available. Focus confidence is intentionally NOT required: confidence is

@@ -1,7 +1,6 @@
 package com.sole.cinevault
 
 import android.content.Context
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +46,7 @@ internal fun ManageCopiesSheet(
     onDelete: (VideoWithMetadata) -> Unit,
     onClose: () -> Unit
 ) {
-    HostWindowOnly { Dialog(onDismissRequest = onClose) {
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = onClose) {
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)

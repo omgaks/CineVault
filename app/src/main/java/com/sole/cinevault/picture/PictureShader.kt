@@ -49,6 +49,15 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
     override fun configure(inputWidth:Int,inputHeight:Int):Size {
         texel=floatArrayOf(1f/inputWidth.coerceAtLeast(1),1f/inputHeight.coerceAtLeast(1))
         sourceHeight=inputHeight.coerceAtLeast(1)
+        if (live.layout == 1) {
+            // Native SBS on the glasses: this pass is the last one, and Media3 fits (never
+            // stretches) it onto the surface. Output the surface's dual-eye shape so each eye
+            // fills its own half; the per-eye fit below then centres the film in each half.
+            val eyeAspect = com.sole.cinevault.glasses.display.ExternalViewportSessionState.outputAspect
+            val (w, h) = com.sole.cinevault.glasses.display.PackedEyeGeometry.nativeSbsOutputSize(inputHeight, eyeAspect)
+            com.sole.cinevault.glasses.GlassesTrace.event("eye stage sbs input=${inputWidth}x$inputHeight output=${w}x$h surfaceEyeAspect=${"%.3f".format(java.util.Locale.ROOT, eyeAspect)}")
+            return Size(w, h)
+        }
         return Size(inputWidth,inputHeight)
     }
 
@@ -72,10 +81,15 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uSwap", if (layout == 1 &&
                 com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             glProgram.setFloatUniform("uAmount",p.amount)
-            glProgram.setFloatUniform("uSharpen",p.sharpen)
+            glProgram.setFloatUniform("uSharpen", p.sharpen)
             glProgram.setFloatUniform("uDeband",p.deband)
             glProgram.setFloatUniform("uColour",p.colour)
             glProgram.setFloatUniform("uGrain",p.grain)
+            glProgram.setFloatUniform("uDenoise",p.denoise * performanceScale)
+            val tone = p.tone
+            glProgram.setFloatUniform("uToneOn", if (tone.neutral) 0f else 1f)
+            glProgram.setFloatsUniform("uLight", floatArrayOf(tone.brightness, tone.contrast, tone.shadows, tone.highlights))
+            glProgram.setFloatsUniform("uHue", floatArrayOf(tone.saturation, tone.warmth, tone.tint))
             glProgram.setFloatUniform("uSplit",p.split)
             val adaptive=PictureAdaptiveRepairPolicy.forState(p.content,p.amount)
             glProgram.setFloatUniform("uRepairScale",adaptive.repair * performanceScale)
@@ -104,7 +118,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uMovieTextureCeiling",movie.textureCeiling)
             glProgram.setFloatUniform("uMovieFaceRecovery",movie.faceRecoveryScale)
 
-            glProgram.setFloatUniform("uSeed",((presentationTimeUs/1000L)%997L).toFloat()/997f)
+            glProgram.setFloatUniform("uFrame",PictureNoise.frameIndex(presentationTimeUs))
             glProgram.bindAttributesAndUniforms()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
             live.frames++
@@ -126,7 +140,10 @@ uniform sampler2D uTexSampler;
 uniform vec2 uTexel;
 uniform float uLayout,uSwap;
 uniform vec4 uViewport;
-uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uSeed;
+uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uFrame;
+uniform float uDenoise,uToneOn;
+uniform vec4 uLight;
+uniform vec3 uHue;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
 uniform float uAnimeEnabled,uAnimeLine,uAnimeFlat,uAnimeHalo;
 uniform float uAnimeReconstruct,uAnimeDiagonal,uAnimeChromaGuard;
@@ -134,8 +151,7 @@ uniform float uMovieEnabled,uMovieDetail,uMovieTexture,uMovieGrainProtect;
 uniform float uMovieSkinProtect,uMovieHalo,uMovieChromaGuard,uMovieSharpenCeiling;
 uniform float uMovieStructureFloor,uMovieTextureCeiling,uMovieFaceRecovery;
 varying vec2 vTexSamplingCoord;
-float rand(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-float luma709(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+${PictureNoise.GLSL}float luma709(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
 vec2 chromaRG(vec3 c){float y=luma709(c);return vec2(c.r-y,c.b-y);}
 vec3 fromLumaChroma(float y,vec2 c){
   float r=y+c.x,b=y+c.y;
@@ -157,6 +173,14 @@ vec2 eyeSize;
 vec4 eyeSample(vec2 tap) {
  return texture2D(uTexSampler,clamp(tap,eyeOrigin+0.5*uTexel,eyeOrigin+eyeSize-0.5*uTexel));
 }
+// Catmull-Rom across the row, inside this eye only and never beyond the two nearest pixels, so
+// it adds neither ringing nor a leak from the other eye. On exact pixels it returns the pixel.
+vec3 cubicX(vec2 uv){
+ float x=uv.x/uTexel.x-0.5,f=fract(x),c=(floor(x)+0.5)*uTexel.x;
+ vec3 a=eyeSample(vec2(c-uTexel.x,uv.y)).rgb,b=eyeSample(vec2(c,uv.y)).rgb;
+ vec3 d=eyeSample(vec2(c+uTexel.x,uv.y)).rgb,e=eyeSample(vec2(c+2.0*uTexel.x,uv.y)).rgb;
+ return clamp(b+0.5*f*(d-a+f*(2.0*a-5.0*b+4.0*d-e+f*(3.0*(b-d)+e-a))),min(b,d),max(b,d));
+}
 void main(){
  eyeSize = uLayout<0.5 ? vec2(1.0) : (uLayout<1.5 ? vec2(0.5,1.0) : vec2(1.0,0.5));
  vec2 eyeUv=fract(vTexSamplingCoord/eyeSize);
@@ -169,14 +193,32 @@ void main(){
  }
  if(uSwap>0.5) eyeOrigin.x=0.5-eyeOrigin.x;
  vec2 eyePixel=floor(eyeUv*eyeSize/uTexel)+0.5;
- if(uLayout>0.5) eyeUv=eyePixel*uTexel/eyeSize;
- vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=eyeSample(uv).rgb;
+ // Top/bottom runs at source size: sample exact pixels. Native side by side is scaled to the
+ // glasses here, so it keeps its true position and is resampled (snapping doubled columns).
+ bool scaled=uLayout>0.5 && uLayout<1.5;
+ if(uLayout>1.5) eyeUv=eyePixel*uTexel/eyeSize;
+ vec2 uv=eyeOrigin+eyeUv*eyeSize; vec3 e0=scaled?cubicX(uv):eyeSample(uv).rgb;
  if(uAmount<=0.002){gl_FragColor=vec4(e0,1.0);return;} vec3 e=e0;
+
+ // One noise value per pixel of this eye, so both eyes of a 3D film get the same grain.
+ float noise=noise01(eyePixel);
+
+ // PRISM-05 noise reduction: averages the eight neighbours that look alike, so lines stay sharp.
+ // Off unless a look or the viewer asks (tools/prism/restore_bench.py: it helps drawn pictures only).
+ if(uDenoise>0.01){
+  float s=mix(0.008,0.035,uDenoise),k=1.0/(6.0*s*s),n=1.0; vec3 sum=e0;
+  for(int i=0;i<9;i++){
+   if(i==4) continue;
+   vec2 o=vec2(mod(float(i),3.0),floor(float(i)/3.0))-1.0;
+   vec3 q=eyeSample(uv+o*uTexel).rgb,d=q-e0;
+   float w=exp(-dot(o,o)/6.0-dot(d,d)*k); sum+=q*w; n+=w;
+  }
+  e=sum/n;
+ }
 
  // P3 edge-aware gradient repair.
  if(uDeband>0.01){
-  vec2 seedXY=eyePixel+vec2(uSeed*61.0,uSeed*29.0);
-  float radiusPx=1.5+3.2*uDeband+0.8*(rand(seedXY)-0.5);
+  float radiusPx=1.5+3.2*uDeband+0.8*(noise-0.5);
   vec2 dx=vec2(radiusPx*uTexel.x,0.0),dy=vec2(0.0,radiusPx*uTexel.y);
   vec3 l=eyeSample(uv-dx).rgb,r=eyeSample(uv+dx).rgb;
   vec3 t=eyeSample(uv-dy).rgb,b=eyeSample(uv+dy).rgb;
@@ -192,7 +234,7 @@ void main(){
   float lf=1.0-smoothstep(mix(0.006,0.020,uDeband)*0.55,mix(0.006,0.020,uDeband),lr);
   float cf=1.0-smoothstep(mix(0.008,0.026,uDeband)*0.55,mix(0.008,0.026,uDeband),cr);
   float ds=1.0-smoothstep(mix(0.0025,0.009,uDeband)*0.5,mix(0.0025,0.009,uDeband),lap);
-  e=mix(e0,directional,lf*cf*ds*mix(0.18,0.62,uDeband)*uRepairScale);
+  e=mix(e,directional,lf*cf*ds*mix(0.18,0.62,uDeband)*uRepairScale);
  }
 
  // P3 chroma reconstruction.
@@ -309,18 +351,37 @@ void main(){
  float edgeGuard=1.0-smoothstep(uSharpenGuard,1.0,localSpan);
  float effectiveSharpen=uSharpen;
  if(uMovieEnabled>0.5) effectiveSharpen=min(effectiveSharpen,uMovieSharpenCeiling);
- float peak=-1.0/mix(9.0,4.0,effectiveSharpen*edgeGuard); vec3 w=amp*peak;
+ // The divisor below is 1+4w. The old end point (4.0) made it zero in flat, darker areas, so Anime
+ // at full Sharpness turned them black. Unchanged up to 80%, then a gentler climb to 4.8.
+ float sharp=effectiveSharpen*edgeGuard;
+ float peak=-1.0/max(9.0-5.0*sharp,5.8-sharp); vec3 w=amp*peak;
  vec3 col=clamp((sb*w+sd*w+sf*w+sh*w+e)/(1.0+4.0*w),0.0,1.0);
+ // PRISM-05: Film keeps CAS inside the local range, so edges gain contrast without a halo and
+ // grain is amplified about half as much (harness: overshoot 0.067 -> 0, grain gain 2.41 -> 1.13).
+ // Anime and Animation keep the unbounded form, which deepens one-pixel lines.
+ if(uMovieEnabled>0.5) col=clamp(col,mn,mx);
 
  float lum=luma709(col),mxc=max(col.r,max(col.g,col.b)),mnc=min(col.r,min(col.g,col.b));
  float chroma=mxc-mnc,skin=skinMask(col);
  float vib=uColour*(1.0-chroma)*(1.0-0.75*skin);
  col=clamp(mix(vec3(lum),col,1.0+1.6*vib),0.0,1.0);
 
- float lo=luma709(col); vec2 ns=eyePixel+vec2(uSeed*113.0,uSeed*71.0);
- float n=rand(ns)+rand(ns*1.37+17.0)-1.0;
+ // PRISM-06 light and colour. Every curve keeps black black and white white and never folds back.
+ if(uToneOn>0.5){
+  float y=luma709(col); vec3 c=mix(vec3(y),col,1.0+(uHue.x>0.0?0.6:1.0)*uHue.x);
+  c*=vec3(1.0+0.12*uHue.y,1.0-0.10*uHue.z,1.0-0.12*uHue.y);
+  c*=y/max(luma709(c),0.0001);
+  float t=y+0.6*uLight.x*y*(1.0-y);
+  t+=0.7*uLight.y*t*(1.0-t)*(2.0*t-1.0);
+  t+=0.8*uLight.z*t*(1.0-t)*(1.0-t)*(1.0-t);
+  t+=0.8*uLight.w*(1.0-t)*t*t*t;
+  col=clamp(c*(t/max(y,0.0001)),0.0,1.0);
+ }
+
+ float lo=luma709(col);
+ float n=triangular(noise);
  float mask=smoothstep(0.03,0.12,lo)*(1.0-0.5*smoothstep(0.85,1.0,lo));
- col+=n*(uDeband*(0.85/255.0)+uGrain*0.035)*mask;
+ col+=n*(max(uDeband,uToneOn)*(0.85/255.0)+uGrain*0.035)*mask;
 
  vec3 outc=mix(e0,clamp(col,0.0,1.0),uAmount);
  if(uSplit>0.0){float sx=eyeUv.x;if(sx>uSplit)outc=e0;}

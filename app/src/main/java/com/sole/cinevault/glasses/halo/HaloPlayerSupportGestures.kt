@@ -13,7 +13,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 
 /**
- * D2-23 — final support-gesture owner for the live Halo player path.
+ * Final support-gesture owner for the live Halo player path.
  *
  * Single-finger drag is owned exclusively by HaloPlayerLiveDragModifier.
  *

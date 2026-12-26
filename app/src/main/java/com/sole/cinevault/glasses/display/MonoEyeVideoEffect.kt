@@ -12,17 +12,17 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 
-/** Final SDR output pass: one decoded mono frame, identical content in both eyes. */
+/** Final SDR output pass: the same flat frame for both eyes, or one half of a top/bottom frame for each. */
 @OptIn(UnstableApi::class)
-internal class MonoEyeVideoEffect(private val topBottom: Boolean = false, private val sideBySide: Boolean = false) : GlEffect {
+internal class MonoEyeVideoEffect(private val topBottom: Boolean = false) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         if (useHdr) throw VideoFrameProcessingException("Mono eye output requires verified SDR")
-        return MonoEyeProgram(topBottom, sideBySide)
+        return MonoEyeProgram(topBottom)
     }
 }
 
 @OptIn(UnstableApi::class)
-private class MonoEyeProgram(private val topBottom: Boolean, private val sideBySide: Boolean) : BaseGlShaderProgram(false, 1) {
+private class MonoEyeProgram(private val topBottom: Boolean) : BaseGlShaderProgram(false, 1) {
     private val program = try {
         GlProgram(VERTEX, FRAGMENT)
     } catch (e: GlUtil.GlException) {
@@ -40,23 +40,17 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
     private val scaledContent = FloatArray(2)
     private val pan = FloatArray(2)
     private var sourceHalfTexelY = 0f
-    private var sourceHalfTexelX = 0f
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth <= 0 || inputHeight <= 0 || (topBottom && inputHeight < 2)) {
             throw VideoFrameProcessingException("Invalid mono frame dimensions")
         }
-        sourceHalfTexelX = 0.5f / inputWidth
-        if (sideBySide) {
-            if (inputWidth < 2 || inputWidth % 2 != 0) throw VideoFrameProcessingException("Invalid SBS width")
-            return Size(inputWidth, inputHeight)
-        }
         // Keep the eye boundary fixed even for portrait and ultrawide sources.
         val eyeAspect = ExternalViewportSessionState.outputAspect.coerceIn(1f, 3f)
         sourceHalfTexelY = 0.5f / inputHeight
-        val height = (if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight).coerceIn(2, 1080)
-        val eyeWidth = ((height * eyeAspect).toInt() / 2 * 2).coerceAtLeast(2)
-        return Size(eyeWidth * 2, height)
+        val height = if (topBottom) maxOf(inputHeight / 2, (inputWidth / eyeAspect).toInt()) else inputHeight
+        val (width, packedHeight) = PackedEyeGeometry.packedOutputSize(height, eyeAspect)
+        return Size(width, packedHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
@@ -68,10 +62,8 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
             val ratio = if (ExternalViewportSessionState.stretch) 1f else ExternalViewportSessionState.eyeAspect / ExternalViewportSessionState.outputAspect
             pan[0] = viewport.panX
             pan[1] = -viewport.panY
-            program.setFloatUniform("uSideBySide", if (sideBySide) 1f else 0f)
-            program.setFloatUniform("uHalfTexelX", sourceHalfTexelX)
             program.setFloatUniform("uTopBottom", if (topBottom) 1f else 0f)
-            program.setFloatUniform("uSwapEyes", if ((topBottom || sideBySide) && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
+            program.setFloatUniform("uSwapEyes", if (topBottom && com.sole.cinevault.glasses.stereo.StereoModePrefs.swapTopBottomEyes) 1f else 0f)
             program.setFloatUniform("uHalfTexelY", sourceHalfTexelY)
             program.setFloatsUniform("uPan", pan)
             scaledContent[0] = minOf(1f, ratio) * screenScale
@@ -108,19 +100,22 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
             uniform vec2 uContentScale;
             uniform vec2 uPan;
             uniform float uTopBottom;
-            uniform float uSideBySide;
-            uniform float uHalfTexelX;
             uniform float uSwapEyes;
             uniform float uHalfTexelY;
             varying vec2 uv;
+            vec3 row(float x, float y, float start) {
+                return texture2D(uTexSampler, vec2(x, clamp(y, start + uHalfTexelY, start + 0.5 - uHalfTexelY))).rgb;
+            }
+            // PRISM-07: a Half top/bottom eye has half its rows, so they are rebuilt with
+            // Catmull-Rom inside that eye, never beyond the two nearest rows (no ringing, no leak).
+            vec3 cubicRows(vec2 p, float start) {
+                float t = 2.0 * uHalfTexelY, y = p.y / t - 0.5, f = fract(y), c = (floor(y) + 0.5) * t;
+                vec3 a = row(p.x, c - t, start), b = row(p.x, c, start);
+                vec3 d = row(p.x, c + t, start), e = row(p.x, c + 2.0 * t, start);
+                return clamp(b + 0.5 * f * (d - a + f * (2.0 * a - 5.0 * b + 4.0 * d - e + f * (3.0 * (b - d) + e - a))),
+                    min(b, d), max(b, d));
+            }
             void main() {
-                if (uSideBySide > 0.5) {
-                    float start = (uv.x < 0.5) != (uSwapEyes > 0.5) ? 0.0 : 0.5;
-                    float x = clamp(fract(uv.x * 2.0) * 0.5 + start,
-                        start + uHalfTexelX, start + 0.5 - uHalfTexelX);
-                    gl_FragColor = texture2D(uTexSampler, vec2(x, uv.y));
-                    return;
-                }
                 vec2 eyeUv = vec2(fract(uv.x * 2.0), uv.y);
                 vec2 sourceUv = (eyeUv - 0.5 - uPan) / uContentScale + 0.5;
                 if (any(lessThan(sourceUv, vec2(0.0))) || any(greaterThan(sourceUv, vec2(1.0)))) {
@@ -128,10 +123,10 @@ private class MonoEyeProgram(private val topBottom: Boolean, private val sideByS
                 } else {
                     if (uTopBottom > 0.5) {
                         float eyeStart = (uv.x < 0.5) != (uSwapEyes > 0.5) ? 0.5 : 0.0;
-                        sourceUv.y = clamp(sourceUv.y * 0.5 + eyeStart,
-                            eyeStart + uHalfTexelY, eyeStart + 0.5 - uHalfTexelY);
+                        gl_FragColor = vec4(cubicRows(vec2(sourceUv.x, sourceUv.y * 0.5 + eyeStart), eyeStart), 1.0);
+                    } else {
+                        gl_FragColor = texture2D(uTexSampler, sourceUv);
                     }
-                    gl_FragColor = texture2D(uTexSampler, sourceUv);
                 }
             }
         """

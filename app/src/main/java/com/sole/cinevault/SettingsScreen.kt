@@ -2,6 +2,7 @@ package com.sole.cinevault
 
 import com.sole.cinevault.glasses.stereo.StereoModeChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Collections
 import com.sole.cinevault.collections.loadCollectionPageV2Enabled
 import com.sole.cinevault.collections.saveCollectionPageV2Enabled
@@ -58,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import com.sole.cinevault.subtitles.WhisperModelManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,6 +138,14 @@ private enum class SettingsGroup(val title: String, val icon: ImageVector, val g
     You("You & app", Icons.Filled.Favorite, GelMint)
 }
 
+/** Last Settings section for this app process. Names only; no user data. */
+internal object SettingsSectionMemory {
+    @Volatile var lastSection: String? = null
+}
+
+internal fun restoreSettingsSection(stored: String?, available: List<String>, default: String): String =
+    stored?.takeIf { it in available } ?: default
+
 @Composable
 fun SettingsScreen(
     // No longer used by any section in this screen (Scan Manager, the only
@@ -146,6 +156,7 @@ fun SettingsScreen(
     onOpenStreamUrl: (String) -> Unit,
     onOpenGlassesGestureTutorial: () -> Unit,
     onOpenLibraryTools: () -> Unit = {},
+    onFolderGranted: (RestrictedFolder) -> Unit = {},
     onReplayWelcome: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -154,7 +165,13 @@ fun SettingsScreen(
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showNameDialog by remember { mutableStateOf(false) }
-    var selectedGroup by remember { mutableStateOf(SettingsGroup.You) }
+    // Survives the Settings screen being rebuilt (glasses window, picker return, navigation),
+    // not only saved-state restoration. You & app remains the first-visit default.
+    var selectedGroup by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(SettingsGroup.valueOf(restoreSettingsSection(
+            SettingsSectionMemory.lastSection, SettingsGroup.values().map { it.name }, SettingsGroup.You.name)))
+    }
+    SideEffect { SettingsSectionMemory.lastSection = selectedGroup.name }
 
     var smbShares by remember { mutableStateOf(loadSmbShares(context)) }
     var showSmbDialog by remember { mutableStateOf(false) }
@@ -180,11 +197,27 @@ fun SettingsScreen(
     val restrictedFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name?.takeIf { it.isNotBlank() } ?: "Folder"
-            addRestrictedFolder(context, name, uri.toString())
-            restrictedFolders = loadRestrictedFolders(context)
+        selectedGroup = SettingsGroup.Library
+        // WP10 evidence: outcome and counts only, never the folder name or URI.
+        com.sole.cinevault.glasses.GlassesTrace.event("folder picker result=${if (uri == null) "cancelled" else "chosen"} kids=${com.sole.cinevault.profiles.ParentalPolicy.isKids}")
+        if (uri != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                com.sole.cinevault.glasses.GlassesTrace.event("folder permission persisted")
+                val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name
+                    ?.takeIf { it.isNotBlank() } ?: "Folder"
+                addRestrictedFolder(context, name, uri.toString())
+                restrictedFolders = loadRestrictedFolders(context)
+                val added = restrictedFolders.firstOrNull { it.treeUri == uri.toString() }
+                com.sole.cinevault.glasses.GlassesTrace.event("folder saved=${added != null} folders=${restrictedFolders.size} scan=${added != null}")
+                added?.let(onFolderGranted)
+            } catch (failure: SecurityException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
+                Toast.makeText(context, "Read access was not retained. Choose the folder again.", Toast.LENGTH_LONG).show()
+            } catch (failure: IllegalArgumentException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
+                Toast.makeText(context, "Choose a folder from a supported storage provider.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     BackHandler(enabled = folderPendingRemoval != null) { folderPendingRemoval = null }
@@ -248,6 +281,20 @@ fun SettingsScreen(
                 onCheckedChange = {
                     reducePlayerMotion = it
                     saveReduceMotion(context, it)
+                }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            var visualPictureCheck by remember {
+                mutableStateOf(com.sole.cinevault.picture.visual.PictureVisualGate.isEnabled(context))
+            }
+            SettingsSwitchRow(
+                title = "Picture: look at the film (experimental)",
+                description = "When Picture Enhancement is on Auto, CineVault studies six small frames of a local film in the background to tell film, anime and animation apart. It never pauses or moves your film, and nothing leaves this device. Takes effect from the next film.",
+                checked = visualPictureCheck,
+                isTelevision = isTelevision,
+                onCheckedChange = {
+                    visualPictureCheck = it
+                    com.sole.cinevault.picture.visual.PictureVisualGate.setEnabled(context, it)
                 }
             )
         }
@@ -367,6 +414,8 @@ fun SettingsScreen(
                     onClick = onOpenNetworkHub
                 )
             }
+            SessionRemote()
+            TraktPanel()
             if (smbShares.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -408,6 +457,14 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             val settingsContext = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { StereoModePrefs.load(settingsContext) }
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { session ->
+                CineChip(text = if (session.nodEnabled) "Double nod to play/pause · On" else "Double nod to play/pause · Off",
+                    selected = session.nodEnabled, onClick = {
+                        session.nodEnabled = !session.nodEnabled
+                        settingsContext.getSharedPreferences("cinema_input", 0).edit()
+                            .putBoolean("double_nod", session.nodEnabled).apply()
+                    })
+            }
             com.sole.cinevault.glasses.capture.CaptureButton()
             Text(text = "Glasses screen size", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
@@ -482,6 +539,9 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = "Glasses intro and set-up", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { connected ->
+                if (connected.display.isConnected) CineChip("Change display type", false, { connected.reclassify = true })
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Show the welcome tile again, or run the glasses size check again (it appears on the glasses).",
@@ -537,6 +597,8 @@ fun SettingsScreen(
             icon = Icons.Filled.MusicNote,
             accent = GelViolet
         ) {
+            com.sole.cinevault.glasses.audio.AudioOutputButton()
+            RefreshControl()
             Text(
                 text = "Open any film and use the controls inside the player to change subtitles, audio and picture. Reset below puts those choices back to defaults.",
                 color = TextMuted,
@@ -549,7 +611,15 @@ fun SettingsScreen(
     val foldersSection: @Composable () -> Unit = {
         GlassSectionCard(title = "Select folders", subtitle = "Kept out of Home & Continue Watching. Still visible in Library and Search.", icon = Icons.Rounded.Folder, accent = AccentSupport) {
             TvFocusableSlot(isTelevision = isTelevision, shape = CircleShape, onActivate = { restrictedFolderPicker.launch(null) }) {
-                AddFolderGlowPill { restrictedFolderPicker.launch(null) }
+                AddFolderGlowPill {
+                    selectedGroup = SettingsGroup.Library
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder picker launch")
+                    try {
+                        restrictedFolderPicker.launch(null)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, "No system folder picker is available.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             if (restrictedFolders.isEmpty()) {
@@ -568,7 +638,7 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(text = "Touch and hold a folder to remove it. After adding a folder, go to Library and rescan to pull its files in.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
+                Text(text = "Tap a folder to remove it (you confirm first; files are never deleted). Added folders scan automatically, including short clips.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
             }
         }
     }
@@ -879,7 +949,7 @@ fun SettingsScreen(
             TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
                 GlassActionRow(
                     icon = Icons.Filled.Info, iconTint = AccentAbout,
-                    title = "View Crash Log", subtitle = "Copy it or share it with the developer",
+                    title = "Diagnostics", subtitle = "Crash log and session log · view, copy, export or share",
                     action = "OPEN"
                 ) { showCrashLog = true }
             }
@@ -980,6 +1050,7 @@ fun SettingsScreen(
         // Crash log: Copy and Share keep it open. Clear asks twice.
         if (showCrashLog) {
             var section by remember { mutableStateOf("Crashes") }
+            val scope = rememberCoroutineScope()
             val trace = com.sole.cinevault.glasses.GlassesTrace
             val logText by androidx.compose.runtime.produceState("", section) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1011,9 +1082,16 @@ fun SettingsScreen(
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Crash Log", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(text = "Diagnostics", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         CineCloseButton(onClick = { showCrashLog = false })
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // B12-06: the latest manual trace, findable on the tablet without glasses.
+                    LaunchedEffect(showCrashLog) {
+                        com.sole.cinevault.glasses.capture.GlassesCapture.recoverInterruptedTraces(context)
+                    }
+                    com.sole.cinevault.glasses.capture.TraceControls()
+                    com.sole.cinevault.glasses.capture.LatestTraceActions()
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Crashes", "Session", "History").forEach { label ->
@@ -1025,7 +1103,7 @@ fun SettingsScreen(
                     }
                     Box(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         Text(
-                            text = logText.ifBlank { "No crashes logged yet." },
+                            text = logText.ifBlank { if (section == "Crashes") "No crashes logged yet." else "Nothing recorded yet." },
                             color = TextMuted, fontSize = CineType.Caption, lineHeight = 16.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                         )
@@ -1033,16 +1111,39 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     val onCopyClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault Crash Log", logText.ifBlank { "No crashes logged yet." }))
-                        Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
+                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault $section", logText.ifBlank { "Nothing recorded yet." }))
+                        Toast.makeText(context, "$section copied", Toast.LENGTH_SHORT).show()
+                    }
+                    // Saves the visible section as a text file in Downloads/CineVault/Traces.
+                    val onExportClick: () -> Unit = {
+                        val text = logText
+                        if (android.os.Build.VERSION.SDK_INT < 29) {
+                            Toast.makeText(context, "Export needs Android 10 or newer · use Share", Toast.LENGTH_LONG).show()
+                        } else if (text.isBlank()) {
+                            Toast.makeText(context, "Nothing to export yet", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val name = com.sole.cinevault.glasses.capture.traceFileName(
+                                BuildConfig.VERSION_CODE, section, System.currentTimeMillis())
+                            scope.launch {
+                                val message = try {
+                                    val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.sole.cinevault.glasses.capture.exportTraceToDownloads(context.applicationContext, name, text)
+                                    }
+                                    "Saved to ${saved.location} · ${saved.name}"
+                                } catch (failure: Exception) {
+                                    com.sole.cinevault.glasses.GlassesTrace.nonFatal("diagnostics export", failure)
+                                    "Export failed · check free space, or use Share"
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                     val onShareClick = { shareCrashReport(context, logText) }
                     val onClearLogClick = {
                         if (confirmClear) {
                             when (section) {
                                 "Session" -> trace.clear()
-                                "History" -> java.io.File(context.noBackupFilesDir, "display-events")
-                                    .listFiles()?.filter { it.name != "${trace.session}.txt" }?.forEach { it.delete() }
+                                "History" -> trace.clearHistory(context)
                                 else -> clearCrashLog(context)
                             }
                             showCrashLog = false
@@ -1072,6 +1173,9 @@ fun SettingsScreen(
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onCopyClick) {
                             CineButton(text = "Copy", onClick = onCopyClick, style = CineButtonStyle.Secondary)
+                        }
+                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onExportClick) {
+                            CineButton(text = "Export", onClick = onExportClick, style = CineButtonStyle.Secondary)
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onClearLogClick) {
                             CineButton(
@@ -1133,61 +1237,25 @@ fun SettingsScreen(
         // Folder removal: risky, so buttons only.
         val target = folderPendingRemoval
         if (target != null) {
-            val cancelFocusRequester = remember { FocusRequester() }
-            if (isTelevision) {
-                LaunchedEffect(target.id) {
-                    cancelFocusRequester.requestFocus()
-                }
-            }
             Box(
                 modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(enabled = false) { },
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 340.dp)
-                        .glassPanel(cornerRadius = 24.dp, fill = SpaceMid.copy(alpha = 0.98f))
-                        .padding(20.dp)
-                ) {
-                    Text(text = "Remove this folder?", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "\"${target.displayName}\" will be removed from Select folders. The files themselves aren't touched.",
-                        color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-                    val onCancelClick = { folderPendingRemoval = null }
-                    val onRemoveClick = {
-                        removeRestrictedFolder(context, target.id)
-                        restrictedFolders = loadRestrictedFolders(context)
-                        folderPendingRemoval = null
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.then(
-                            if (isTelevision) {
-                                Modifier.onKeyEvent { keyEvent ->
-                                    if (keyEvent.type != KeyEventType.KeyUp) return@onKeyEvent false
-                                    when (keyEvent.key) {
-                                        Key.DirectionLeft -> { focusManager.moveFocus(FocusDirection.Left); true }
-                                        Key.DirectionRight -> { focusManager.moveFocus(FocusDirection.Right); true }
-                                        else -> false
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                    ) {
-                        TvFocusableSlot(isTelevision = isTelevision, focusRequester = cancelFocusRequester, shape = RoundedCornerShape(50), onActivate = onCancelClick) {
-                            CineButton(text = "Cancel", onClick = onCancelClick, style = CineButtonStyle.Secondary)
-                        }
-                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onRemoveClick) {
-                            CineButton(text = "Remove", onClick = onRemoveClick, style = CineButtonStyle.Danger)
-                        }
-                    }
-                }
+                CineExperiencePanel(
+                    icon = androidx.compose.material.icons.Icons.Rounded.FolderOff,
+                    accent = GelGold,
+                    title = "Remove this folder?",
+                    body = "“${target.displayName}” will no longer appear in CineVault. The files inside it stay where they are.",
+                    modifier = Modifier.padding(16.dp),
+                    actions = listOf(
+                        ExperienceAction("Cancel") { folderPendingRemoval = null },
+                        ExperienceAction("Remove", danger = true) {
+                            removeRestrictedFolder(context, target.id)
+                            restrictedFolders = loadRestrictedFolders(context)
+                            folderPendingRemoval = null
+                        },
+                    ),
+                )
             }
         }
 

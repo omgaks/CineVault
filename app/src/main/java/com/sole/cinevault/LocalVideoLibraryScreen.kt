@@ -6,7 +6,6 @@ import com.sole.cinevault.smb.*
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -171,7 +170,11 @@ fun LocalVideoLibraryScreen(
     onGenreClick: (String) -> Unit = {},
     onNativeCollectionClick: (Int, String) -> Unit = { _, _ -> },
     onCuratedCollectionClick: (String) -> Unit = {},
-    onRestrictedFolderClick: (RestrictedFolder) -> Unit = {}
+    onRestrictedFolderClick: (RestrictedFolder) -> Unit = {},
+    // B12-03: a poster stands for the whole film, so the opened version depends on where the
+    // tap came from. Folder rows and Secret use the plain callbacks: exactly that file.
+    onFilmClick: (VideoWithMetadata, FilmOrigin) -> Unit = { item, _ -> onItemClick(item) },
+    onFilmPlay: (VideoWithMetadata, FilmOrigin) -> Unit = { item, _ -> onPlayClick(item) }
 ) {
     val context = LocalContext.current
     ForceCineVaultBrightness()
@@ -243,6 +246,11 @@ fun LocalVideoLibraryScreen(
 
     // Back always closes the front-most window first.
     androidx.activity.compose.BackHandler(enabled = openPanel != null) { openPanel = null }
+    // Back from 3D Cinema returns to the page its tile was opened from.
+    var cinemaOpenedFrom by remember { mutableStateOf("Movies") }
+    androidx.activity.compose.BackHandler(enabled = openPanel == null && selectedCategory == CATEGORY_3D) {
+        selectedCategory = cinemaOpenedFrom
+    }
 
     // A scan keeps running when its card is closed. When it finishes and the
     // card is still open, show "Up to date" and close it after two seconds.
@@ -376,13 +384,11 @@ fun LocalVideoLibraryScreen(
         } catch (_: Exception) { null }
     }
 
+    val deletion = com.sole.cinevault.glasses.display.rememberDeletionPrompt()
     fun deleteVideoFile(item: VideoWithMetadata) {
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
-        AlertDialog.Builder(context)
-            .setTitle("Delete File")
-            .setMessage("Delete \"${item.title}\"?\n\nThis cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+        deletion(item.title) {
                 // FIX: this used to unconditionally do File(item.video.path)
                 // and a MediaStore DATA-column lookup, both of which only
                 // make sense for a real local filesystem path — a
@@ -445,8 +451,7 @@ fun LocalVideoLibraryScreen(
                 }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+
     }
 
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -509,10 +514,13 @@ fun LocalVideoLibraryScreen(
     // now (visibleSortedVideos already excludes Secret-hidden entries) —
     // duplicate detection has no business surfacing anything from Secret
     // outside of it, same boundary every other category already respects.
+    val mediaInfo = com.sole.cinevault.mediainfo.MediaInfoStore
+    LaunchedEffect(Unit) { mediaInfo.ensureLoaded(context) }
+    val stereoRevision = mediaInfo.stereoRevision
     val duplicateGroups = remember(visibleSortedVideos) { findDuplicateGroups(context, visibleSortedVideos) }
     // Copies of the same film are folded behind the best one. Nothing is deleted.
-    val foldPlan = remember(duplicateGroups, visibleSortedVideos, mainCopyChoices) {
-        // Same film (same TMDB id) first, whatever the quality; then same-size copies of
+    val foldPlan = remember(duplicateGroups, visibleSortedVideos, mainCopyChoices, stereoRevision) {
+        // Same film first, whatever the quality (see groupFilmVersions); then same-size copies of
         // anything that has no film identity.
         val byFilm = sameFilmGroups(visibleSortedVideos)
         val taken = byFilm.flatten().map { it.video.path }.toSet()
@@ -528,11 +536,42 @@ fun LocalVideoLibraryScreen(
         visibleSortedVideos.filter { it.video.path !in foldPlan.hiddenPaths }
     }
     val copyCounts = remember(foldPlan) { foldPlan.groupsByMain.mapValues { it.value.size } }
+    val videosByPath = remember(visibleSortedVideos) { visibleSortedVideos.associateBy { it.video.path } }
+
+    // B12-02: 3D Cinema. Follows the library and every confirmed layout by itself.
+    val confirmedRevision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
+    val cinemaAll = remember(foldedVideos, foldPlan, videosByPath, confirmedRevision, stereoRevision) {
+        cinema3dFilms(foldedVideos, foldPlan.groupsByMain, videosByPath,
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context), mediaInfo::stereoFacts)
+    }
+    val cinema3d = remember(cinemaAll) { cinemaAll.filterNot { it.candidate } }
+    val cinemaCandidates = remember(cinemaAll) { cinemaAll.filter { it.candidate }.map { it.item } }
+    var cinemaLayout by remember { mutableStateOf<NativeStereoLayout?>(null) }
+    var candidatesPicked by remember { mutableStateOf(false) }
+    val showCandidates = cinemaCandidates.isNotEmpty() && (candidatesPicked || cinema3d.isEmpty())
+    val cinemaLayouts = remember(cinema3d) { NativeStereoLayout.entries.filter { l -> cinema3d.any { l in it.layouts } } }
+    val activeLayout = cinemaLayout?.takeIf { it in cinemaLayouts }
+    val cinemaVideos = remember(cinema3d, activeLayout, showCandidates, cinemaCandidates) {
+        if (showCandidates) cinemaCandidates else cinema3d.filter { activeLayout == null || activeLayout in it.layouts }.map { it.item }
+    }
+    val inCinema = selectedCategory == CATEGORY_3D
+    val searchPool = if (inCinema) cinemaVideos else foldedVideos
+
+    val mainByPath = remember(foldPlan) {
+        foldPlan.groupsByMain.flatMap { (main, all) -> all.map { it to main } }.toMap()
+    }
+    fun mainOf(path: String) = mainByPath[path] ?: path
 
     val searching = searchQuery.isNotBlank() || searchFilters.anyOn
-    val searchResults = remember(foldedVideos, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths) {
+    val completedPaths by produceState<Set<String>>(emptySet(), visibleSortedVideos, CompletedTitles.revision,
+        com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
+        value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            CompletedTitles.matches(context, visibleSortedVideos.map { it.video.path })
+        }
+    }
+    val searchResults = remember(searchPool, foldPlan, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths, completedPaths) {
         if (!searching) emptyList() else {
-            val scored = foldedVideos.mapNotNull { v ->
+            val scored = searchPool.mapNotNull { v ->
                 val hit = if (searchQuery.isBlank()) SearchHit(SearchMatch.Title, 0) else searchDocument(
                     SearchDoc(
                         title = v.title,
@@ -549,7 +588,9 @@ fun LocalVideoLibraryScreen(
                     isFilm = v.type.equals("movie", ignoreCase = true),
                     rating = v.rating,
                     fileName = v.video.name,
-                    watched = v.video.path in watchedPaths,
+                    // A film counts as watched when any of its versions was.
+                    watched = anyVersionIn(mainOf(v.video.path), foldPlan.groupsByMain, watchedPaths) ||
+                        anyVersionIn(mainOf(v.video.path), foldPlan.groupsByMain, completedPaths),
                     favourite = favoritePaths.contains(v.video.path)
                 )
                 if (ok) v to hit else null
@@ -569,7 +610,7 @@ fun LocalVideoLibraryScreen(
 
     val filteredVideos = remember<List<VideoWithMetadata>>(
         shownCategory, secretUnlocked, secretVideos, secretGroupedPaths, searchResults,
-        favoriteVideos, foldPlan, foldedVideos, watchedPaths
+        favoriteVideos, foldPlan, foldedVideos, watchedPaths, cinemaVideos
     ) { when (shownCategory) {
         "Secret" -> if (secretUnlocked) secretVideos.filter { it.video.path !in secretGroupedPaths } else emptyList()
         "Search" -> searchResults.map { it.first }
@@ -577,7 +618,10 @@ fun LocalVideoLibraryScreen(
         // Same 15-second threshold Home's own Continue Watching row uses —
         // kept identical on purpose so "See All" from Home shows exactly
         // the same set, just not capped to 12.
-        "Continue Watching" -> foldedVideos.filter { it.video.path in watchedPaths }
+        // B12-04: one card per film, showing the version that was being watched.
+        "Continue Watching" -> continueWatchingVersions(foldedVideos, foldPlan.groupsByMain, videosByPath,
+            watchedPaths, loadWatchHistory(context).associate { it.videoPath to it.watchedAt })
+        CATEGORY_3D -> cinemaVideos
         "TV Shows" -> emptyList()
         "Folders" -> emptyList()
         "Movies" -> foldedVideos.filter { it.type.equals("movie", ignoreCase = true) && !isRestrictedFolderItem(it) }
@@ -714,12 +758,37 @@ fun LocalVideoLibraryScreen(
                 }
             )
 
+            if (shownCategory == CATEGORY_3D && (cinemaLayouts.size > 1 || cinemaCandidates.isNotEmpty())) {
+                item(key = "cinema3d-filters", span = { GridItemSpan(maxLineSpan) }) {
+                    Cinema3dLayoutFilters(cinemaLayouts, activeLayout, cinemaCandidates.size, showCandidates,
+                        onPick = { cinemaLayout = it; candidatesPicked = false }, onCandidates = { candidatesPicked = true })
+                }
+            }
+
+            val origin = when {
+                inCinema -> FilmOrigin.CINEMA_3D
+                selectedCategory == "Secret" -> FilmOrigin.EXACT_FILE
+                else -> FilmOrigin.FILM
+            }
             LocalLibraryVideoItemsSection(
                 selectedCategory = shownCategory,
                 filteredVideos = filteredVideos,
                 viewMode = viewMode,
-                onItemClick = onItemClick,
-                onPlayClick = onPlayClick,
+                onItemClick = { onFilmClick(it, origin) },
+                onPlayClick = { onFilmPlay(it, origin) },
+                leadingTile = if (showsCinemaTile(shownCategory, cinemaAll.size)) {
+                    {
+                        val open = {
+                            cinemaOpenedFrom = shownCategory
+                            selectedCategory = CATEGORY_3D
+                            scope.launch { gridState.scrollToItem(0) }
+                            Unit
+                        }
+                        com.sole.cinevault.tvmode.TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(10.dp), onActivate = open) {
+                            Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode != LibraryViewMode.Grid, onClick = open)
+                        }
+                    }
+                } else null,
                 onItemLongPress = { openContextSheet(it) },
                 isTelevision = isTelevision,
                 copyCounts = copyCounts,

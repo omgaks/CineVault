@@ -83,6 +83,7 @@ fun LibraryToolsScreen(
     onBack: () -> Unit,
     onOpenWantlist: () -> Unit = {},
     onOpenMyCollections: () -> Unit = {},
+    onOpenMediaInfo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -143,6 +144,23 @@ fun LibraryToolsScreen(
                     title = "My collections",
                     subtitle = "Hand-picked sets and smart ones like 1980s Horror",
                     action = "OPEN", onClick = onOpenMyCollections
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // ── Media information (B12-17) ───────────────────────────────
+            GlassSectionCard(
+                title = "Media information",
+                subtitle = "Resolution, HDR, sound, subtitles and 3D, read from the files.",
+                icon = Icons.Rounded.Build,
+                accent = AccentMatch
+            ) {
+                GlassActionRow(
+                    icon = Icons.Rounded.Build, iconTint = AccentMatch,
+                    title = "Media Information Studio",
+                    subtitle = "Check every film, then export as TXT, JSON or CSV",
+                    action = "OPEN", onClick = onOpenMediaInfo
                 )
             }
 

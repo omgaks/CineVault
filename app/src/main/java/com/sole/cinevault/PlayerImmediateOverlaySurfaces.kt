@@ -1,8 +1,6 @@
 package com.sole.cinevault
 
-import java.io.File
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -29,14 +27,9 @@ internal fun BoxScope.PlayerImmediateOverlaySurfaces(
     containerHeight: Dp,
     autoSyncStatus: AutoSyncStatus,
     autoSyncCoordinator: AutoSyncCoordinator,
-    pendingDeleteFile: File?,
-    snackbarHostState: SnackbarHostState,
-    snackbarBottomPadding: Dp,
     onControlsLockedChanged: (Boolean) -> Unit,
     onLockButtonVisibleWhileLockedChanged: (Boolean) -> Unit,
     onAutoSyncStatusChanged: (AutoSyncStatus) -> Unit,
-    onDismissDelete: () -> Unit,
-    onConfirmDelete: (File) -> Unit,
 ) {
     PlayerControlsLockLayer(
         controlsLocked = controlsLocked,
@@ -75,13 +68,5 @@ internal fun BoxScope.PlayerImmediateOverlaySurfaces(
         onRetry = {
             autoSyncCoordinator.runAutoSync()
         },
-    )
-
-    PlayerSubtitleDeleteFeedback(
-        pendingFile = pendingDeleteFile,
-        snackbarHostState = snackbarHostState,
-        snackbarBottomPadding = snackbarBottomPadding,
-        onDismissDelete = onDismissDelete,
-        onConfirmDelete = onConfirmDelete,
     )
 }

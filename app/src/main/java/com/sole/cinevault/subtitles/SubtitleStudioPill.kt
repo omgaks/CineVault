@@ -266,13 +266,10 @@ fun DualSubsWindow(
         mutableStateOf(loadDualFavoriteLanguages(context))
     }
 
-    val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     DraggableStudioWindow(
         initialOffset = initialOffset,
         containerSize = containerSize,
         modifier = modifier,
-        anchorCenterEnd = true,
-        anchorMarginPx = marginPx,
     ) { dragHandleModifier ->
         Column(
             modifier = Modifier

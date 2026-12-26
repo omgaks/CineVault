@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.hypot
 
 /**
- * D4-2 — Halo target-acquisition stabiliser.
+ * Halo target-acquisition stabiliser.
  *
  * Adds lightweight dwell/stability detection on top of the D4-1 motion engine.
  * It does not click, snap to UI elements, or know anything about device models.

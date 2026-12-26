@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-6: small Android-facing bridge for the unified Glasses Display lifecycle.
+ * Small Android-facing bridge for the unified Glasses Display lifecycle.
  *
  * The controller owns only the last applied lifecycle snapshot and delegates
  * actual Presentation/display work to [GlassesDisplayLifecycleHost].

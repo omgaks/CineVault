@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * D2-10 — forwards Halo drag ownership through Android's normal touch pipeline.
+ * Forwards Halo drag ownership through Android's normal touch pipeline.
  *
  * The existing CineVault scrollable/slider/gesture target remains authoritative.
  * Halo only reconstructs a canonical DOWN -> MOVE* -> UP/CANCEL stream after
@@ -83,6 +83,9 @@ class HaloCanonicalDragDispatcher(
         cancelled: Boolean,
     ): Boolean {
         val active = session ?: return false
+        // The release carries the pointer's last step. Compose ignores movement in the release
+        // itself, so without this the seek landed slightly behind the pointer.
+        if (!cancelled && position != active.lastPosition) move(position)
         active.lastPosition = position
 
         session = null
@@ -105,15 +108,7 @@ class HaloCanonicalDragDispatcher(
             heightPx = rootView.height,
         )
         val now = SystemClock.uptimeMillis()
-        val motionEvent = MotionEvent.obtain(
-            downTimeMillis,
-            now.coerceAtLeast(downTimeMillis),
-            action,
-            point.xPx,
-            point.yPx,
-            0,
-        )
-
+        val motionEvent = haloTouch(downTimeMillis, now.coerceAtLeast(downTimeMillis), action, point)
         return try {
             syntheticDispatchGuard.run {
                 rootView.dispatchTouchEvent(motionEvent)

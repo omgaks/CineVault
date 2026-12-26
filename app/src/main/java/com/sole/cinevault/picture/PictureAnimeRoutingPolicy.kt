@@ -7,21 +7,15 @@ package com.sole.cinevault.picture
  * shader receives Anime/Animation/Film without changing the user's saved content choice.
  */
 object PictureAnimeRoutingPolicy {
-    @Volatile private var detectedContent: PictureContent = PictureContent.FILM
-
-    fun updateDetected(content: PictureContent) {
-        detectedContent = content
-    }
-
-    fun currentDetected(): PictureContent = detectedContent
-
+    // The former global "current detected" state was only written by the unreachable legacy
+    // detect(); the controller now passes its own classification explicitly.
     fun resolve(
         selected: PictureContent,
-        detected: PictureContent = detectedContent,
+        detected: PictureContent,
     ): PictureContent = PictureProfiles.resolveContent(selected, detected)
 
     fun shouldRunAnime(
         selected: PictureContent,
-        detected: PictureContent = detectedContent,
+        detected: PictureContent,
     ): Boolean = resolve(selected, detected) == PictureContent.ANIME
 }

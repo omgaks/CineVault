@@ -30,9 +30,40 @@ internal object StereoModePrefs {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString("packing_$key", selection.name)
         }
+        confirmedRevision++
+    }
+
+    /** Bumped when a file's confirmed layout changes, so 3D Cinema and the version list follow. */
+    var confirmedRevision by mutableStateOf(0)
+        private set
+
+    /** The user's confirmed layouts for any files, read once: path -> choice (null = none). */
+    fun confirmedLookup(context: Context): (String) -> PackingChoice? {
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+            .filterKeys { it.startsWith("packing_") }
+        if (saved.isEmpty()) return { null }
+        return { path ->
+            swapPreferenceKey(path)?.let { key ->
+                PackingChoice.entries.firstOrNull { it.name == saved["packing_$key"] }
+            }?.takeIf { it != PackingChoice.AUTO }
+        }
     }
 
     private var titleKey: String? = null
+
+    /** B12-16: the current film's canonical evidence, shown in the 3D Cinema panel. */
+    var evidence by mutableStateOf<StereoEvidence?>(null)
+
+    /** B12-16: whether CineVault already asked this file's layout once (asked, not answered). */
+    fun layoutAsked(context: Context): Boolean {
+        val key = titleKey ?: return true
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("asked_$key", false)
+    }
+
+    fun markLayoutAsked(context: Context) {
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("asked_$key", true) }
+    }
 
     fun bindTitle(context: Context, path: String?) {
         load(context)

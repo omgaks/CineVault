@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -51,6 +52,8 @@ class PictureEnhanceController(
     var settings by mutableStateOf(PictureSettings())
         private set
     var panelOpen by mutableStateOf(false)
+    /** The Intelligence Lab, opened from the top of the panel or from its end. */
+    var labOpen by mutableStateOf(false)
     var comparing by mutableStateOf(false)
         private set
     var splitView by mutableStateOf(false)
@@ -58,8 +61,59 @@ class PictureEnhanceController(
     /** Where the split-view divider sits (0..1 across the picture); the user can drag it. */
     var splitPosition by mutableStateOf(0.5f)
         private set
-    var detected by mutableStateOf(PictureContent.FILM)
+    /** The Auto classifier's structured answer for the current title (never "unclassified"). */
+    var classification by mutableStateOf(PictureClassification.SAFE_FALLBACK)
         private set
+    /** Library-only answer for the current title, kept so a later visual verdict can merge in. */
+    private var libraryClassification = PictureClassification.SAFE_FALLBACK
+    private var visualVerdict: com.sole.cinevault.picture.visual.VisualVerdict? = null
+    /** A finished visual result waiting for a calm moment (pause, seek, Studio open). */
+    private var pendingClassification: PictureClassification? = null
+    /** Short status while the experimental visual check runs, for the Studio's reference row. */
+    var visualStatus by mutableStateOf<com.sole.cinevault.picture.visual.PictureVisualStatus?>(null)
+        internal set
+    /** Owner-requested fresh look at the current film: bumps once per title per session. */
+    var reanalyseRequest by mutableIntStateOf(0)
+        private set
+    private val reanalysed = mutableSetOf<String>()
+    fun canReanalyse(path: String) = path !in reanalysed
+    fun requestReanalysis(path: String) {
+        if (!reanalysed.add(path)) return
+        com.sole.cinevault.glasses.GlassesTrace.event("picture visual reanalyse requested")
+        reanalyseRequest++
+    }
+    /** The title the Studio is tuning, for its compact reference row. */
+    var reference by mutableStateOf<PictureReference?>(null)
+        private set
+    /** True right after a manual content choice on an episode: offer "whole series". */
+    var offerSeriesScope by mutableStateOf(false)
+        private set
+
+    fun isCurrentTitle(path: String) = path == currentPath
+    /** The title being tuned, or null before one is bound. */
+    val titlePath: String? get() = currentPath.ifEmpty { null }
+
+    /** Playback is showing strain (dropped frames or a reduced performance plan): background work should stop. */
+    val playbackUnderPressure: Boolean
+        get() = badDropWindows > 0 ||
+            performancePlan.load != PictureAdaptivePerformancePolicy.Load.NORMAL
+
+    /** What the source is like (resolution, bitrate band, grain...), separate from content type. */
+    var sourceQuality by mutableStateOf(PictureSourceQualityProfile.UNKNOWN)
+        private set
+    /** Profile Auto resolved to; always Film, Anime or Animation. */
+    val detected: PictureContent get() = classification.content
+    /** What actually drives processing: the manual choice when set, else Auto's answer. */
+    val effectiveClassification: PictureClassification
+        get() = when {
+            settings.content == PictureContent.AUTO -> classification
+            seriesInherited == settings.content -> if (reference?.seriesKey != null) PictureClassification.series(settings.content)
+                else PictureClassification.sameFilm(settings.content)
+            else -> PictureClassification.manual(settings.content)
+        }
+
+    /** The series-wide choice this episode is currently following (not its own choice). */
+    private var seriesInherited by mutableStateOf<PictureContent?>(null)
     var availability by mutableStateOf<PictureAvailability>(PictureAvailability.Available)
         private set
     /** Explains an automatic pause ("Phone is hot…"), shown in the panel. */
@@ -121,7 +175,9 @@ class PictureEnhanceController(
         outputSurfaceHeight = height.coerceAtLeast(0)
     }
 
-    var anime4kStatus by mutableStateOf("Anime4K · Off")
+    private var processedFps: Float? = null
+
+    var enlargeStatus by mutableStateOf("Anime enlargement · Off")
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     private var pipelineInstalled = false
@@ -137,7 +193,39 @@ class PictureEnhanceController(
 
     fun hasEyeOutput(topBottom: Boolean, nativeSbs: Boolean = false): Boolean =
         monoEyeInstalled && topBottomInstalled == topBottom && nativeSbsInstalled == nativeSbs
+
+    /**
+     * The packed eye stage is expected but not running yet: the picture the decoder draws
+     * meanwhile has the wrong geometry. False once installed, and false for HDR, protected or
+     * failed cases that will never get the stage (those keep their own notices).
+     */
+    fun eyeStagePending(topBottom: Boolean, nativeSbs: Boolean): Boolean {
+        if (!monoEyeRequested || released || setupFailed || failureHandled) return false
+        if (hasEyeOutput(topBottom, nativeSbs)) return false
+        val format = player.videoFormat ?: return true
+        return PictureHdrRouting.eyeCopySafe(format)
+    }
+    private val eyeFrameGate = EyeFrameGate()
+    private val gateHandler by lazy { android.os.Handler(player.applicationLooper) }
+    private var boundHolder: android.view.SurfaceHolder? = null
+    internal fun bindEyeSurface(holder: android.view.SurfaceHolder) { boundHolder = holder }
+    internal fun unbindEyeSurface(holder: android.view.SurfaceHolder?) {
+        if (holder === boundHolder) boundHolder = null
+    }
+    var eyeFrameDelayed by mutableStateOf(false)
+        private set
+    private val eyeDeadline = Runnable {
+        if (!released && eyeFramePending) {
+            eyeFrameDelayed = true
+            com.sole.cinevault.glasses.GlassesTrace.event("eye frame timeout · mask retained")
+        }
+    }
+    /** The eye layout just changed and no frame made with it is on screen yet: show black. */
+    var eyeFramePending by mutableStateOf(false)
+        private set
     private var enhancementInstalled = false
+    /** The installed picture pass outputs the dual-eye surface shape (native SBS). */
+    private var packedShapeInstalled = false
     private val topBottomEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect(topBottom = true)
     private val monoEyeEffect = com.sole.cinevault.glasses.display.MonoEyeVideoEffect()
 
@@ -160,6 +248,7 @@ class PictureEnhanceController(
         monoEyeRequested = enabled
         topBottomRequested = topBottom
         nativeSbsRequested = nativeSbs
+        stereoLooks = enabled && (nativeSbs || topBottom)
         live.layout = when {
             nativeSbs -> 1
             topBottom -> 2
@@ -173,7 +262,7 @@ class PictureEnhanceController(
     private var setupFailed = false
     private var failureHandled = false
     private var lockedReason: String? = null
-    private var lastPreset = PicturePreset.NATURAL
+    private var lastPreset = PicturePreset.ADAPTIVE
     private var thermalListener: Any? = null
     private var lastFrames = 0L
     private var lastPollAtMs = 0L
@@ -188,9 +277,32 @@ class PictureEnhanceController(
             updatePerformanceSource()
             evaluateAvailability()
         }
+
+        override fun onRenderedFirstFrame() {
+            firstFrameShown = true
+        }
+
+        // Calm moments for a finished visual result to change the picture.
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) applyPendingClassification()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) applyPendingClassification()
+        }
     }
 
     private val analyticsListener = object : AnalyticsListener {
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+            if (!eyeFramePending) return
+            val current = boundHolder?.surface?.takeIf { it.isValid } ?: return
+            if (!eyeFrameGate.frameShown(renderTimeMs, output, current)) return
+            openEyeGate()
+            com.sole.cinevault.glasses.GlassesTrace.event("eye layout first frame shown")
+        }
+
         override fun onDroppedVideoFrames(
             eventTime: AnalyticsListener.EventTime,
             droppedFrames: Int,
@@ -235,16 +347,110 @@ class PictureEnhanceController(
 
     // ── Video binding ────────────────────────────────────────────────────────────
 
-    fun bindVideo(path: String, fileName: String, genres: List<String>) {
-        detected = PictureContentDetector.detect(fileName, genres)
-        if (path == currentPath) return
+    private fun resolvedContent() = PictureProfiles.resolveContent(settings.content, detected)
+
+    private fun qualityAdjust(content: PictureContent = resolvedContent()) =
+        PictureSourceQualityPolicy.adjust(content, sourceQuality)
+
+    /** PRISM-06: what the Auto look means for this film right now. */
+    private fun adaptiveLook(content: PictureContent = resolvedContent(), quality: PictureSourceQualityProfile = sourceQuality) =
+        PictureLooks.adaptive(content, quality)
+
+    /** Native 3D is on the glasses, so the looks are the 3D ones. */
+    var stereoLooks by mutableStateOf(false)
+        private set
+    val offeredLooks: List<PictureLooks.Look> get() = PictureLooks.offered(resolvedContent(), stereoLooks, settings.preset)
+    val appliedLine: String? get() = PictureLooks.appliedLine(settings, resolvedContent(), stereoLooks, adaptiveLook())
+
+    /** Re-derives a named preset's values for the current content and source. Custom is untouched. */
+    private fun tuneAuto() {
+        if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
+            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust(), adaptiveLook().base)
+        }
+    }
+
+    /** Container bitrate estimate (file size over duration, audio included) for local files. */
+    /** File size supplied by the player (read off the UI thread); used only for the bitrate band. */
+    private var sourceFileBytes = 0L
+    private var pendingSourceQuality: PictureSourceQualityProfile? = null
+    /** Set when the first frame of the current title is on screen; before that, changes are free. */
+    private var firstFrameShown = false
+
+    fun setSourceFileBytes(path: String, bytes: Long) {
+        if (path != currentPath || bytes <= 0L || bytes == sourceFileBytes) return
+        sourceFileBytes = bytes
+        refreshSourceQuality()
+    }
+
+    private fun estimatedBitrate(): Long? {
+        val seconds = player.duration.takeIf { it > 0 }?.div(1000.0) ?: return null
+        return sourceFileBytes.takeIf { it > 0 }?.let { (it * 8 / seconds).toLong() }
+    }
+
+    /** True when a change would be visible right now and must wait for a calm moment. */
+    private fun mustWait(changesPicture: Boolean) = PictureTransitionPolicy.mustWait(
+        changesPicture = changesPicture, active = isActive, playing = player.isPlaying,
+        panelOpen = panelOpen, firstFrameShown = firstFrameShown,
+    )
+
+    private fun refreshSourceQuality() {
+        val next = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise)
+        if (next == (pendingSourceQuality ?: sourceQuality)) return
+        val namedPreset = settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM
+        val changesPicture = namedPreset && (qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next) ||
+            (settings.preset == PicturePreset.ADAPTIVE && adaptiveLook().base != adaptiveLook(quality = next).base))
+        if (mustWait(changesPicture)) {
+            pendingSourceQuality = next
+            return
+        }
+        applySourceQuality(next)
+    }
+
+    private fun applySourceQuality(next: PictureSourceQualityProfile) {
+        pendingSourceQuality = null
+        sourceQuality = next
+        tuneAuto()
+        refreshLive()
+        val route = effectiveClassification
+        // Privacy-safe diagnostics: facts and the chosen route only, no names or paths.
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "picture source res=${next.resolution} quality=${next.quality} codec=${next.codec} bits=${next.bitDepth} " +
+                "fps=${next.frameRate?.let { kotlin.math.round(it).toInt() }} hdr=${next.hdr} grain=${next.grain} " +
+                "route=${route.content}/${route.source}/${route.confidence} conservative=${route.conservative} " +
+                "adjust=\"${qualityAdjust().note}\" available=${availability is PictureAvailability.Available}")
+    }
+
+    fun bindVideo(path: String, classification: PictureClassification, reference: PictureReference? = null) {
+        // Never keep the previous film's row during autoplay.
+        this.reference = reference?.takeIf { it.path == path }
+        if (path != currentPath) {
+            offerSeriesScope = false
+            visualVerdict = null
+            pendingClassification = null
+            visualStatus = null
+            sourceQuality = PictureSourceQualityProfile.UNKNOWN
+            pendingSourceQuality = null
+            sourceFileBytes = 0L
+            firstFrameShown = false
+        }
+        libraryClassification = classification
+        val resolved = PictureClassificationCombiner.combine(classification, visualVerdict)
+        val changed = this.classification.content != resolved.content
+        this.classification = resolved
+        if (path == currentPath) {
+            if (changed) tuneAuto()
+            refreshLive()
+            return
+        }
         currentPath = path
+        openEyeGate()
         // A retained SDR effect must never be carried into a different title.
         // The new title is prepared by its own session owner.
         if (pipelineInstalled) {
             live.current = PictureShaderParams.OFF
             try { player.setVideoEffects(emptyList()) } catch (_: Throwable) { }
             pipelineInstalled = false
+                    packedShapeInstalled = false
             monoEyeInstalled = false
         }
         topBottomInstalled = false
@@ -263,16 +469,55 @@ class PictureEnhanceController(
         live.performanceScale = 1f
         updatePerformanceSource()
         settings = PictureMemory.load(context, path) ?: PictureSettings()
+        // A series-wide manual choice applies only where this episode has no choice of its own:
+        // neither a specific content type nor an explicit Auto.
+        val (content, inherited) = PictureSeriesPolicy.resolve(
+            saved = settings.content,
+            explicitAuto = PictureMemory.isExplicitAuto(context, path),
+            series = (reference?.seriesKey ?: reference?.filmKey)?.let { PictureSeriesMemory.load(context, it) },
+        )
+        settings = settings.copy(content = content)
+        seriesInherited = inherited
+        tuneAuto()
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             lastPreset = settings.preset
         }
         evaluateAvailability()
     }
 
+    /**
+     * Offers the experimental visual verdict for [path]. A result that changes nothing visible
+     * applies at once; one that would change the picture waits for a pause, a seek or the Studio
+     * opening, so the image never jumps mid-scene. [immediate] is for remembered results at start.
+     */
+    fun offerVisual(path: String, verdict: com.sole.cinevault.picture.visual.VisualVerdict, immediate: Boolean) {
+        if (path != currentPath) return
+        visualVerdict = verdict
+        refreshSourceQuality()
+        val combined = PictureClassificationCombiner.combine(libraryClassification, verdict)
+        val changesPicture = combined.content != classification.content || combined.conservative != classification.conservative
+        if (immediate || !mustWait(changesPicture)) applyClassification(combined)
+        else pendingClassification = combined
+    }
+
+    private fun applyClassification(next: PictureClassification) {
+        pendingClassification = null
+        val changed = classification.content != next.content
+        classification = next
+        if (changed) tuneAuto()
+        refreshLive()
+    }
+
+    /** One calm moment applies every waiting change together: content and source quality. */
+    private fun applyPendingClassification() {
+        pendingSourceQuality?.let(::applySourceQuality)
+        pendingClassification?.let(::applyClassification)
+    }
+
     // ── User actions ─────────────────────────────────────────────────────────────
 
     fun togglePanel() {
-        if (panelOpen) closePanel() else { panelOpen = true; suggestionSeen = true }
+        if (panelOpen) closePanel() else { panelOpen = true; suggestionSeen = true; applyPendingClassification() }
     }
 
     fun closePanel() {
@@ -286,7 +531,7 @@ class PictureEnhanceController(
 
     fun setEnabled(on: Boolean) {
         if (on) {
-            selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.NATURAL else lastPreset)
+            selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.ADAPTIVE else lastPreset)
         } else {
             if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
                 lastPreset = settings.preset
@@ -309,24 +554,48 @@ class PictureEnhanceController(
         settings = PictureProfiles.withPreset(
             settings,
             preset,
-            PictureProfiles.resolveContent(settings.content, detected),
+            resolvedContent(),
+            qualityAdjust(),
+            adaptiveLook().base,
         )
+        com.sole.cinevault.glasses.GlassesTrace.event("picture look=$preset auto=${adaptiveLook().base} stereo=$stereoLooks")
         persist()
         applyEffects()
     }
 
     fun setContent(content: PictureContent) {
         settings = settings.copy(content = content)
+        // An explicit choice on this title: it no longer follows the series, and an explicit
+        // Auto on an episode is remembered so a series choice cannot override it later.
+        seriesInherited = null
+        val episode = reference?.seriesKey != null
+        if (currentPath.isNotEmpty()) PictureMemory.setExplicitAuto(context, currentPath, episode && content == PictureContent.AUTO)
+        // A film is the same kind of film in every copy; Auto clears the shared choice.
+        if (!episode) reference?.filmKey?.let { PictureSeriesMemory.save(context, it, content) }
+        offerSeriesScope = episode
         // A named preset follows the content type; Custom keeps the user's sliders.
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
             settings = PictureProfiles.withPreset(
                 settings,
                 settings.preset,
-                PictureProfiles.resolveContent(content, detected),
+                resolvedContent(),
+                qualityAdjust(),
+                adaptiveLook().base,
             )
         }
         persist()
         refreshLive()
+    }
+
+    /** Applies the current manual (or Auto) choice to every episode of this series, this profile only. */
+    fun applyContentToSeries() {
+        val key = reference?.seriesKey ?: return
+        PictureSeriesMemory.save(context, key, settings.content)
+        // This episode now follows the series again (later series changes reach it too).
+        if (currentPath.isNotEmpty()) PictureMemory.setExplicitAuto(context, currentPath, false)
+        seriesInherited = settings.content.takeIf { it != PictureContent.AUTO }
+        persist()
+        offerSeriesScope = false
     }
 
     fun setIntensity(value: Float) {
@@ -339,6 +608,7 @@ class PictureEnhanceController(
         deband: Float = settings.deband,
         colour: Float = settings.colour,
         grain: Float = settings.grain,
+        denoise: Float = settings.denoise,
     ) {
         settings = settings.copy(
             preset = if (settings.preset == PicturePreset.OFF) PicturePreset.OFF else PicturePreset.CUSTOM,
@@ -346,7 +616,20 @@ class PictureEnhanceController(
             deband = deband.coerceIn(0f, 1f),
             colour = colour.coerceIn(0f, 1f),
             grain = grain.coerceIn(0f, 1f),
+            denoise = denoise.coerceIn(0f, 1f),
         )
+        refreshLive()
+    }
+
+    /** Light and colour sit on top of any look, so moving them keeps the look's name. */
+    fun setTone(tone: PictureTone) {
+        settings = settings.copy(tone = tone.clamped())
+        refreshLive()
+    }
+
+    fun resetGroup(group: PictureControlGroup) {
+        settings = PictureProfiles.resetGroup(settings, group, resolvedContent(), lastPreset, qualityAdjust(), adaptiveLook().base)
+        persist()
         refreshLive()
     }
 
@@ -354,8 +637,10 @@ class PictureEnhanceController(
     fun resetFineTune() {
         settings = PictureProfiles.resetFineTune(
             settings,
-            PictureProfiles.resolveContent(settings.content, detected),
+            resolvedContent(),
             lastPreset,
+            qualityAdjust(),
+            adaptiveLook().base,
         )
         persist()
         refreshLive()
@@ -367,9 +652,9 @@ class PictureEnhanceController(
         // doing so can disturb playback while Split View is active.
         comparing = false
         splitView = false
-        settings = PictureProfiles.resetAll(settings, detected)
+        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected), adaptiveLook(detected).base)
         note = null
-        if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.NATURAL
+        if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.ADAPTIVE
         persist()
         refreshLive()
     }
@@ -427,16 +712,16 @@ class PictureEnhanceController(
     fun refreshActivity() {
         val now = SystemClock.elapsedRealtime()
         val frames = live.frames
-        anime4kStatus = when {
+        enlargeStatus = when {
             nativeSbsRequested || topBottomRequested -> "Packed stereo · per-eye filter only, upscaling off"
-            !isActive -> "Anime4K · Off"
-            !pipelineInstalled -> "Anime4K · Waiting"
+            !isActive -> "Anime enlargement · Off"
+            !pipelineInstalled -> "Anime enlargement · Waiting"
             installedUpscale != null -> {
                 val target = installedUpscale!!
-                "Anime4K · GPU ${target.targetWidth}×${target.targetHeight} (requested)"
+                "Anime enlargement · ${target.targetWidth}×${target.targetHeight} (requested)"
             }
             PictureProfiles.resolveContent(settings.content, detected) == PictureContent.ANIME ->
-                "Anime4K · Enhancement only"
+                "Anime · Enhanced, not enlarged"
             else -> "Picture · Standard enhancement"
         }
         val dt = now - lastPollAtMs
@@ -444,11 +729,13 @@ class PictureEnhanceController(
         lastFrames = frames
         lastPollAtMs = now
         val fps = if (dt in 1..5000 && delta >= 0) (delta * 1000f / dt) else 0f
+        processedFps = fps.takeIf { pipelineInstalled && player.isPlaying }
 
         when {
             !isActive -> {
                 statusLive = false
-                statusLine = if (availability is PictureAvailability.Unavailable) "Not available" else "Off"
+                statusLine = requestedStatusLine(settings.preset != PicturePreset.OFF,
+                    (availability as? PictureAvailability.Unavailable)?.reason)
             }
             !pipelineInstalled -> {
                 statusLive = false
@@ -490,6 +777,7 @@ class PictureEnhanceController(
 
         val eyeOutputFailed = monoEyeInstalled || nativeSbsRequested
         failureHandled = true
+        openEyeGate()
         val cause = generateSequence<Throwable>(error) { it.cause }.last().message.orEmpty()
         lastError = "${error.errorCodeName}${if (cause.isNotBlank()) ": " + cause.take(140) else ""}"
         lockedReason = if (eyeOutputFailed) "Glasses GPU output failed on this video" else "Stopped: the GPU filter failed on this video"
@@ -505,6 +793,7 @@ class PictureEnhanceController(
         } catch (_: Throwable) {
         }
         pipelineInstalled = false
+                    packedShapeInstalled = false
         monoEyeInstalled = false
         CineVaultToast.show(
             context,
@@ -522,6 +811,8 @@ class PictureEnhanceController(
 
     fun release() {
         released = true
+        openEyeGate()
+        boundHolder = null
         outputLease.release()
         try {
             player.removeListener(playerListener)
@@ -533,13 +824,24 @@ class PictureEnhanceController(
 
     // ── Internals ────────────────────────────────────────────────────────────────
 
+    private fun openEyeGate() {
+        gateHandler.removeCallbacks(eyeDeadline)
+        eyeFrameDelayed = false
+        eyeFrameGate.abandon()
+        eyeFramePending = false
+    }
+
     private fun persist() {
-        if (currentPath.isNotEmpty()) PictureMemory.save(context, currentPath, settings)
+        if (currentPath.isEmpty()) return
+        // An inherited series choice is saved as "follow the series" (Auto), never pinned here.
+        PictureMemory.save(context, currentPath,
+            settings.copy(content = PictureSeriesPolicy.contentToSave(settings.content, seriesInherited)))
     }
 
     private fun refreshLive() {
         updatePerformancePlan()
-        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition)
+        live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected,
+            conservative = effectiveClassification.conservative, stereo = stereoLooks)
     }
 
     private fun updatePerformanceSource() {
@@ -547,6 +849,7 @@ class PictureEnhanceController(
         sourceHeight = format.height.coerceAtLeast(0)
         performance.setSource(format.width, format.height, format.frameRate)
         updatePerformancePlan()
+        refreshSourceQuality()
     }
 
     private fun updatePerformancePlan() {
@@ -568,17 +871,24 @@ class PictureEnhanceController(
                 lockedReason != null -> lockedReason
                 format == null -> null
                 PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.HDR_PASSTHROUGH ->
-                    "HDR or unknown colour transfer — original playback protected"
+                    protectedPlaybackReason(format)
                 format.height > 1440 || format.width > 2560 -> "Enhancement unavailable at this resolution"
                 else -> null
             }
             val next: PictureAvailability =
                 if (reason == null) PictureAvailability.Available else PictureAvailability.Unavailable(reason)
-            if (next != availability) availability = next
+            if (next != availability) {
+                availability = next
+                // B12-12: which guard made Picture unavailable, in fixed words only.
+                com.sole.cinevault.glasses.GlassesTrace.event("picture availability " + availabilityTraceLabel(reason))
+            }
         }
+        // Detach only for a real HDR signal. An untagged file keeps its colour-neutral eye
+        // stage (enhancement is already off for it), avoiding a restart and a black picture.
         if (pipelineInstalled && player.videoFormat != null &&
             PictureHdrRouting.decide(player.videoFormat!!).route ==
-                PictureHdrPolicy.Route.HDR_PASSTHROUGH
+                PictureHdrPolicy.Route.HDR_PASSTHROUGH &&
+            !PictureHdrRouting.eyeCopySafe(player.videoFormat!!)
         ) {
             // Only at an SDR -> protected HDR boundary: detach the incompatible
             // shader and reprepare once, preserving position and playback intent.
@@ -589,6 +899,7 @@ class PictureEnhanceController(
                 live.current = PictureShaderParams.OFF
                 player.setVideoEffects(emptyList())
                 pipelineInstalled = false
+                    packedShapeInstalled = false
                 monoEyeInstalled = false
                 player.stop()
                 player.prepare()
@@ -596,6 +907,7 @@ class PictureEnhanceController(
                 player.playWhenReady = snapshot.playWhenReady
             } catch (_: Throwable) {
                 pipelineInstalled = false
+                    packedShapeInstalled = false
                 monoEyeInstalled = false
                 setupFailed = true
                 availability = PictureAvailability.Unavailable("HDR passthrough recovery failed")
@@ -610,11 +922,15 @@ class PictureEnhanceController(
         val format = player.videoFormat
         val verifiedSdr = format != null &&
             PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT
-        val mono = monoEyeRequested && verifiedSdr &&
+        // The eye stage is colour-neutral, so files without any HDR signal may use it even
+        // when their transfer is untagged. Enhancement itself still requires verified SDR.
+        val eyeSafe = format != null && PictureHdrRouting.eyeCopySafe(format)
+        val mono = monoEyeRequested && eyeSafe &&
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
-        if (failureHandled || setupFailed || !verifiedSdr || released) return
+        if (failureHandled || setupFailed || released || !(verifiedSdr || mono)) return
         if (reusePicturePass(pipelineInstalled, installedUpscale != null,
-                monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested) &&
+                monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested,
+                packedShapeInstalled, mono && nativeSbsRequested) &&
             (nativeSbsInstalled || (nativeSbsRequested && mono))) {
             // Changing displays must not stop or prepare an unchanged decoder chain.
             monoEyeInstalled = mono
@@ -624,11 +940,12 @@ class PictureEnhanceController(
             return
         }
         if (pipelineInstalled && (monoEyeInstalled != mono ||
-                (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != isActive))))) {
+                (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != verifiedSdr))))) {
             if (!mono && !isActive) {
                 try {
                     player.setVideoEffects(emptyList())
                     pipelineInstalled = false
+                    packedShapeInstalled = false
                     monoEyeInstalled = false
                     installedUpscale = null
                     val position = player.currentPosition
@@ -648,6 +965,37 @@ class PictureEnhanceController(
         }
     }
 
+    private fun fusionSource(): PictureFusionPlanner.Source? = player.videoFormat?.let { format ->
+        PictureFusionPlanner.Source(format.width, format.height,
+            verifiedSdr = PictureHdrRouting.decide(format).route == PictureHdrPolicy.Route.SDR_ENHANCEMENT,
+            eyeSafe = PictureHdrRouting.eyeCopySafe(format))
+    }
+
+    /** PRISM-09: read by the open Lab about once a second, never per frame. */
+    internal fun labReport(): PictureLabReport = pictureLabReport(
+        source = fusionSource(), quality = sourceQuality, classification = effectiveClassification,
+        manualContent = settings.content != PictureContent.AUTO, visualVerdict = visualVerdict?.reason,
+        plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
+        performance = performancePlan, processedFps = processedFps?.takeIf {
+            pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
+        }, installed = pipelineInstalled,
+        outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
+        unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
+    )
+
+    private fun fusionInput() = PictureFusionPlanner.Input(
+        active = isActive, content = resolvedContent(),
+        heavyAnimeEligible = effectiveClassification.heavyAnimeEligible, source = fusionSource(),
+        outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight,
+        eye = when {
+            !monoEyeRequested -> PictureEyeRequest.NONE
+            nativeSbsRequested -> PictureEyeRequest.SIDE_BY_SIDE
+            topBottomRequested -> PictureEyeRequest.TOP_BOTTOM
+            else -> PictureEyeRequest.COPY
+        },
+        load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
+    )
+
     /**
      * The one and only change to the Media3 effect list. [restart] is needed when the player
      * is already prepared, because the renderer builds its effect pipeline when it is enabled.
@@ -658,58 +1006,64 @@ class PictureEnhanceController(
             val needsRestart = restart && player.playbackState != Player.STATE_IDLE
             val resumeAt = player.currentPosition.coerceAtLeast(0L)
             val resumePlaying = player.playWhenReady
-            // Keep the existing enhancement as the first pass. Upscaling is allowed only
-            // for confirmed SDR anime with a verified 4K output capability.
-            val format = player.videoFormat
-            val content = PictureProfiles.resolveContent(settings.content, detected)
-            val anime = content == PictureContent.ANIME
-            val hdr = format == null ||
-                PictureHdrRouting.decide(format).route != PictureHdrPolicy.Route.SDR_ENHANCEMENT
-            // Fail closed until the surface owner supplies actual pixel dimensions.
-            val plan = PictureAnime4kPolicy.plan(
-                PictureAnime4kPolicy.Input(
-                    animeSelected = anime && isActive && !monoEyeRequested,
-                    sourceWidth = format?.width ?: 0,
-                    sourceHeight = format?.height ?: 0,
-                    outputWidth = outputSurfaceWidth,
-                    outputHeight = outputSurfaceHeight,
-                    rendererSupportsOutputScaling = outputSurfaceWidth > 0 && outputSurfaceHeight > 0,
-                    hdrSource = hdr,
-                    thermalLimited = false,
-                    droppedFramePressure = badDropWindows > 0,
-                )
-            )
-            val effects = if (monoEyeRequested && !nativeSbsRequested && !isActive) {
-                emptyList()
-            } else if (plan.mode == PictureAnime4kPolicy.Mode.UPSCALE) {
-                listOf(effect, PictureAnime4kUpscaleEffect(plan.targetWidth, plan.targetHeight))
-            } else {
-                listOf(effect)
-            }
-            val mono = monoEyeRequested && !hdr && (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
+            // PRISM-04: one planner decides the chain. Heavy anime stages need real evidence (or your
+            // manual choice); a verified-SDR glasses chain keeps the enhancement pass even while
+            // Picture is off, copying pixels unchanged, so toggling never restarts the decoder (b8).
+            val plan = PictureFusionPlanner.plan(fusionInput())
             // SBS already has the correct geometry. Swap and enhance within the same
             // source-sized pass. The swap uniform changes without stopping the decoder.
-            player.setVideoEffects(if (mono && !nativeSbsRequested)
-                effects + (if (topBottomRequested) topBottomEffect else monoEyeEffect) else effects)
-            enhancementInstalled = !mono || isActive
-            topBottomInstalled = mono && topBottomRequested
-            nativeSbsInstalled = mono && nativeSbsRequested
-            monoEyeInstalled = mono
-            installedUpscale = plan.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
+            player.setVideoEffects(plan.passes.map { pass ->
+                when (pass) {
+                    PicturePass.ENHANCE -> effect
+                    PicturePass.ENLARGE -> PictureEnlargeEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
+                    PicturePass.EYE_COPY -> monoEyeEffect
+                    PicturePass.EYE_TOP_BOTTOM -> topBottomEffect
+                }
+            })
+            // Fixed words only: which passes and stages were chosen, never a name or path.
+            com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
+                "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")
+            val sdr = fusionSource()?.verifiedSdr == true
+            val eyeLayoutChanges = monoEyeInstalled != plan.eyeStage ||
+                topBottomInstalled != (plan.eyeStage && topBottomRequested) ||
+                nativeSbsInstalled != (plan.eyeStage && nativeSbsRequested)
+            enhancementInstalled = !plan.eyeStage || sdr
+            topBottomInstalled = plan.eyeStage && topBottomRequested
+            nativeSbsInstalled = plan.eyeStage && nativeSbsRequested
+            packedShapeInstalled = plan.eyeStage && nativeSbsRequested
+            monoEyeInstalled = plan.eyeStage
+            installedUpscale = plan.enlarge.takeIf { it.mode == PictureAnime4kPolicy.Mode.UPSCALE }
             pipelineInstalled = true
             installedAtMs = SystemClock.elapsedRealtime()
             badDropWindows = 0
             performance.resetWindow()
             if (needsRestart) {
+                val ticket = if (eyeLayoutChanges || eyeFramePending) {
+                    eyeFramePending = true
+                    eyeFrameDelayed = false
+                    gateHandler.removeCallbacks(eyeDeadline)
+                    gateHandler.postDelayed(eyeDeadline, 8_000L)
+                    eyeFrameGate.restarted(SystemClock.elapsedRealtime())
+                } else null
                 player.stop()
+                if (ticket != null) {
+                    // Drain the old renderer before accepting even a fast first frame.
+                    val main = gateHandler
+                    android.os.Handler(player.playbackLooper).post {
+                        val stoppedAt = SystemClock.elapsedRealtime()
+                        main.post { eyeFrameGate.stoppedThrough(ticket, stoppedAt) }
+                    }
+                }
                 player.prepare()
                 player.seekTo(resumeAt)
                 player.playWhenReady = resumePlaying
             }
         } catch (_: Throwable) {
+            openEyeGate()
             setupFailed = true
             installedUpscale = null
             pipelineInstalled = false
+                    packedShapeInstalled = false
             monoEyeInstalled = false
             availability = PictureAvailability.Unavailable("Video effects aren't available here")
         }
@@ -747,4 +1101,39 @@ class PictureEnhanceController(
         }
         thermalListener = null
     }
+}
+
+/**
+ * The switch can show On while the picture engine can't run (HDR, protected output, no GPU
+ * path). Say that it was requested and is not active, with the reason, rather than a bare
+ * "Not available" under a switch that looks on (b8).
+ */
+internal fun requestedStatusLine(requested: Boolean, unavailableReason: String?): String = when {
+    unavailableReason == null -> "Off"
+    requested -> "Requested · not active" + unavailableReason.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+    else -> "Not available"
+}
+
+/**
+ * B12-12: the guard is unchanged (fail closed), but the reason now says which case it is. An
+ * untagged HEVC/MKV whose bit depth is not reported cannot be proven SDR, which is different from
+ * a real HDR or Dolby Vision signal.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun protectedPlaybackReason(format: androidx.media3.common.Format): String {
+    val colour = format.colorInfo
+    val hdr = format.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION ||
+        colour?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_ST2084 ||
+        colour?.colorTransfer == androidx.media3.common.C.COLOR_TRANSFER_HLG ||
+        colour?.hdrStaticInfo != null
+    return if (hdr) "HDR source — original playback protected"
+    else "Colour format not identified (bit depth not reported) — original playback protected"
+}
+
+internal fun availabilityTraceLabel(reason: String?): String = when {
+    reason == null -> "available"
+    reason.startsWith("HDR source") -> "unavailable reason=hdr"
+    reason.startsWith("Colour format not identified") -> "unavailable reason=unknown-colour"
+    reason.contains("resolution") -> "unavailable reason=resolution"
+    else -> "unavailable reason=locked"
 }

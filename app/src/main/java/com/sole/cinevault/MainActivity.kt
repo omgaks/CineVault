@@ -15,7 +15,6 @@ import com.sole.cinevault.tvmode.TvHomeScreen
 import com.sole.cinevault.tvmode.TvShelf
 import com.sole.cinevault.tvmode.TvShelfItem
 import com.sole.cinevault.glasses.AppCinemaVoidPad
-import com.sole.cinevault.glasses.ExternalPlayRequest
 import com.sole.cinevault.glasses.GlassesFilmOwner
 import com.sole.cinevault.glasses.BrowseRoute
 import com.sole.cinevault.glasses.ProvideAppGlassesSession
@@ -65,6 +64,7 @@ import com.sole.cinevault.glasses.display.CineVaultRenderDestination
 import com.sole.cinevault.glasses.display.LocalCineVaultComposeAppState
 import com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination
 import com.sole.cinevault.glasses.display.CineVaultNavigationKeyFactory
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -100,6 +100,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.sole.cinevault.library.VideoThumbnailHelper.applyBudget(DeviceCapabilities.budget(this))
 
         // Crash logger — writes any uncaught exception's full stack trace to
         // an app-internal file (filesDir, always readable by the app itself
@@ -109,6 +110,9 @@ class MainActivity : FragmentActivity() {
         // workflow instead of guessing blind. Still calls the real default
         // handler afterward so the OS crash behavior is unchanged.
         installCrashLogger(applicationContext)
+        // Session diagnostics from launch (Settings › You & app › About › Diagnostics).
+        com.sole.cinevault.glasses.GlassesTrace.attach(applicationContext)
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle create restored=${savedInstanceState != null}")
 
         // Cleans up imported subtitle files older than a week — see
         // SubtitleImportEngine.cleanOldCache() for why this exists (that
@@ -198,7 +202,53 @@ class MainActivity : FragmentActivity() {
     // PiP remains a visible playback mode and is allowed to continue.
     private var stallProbe: kotlinx.coroutines.Job? = null
 
+    private var projectedBeforePause = false
+    private var resumeProjection: (() -> Boolean)? = null
+    private var unlockJob: kotlinx.coroutines.Job? = null
+
+    override fun onPause() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle pause")
+        unlockJob?.cancel()
+        projectedBeforePause = com.sole.cinevault.glasses.PlayerOutput.external != null
+        super.onPause()
+    }
+
+    override fun onResume() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle resume")
+        super.onResume()
+        val restore = resumeProjection ?: return
+        resumeProjection = null
+        unlockJob = lifecycleScope.launch {
+            repeat(40) {
+                if (restore()) return@launch
+                delay(125)
+            }
+            com.sole.cinevault.glasses.GlassesTrace.event("unlock projection unavailable; retained pause")
+        }
+    }
+
+    // B11-01 diagnostics: the activity handles every configuration change itself (manifest
+    // configChanges), so a mirror-mode storm on the tablet would re-lay-out the UI silently.
+    private var lastConfigLine: String? = null
+    private var configChanges = 0
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        configChanges++
+        val line = hostConfigLine(newConfig.orientation, newConfig.screenWidthDp, newConfig.screenHeightDp,
+            newConfig.smallestScreenWidthDp, newConfig.densityDpi, newConfig.uiMode, newConfig.screenLayout)
+        if (line != lastConfigLine) {
+            lastConfigLine = line
+            com.sole.cinevault.glasses.GlassesTrace.event("host config changed $line count=$configChanges")
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        com.sole.cinevault.glasses.GlassesTrace.event("host window focus=$hasFocus")
+    }
+
     override fun onStart() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle start")
         super.onStart()
         stallProbe = com.sole.cinevault.glasses.monitorForeground()
     }
@@ -206,9 +256,40 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         stallProbe?.cancel()
         stallProbe = null
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle stop finishing=$isFinishing changingConfig=$isChangingConfigurations")
+        if (isFinishing && !isChangingConfigurations) {
+            // Explicit exit (not minimize, not process death, which runs no code). CineVault's
+            // presentation is released with this activity; what the glasses show next is
+            // Android's own mirror, which the app can't control. If they were left in 3D, say so.
+            // The pre-exit prompt (B11-03) has already warned about 3D; this only records it.
+            val in3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.wideDetected
+            com.sole.cinevault.glasses.GlassesTrace.event("app exit explicit glassesIn3d=$in3d")
+        }
+        // Photo and video capture end here; Record Trace is separate and runs until the user stops it.
         com.sole.cinevault.glasses.capture.GlassesCapture.stop("host stopped")
         if (!isInPictureInPictureMode && !CineVaultPlayerHolder.isInPipMode) {
-            CineVaultPlayerHolder.currentPlayer?.pause()
+            resumeProjection = null
+            val player = CineVaultPlayerHolder.currentPlayer
+            val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
+                getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+            if (locked && projectedBeforePause && player != null && player.isPlaying &&
+                player.receiverTransport()?.remote != true && player.currentMediaItem != null) {
+                val item = player.currentMediaItem
+                val profile = com.sole.cinevault.profiles.ProfileStore.activeProfileId()
+                resumeProjection = restore@{
+                    if (CineVaultPlayerHolder.currentPlayer !== player || player.currentMediaItem != item ||
+                        player.playerError != null || player.playWhenReady || player.receiverTransport()?.remote == true ||
+                        profile != com.sole.cinevault.profiles.ProfileStore.activeProfileId()) return@restore true
+                    if (!mayResumeProjection(true, player.currentMediaItem == item,
+                        getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false,
+                        com.sole.cinevault.glasses.PlayerOutput.external != null,
+                        player.receiverTransport()?.remote == true)) return@restore false
+                    com.sole.cinevault.glasses.GlassesTrace.event("unlock projection restored")
+                    player.play()
+                    true
+                }
+            }
+            player?.pause()
         }
         // Keep the home-screen widget's films current once playback has saved its position.
         com.sole.cinevault.widget.ContinueWatchingWidgetProvider.refresh(this)
@@ -232,6 +313,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        com.sole.cinevault.glasses.GlassesTrace.event("lifecycle destroy finishing=$isFinishing")
         // FIX: this only ever called .pause() — never .release() or
         // cleared CineVaultPlayerHolder. In the NORMAL teardown path this
         // doesn't actually leak: VideoPlayerScreen.kt's own
@@ -259,9 +341,11 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 fun CineVaultRoot() {
-    var showSplash by remember { mutableStateOf(true) }
+    val host = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
+    var showSplash by remember { mutableStateOf(host) }
 
     LaunchedEffect(Unit) {
+        if (!host) return@LaunchedEffect
         delay(2200)
         showSplash = false
     }
@@ -430,7 +514,7 @@ fun CineVaultSplashScreen() {
 // history when you jump tabs).
 sealed class Destination {
     data class Tab(val index: Int) : Destination()
-    data class Detail(val item: VideoWithMetadata) : Destination()
+    data class Detail(val item: VideoWithMetadata, val origin: FilmOrigin = FilmOrigin.FILM) : Destination()
     data class TvShow(val group: TvGroup) : Destination()
     data class Player(val video: VideoFile, val mediaType: String, val episodeList: List<VideoWithMetadata>) : Destination()
     data class GenrePage(val genreName: String) : Destination()
@@ -445,6 +529,7 @@ sealed class Destination {
     data class RemoteLibrary(val source: NetworkSource) : Destination()
     data object ShareLibrary : Destination()
     data object LibraryTools : Destination()
+    data object MediaInfo : Destination()
     data object Wantlist : Destination()
     data object MyCollections : Destination()
     data class CustomCollectionPage(val collectionId: Long, val collectionName: String) : Destination()
@@ -472,9 +557,10 @@ fun CineVaultApp() {
     val nearbyConnectState by nearbyRuntime.connectState.collectAsState()
     val remoteConnection = nearbyConnectState.remoteConnection
 
-    // G6B-3: app-wide first-run glasses onboarding. This watches the same
-    // external-display state as playback, but does not alter player behavior.
-    val glassesDisplay = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.display
+    // The host gates first-run setup. The active Presentation draws it above the movie.
+    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    val generation = com.sole.cinevault.glasses.LocalWindowGeneration.current
+    val isHostCopy = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     var showGlassesFirstRunTutorial by remember {
         mutableStateOf(false)
     }
@@ -483,6 +569,7 @@ fun CineVaultApp() {
     var showOnboarding by remember { mutableStateOf(false) }
     var replayWelcome by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (!isHostCopy) return@LaunchedEffect
         val show = withContext(Dispatchers.IO) {
             val done = isOnboardingDone(context)
             if (done) false else {
@@ -497,16 +584,14 @@ fun CineVaultApp() {
         showOnboarding = show
     }
 
-    val isHostCopy = LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
     // Settings -> "Show intro again".
     val introReplayStamp = com.sole.cinevault.glasses.GlassesReplay.introStamp
-    LaunchedEffect(introReplayStamp) {
-        if (introReplayStamp != 0L && isHostCopy) showGlassesFirstRunTutorial = true
-    }
 
-    LaunchedEffect(glassesDisplay?.isConnected == true) {
-        if (glassesDisplay?.isConnected == true && !hasSeenGlassesFirstRunTutorial(context)) {
-            showGlassesFirstRunTutorial = true
+
+    LaunchedEffect(externalSession, externalSession?.active) {
+        if (isHostCopy) {
+            showGlassesFirstRunTutorial = externalSession?.active == true && !hasSeenGlassesFirstRunTutorial(context)
+            externalSession?.intro = showGlassesFirstRunTutorial
         }
     }
 
@@ -524,7 +609,8 @@ fun CineVaultApp() {
             listOf(Destination.Tab(sessionSnapshot.selectedTab))
         )
     }
-    var allLibraryVideos by remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    val fallbackLibrary = remember { mutableStateOf<List<VideoWithMetadata>>(emptyList()) }
+    var allLibraryVideos by (externalSession?.library ?: fallbackLibrary)
     // A Kids profile only ever sees what passes its rules. The full list stays untouched for saving.
     val ratingsVersion = com.sole.cinevault.profiles.RatingCache.version
     val libraryVideos = remember(allLibraryVideos, ratingsVersion, com.sole.cinevault.profiles.ParentalPolicy.isKids) {
@@ -545,31 +631,57 @@ fun CineVaultApp() {
     }
 
     val current = backStack.last()
+    val remoteLibraryStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val activeRemoteLibraryKeys = backStack.filterIsInstance<Destination.RemoteLibrary>().map { it.source.id }.toSet()
+    var previousRemoteLibraryKeys by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(activeRemoteLibraryKeys) {
+        (previousRemoteLibraryKeys - activeRemoteLibraryKeys).forEach { remoteLibraryStateHolder.removeState(it) }
+        previousRemoteLibraryKeys = activeRemoteLibraryKeys
+    }
     val activeTabIndex = (backStack.firstOrNull() as? Destination.Tab)?.index ?: 0
 
     // Keep the composable owning playback at a stable call site, independent
     // of browse navigation while the tablet is used beside a projected film.
-    val externalSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
     var movie by remember { mutableStateOf<Destination.Player?>(null) }
     var useTablet by remember(externalSession?.display?.displayId, externalSession?.active) {
         mutableStateOf(false)
     }
+    var consumedIntro by remember { mutableStateOf(0L) }
+    LaunchedEffect(introReplayStamp, externalSession?.active) {
+        if (isHostCopy && introReplayStamp != consumedIntro) {
+            consumedIntro = introReplayStamp
+            showGlassesFirstRunTutorial = true
+            useTablet = false
+        }
+    }
+    var receiverActive by remember { mutableStateOf(false) }
+    var browsingWhileCasting by remember { mutableStateOf(false) }
+    fun leaveTransport() {
+        if (receiverActive) browsingWhileCasting = true else movie = null
+    }
     val tablet = com.sole.cinevault.glasses.TabletNavigation(movie != null, externalSession?.active == true, useTablet)
-    val visibleRoute = movie?.takeIf { tablet.showPlayerRoute } ?: current
+    val visibleRoute = movie?.takeIf { tablet.showPlayerRoute && !browsingWhileCasting } ?: current
 
     // A Presentation may disappear at any time. Only the host owns a player route.
     fun push(dest: Destination) {
         // Areas a Kids profile can never open.
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids &&
             (dest is Destination.NetworkHub || dest is Destination.RemoteLibrary ||
-                dest is Destination.ShareLibrary || dest is Destination.LibraryTools)
+                dest is Destination.ShareLibrary || dest is Destination.LibraryTools ||
+                dest is Destination.MediaInfo)
         ) return
         if (dest is Destination.Player) {
             if (isHostCopy) {
+                if (receiverActive) {
+                    browsingWhileCasting = false
+                    useTablet = false
+                    PlayerConnectUi.visible = true
+                    return
+                }
                 movie = dest
                 useTablet = false
             } else {
-                GlassesFilmOwner.request = ExternalPlayRequest(dest.video, dest.mediaType, dest.episodeList)
+                GlassesFilmOwner.submit(generation, dest.video, dest.mediaType, dest.episodeList)
             }
         } else {
             backStack = backStack + dest
@@ -592,20 +704,20 @@ fun CineVaultApp() {
     fun replaceTop(dest: Destination) {
         when {
             dest is Destination.Player -> push(dest)
-            tablet.showPlayerRoute -> {
+            visibleRoute is Destination.Player -> {
                 // Voice "open" replaces the visible player, preserving the browse stack.
-                if (tablet.connected) useTablet = true else movie = null
+                if (tablet.connected) useTablet = true else leaveTransport()
                 push(dest)
             }
             else -> backStack = backStack.dropLast(1) + dest
         }
     }
 
-    // Consume an external selection even if the display unplugged in the meantime.
+    // Consume only a fresh request from the currently attached presentation.
     val pendingFilm = GlassesFilmOwner.request
     LaunchedEffect(pendingFilm) {
         if (isHostCopy && pendingFilm != null) {
-            GlassesFilmOwner.take()?.let {
+            GlassesFilmOwner.take(pendingFilm)?.let {
                 val next = Destination.Player(it.video, it.mediaType, it.episodeList)
                 if (visibleRoute is Destination.Player) replaceTop(next) else push(next)
             }
@@ -626,7 +738,34 @@ fun CineVaultApp() {
     // the existing backStack remains the source of truth while the display
     // session learns what CineVault is showing. We do not reconstruct model
     // objects from keys or create a second navigation stack for glasses.
+    val firstRoutePublish = remember { booleanArrayOf(true) }
+    val routeChurn = remember { com.sole.cinevault.glasses.RouteChurnMeter() }
     LaunchedEffect(visibleRoute) {
+        val localRoute = when (val top = visibleRoute) {
+            is Destination.Tab -> com.sole.cinevault.glasses.BrowseRoute.Tab(top.index)
+            is Destination.Detail -> com.sole.cinevault.glasses.BrowseRoute.Detail(top.item.video.path)
+            is Destination.TvShow -> com.sole.cinevault.glasses.BrowseRoute.TvGroup(top.group.showName)
+            else -> null
+        }
+        val now = sessionAppState.snapshot.value
+        val sessionRoute = com.sole.cinevault.glasses.browseRouteFromSession(
+            now.selectedTab, now.selectedVideoKey, now.selectedDetailKey, now.selectedTvGroupKey)
+        val origin = if (isHostCopy) "tablet" else "glasses"
+        val first = firstRoutePublish[0]
+        firstRoutePublish[0] = false
+        routeChurn.record(android.os.SystemClock.elapsedRealtime())?.let {
+            com.sole.cinevault.glasses.GlassesTrace.event("browse route churn origin=$origin changes=$it inMs=3000")
+        }
+        if (com.sole.cinevault.glasses.shouldAdoptSessionRoute(isHostCopy, first, localRoute, sessionRoute)) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "browse route adopt origin=$origin local=${com.sole.cinevault.glasses.routeLabel(localRoute)} " +
+                    "session=${com.sole.cinevault.glasses.routeLabel(sessionRoute)}")
+            return@LaunchedEffect
+        }
+        if (localRoute != null && localRoute != sessionRoute) {
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "browse route publish origin=$origin route=${com.sole.cinevault.glasses.routeLabel(localRoute)} first=$first")
+        }
         when (val destination = visibleRoute) {
             is Destination.Detail ->
                 sessionAppState.onDetailSelected(
@@ -676,6 +815,9 @@ fun CineVaultApp() {
             else -> null
         }
         if (!shouldFollowMirror(local, target)) return@LaunchedEffect
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "browse route follow origin=${if (isHostCopy) "tablet" else "glasses"} " +
+                "from=${com.sole.cinevault.glasses.routeLabel(local)} to=${com.sole.cinevault.glasses.routeLabel(target)}")
         when (target) {
             is BrowseRoute.Detail -> libraryVideos.firstOrNull { it.video.path == target.videoPath }
                 ?.let { backStack = backStack.filterIsInstance<Destination.Tab>().take(1) + Destination.Detail(it) }
@@ -716,7 +858,8 @@ fun CineVaultApp() {
     // Dispatchers.IO so the read itself happens off the main thread; only
     // the resulting state assignment (libraryVideos = ...) touches Compose,
     // which is safe since withContext resumes back on the calling context.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(externalSession?.library) {
+        if (!isHostCopy) return@LaunchedEffect
         val cached = withContext(Dispatchers.IO) { loadLibraryCache(context) }
         if (cached != null && cached.videos.isNotEmpty()) {
             allLibraryVideos = sanitizeLibraryVideos(cached.videos)
@@ -745,6 +888,24 @@ fun CineVaultApp() {
             !isRestrictedFolderItem(item)
     }
 
+    // B12-03: starting a chosen version. A native 3D version on glasses still in their own 2D
+    // mode shows the optional preparation panel first.
+    var prepare3d by remember { mutableStateOf<VideoWithMetadata?>(null) }
+    fun startFilm(item: VideoWithMetadata) {
+        push(Destination.Player(item.video, item.type, buildPlaybackPlaylist(item, libraryVideos, isHiddenFromPlaylist)))
+    }
+    fun playVersion(item: VideoWithMetadata, native3d: Boolean) {
+        val guide = needs3dSwitchGuide(native3d, externalSession?.active == true,
+            com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+        if (guide) prepare3d = item else startFilm(item)
+    }
+    prepare3d?.let { film ->
+        Prepare3dDialog(
+            onPlay = { prepare3d = null; startFilm(film) },
+            onCancel = { prepare3d = null }
+        )
+    }
+
     // Home / Library buttons on the home-screen widget.
     LaunchedEffect(com.sole.cinevault.widget.WidgetPlayRequest.pendingTab) {
         val tab = com.sole.cinevault.widget.WidgetPlayRequest.pendingTab ?: return@LaunchedEffect
@@ -768,10 +929,10 @@ fun CineVaultApp() {
     // back to Home instead of exiting — only Home's own root actually exits.
     BackHandler(enabled = movie != null || backStack.size > 1 || activeTabIndex != 0) {
         when {
-            tablet.showPlayerRoute -> movie = null
+            visibleRoute is Destination.Player -> leaveTransport()
             backStack.size > 1 -> pop()
             activeTabIndex != 0 -> switchTab(0)
-            else -> useTablet = false
+            else -> { browsingWhileCasting = false; useTablet = false }
         }
     }
 
@@ -779,6 +940,51 @@ fun CineVaultApp() {
     // Every other screen (Home/Library/Search/Settings) must show normal system bars.
     val activity = context.findCineActivity()
     val isPlayerActive = visibleRoute is Destination.Player
+
+    // B11-03: Back on Home's root normally goes to Android, which since Android 12 only sends the
+    // app to the background (no finish), so the b10 exit reminder never ran. While the glasses
+    // are in their own 3D mode, ask first; Exit anyway really finishes the activity, releasing
+    // CineVault's presentation and player. Minimize, lock and app switching are untouched.
+    val atExitRoot = movie == null && backStack.size <= 1 && activeTabIndex == 0
+    val glassesIn3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.wideDetected
+    var exitPrompt by remember { mutableStateOf(false) }
+    BackHandler(enabled = isHostCopy && atExitRoot && glassesIn3d && !exitPrompt) {
+        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt shown glassesIn3d=true")
+        exitPrompt = true
+    }
+    LaunchedEffect(exitPrompt, glassesIn3d) {
+        if (exitPrompt && !glassesIn3d) {
+            // Glasses back in 2D while asking: nothing to warn about any more.
+            com.sole.cinevault.glasses.GlassesTrace.event("exit prompt resolved glasses now 2D")
+            exitPrompt = false
+        }
+    }
+    if (exitPrompt && isHostCopy) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = {
+            com.sole.cinevault.glasses.GlassesTrace.event("exit prompt cancel")
+            exitPrompt = false
+        }) {
+            CineExperiencePanel(
+                icon = androidx.compose.material.icons.Icons.Rounded.ViewInAr,
+                accent = com.sole.cinevault.ui.theme.GelGold,
+                title = "Your glasses are in 3D mode",
+                body = "CineVault can't switch them for you. After CineVault closes, Android may show the tablet on the glasses in 3D.",
+                steps = listOf("Use the glasses' own control to switch to 2D", "Then close CineVault"),
+                actions = listOf(
+                    ExperienceAction("Cancel") {
+                        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt cancel")
+                        exitPrompt = false
+                    },
+                    ExperienceAction("Exit anyway", primary = true) {
+                        com.sole.cinevault.glasses.GlassesTrace.event("exit prompt exit anyway")
+                        exitPrompt = false
+                        activity?.finish()
+                    },
+                ),
+            )
+        }
+    }
+
 
     LaunchedEffect(isPlayerActive) {
         // The glasses copy shares the tablet's activity; its film must not hide the tablet's bars.
@@ -792,8 +998,8 @@ fun CineVaultApp() {
     }
 
     // Wide or landscape windows get a side rail instead of the bottom dock.
-    val windowConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val useSideRail = usesSideRail(windowConfig.screenWidthDp, windowConfig.screenHeightDp)
+    val windowConfig = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
+    val useSideRail = usesSideRail(windowConfig.widthDp.value.toInt(), windowConfig.heightDp.value.toInt())
 
     Scaffold(
         containerColor = Color(0xFF080808),
@@ -818,7 +1024,11 @@ fun CineVaultApp() {
                     video = playing.video,
                     episodeList = playing.episodeList,
                     mediaType = playing.mediaType,
-                    onBack = { movie = null },
+                    onBack = { leaveTransport() },
+                    onReceiverChanged = { active ->
+                        receiverActive = active
+                        if (!active) browsingWhileCasting = false
+                    },
                     onPlayNext = { nextVideo ->
                         movie = Destination.Player(nextVideo.video, nextVideo.type, playing.episodeList)
                     },
@@ -841,9 +1051,10 @@ fun CineVaultApp() {
                     DetailScreen(
                         item = dest.item,
                         onBack = { pop() },
-                        onPlay = {
-                            // Pass full library so autoplay can find next video
-                            push(Destination.Player(dest.item.video, dest.item.type, buildPlaybackPlaylist(dest.item, libraryVideos, isHiddenFromPlaylist)))
+                        origin = dest.origin,
+                        onPlay = { chosen ->
+                            val native3d = filmVersions(context, chosen, listOf(chosen)).first().native3d
+                            playVersion(chosen, native3d)
                         },
                         onGenreClick = { genreName -> push(Destination.GenrePage(genreName)) },
                         onDirectorClick = { directorName -> push(Destination.DirectorPage(directorName)) },
@@ -859,7 +1070,7 @@ fun CineVaultApp() {
                         },
                         onMetadataUpdated = { updated ->
                             // Refresh what's on screen right now, no back-out needed
-                            replaceTop(Destination.Detail(updated))
+                            replaceTop(dest.copy(item = updated))
                             // Patch the in-memory library so Library/Home/Search
                             // rows also show the corrected title/poster immediately,
                             // not just after the next full rescan.
@@ -1030,8 +1241,12 @@ fun CineVaultApp() {
                         onBack = { pop() },
                         onOpenWantlist = { push(Destination.Wantlist) },
                         onOpenMyCollections = { push(Destination.MyCollections) },
+                        onOpenMediaInfo = { push(Destination.MediaInfo) },
                     )
                 }
+
+                // Home-visible list: Secret and restricted files never enter the scan or an export.
+                Destination.MediaInfo -> com.sole.cinevault.mediainfo.MediaInfoStudioScreen(homeVisibleVideos, onBack = { pop() })
 
                 Destination.Wantlist -> {
                     WantlistScreen(
@@ -1078,6 +1293,7 @@ fun CineVaultApp() {
                 }
 
                 is Destination.RemoteLibrary -> {
+                    remoteLibraryStateHolder.SaveableStateProvider(dest.source.id) {
                     NetworkRemoteLibraryDestination(
                         source = dest.source,
                         onBack = { pop() },
@@ -1097,6 +1313,7 @@ fun CineVaultApp() {
                             )
                         },
                     )
+                    }
                 }
 
                 is Destination.Tab -> {
@@ -1104,6 +1321,33 @@ fun CineVaultApp() {
                         3 -> if (com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                             com.sole.cinevault.profiles.KidsLockedScreen()
                         } else SettingsScreen(
+                            onFolderGranted = { folder ->
+                                scope.launch {
+                                    val incoming = scanRestrictedFolder(context, folder)
+                                    if (com.sole.cinevault.profiles.ParentalPolicy.isKids ||
+                                        loadRestrictedFolders(context).none { it.id == folder.id }) return@launch
+                                    val existing = allLibraryVideos.associateBy { it.video.path }
+                                    val updates = incoming.distinctBy { it.video.path }.map { row ->
+                                        existing[row.video.path]?.copy(video = row.video) ?: row
+                                    }
+                                    val paths = updates.mapTo(hashSetOf()) { it.video.path }
+                                    allLibraryVideos = allLibraryVideos.filterNot { it.video.path in paths } + updates
+                                    val message = try {
+                                        if (updates.isNotEmpty()) withContext(Dispatchers.IO) {
+                                            val gson = com.google.gson.Gson()
+                                            LibraryCacheDatabase.getInstance(context.applicationContext)
+                                                .libraryCacheDao().appendFolder(updates.map {
+                                                    LibraryCacheVideoEntity(it.video.path, gson.toJson(it))
+                                                })
+                                        }
+                                        if (updates.isEmpty()) "No readable videos found. Check folder access."
+                                        else "Folder scanned · ${updates.size} videos"
+                                    } catch (_: android.database.sqlite.SQLiteException) {
+                                        "Folder added. Rescan Library when storage is available."
+                                    }
+                                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            },
                             onOpenScanSources = { switchTab(1) },
                             onOpenNetworkHub = { push(Destination.NetworkHub) },
                             onOpenGlassesGestureTutorial = { push(Destination.GlassesGestureTutorial) },
@@ -1139,8 +1383,14 @@ fun CineVaultApp() {
                                 // whatever context invoked the lambda.
                                 scope.launch { saveLibraryCache(context = context, videos = sanitizeLibraryVideos(loadedVideos)) }
                             },
-                            onItemClick = { item -> push(Destination.Detail(item)) },
+                            onItemClick = { item -> push(Destination.Detail(item, FilmOrigin.EXACT_FILE)) },
                             onPlayClick = { item -> push(Destination.Player(item.video, item.type, buildPlaybackPlaylist(item, libraryVideos, isHiddenFromPlaylist))) },
+                            onFilmClick = { item, origin -> push(Destination.Detail(item, origin)) },
+                            onFilmPlay = { item, origin ->
+                                val start = startVersion(context, item, filmVersions(context, item, homeVisibleVideos), origin,
+                                    hardware3d = externalSession?.active == true && com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+                                playVersion(start.item, start.native3d)
+                            },
                             onTvGroupClick = { group -> push(Destination.TvShow(group)) },
                             onSecretChanged = { scope.launch { reloadAfterSecretChange() } },
                             onGenreClick = { genreName -> push(Destination.GenrePage(genreName)) },
@@ -1209,6 +1459,7 @@ fun CineVaultApp() {
                                         ?: homeVisibleVideos.firstOrNull()
                                     )?.backdropUrl,
                                 onScanRequest = { switchTab(1) },
+                                onOpenNetwork = { push(Destination.NetworkHub) },
                             )
                         } else {
                             HomeScreen(
@@ -1298,19 +1549,37 @@ fun CineVaultApp() {
         )
     }
 
-    GlassesFirstRunTutorial(
-        visible = showGlassesFirstRunTutorial,
-        onDismiss = {
-            markGlassesFirstRunTutorialSeen(context)
-            showGlassesFirstRunTutorial = false
-        },
-    )
-
-    // Glasses connected: the tablet becomes the touchpad on every screen, after the
-    // one-time tutorial card has been dismissed. Phone copy only.
-    if (!showGlassesFirstRunTutorial &&
-        LocalCineVaultRenderDestination.current == CineVaultRenderDestination.HOST_DISPLAY
-    ) {
+    val introVisible = showGlassesFirstRunTutorial && !showOnboarding && !replayWelcome
+    val finishIntro: () -> Unit = {
+        markGlassesFirstRunTutorialSeen(context)
+        showGlassesFirstRunTutorial = false
+    }
+    if (isHostCopy) androidx.compose.runtime.SideEffect {
+        externalSession?.intro = showGlassesFirstRunTutorial || showOnboarding || replayWelcome
+        externalSession?.showTutorial = introVisible
+        externalSession?.finishTutorial = finishIntro
+        externalSession?.pad = tablet.showPad && !showOnboarding && !replayWelcome
+    }
+    if (isHostCopy && externalSession?.active != true) {
+        GlassesFirstRunTutorial(visible = introVisible, onDismiss = finishIntro)
+    }
+    if (isHostCopy && !showOnboarding && !replayWelcome) {
         AppCinemaVoidPad(tablet) { useTablet = it }
+        if (browsingWhileCasting && receiverActive) {
+            Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 80.dp, end = 16.dp),
+                contentAlignment = Alignment.BottomEnd) {
+                androidx.compose.material3.Button(onClick = {
+                    browsingWhileCasting = false
+                    useTablet = false
+                }) { androidx.compose.material3.Text("TV remote") }
+            }
+        }
     }
 }
+
+/** One host configuration line for the trace; sizes only, nothing about content. */
+internal fun hostConfigLine(orientation: Int, widthDp: Int, heightDp: Int, smallestDp: Int,
+                            densityDpi: Int, uiMode: Int, screenLayout: Int): String =
+    "orientation=$orientation size=${widthDp}x${heightDp}dp sw=${smallestDp}dp dpi=$densityDpi " +
+        "uiMode=0x${Integer.toHexString(uiMode)} layout=0x${Integer.toHexString(screenLayout)}"
+

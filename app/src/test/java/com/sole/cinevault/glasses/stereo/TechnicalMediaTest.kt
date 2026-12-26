@@ -25,4 +25,14 @@ class TechnicalMediaTest {
             assertEquals(ready,OutputRequest(mono,true).applied(ready).packed)
         }
     }
+
+    @Test fun packedOutputCannotChangeSourceGeometry() {
+        val output = SourceGeometry(3840, 1080, 1f)
+        val source = SourceGeometry(1920, 800, 1f)
+        assertEquals(source, source.oriented(0, output))
+        assertEquals(output, output.oriented(0, source))
+        assertEquals(source, SourceGeometry(0, 0, 0f).oriented(0, source))
+        assertEquals(SourceGeometry(720, 1056, 1.1f),
+            SourceGeometry(1056, 720, 10f / 11).oriented(270, output))
+    }
 }

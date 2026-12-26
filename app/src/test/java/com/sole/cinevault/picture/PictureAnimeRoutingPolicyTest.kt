@@ -28,20 +28,11 @@ class PictureAnimeRoutingPolicyTest {
         assertTrue(PictureAnimeRoutingPolicy.shouldRunAnime(PictureContent.ANIME, PictureContent.FILM))
     }
 
-    @Test fun `detector updates runtime auto route without changing saved selection`() {
-        val detected = PictureContentDetector.detect("[SubsPlease] Test Episode.mkv", emptyList())
+    @Test fun `auto anime result reaches the shader without changing saved selection`() {
+        val detected = PictureContentDetector.classify(PictureEvidence("[SubsPlease] Test Episode.mkv")).content
         assertEquals(PictureContent.ANIME, detected)
-        assertEquals(PictureContent.ANIME, PictureAnimeRoutingPolicy.currentDetected())
-
-        val settings = PictureSettings(
-            preset = PicturePreset.NATURAL,
-            content = PictureContent.AUTO,
-        )
-        val shader = PictureProfiles.toShaderParams(
-            settings = settings,
-            comparing = false,
-            active = true,
-        )
+        val settings = PictureSettings(preset = PicturePreset.NATURAL, content = PictureContent.AUTO)
+        val shader = PictureProfiles.toShaderParams(settings = settings, comparing = false, active = true, detectedContent = detected)
         assertEquals(PictureContent.ANIME, shader.content)
         assertEquals(PictureContent.AUTO, settings.content)
     }

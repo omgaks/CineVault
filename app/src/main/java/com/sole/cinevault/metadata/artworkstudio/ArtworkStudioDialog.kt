@@ -1,7 +1,6 @@
 package com.sole.cinevault.metadata.artworkstudio
 
 import android.net.Uri
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,8 +51,8 @@ fun ArtworkStudioDialog(
     if (items.isEmpty()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val configuration = LocalConfiguration.current
-    val wide = configuration.screenWidthDp > configuration.screenHeightDp
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
+    val wide = configuration.widthDp.value.toInt() > configuration.heightDp.value.toInt()
     var workingItems by remember(items) { mutableStateOf(items) }
     val current = workingItems.first()
     var tool by remember(initialTool) { mutableStateOf(initialTool) }
@@ -110,7 +109,7 @@ fun ArtworkStudioDialog(
     }
 
     BackHandler { onDismiss() }
-    HostWindowOnly { Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth(if (wide) 0.82f else 0.94f)

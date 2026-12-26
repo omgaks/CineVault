@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D5-2 — canonical routing contract for live player input.
+ * Canonical routing contract for live player input.
  *
  * This is the bridge between D5-1's capability decision and the existing
  * PlayerPlaybackGestureLayer. It prevents two pointer/click systems from

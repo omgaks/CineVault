@@ -17,6 +17,14 @@ if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
 
+val targetArchitecture = providers.gradleProperty("cinevaultArch").orElse("arm64").get()
+val targetAbis = when (targetArchitecture) {
+    "arm64" -> setOf("arm64-v8a")
+    "arm32" -> setOf("armeabi-v7a")
+    "universal" -> setOf("arm64-v8a", "armeabi-v7a")
+    else -> error("cinevaultArch must be arm64, arm32 or universal")
+}
+
 android {
     namespace = "com.sole.cinevault"
     compileSdk = 36
@@ -34,12 +42,17 @@ android {
                 .standardOutput.asText.get().trim().ifEmpty { "local" }
         buildConfigField("String", "BUILD_SHA", "\"$sourceSha\"")
         val channel = when {
+            System.getenv("CINEVAULT_PRIVATE_TEST") == "true" -> "Private test"
             System.getenv("GITHUB_REF_NAME")?.startsWith("test/") == true -> "Private test"
             System.getenv("GITHUB_WORKFLOW") == "Build & Release CineVault APK" -> "Production"
             System.getenv("GITHUB_ACTIONS") == "true" -> "CI"
             else -> "Local"
         }
         buildConfigField("String", "BUILD_CHANNEL", "\"$channel\"")
+        val traktId = localProperties.getProperty("TRAKT_CLIENT_ID", "").takeIf { it.matches(Regex("[a-zA-Z0-9_-]{16,128}")) }.orEmpty()
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"$traktId\"")
+        val traktRedirect = localProperties.getProperty("TRAKT_REDIRECT", "").takeIf { it.matches(Regex("https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]*")) }.orEmpty()
+        buildConfigField("String", "TRAKT_REDIRECT", "\"$traktRedirect\"")
 
         buildConfigField("String", "TMDB_TOKEN", "\"${localProperties.getProperty("TMDB_TOKEN", "")}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${localProperties.getProperty("OMDB_API_KEY", "")}\"")
@@ -48,7 +61,7 @@ android {
         buildConfigField("String", "SUBDL_API_KEY", "\"${localProperties.getProperty("SUBDL_API_KEY", "")}\"")
 
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters.addAll(targetAbis)
         }
     }
 
@@ -70,6 +83,7 @@ android {
         .orNull
         ?.takeIf { it.isNotBlank() }
     if (ffmpegRoot != null) {
+        require(targetArchitecture == "arm64") { "Experimental container SDK requires ARM64" }
         // The CMake imported .so files are linked, but Android packaging must
         // also receive their runtime dependencies. Stage the SDK libraries as
         // native JNI libs for this opt-in build only.
@@ -167,7 +181,11 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3Version")
     // Picture enhancement: GPU video effects (GlEffect / setVideoEffects).
     implementation("androidx.media3:media3-effect:$media3Version")
+    // B12-17 (owner approved 26 Dec): file inspection without a player. Brings no new library:
+    // its own dependencies (exoplayer, effect, concurrent-futures) were already in the app.
+    implementation("androidx.media3:media3-inspector:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
+    implementation("androidx.media3:media3-cast:$media3Version")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.mlkit:translate:17.0.3")

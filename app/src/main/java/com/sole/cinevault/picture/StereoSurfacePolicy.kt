@@ -22,7 +22,10 @@ internal class StereoSurfaceLease {
 }
 
 /** Native packed SDR and plain SDR share the single picture pass. The mono
- * duplication and top/bottom conversion stages have different effect lists. */
+ * duplication and top/bottom conversion stages have different effect lists. The pass is only
+ * reused when its output shape is unchanged: the native SBS pass outputs the dual-eye surface
+ * shape, plain SDR the source shape, and Media3 sizes a pass only when it is installed. */
 internal fun reusePicturePass(
     installed: Boolean, upscaling: Boolean, oldConversion: Boolean, newConversion: Boolean,
-): Boolean = installed && !upscaling && !oldConversion && !newConversion
+    oldPackedShape: Boolean = false, newPackedShape: Boolean = false,
+): Boolean = installed && !upscaling && !oldConversion && !newConversion && oldPackedShape == newPackedShape

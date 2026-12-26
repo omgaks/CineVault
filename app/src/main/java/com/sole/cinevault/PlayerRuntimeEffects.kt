@@ -17,6 +17,7 @@ internal fun PlayerRuntimeEffects(
     activity: Activity?,
     scope: CoroutineScope,
     player: ExoPlayer,
+    receiverOwnsPlayback: Boolean,
     trackSelector: DefaultTrackSelector,
     audioFxController: AudioFxController,
     currentVideoPath: String,
@@ -89,6 +90,7 @@ internal fun PlayerRuntimeEffects(
     onDurationChanged: (Long) -> Unit,
     onBufferingSpinnerChanged: (Boolean) -> Unit,
     onStuckBufferingChanged: (Boolean) -> Unit,
+    onStallRecoveryOffered: (Boolean) -> Unit = {},
     onDroppedFrameNudgeCountChanged: (Int) -> Unit,
     onLastNudgeAtMsChanged: (Long) -> Unit,
     onPreviewFramesChanged: (List<VideoThumbnailHelper.PreviewFrame>) -> Unit,
@@ -109,6 +111,7 @@ internal fun PlayerRuntimeEffects(
     onHideDualSubsWindow: () -> Unit,
 ) {
     PlayerSessionLifecycle(
+        receiverOwnsPlayback = receiverOwnsPlayback,
         context = context,
         activity = activity,
         player = player,
@@ -121,6 +124,7 @@ internal fun PlayerRuntimeEffects(
     )
 
     PlayerEventListener(
+        audioFxController = audioFxController,
         context = context,
         scope = scope,
         player = player,
@@ -220,6 +224,7 @@ internal fun PlayerRuntimeEffects(
         onPlayingChanged = onPlayingChanged,
         onBufferingSpinnerChanged = onBufferingSpinnerChanged,
         onStuckBufferingChanged = onStuckBufferingChanged,
+        onStallRecoveryOffered = onStallRecoveryOffered,
         onDroppedFrameNudgeCountChanged = onDroppedFrameNudgeCountChanged,
         onLastNudgeAtMsChanged = onLastNudgeAtMsChanged,
         onPreviewFramesChanged = onPreviewFramesChanged,

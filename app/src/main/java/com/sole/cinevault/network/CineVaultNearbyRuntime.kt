@@ -14,6 +14,11 @@ import java.net.NetworkInterface
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.UUID
+import com.sole.cinevault.profiles.ProfileStore
+import com.sole.cinevault.profiles.ParentalPolicy
+import com.sole.cinevault.library.secretVisibilityRevision
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class CineVaultSharingState(
     val running: Boolean = false,
@@ -32,14 +37,17 @@ class CineVaultNearbyRuntime(context: Context) {
     private val discovery = CineVaultLanDiscoveryProvider(app)
     private val directClient = CineVaultDirectClient()
     private val reconnectStore = CineVaultReconnectStore(app)
-    private var selection = ShareLibrarySelection(SharedLibraryScope.ENTIRE_LIBRARY)
+    private val startLock = Mutex()
+    @Volatile private var scopeLive: () -> Boolean = { false }
+    @Volatile private var selection = ShareLibrarySelection(SharedLibraryScope.ENTIRE_LIBRARY)
     private val server = CineVaultDirectServer(
         authorization = authorization,
         mediaProvider = { mediaSnapshot },
+        scopeLive = { scopeLive() },
         selectionProvider = { selection },
         onActivity = sharingLocks::onActivity,
     )
-    private var mediaSnapshot: List<CineVaultDirectMedia> = emptyList()
+    @Volatile private var mediaSnapshot: List<CineVaultDirectMedia> = emptyList()
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var discoveryJob: Job? = null
     private var pairingJob: Job? = null
@@ -72,40 +80,56 @@ class CineVaultNearbyRuntime(context: Context) {
     }
 
     suspend fun startSharing(newSelection: ShareLibrarySelection): CineVaultSharingState =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                selection = newSelection
-                mediaSnapshot = loadShareableMedia()
-                val port = server.start()
-                val host = localIpv4Address() ?: run {
+        startLock.withLock {
+            check(!server.isRunning()) { "Stop sharing before changing access." }
+            val owner = ReceiverProfileGrant(ProfileStore.activeProfileId(), ProfileStore.receiverProfileRevision)
+            val revision = secretVisibilityRevision.get()
+            val live = { owner.permits(ProfileStore.activeProfileId(), ParentalPolicy.isKids,
+                ProfileStore.receiverProfileRevision) && secretVisibilityRevision.get() == revision }
+            val requested = newSelection.copy(folderIds = newSelection.folderIds.toSet(),
+                movieIds = newSelection.movieIds.toSet())
+            val candidates = eligibleNearbyMedia()
+            val allowed = filterShareableLibrary(candidates.map {
+                ShareableLibraryItem(it.id, it.file.absolutePath, it.folderId, it.isVaultOrSecret)
+            }, requested).mapTo(hashSetOf()) { it.id }
+            require(allowed.isNotEmpty()) { "Select at least one eligible local movie." }
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    check(live()) { "Profile or privacy changed. Select movies again." }
+                    scopeLive = live
+                    selection = requested
+                    mediaSnapshot = candidates.filter { it.id in allowed }
+                    val port = server.start()
+                    val host = localIpv4Address() ?: run {
+                        server.stop()
+                        error("CineVault could not determine this device's Wi-Fi address.")
+                    }
+                    advertiser.start(deviceId, deviceName, port)
+                    sharingLocks.onSharingStarted()
+                    val invite = policy.createInvite(deviceId, deviceName)
+                    val sharing = publish(CineVaultSharingState(true, "http://$host:$port", invite))
+
+                    // Device 1 must notice a genuine new/reconnect request without requiring
+                    // the user to reopen Share Library or touch the Sharing On control.
+                    startHostApprovalWatcher()
+
+                    // The host is now serving real media bytes. Keep that ownership outside
+                    // MainActivity so Home/Recents/WhatsApp/calls do not tear down the LAN
+                    // endpoint while a second CineVault is watching.
+                    ContextCompat.startForegroundService(
+                        app,
+                        Intent(app, CineVaultNearbySharingService::class.java),
+                    )
+                    sharing
+                }.getOrElse { failure ->
+                    stopHostApprovalWatcher()
+                    advertiser.stop()
                     server.stop()
-                    error("CineVault could not determine this device's Wi-Fi address.")
+                    sharingLocks.releaseAll()
+                    mediaSnapshot = emptyList()
+                    update { it.withError(failure.message ?: "Could not start CineVault sharing.") }
+                    throw failure
                 }
-                advertiser.start(deviceId, deviceName, port)
-                sharingLocks.onSharingStarted()
-                val invite = policy.createInvite(deviceId, deviceName)
-                val sharing = publish(CineVaultSharingState(true, "http://$host:$port", invite))
-
-                // Device 1 must notice a genuine new/reconnect request without requiring
-                // the user to reopen Share Library or touch the Sharing On control.
-                startHostApprovalWatcher()
-
-                // The host is now serving real media bytes. Keep that ownership outside
-                // MainActivity so Home/Recents/WhatsApp/calls do not tear down the LAN
-                // endpoint while a second CineVault is watching.
-                ContextCompat.startForegroundService(
-                    app,
-                    Intent(app, CineVaultNearbySharingService::class.java),
-                )
-                sharing
-            }.getOrElse { failure ->
-                stopHostApprovalWatcher()
-                advertiser.stop()
-                server.stop()
-                sharingLocks.releaseAll()
-                mediaSnapshot = emptyList()
-                update { it.withError(failure.message ?: "Could not start CineVault sharing.") }
-                throw failure
             }
         }
 
@@ -116,6 +140,10 @@ class CineVaultNearbyRuntime(context: Context) {
                 val current = _connectState.value.sharing
                 if (!current.running || !server.isRunning()) break
 
+                if (!scopeLive()) {
+                    stopSharing()
+                    break
+                }
                 val requests = runCatching { server.pendingRequests() }.getOrDefault(emptyList())
                 val request = requests.firstOrNull { it.inviteNonce == current.invite?.nonce }
                     ?: requests.firstOrNull()
@@ -156,6 +184,7 @@ class CineVaultNearbyRuntime(context: Context) {
     }
 
     fun stopSharing(): CineVaultSharingState {
+        scopeLive = { false }
         stopHostApprovalWatcher()
         advertiser.stop()
         server.stop()
@@ -334,24 +363,56 @@ class CineVaultNearbyRuntime(context: Context) {
 
     fun selectionForFolders(folderIds: Set<String>) = shareSelectionForFolders(folderIds)
 
-    suspend fun availableFolders(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
-        loadLibraryCache(app)?.videos.orEmpty().filterNot(::isRestrictedFolderItem).mapNotNull { item ->
-            item.video.folderPath.takeIf(String::isNotBlank)?.let { it to File(it).name.ifBlank { it } }
-        }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    /** Reuse local-file privacy filtering without initializing any Cast services. */
+    internal suspend fun eligibleNearbyMedia(): List<CineVaultDirectMedia> = withContext(Dispatchers.IO) {
+        availableCastMedia().distinctBy { it.id }.sortedBy { it.title.lowercase() }
     }
 
-    private suspend fun loadShareableMedia(): List<CineVaultDirectMedia> =
+    /** Read-only catalogue for Cast; does not start or modify Nearby sharing. */
+    suspend fun availableCastMedia(): List<CineVaultDirectMedia> = withContext(Dispatchers.IO) {
+        if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return@withContext emptyList()
+        val live = com.sole.cinevault.casting.CastLivePrivacy(app)
+        val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(app)
+        val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(app)
         loadLibraryCache(app)?.videos.orEmpty().mapNotNull { item ->
+            if (isRestrictedFolderItem(item) ||
+                com.sole.cinevault.library.isSecretItem(item, hiddenPaths, hiddenFolders)) return@mapNotNull null
             val file = File(item.video.path)
             if (!file.isFile) null else CineVaultDirectMedia(
-                id = stableNetworkSourceId(NetworkType.CINEVAULT_GATEWAY, file.absolutePath),
+                id = com.sole.cinevault.casting.castFileId(file.absolutePath),
                 title = item.title.ifBlank { item.video.name },
                 file = file,
                 folderId = item.video.folderPath,
                 posterRemoteUrl = item.posterUrl,
-                isVaultOrSecret = isRestrictedFolderItem(item),
-            )
+                isVaultOrSecret = false,
+            ).takeIf(live::permits)
         }
+    }
+
+    /** Capture eligible metadata once; re-read live Secret preferences for each authorization.
+     * Invoke the returned predicate on IO/server threads. Fail closed on preference errors. */
+    suspend fun castPrivacyPredicate(profileRevision: Long): (CineVaultDirectMedia) -> Boolean = withContext(Dispatchers.IO) {
+        val profileGrant = ReceiverProfileGrant(com.sole.cinevault.profiles.ProfileStore.activeProfileId(), profileRevision)
+        val live = com.sole.cinevault.casting.CastLivePrivacy(app)
+        val indexed = loadLibraryCache(app)?.videos.orEmpty().groupBy {
+            File(it.video.path).absolutePath
+        }
+        val predicate: (CineVaultDirectMedia) -> Boolean = { media ->
+            runCatching {
+                val matches = indexed[media.file.absolutePath].orEmpty()
+                val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(app)
+                val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(app)
+                profileGrant.permits(com.sole.cinevault.profiles.ProfileStore.activeProfileId(),
+                    com.sole.cinevault.profiles.ParentalPolicy.isKids,
+                    com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision) && live.permits(media) &&
+                    !media.isVaultOrSecret && matches.isNotEmpty() && matches.none {
+                    isRestrictedFolderItem(it) ||
+                        com.sole.cinevault.library.isSecretItem(it, hiddenPaths, hiddenFolders)
+                }
+            }.getOrDefault(false)
+        }
+        predicate
+    }
 
     private fun localIpv4Address(): String? =
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().asSequence()

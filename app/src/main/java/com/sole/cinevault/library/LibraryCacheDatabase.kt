@@ -50,8 +50,18 @@ interface LibraryCacheDao {
     @Query("SELECT videoJson FROM library_cache_videos")
     suspend fun getAllVideoJson(): List<String>
 
+    @Query("SELECT videoJson FROM library_cache_videos WHERE videoPath = :path LIMIT 1")
+    suspend fun videoForPlayback(path: String): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVideos(videos: List<LibraryCacheVideoEntity>)
+
+    @Transaction
+    suspend fun appendFolder(rows: List<LibraryCacheVideoEntity>) {
+        if (rows.isEmpty()) return
+        insertVideos(rows)
+        if (getMeta() == null) setMeta(LibraryCacheMetaEntity(timestamp = System.currentTimeMillis()))
+    }
 
     @Query("DELETE FROM library_cache_videos")
     suspend fun clearVideos()

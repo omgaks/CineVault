@@ -50,9 +50,9 @@ private enum class PicturePage { MAIN, FINE }
 
 @Composable
 fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp = 120.dp) {
-    val configuration = LocalConfiguration.current
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
     // Initial composition, projection and fallback are surface changes, not a rotation.
-    val geometry = Triple(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp)
+    val geometry = Triple(configuration.isPortrait, configuration.widthDp.value.toInt(), configuration.heightDp.value.toInt())
     var previous by remember(controller) { mutableStateOf(geometry) }
     val local = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
         com.sole.cinevault.glasses.display.CineVaultRenderDestination.HOST_DISPLAY
@@ -274,10 +274,15 @@ private fun MainPage(
             Text("PICTURE", color = AmberCore, fontSize = 15.sp, fontWeight = FontWeight.Black)
             Text("ENHANCEMENT ENGINE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
+        // B13-12: the Lab was only at the very end of this panel, and nobody found it.
+        Chip("Lab", controller.labOpen, true, Modifier.width(56.dp)) { controller.labOpen = !controller.labOpen }
         IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextMuted)
         }
     }
+    if (controller.labOpen) PictureLabSection(controller)
+
+    PictureReferenceRow(controller, Modifier.padding(top = 8.dp))
 
     val unavailable = controller.availability as? PictureAvailability.Unavailable
     Row(
@@ -298,15 +303,10 @@ private fun MainPage(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            if (settings.content == PictureContent.AUTO) "AUTO · ${controller.detected.label.uppercase()}"
-            else settings.content.label.uppercase(),
-            color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold,
-        )
     }
 
     Text(
-        controller.anime4kStatus,
+        controller.enlargeStatus,
         color = if (controller.statusLive) AmberCore else TextMuted,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
@@ -326,12 +326,13 @@ private fun MainPage(
     PictureMasterPill(on, available) { controller.setEnabled(it) }
 
     val selectedFamily = PictureExperienceBridge.selectedFamily(settings)
-    val sourceProfile = remember(controller.detected) {
+    val quality = controller.sourceQuality
+    val sourceProfile = remember(controller.detected, quality) {
         PictureSourceProfile(
             content = controller.detected,
-            resolution = PictureSourceResolution.UNKNOWN,
-            quality = PictureSourceQuality.UNKNOWN,
-            scalingNeed = PictureSourceScalingNeed.UNKNOWN,
+            resolution = quality.resolution,
+            quality = quality.quality,
+            scalingNeed = quality.scalingNeed,
         )
     }
     val recommendation = PictureExperienceRecommender.recommend(
@@ -350,6 +351,7 @@ private fun MainPage(
             if (!on) controller.setEnabled(true)
         },
     )
+    PictureSeriesScopeRow(controller)
 
     SectionLabel("QUALITY")
     PictureQualityRail(
@@ -362,15 +364,15 @@ private fun MainPage(
     )
 
     SectionLabel("LOOK")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf(PicturePreset.NATURAL, PicturePreset.CINEMA, PicturePreset.VIVID, PicturePreset.SHARP)
-            .forEach { preset ->
-                Chip(
-                    preset.label, settings.preset == preset, available,
-                    Modifier.weight(1f)
-                ) { controller.selectPreset(preset) }
+    controller.offeredLooks.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            row.forEach { look ->
+                Chip(look.label, settings.preset == look.preset, available, Modifier.weight(1f)) { controller.selectPreset(look.preset) }
             }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
+    controller.appliedLine?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
 
     SectionLabel("INTENSITY · ${(settings.intensity * 100).toInt()}%")
     PictureSlider(
@@ -387,6 +389,35 @@ private fun MainPage(
 
     Spacer(Modifier.height(12.dp))
     HoldToCompareButton(available && on, controller)
+    if (!controller.labOpen) PictureLabSection(controller)
+}
+
+/** PRISM-09: collapsed by default. While open it reads the engine once a second; closed it costs nothing. */
+@Composable
+private fun PictureLabSection(controller: PictureEnhanceController) {
+    val open = controller.labOpen
+    Spacer(Modifier.height(10.dp))
+    Chip(if (open) "Intelligence Lab  ⌃" else "Intelligence Lab  ⌄", open, true, Modifier.fillMaxWidth()) { controller.labOpen = !open }
+    if (!open) return
+    val report by produceState(controller.labReport(), controller) {
+        while (true) { value = controller.labReport(); delay(1_000) }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        report.facts.forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth()) {
+                Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.42f))
+                Text(value, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(.58f))
+            }
+        }
+        Text("Steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        report.stages.forEach { stage ->
+            Row(Modifier.fillMaxWidth()) {
+                Text((if (stage.runs) "On   " else "Off  ") + stage.stage.label,
+                    color = if (stage.runs) AmberCore else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.42f))
+                Text(stage.reason, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.58f))
+            }
+        }
+    }
 }
 
 @Composable
@@ -413,16 +444,60 @@ private fun FinePage(
         Spacer(Modifier.width(8.dp))
         Text(controller.statusLine, color = if (controller.statusLive) AmberCore else TextMuted, fontSize = 11.sp)
     }
-    LabeledSlider("Sharpness", settings.sharpen, enabled,
-        { controller.setFineTune(sharpen = it) }, { controller.commit() })
-    LabeledSlider("Smooth gradients", settings.deband, enabled,
-        { controller.setFineTune(deband = it) }, { controller.commit() })
-    LabeledSlider("Colour", settings.colour, enabled,
-        { controller.setFineTune(colour = it) }, { controller.commit() })
-    LabeledSlider("Film grain", settings.grain, enabled,
-        { controller.setFineTune(grain = it) }, { controller.commit() })
+    val tone = settings.tone
+    ControlGroup(controller, PictureControlGroup.DETAIL, enabled, startOpen = true) {
+        LabeledSlider("Sharpness", settings.sharpen, enabled, { controller.setFineTune(sharpen = it) }, controller::commit)
+        LabeledSlider("Film grain", settings.grain, enabled, { controller.setFineTune(grain = it) }, controller::commit)
+    }
+    ControlGroup(controller, PictureControlGroup.CLEANUP, enabled) {
+        LabeledSlider("Smooth gradients", settings.deband, enabled, { controller.setFineTune(deband = it) }, controller::commit)
+        LabeledSlider("Noise reduction", settings.denoise, enabled, { controller.setFineTune(denoise = it) }, controller::commit)
+        Text("Noise reduction softens fine detail in films. It suits anime and noisy recordings.",
+            color = TextMuted, fontSize = 12.sp)
+    }
+    ControlGroup(controller, PictureControlGroup.COLOUR, enabled) {
+        LabeledSlider("Vibrance", settings.colour, enabled, { controller.setFineTune(colour = it) }, controller::commit)
+        ToneSlider("Saturation", tone.saturation, enabled, controller) { controller.setTone(settings.tone.copy(saturation = it)) }
+        ToneSlider("Warmth", tone.warmth, enabled, controller) { controller.setTone(settings.tone.copy(warmth = it)) }
+        ToneSlider("Tint, green to magenta", tone.tint, enabled, controller) { controller.setTone(settings.tone.copy(tint = it)) }
+    }
+    ControlGroup(controller, PictureControlGroup.LIGHT, enabled) {
+        ToneSlider("Brightness", tone.brightness, enabled, controller) { controller.setTone(settings.tone.copy(brightness = it)) }
+        ToneSlider("Contrast", tone.contrast, enabled, controller) { controller.setTone(settings.tone.copy(contrast = it)) }
+        ToneSlider("Shadows", tone.shadows, enabled, controller) { controller.setTone(settings.tone.copy(shadows = it)) }
+        ToneSlider("Highlights", tone.highlights, enabled, controller) { controller.setTone(settings.tone.copy(highlights = it)) }
+    }
+    if (controller.stereoLooks && com.sole.cinevault.glasses.display.ExternalPlayerHudState.swapAvailable) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val swapped = com.sole.cinevault.glasses.stereo.StereoModePrefs.swapEyesSelected
+        Spacer(Modifier.height(10.dp))
+        Chip("Eye Swap", swapped, true, Modifier.fillMaxWidth()) {
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.setSwapEyes(context, !swapped)
+        }
+    }
     Spacer(Modifier.height(14.dp))
     HoldToCompareButton(enabled, controller)
+}
+
+/** PRISM-06: one collapsible Fine Tune section with its own reset. */
+@Composable
+private fun ControlGroup(
+    controller: PictureEnhanceController, group: PictureControlGroup, enabled: Boolean,
+    startOpen: Boolean = false, content: @Composable () -> Unit,
+) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(group.name) { mutableStateOf(startOpen) }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Chip(group.label + if (open) "  ⌃" else "  ⌄", open, true, Modifier.weight(1f)) { open = !open }
+        if (open) Chip("Reset", false, enabled, Modifier.width(72.dp)) { controller.resetGroup(group) }
+    }
+    if (open) content()
+}
+
+/** A slider with neutral in the middle; it settles on 0 when released close to it. */
+@Composable
+private fun ToneSlider(label: String, value: Float, enabled: Boolean, controller: PictureEnhanceController, onChange: (Float) -> Unit) {
+    Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    PictureSlider(value, enabled, onChange, { if (kotlin.math.abs(value) < .04f) onChange(0f); controller.commit() }, -1f..1f)
 }
 
 @Composable
@@ -459,7 +534,7 @@ private fun Chip(
     val shape = RoundedCornerShape(50)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.height(34.dp).clip(shape)
+        modifier = modifier.heightIn(min = 48.dp).clip(shape)
             .background(if (selected) AmberGlow.copy(alpha = .26f) else Color.Transparent)
             .border(1.dp, if (selected) AmberCore.copy(alpha = .85f) else Color.White.copy(alpha = .16f), shape)
             .clickable(enabled = enabled, onClick = onClick),
@@ -471,8 +546,8 @@ private fun Chip(
                 selected -> AmberCore
                 else -> TextBright
             },
-            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, textAlign = TextAlign.Center,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, textAlign = TextAlign.Center,
         )
     }
 }
@@ -518,11 +593,12 @@ private fun PictureSlider(
     enabled: Boolean,
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Slider(
             value, onChange, Modifier.weight(1f), enabled,
-            onValueChangeFinished = onFinished, valueRange = 0f..1f,
+            onValueChangeFinished = onFinished, valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = AmberCore, activeTrackColor = AmberGlow,
                 inactiveTrackColor = Color.White.copy(alpha = .15f),
@@ -531,7 +607,8 @@ private fun PictureSlider(
                 disabledInactiveTrackColor = Color.White.copy(alpha = .10f),
             ),
         )
-        Text("${(value * 100).toInt()}%", color = if (enabled) AmberCore else TextMuted,
+        val shown = (value * 100).roundToInt()
+        Text(if (range.start < 0f) "%+d".format(java.util.Locale.ROOT, shown).takeIf { shown != 0 } ?: "0" else "$shown%", color = if (enabled) AmberCore else TextMuted,
             fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.width(38.dp), textAlign = TextAlign.End)
     }
@@ -542,7 +619,7 @@ private fun LabeledSlider(
     label: String, value: Float, enabled: Boolean,
     onChange: (Float) -> Unit, onFinished: () -> Unit,
 ) {
-    Text(label, color = TextMuted, fontSize = 10.5.sp, modifier = Modifier.padding(top = 10.dp))
+    Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
     PictureSlider(value, enabled, onChange, onFinished)
 }
 

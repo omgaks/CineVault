@@ -93,7 +93,8 @@ private object DetailScrollState {
 fun DetailScreen(
     item: VideoWithMetadata,
     onBack: () -> Unit,
-    onPlay: () -> Unit,
+    // Receives the version to play: the item itself unless the film has other versions.
+    onPlay: (VideoWithMetadata) -> Unit,
     onGenreClick: (String) -> Unit = {},
     onDirectorClick: (String) -> Unit = {},
     onActorClick: (Int, String, String?) -> Unit = { _, _, _ -> },
@@ -109,13 +110,33 @@ fun DetailScreen(
     // e.g. MainActivity's nav stack) should update whatever it holds for
     // this destination so `item` comes back in as the new value on the next
     // recomposition — DetailScreen itself doesn't own that state.
-    onMetadataUpdated: (VideoWithMetadata) -> Unit = {}
+    onMetadataUpdated: (VideoWithMetadata) -> Unit = {},
+    origin: FilmOrigin = FilmOrigin.FILM
 ) {
     val context = LocalContext.current
-    val fullPath = item.video.path.replace("%20", " ")
-    val resolutionBadge = detectResolution(item.video.name)
-    val audioBadge = detectAudioFormat(item.video.name)
-    val savedPosition = remember { loadPlaybackPosition(context, item.video.path) }
+    // B12-03: the film's versions. Everything about the file (resume, tracks, path, Trakt)
+    // follows the selected version; everything about the film stays on [item].
+    val confirmedRevision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
+    val versions = remember(item, libraryVideos, confirmedRevision) { filmVersions(context, item, libraryVideos) }
+    // Without connected glasses the film is watched on the tablet, whatever the 3D setting says.
+    val glasses3d = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+    var pickedHere by remember(item.video.path, origin) { mutableStateOf<String?>(null) }
+    val sharedPick = FilmVersionPicks.get(item, origin)
+    val started = remember(versions, origin, glasses3d, sharedPick) { startVersion(context, item, versions, origin, glasses3d) }
+    val version = versions.firstOrNull { it.path == pickedHere } ?: started
+    val recommended = remember(versions, origin, glasses3d) {
+        recommendedVersion(versions, item.video.path, want3d = glasses3d || origin == FilmOrigin.CINEMA_3D)
+    }
+    val playItem = version.item
+    val playSelected = { onPlay(playItem) }
+    val fullPath = detailLocation(playItem.video.path)
+    val tracks by key(playItem.video.path) {
+        produceState<List<String>>(emptyList(), playItem.video.path) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { detailTracks(playItem.video.path) }
+        }
+    }
+    val savedPosition = remember(playItem.video.path) { loadPlaybackPosition(context, playItem.video.path) }
     val hasResumePosition = savedPosition > 15_000L
     val trailerSearchUrl = remember(item.title) { "https://www.youtube.com/results?search_query=${Uri.encode("${item.title} official trailer")}" }
 
@@ -144,6 +165,7 @@ fun DetailScreen(
     // cleaner handled edition tags). See RematchDialog.kt / RematchViewModel.kt.
     var showRematch by remember { mutableStateOf(false) }
     var showMetadataStudio by remember { mutableStateOf(false) }
+    var showMediaInfo by remember { mutableStateOf(false) }
 
     // Cast list — keyed consistently on item.tmdbId/item.type now (the
     // original had remember() keyed on item.video.path but the effect keyed
@@ -305,9 +327,13 @@ fun DetailScreen(
                 // Tech badges — uniform height, glowing amber-glass border, small icon per type
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     TechBadge(text = item.type.uppercase(), icon = if (item.type.equals("tv", ignoreCase = true)) Icons.Rounded.Tv else Icons.Rounded.Movie)
-                    if (resolutionBadge.isNotBlank()) TechBadge(text = resolutionBadge, icon = Icons.Rounded.Videocam)
-                    if (audioBadge.isNotBlank()) TechBadge(text = audioBadge, icon = Icons.Rounded.Audiotrack)
-                    TechBadge(text = item.video.name.substringAfterLast(".").uppercase(), icon = Icons.Rounded.InsertDriveFile)
+                    detailExtension(playItem.video.name)?.let {
+                        TechBadge(text = it, icon = Icons.Rounded.InsertDriveFile)
+                    }
+                }
+                if (tracks.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(tracks.joinToString("\n"), color = TextMuted, fontSize = 15.sp, lineHeight = 22.sp)
                 }
 
                 // Genre chips — tappable into a filtered library view of everything
@@ -440,10 +466,10 @@ fun DetailScreen(
                         isTelevision = isTelevision,
                         focusRequester = playFocusRequester,
                         shape = RoundedCornerShape(40.dp),
-                        onActivate = onPlay
+                        onActivate = playSelected
                     ) {
                     Button(
-                        onClick = onPlay, shape = RoundedCornerShape(40.dp),
+                        onClick = playSelected, shape = RoundedCornerShape(40.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AmberGlow, contentColor = Color.Black),
                         contentPadding = PaddingValues(
                             horizontal = if (hasResumePosition) 18.dp else 24.dp,
@@ -516,6 +542,30 @@ fun DetailScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Metadata Studio", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                     }
+                    }
+                    val onMediaInfoClick = { showMediaInfo = true }
+                    TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(40.dp), onActivate = onMediaInfoClick) {
+                    Button(
+                        onClick = onMediaInfoClick,
+                        shape = RoundedCornerShape(40.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GlassSurface, contentColor = TextBright),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
+                    ) {
+                        Icon(imageVector = Icons.Rounded.InsertDriveFile, contentDescription = null, tint = AmberCore, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Media info", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                    }
+                }
+
+                if (versions.size > 1) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    FilmVersionPanel(
+                        versions = versions, selectedPath = version.path, recommendedPath = recommended.path,
+                        isTelevision = isTelevision
+                    ) { chosen ->
+                        pickedHere = chosen.path
+                        FilmVersionPicks.pick(item, origin, chosen.path)
                     }
                 }
 
@@ -595,7 +645,9 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.height(28.dp))
                 Text(text = "File", color = TextFaint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 16.sp)
+                Text(text = fullPath, color = TextFaint.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 19.sp)
+                MovieIdentityExport(playItem)
+                TraktPanel(playItem)
                 Spacer(modifier = Modifier.height(110.dp))
             }
         }
@@ -610,6 +662,14 @@ fun DetailScreen(
             Box(modifier = Modifier.padding(14.dp).size(42.dp).clip(CircleShape).background(GlassSurfaceStrong).clickable { onBack() }, contentAlignment = Alignment.Center) {
                 Icon(imageVector = Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TextBright, modifier = Modifier.size(22.dp))
             }
+        }
+
+        if (showMediaInfo) {
+            com.sole.cinevault.mediainfo.MediaInfoDialog(
+                title = item.title, path = playItem.video.path,
+                // libraryVideos leaves out Secret and restricted files; nothing is stored for those.
+                store = libraryVideos.any { it.video.path == playItem.video.path }
+            ) { showMediaInfo = false }
         }
 
         if (showMetadataStudio) {
@@ -633,26 +693,6 @@ fun DetailScreen(
                 }
             )
         }
-    }
-}
-
-// Shared breathing glow animation reused by all pills/badges on this screen so
-// they all pulse in sync with the same rhythm as the player's rating capsule.
-// Alpha range pushed much higher than the player's subtle version — this was
-// reported as "not visible", so it needs to read clearly at rest, not just at
-// its peak.
-@Composable
-private fun detectResolution(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when { lower.contains("2160p") || lower.contains("4k") || lower.contains("uhd") -> "4K"; lower.contains("1080p") -> "1080p"; lower.contains("720p") -> "720p"; lower.contains("480p") -> "480p"; else -> "" }
-}
-
-private fun detectAudioFormat(fileName: String): String {
-    val lower = fileName.lowercase()
-    return when {
-        lower.contains("truehd") && lower.contains("atmos") -> "TrueHD Atmos"; lower.contains("atmos") -> "Atmos"; lower.contains("truehd") -> "TrueHD"
-        lower.contains("dts-hd") || lower.contains("dtshd") -> "DTS-HD"; lower.contains("dts") -> "DTS"; lower.contains("ddp") || lower.contains("dd+") || lower.contains("eac3") -> "DD+"
-        lower.contains("aac") -> "AAC"; lower.contains("ac3") -> "AC3"; else -> ""
     }
 }
 

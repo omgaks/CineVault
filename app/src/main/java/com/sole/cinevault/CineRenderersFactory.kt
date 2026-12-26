@@ -70,6 +70,8 @@ fun extensionRendererModeForAudioPreference(
 @UnstableApi
 class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
 
+    internal val routeOwner = Any()
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -79,7 +81,16 @@ class CineRenderersFactory(context: Context) : DefaultRenderersFactory(context) 
             .setAudioCapabilities(
                 androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES
             )
-            .setAudioProcessors(arrayOf(com.sole.cinevault.audiofx.PcmTapAudioProcessor()))
+            // Downmix first (inactive unless Audio Studio asks for stereo), so the spectrum
+            // tap and Android's effects see the same stereo signal the listener hears.
+            .setAudioProcessors(arrayOf(
+                com.sole.cinevault.audiofx.StudioStereoDownmixProcessor(),
+                com.sole.cinevault.audiofx.RoomReverbProcessor(),
+                com.sole.cinevault.audiofx.PcmTapAudioProcessor(),
+            ))
+            // Same output Media3 would build itself; it only also tells us the real route.
+            .setAudioOutputProvider(com.sole.cinevault.glasses.audio.RouteReportingOutputProvider(
+                androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build(), routeOwner))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()

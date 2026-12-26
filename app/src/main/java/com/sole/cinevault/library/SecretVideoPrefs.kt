@@ -88,6 +88,7 @@ fun saveSecretVideoPaths(context: Context, paths: Set<String>) {
         .putStringSet(SECRET_PATHS_KEY, paths)
         .apply()
     secretVisibilityRevision.incrementAndGet()
+    com.sole.cinevault.mediainfo.MediaInfoStore.forgetHidden(context)
 }
 
 fun loadSecretFolderPaths(context: Context): Set<String> {
@@ -105,6 +106,7 @@ fun saveSecretFolderPaths(context: Context, paths: Set<String>) {
         .putStringSet(SECRET_FOLDERS_KEY, paths)
         .apply()
     secretVisibilityRevision.incrementAndGet()
+    com.sole.cinevault.mediainfo.MediaInfoStore.forgetHidden(context)
 }
 
 fun videoIsInsideSecretFolder(videoPath: String, secretFolders: Set<String>): Boolean {

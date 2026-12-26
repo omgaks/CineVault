@@ -201,6 +201,9 @@ fun PlaybackInfoPanel(
             DiagnosticSection(label, value, emphasize)
         }
 
+        // B13-02: a trace can be started here with no glasses connected.
+        com.sole.cinevault.glasses.capture.TraceControls()
+
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(

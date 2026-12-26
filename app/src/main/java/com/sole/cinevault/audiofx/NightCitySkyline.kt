@@ -48,6 +48,7 @@ internal fun NightCitySkyline(
 ) {
     val context = LocalContext.current
     val levels = remember { FloatArray(32) }
+    val range = remember { AdaptiveSpectrumRange() }
     val prefs = remember(context) {
         context.getSharedPreferences("cinevault_audio_night_city", android.content.Context.MODE_PRIVATE)
     }
@@ -119,7 +120,8 @@ internal fun NightCitySkyline(
                 .padding(vertical = 16.dp),
         )
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(184.dp)
+            // Taller panel: the city and the spectrum both get usable vertical space.
+            modifier = Modifier.fillMaxWidth().height(248.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF05060A)),
         ) {
@@ -215,12 +217,13 @@ internal fun NightCitySkyline(
             )
             // Spectrum follows actual decoded FFT energy.
             val spectrumBase = h * 0.965f
+            val raw = FloatArray(32) { NightCityFftEnergy.band(fft, it, 32) }
+            val loudest = raw.maxOrNull() ?: 0f
             for (bar in 0 until 32) {
-                val energy = NightCityFftEnergy.at(fft, bar, 32)
-                val target = kotlin.math.sqrt(energy.coerceIn(0f, 1f))
+                val target = kotlin.math.sqrt(range.scale(raw[bar], loudest))
                 val gain = if (target > levels[bar]) .7f else .22f
                 levels[bar] = if (motionEnabled) levels[bar] + gain * (target - levels[bar]) else target
-                val barHeight = levels[bar] * h * .34f
+                val barHeight = levels[bar] * h * .62f
                 val bx = w * (bar + 0.5f) / 32f
                 drawLine(
                     color = environment.neonPrimary.copy(alpha = 0.55f + levels[bar] * 0.44f),
@@ -247,14 +250,17 @@ internal fun NightCitySkyline(
                         strokeWidth = 1.4f,
                     )
                 }
-                for (i in 0 until 44) {
+                // Rain sized to the panel and screen density (was 12 px by 1 px, nearly invisible).
+                val dropLength = h * 0.075f
+                val dropWidth = 1.6.dp.toPx()
+                for (i in 0 until 64) {
                     val x = (i * 47.3f) % w
                     val y = ((i * 31.7f) + phase * h * 1.7f) % h
                     drawLine(
-                        color = Color(0xFF7CCFFF).copy(alpha = 0.25f),
+                        color = Color(0xFF7CCFFF).copy(alpha = 0.32f + (i % 3) * 0.08f),
                         start = Offset(x, y),
-                        end = Offset(x - 3f, y + 12f),
-                        strokeWidth = 1f,
+                        end = Offset(x - dropLength * 0.25f, y + dropLength),
+                        strokeWidth = dropWidth,
                     )
                 }
             }

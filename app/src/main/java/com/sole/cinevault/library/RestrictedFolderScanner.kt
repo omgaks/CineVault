@@ -11,10 +11,6 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val RESTRICTED_VIDEO_EXTENSIONS = setOf(
-    "mkv", "mp4", "avi", "mov", "m4v", "ts", "webm", "wmv", "flv", "m2ts", "3gp"
-)
-
 // Guards against pathological nesting the same way SmbVideoScanner.kt does
 // for network shares.
 private const val MAX_RESTRICTED_SCAN_DEPTH = 6
@@ -64,8 +60,7 @@ private fun walkRestrictedFolder(dir: DocumentFile, folder: RestrictedFolder, de
                 child.isDirectory -> walkRestrictedFolder(child, folder, depth + 1, out)
                 child.isFile -> {
                     val name = child.name ?: continue
-                    val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext !in RESTRICTED_VIDEO_EXTENSIONS) continue
+                    if (!acceptsSelectedClip(name)) continue
 
                     val videoFile = VideoFile(
                         path = child.uri.toString(),

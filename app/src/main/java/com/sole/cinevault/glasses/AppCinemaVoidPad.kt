@@ -1,7 +1,8 @@
 package com.sole.cinevault.glasses
 
 import com.sole.cinevault.glasses.halo.haloSpeedHoldGestures
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -69,7 +70,7 @@ private fun GlassesDisplayModePill(context: android.content.Context) {
  * film. Without it nothing on the tablet can move the glasses pointer outside playback.
  *
  * It is never a trap: "Use tablet" hides it, a small chip brings it back, and a five-finger
- * spread ends the glasses session. Hidden only while the tablet shows the player screen (it has its own pad).
+ * spread temporarily returns tablet control. Hidden only while the tablet shows the player screen (it has its own pad).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -110,9 +111,10 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 }
             } else Modifier
             CinemaVoidControllerSurface(
-                modifier = Modifier.fillMaxSize().fiveFingerReturn(session.disable).then(speed),
+                modifier = Modifier.fillMaxSize().fiveFingerReturn { selectTablet(true) }.then(speed),
                 inPlayer = externalFilmPlaying,
                 adjusting = adjust,
+                showCard = false,
                 onTwoFingerTap = { GlassesBackBridge.handler?.invoke() },
                 // A film on the glasses: two fingers zoom (50% to 200%) and move the picture.
                 // A 3D side-by-side film keeps its full frame, so it is not zoomed.
@@ -122,73 +124,89 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     null
                 },
             )
-            FlowRow(
-                modifier = Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            PlatinumPad(
+                movie = externalFilmPlaying, transformable = canTransformVideo,
+                onTablet = { selectTablet(true) },
+                zoom = adjust, stereo = formats,
+                onZoom = { adjust = !adjust; formats = false },
+                onStereo = { formats = !formats; adjust = false },
             ) {
-                GlassPill("Use tablet") { selectTablet(true) }
-                if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
-                    holdRate = nextHoldRate(holdRate)
-                    ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
-                }
-                if (!com.sole.cinevault.profiles.ParentalPolicy.isKids)
-                    GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) { com.sole.cinevault.glasses.capture.GlassesCapture.open = true }
-                if (externalFilmPlaying) {
-                    GlassPill("Movie · ${StereoModePrefs.packing.label}") { formats = !formats; adjust = false }
-                    if (formats) PackingChoice.entries.forEach { choice ->
-                        GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
-                            StereoModePrefs.selectPacking(traceContext, choice)
-                            ExternalViewportSessionState.reset()
-                            formats = false
+                // B12-14: two panels. Every b11 control is still here; see the roadmap inventory.
+                if (formats) {
+                    if (externalFilmPlaying) {
+                        StereoModePrefs.evidence?.let { found ->
+                            // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
+                            Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",
+                                color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
                         }
+                        PackingChoice.entries.forEach { choice ->
+                            GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
+                                StereoModePrefs.selectPacking(traceContext, choice)
+                                ExternalViewportSessionState.reset()
+                                // B12-16: a harmless setting change keeps the panel open.
+                            }
+                        }
+                        if (ExternalPlayerHudState.swapAvailable) {
+                            GlassPill("Eye Swap", selected = StereoModePrefs.swapEyesSelected) {
+                                if (ExternalPlayerHudState.swapAvailable) StereoModePrefs.setSwapEyes(traceContext, !StereoModePrefs.swapEyesSelected)
+                            }
+                        } else Text(when {
+                            !GlassesDisplay3d.active -> "Eye Swap · switch glasses to hardware 3D first"
+                            ExternalPlayerHudState.sourceMode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D ->
+                                "Eye Swap · select an SBS or top/bottom layout"
+                            else -> "Eye Swap requires an active, compatible SDR stereo processor. HDR stays protected."
+                        }, color = AmberCore)
                     }
+                    Text("Glasses hardware mode", color = androidx.compose.ui.graphics.Color.LightGray)
+                    GlassesDisplayModePill(traceContext)
                 }
-                if (canTransformVideo) {
-                    val zoomPercent = (ExternalViewportSessionState.transform.scale * 100f).toInt()
-                    GlassPill(if (adjust) "Done · $zoomPercent%" else "Screen $zoomPercent%") { adjust = !adjust; formats = false }
-                    if (adjust) {
-                        val view = ExternalViewportSessionState
-                        GlassPill("Auto Fit") { view.reset() }
-                        GlassPill("Fill") { view.select(ScreenFit.FILL, GlassesDisplay3d.active) }
-                        GlassPill("Original") { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
-                        GlassPill("Stretch") { view.select(ScreenFit.STRETCH, GlassesDisplay3d.active) }
+                if (adjust) {
+                    val view = ExternalViewportSessionState
+                    if (canTransformVideo) {
+                        val zoomPercent = (view.transform.scale * 100f).toInt()
+                        Text("Film picture · $zoomPercent%", color = androidx.compose.ui.graphics.Color.White)
+                        GlassPill("Auto Fit", selected = view.fit == ScreenFit.AUTO) { view.reset() }
+                        GlassPill("Fill", selected = view.fit == ScreenFit.FILL) { view.select(ScreenFit.FILL, GlassesDisplay3d.active) }
+                        GlassPill("Original", selected = view.fit == ScreenFit.ORIGINAL) { view.select(ScreenFit.ORIGINAL, GlassesDisplay3d.active) }
+                        GlassPill("Stretch", selected = view.fit == ScreenFit.STRETCH) { view.select(ScreenFit.STRETCH, GlassesDisplay3d.active) }
+                        GlassPill("Back row") { view.size(.70f) }
+                        GlassPill("Middle row") { view.size(.85f) }
+                        GlassPill("Front row") { view.size(1f) }
+                    }
+                    Text("Advanced", color = androidx.compose.ui.graphics.Color.LightGray)
+                    if (canTransformVideo) {
+                        Text("Film zoom (50–200%)", color = androidx.compose.ui.graphics.Color.LightGray)
                         androidx.compose.material3.Slider(
                             value = view.transform.scale.coerceIn(.5f, 2f),
                             onValueChange = { view.size(it) }, valueRange = .5f..2f,
                             modifier = Modifier.width(160.dp)
                         )
-                        GlassPill("Back row") { view.size(.70f) }
-                        GlassPill("Middle row") { view.size(.85f) }
-                        GlassPill("Front row") { view.size(1f) }
                         GlassPill("−") { view.size(view.transform.scale - .05f) }
                         GlassPill("+") { view.size(view.transform.scale + .05f) }
                         GlassPill("←") { view.applyPadGesture(1f,-.03f,0f) }
                         GlassPill("→") { view.applyPadGesture(1f,.03f,0f) }
                         GlassPill("↑") { view.applyPadGesture(1f,0f,-.03f) }
                         GlassPill("↓") { view.applyPadGesture(1f,0f,.03f) }
+                        GlassPill("Reset picture") { view.reset() }
+                    }
+                    Text("Glasses screen size (75–100%)", color = androidx.compose.ui.graphics.Color.LightGray)
+                    GlassSizeCapsule(
+                        scale = GlassesScreenSize.scale,
+                        onSmaller = { GlassesScreenSize.smaller(traceContext) },
+                        onReset = { GlassesScreenSize.set(traceContext, 1f) },
+                        onBigger = { GlassesScreenSize.bigger(traceContext) },
+                    )
+                    if (externalFilmPlaying) GlassPill("2-finger hold · ${holdRate}×") {
+                        holdRate = nextHoldRate(holdRate)
+                        ExternalPlayerHudState.showGesture("Hold two fingers for ${holdRate}×", "Avoid system screenshot gestures", null)
                     }
                 }
-                GlassPill("Keyboard") { com.sole.cinevault.glasses.keyboard.GlassesKeyboardState.toggleManual() }
-                if (externalFilmPlaying && (ExternalPlayerHudState.sbs || ExternalPlayerHudState.swapAvailable)) {
-                    val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
-                    if (ExternalPlayerHudState.swapAvailable) {
-                        GlassPill("Swap Eyes — L ↔ R", selected = prefs.swapEyesSelected) {
-                            prefs.setSwapEyes(traceContext, !prefs.swapEyesSelected)
-                        }
-                    } else Text("Swap unavailable · requires supported SDR output", color = AmberCore)
-                }
-                GlassesDisplayModePill(traceContext)
-                GlassSizeCapsule(
-                    scale = GlassesScreenSize.scale,
-                    onSmaller = { GlassesScreenSize.smaller(traceContext) },
-                    onReset = { GlassesScreenSize.set(traceContext, 1f) },
-                    onBigger = { GlassesScreenSize.bigger(traceContext) },
-                )
             }
+            com.sole.cinevault.glasses.keyboard.TabletKeyboardField(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp))
         }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
+            com.sole.cinevault.glasses.keyboard.TabletKeyboardField(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp))
             FlowRow(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -201,10 +219,10 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                     onBigger = { GlassesScreenSize.bigger(traceContext) },
                 )
                 GlassesDisplayModePill(traceContext)
-                GlassPill("Glasses touchpad") { selectTablet(false) }
-                if (com.sole.cinevault.glasses.capture.GlassesCapture.active != null) {
+                GlassPill("Back to Glasses") { selectTablet(false) }
+                if (!com.sole.cinevault.profiles.ParentalPolicy.isKids) {
                     GlassPill(com.sole.cinevault.glasses.capture.GlassesCapture.indicator) {
-                        com.sole.cinevault.glasses.capture.GlassesCapture.open = true
+                        session.openCapture()
                     }
                 }
             }
@@ -219,21 +237,30 @@ private fun Modifier.fiveFingerReturn(onReturn: () -> Unit): Modifier {
     return pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var spread = 1f
-        var fired = false
+        val escape = FiveFingerEscape()
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.count { it.pressed } >= 5) {
-                val zoom = event.calculateZoom()
-                if (zoom.isFinite() && zoom > 0f) spread *= zoom
-                if (!fired && spread >= FIVE_FINGER_SPREAD) {
-                    fired = true
-                    latestReturn()
-                }
-            } else {
-                spread = 1f
-            }
+            val pressed = event.changes.count { it.pressed }
+            if (escape.sample(pressed, if (pressed >= 5) event.calculateZoom() else 1f)) latestReturn()
         } while (event.changes.any { it.pressed })
     }
+    }
+}
+
+
+internal class FiveFingerEscape {
+    private var spread = 1f
+    private var fired = false
+
+    fun sample(pressed: Int, zoom: Float): Boolean {
+        if (fired) return false
+        if (pressed < 5 || !zoom.isFinite() || zoom <= 0f) {
+            spread = 1f
+            return false
+        }
+        spread *= zoom
+        if (spread < FIVE_FINGER_SPREAD) return false
+        fired = true
+        return true
     }
 }

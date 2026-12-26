@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-8: renderer ownership seam for the external CineVault display.
+ * Renderer ownership seam for the external CineVault display.
  *
  * The renderer supplied here must render the SAME CineVault experience/state
  * used by the host app. This class owns only external-surface lifecycle.

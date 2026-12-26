@@ -9,7 +9,7 @@ Tester: Ash. Build (versionCode): ____  Date: ____
 ## A. Connect and first run
 | # | Check | Status | Notes |
 |---|-------|--------|-------|
-| A1 | Plug glasses in: intro tile appears on the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
+| A1 | Plug glasses in: intro appears on the glasses, controlled from the tablet (Settings > Glasses Mode > Show intro again brings it back), app does not crash | NOT TESTED | |
 | A2 | Calibration card shows (Settings > Glasses Mode > Recalibrate brings it back), can finish it, and also closes by itself after ~25 s or via "Skip for now" | NOT TESTED | |
 | A3 | Glasses show the same app as the tablet (home, tabs) | NOT TESTED | |
 | A4 | Tablet becomes the Cinema Void touchpad with guide visible | NOT TESTED | |
@@ -190,3 +190,83 @@ Capture uses PixelCopy on the app-owned external SurfaceView. It excludes other 
 
 ## Release rule
 Treat Glasses Mode as unverified until all applicable cases in A through L pass on the reference hardware. Record any exclusions and reasons.
+
+## WP11 battery and memory sampling (NOT TESTED)
+
+On a trusted workstation with the already authorized candidate installed, enable ADB for the test only. Prefer wireless ADB over USB charging. Set ANDROID_SERIAL when multiple devices are present. Start the movie, then run `python3 scripts/playback-sample.py > local.csv`. Repeat after cooldown as projected.csv and receiver.csv. Match source, brightness, audio, network, battery state and duration. Record the build, power source and decoder separately. Each run samples 0, 10, 20 and 30 minutes. Blank columns mean unavailable. Battery temperature is not GPU temperature. PSS is the app process snapshot. Do not infer video frame pacing from UI frames. Compare capture overhead in a separate supported short clip. Do not commit device results or raw dumps. Revoke debugging access after testing.
+
+## 19 December 2026 · F-R1 · user physical evidence
+
+Xiaomi Pad 7, Android 16 API 36, CineVault 2.0 b2, 5b91a5508de81bfce3db5e3e635ae4a117672874. These observations apply only to that binary.
+
+- Passed initially on device — ordinary 2D playback, Picture processing, network playback via Settings and selected folders with approximately ten-second clips.
+- F-R1-01 — CONNECT crashed at 18:48:11.300 and 19:00:46.993 +1300. Both stacks reached ColorUtils through MediaRouter at PlayerConnectQuickSheet.kt:265.
+- F-R1-02 — Speed stayed visible with Picture. F-R1-03 — Spider-Verse detected as Film and all sampled titles appeared to report Film. F-R1-04 — Output duplicated controls and was overwhelming.
+
+### Corrective candidate · all unchecked
+
+- [ ] Run CastRouteButtonTest on Android. Open CONNECT repeatedly from a playing movie in dark and light environments, projected mode and after rotation. Verify discovery, retry, receiver selection, disconnect, return and Settings network playback.
+- [ ] Open Speed, select 1.5x, then Picture. Only Picture remains and speed persists. Reverse the order. Repeat with all primary controls listed in STUDIO_AUDIT.md. Back closes the child then panel before exiting. Reopen during dismiss animation.
+- [ ] Compare Auto before and after enrichment and restart. Endgame should show Film, Spider-Verse and Toy Story Animation, Demon Slayer and Spirited Away Anime with corroborating metadata. Unknown clip should show Unclassified. Check manual choice, presets, live processing, SBS independence and protected HDR bypass.
+- [ ] Compare the output pill to Android and actual sound. Switch Bluetooth, USB glasses, wired, HDMI and local speaker. Select Automatic. Test rejected preferences, Cast return, volume gestures, EQ and unchanged video destination.
+- [ ] Select a mixed folder with a 10-second clip, long movie and unmatched clip. Verify all playable entries after rescan and restart. Verify restricted visibility.
+- [ ] Repeat with Halo, Use Tablet, reconnect and 2D/3D changes. Validate with TalkBack and large fonts. Additional optical findings pending.
+
+## R-ARM · cross-device regression
+
+Follow [device acceptance](DEVICE_COMPATIBILITY.md) alongside the b2 checklist. Physical ARM32, Fire TV, cross-device streaming and current ARM64 regression results remain pending. Keep b2 and 1986 unchanged. Verify Use Tablet, CONNECT, stereo output, Halo focus, capture and independent audio routes on capable hardware.
+
+## b4 corrective retest · physical checks pending
+
+Record the installed commit, Android version, device, route and display mode. Keep b4 installed. Do not clear data. Use a separately approved update only after verifying b4 signing continuity. Repeat on Xiaomi Pad 7 and Vivo X300 Pro where supported.
+
+1. Start a private diagnostic trace in Capture Studio before playback. Play each of the four failing films. Note position, track, subtitles, play intent and route before toggling Audio Studio. Include Hindi E-AC3 5.1 and stereo PCM. Listen for the reported click. If the sink rejects sound, check bounded recovery or Retry without FX, one player, no gain jump, retained selections and no retry loop. Repeat paused, on USB-C, speaker and Bluetooth. Confirm working EQ is still audible.
+2. Capture external timing and logical bounds using the B4_ENGINEERING guide. Compare cold open, first frame, controls off/on, natural lock/unlock, close/reopen and five reconnects with mono, Half-SBS and Full-SBS. B4 showed an 80/20 split, a small box after hiding controls and doubled Halo. Unlock briefly buffered then fixed mono until reopen. Compare window and surface generations, decoded source, PAR, display timing, eye rectangles and HUD origin. Expect one fused pointer, stable scale and depth, identical mono eyes, distinct stereo eyes, correct grid and reversible eye order. Check zoom, pan, paused state and no tablet video.
+3. Open Subtitle Studio repeatedly from both gestures. Check no lower-left flash, no lost controls, Halo hits, single and dual subtitle alignment in both eyes. Compare Audio Studio and Picture Enhancement placement.
+4. In Picture Enhancement / Auto compare Endgame, Into the Spider-Verse and Your Name before and after refreshing metadata. Verify classification evidence, correct Film/Animation/Anime when supported, honest uncertainty without evidence and persistent manual selection.
+5. Settings / Library / Add Folder. Cancel via Back, then grant a tree with a 10-second clip, rotate, reopen and restart. Confirm retained permission, immediate Library listing, no duplicate or missing prior entries. Test a denied grant and removed provider.
+6. Weapon showed a connection notice. Transformers reported protected playback. Compare actual format, DRM signalling, HDR and unknown transfer with a known SDR control. Check no forced conversion or protected capture.
+7. Capture Studio in both modes. Check eligible screenshots and stopped recordings once each in private Gallery, History and Android Gallery with auto-save on. Turn it off and confirm private-only retention. Stop a trace and check private storage only. Test insufficient storage, interruption, restricted folders, Secret and Kids profiles. Inspect after restart. Never share raw diagnostic files without reviewing them.
+
+## Post-b7 corrective candidate · 22 December 2026 · all unchecked
+
+Statuses follow the assignment vocabulary. Nothing below is physically accepted yet.
+
+| ID | Check (glasses connected unless stated) | Status |
+|---|---|---|
+| P-1 | WP1: start Record Trace, open a native SBS film in hardware 3D, wait for any split, show and hide the controls, take Full experience › Packed 3D, stop and share the trace | b8: failed (eyes 1296 wide); fix in P-16 |
+| P-2 | Minimize during a film: playback pauses, the glasses keep CineVault (not the tablet), the tablet stays usable, and returning shows no library flash | Implemented, physical pending |
+| P-3 | Fully close CineVault: the glasses return to normal mirroring and hardware stereo is not changed by CineVault | Implemented, physical pending |
+| P-4 | Settings › Library › Select folders › Add Folder in glasses mode: the folder appears at once and scanning starts | Implemented, physical pending |
+| P-5 | The same as P-4 with the glasses unplugged | Owner retest pending |
+| P-6 | Settings returns to the last section after the picker, navigation and minimize | Implemented, physical pending |
+| P-7 | Audio Studio: Reset All, then scroll (also with Enabled off) | b8: failed with Enabled off; new fix in P-19 |
+| P-8 | Controls hide after 9 s on the glasses; pad use restarts the timer; open Studios keep them | Implemented, physical pending |
+| P-9 | Visualizers: bars move across the width and use the height; Rainfall visible; silence dark | Implemented, physical pending |
+| P-10 | Picture Studio: the "Look at the film" status line in each state; artwork or the clear film mark | Implemented, physical pending |
+| P-11 | Classification on b8 with test service keys: Avengers Film, Alita Film, Mononoke Anime, Promare Anime, Spider-Verse Animation | Physical pending (needs keys) |
+| P-12 | Subtitle search messages per provider | Implemented, physical pending |
+| P-13 | Stop a trace: the file appears in Downloads/CineVault/Traces; Open and Share work; the History copy remains | Implemented, physical pending |
+| P-14 | Full experience screenshot and video, in 2D and in 3D (Packed, Left, Right): controls, Studios, Halo and subtitles included; Clean movie unchanged; Gallery and History entries | Implemented, physical pending |
+| P-15 | Capture regression: automatic 2D/3D screenshots and video to the Gallery, History and private Gallery after restart | Regression check pending |
+| P-16 | b9 stereo L/R calibration: native half-SBS film in hardware 3D, each eye 1920 wide and centred in its half, no seam overlap; toggle Picture on/off without resize | Implemented, physical pending |
+| P-17 | Record Trace running, then Full experience › Packed 3D, Left eye and Right eye screenshots; all three listed in the one trace | Implemented, physical pending |
+| P-18 | HDR (Dolby Vision) film in hardware 3D: one notice naming the kind, playback paused at the same position, 2D via the glasses resumes | Implemented, physical pending |
+| P-19 | Audio Studio off: drag over the dimmed controls scrolls the window (tablet and Halo); controls don't react | Implemented, physical pending |
+| P-20 | Sub Deck › delete a subtitle: confirmation on top, Cancel and Delete respond; windows open in place | Implemented, physical pending |
+| P-21 | Unplug in 3D during a film, replug: if the glasses return in 2D the prompt appears; 3D via the glasses clears it | Implemented, physical pending |
+| P-22 | Age of Ultron at 2:16:50: playback continues past the damaged spot or stops with the damaged-file message; never marked watched | Implemented, physical pending |
+| B10-1 | DV film in hardware 3D: controls and timeline per eye, one notice, one pause, position kept; glasses to 2D: notice clears, no "return to 3D" prompt; Play resumes only on request | Implemented, physical pending |
+| B10-2 | Flash/beep test clip in tablet 2D, glasses 2D, native SBS, Picture on/off, Audio FX on/off, capture on/off: note audio lead/lag; export trace (`av sync` lines) | Diagnostics, physical pending |
+| B10-3 | Details screen 2D→3D→2D visible, minimized, reopened; trace `presentation display changed … matches=` | Diagnostics, physical pending |
+| B10-4 | Audio pill matches where sound is heard: tablet speaker, glasses, Bluetooth, wired | Implemented, physical pending |
+| B10-5 | Picture / Quick Connect / Audio / Subtitle Master / Speed open in glasses, tap Capture on tablet: Studio stays open and is in the screenshot; status names any missing film layer | Implemented, physical pending |
+| B10-6 | Mononoke, Spider-Verse, Promare, Ultron with trace started first: `picture visual scheduled/not started … classifier=3`; Look again once | Implemented, physical pending |
+| B10-7 | Promare at 02:07: if it stalls, trace has `buffering start/stuck/end` | Diagnostics, physical pending |
+| B10-8 | Glasses 3D: tap a disposable folder with Halo → confirmation → Remove; files untouched | Implemented, physical pending |
+| B11-1 | Trace started before a film's details page, no player. Hardware 2D→3D→2D five times, accepting Android's mirror request; also cancel it once. No sustained tablet or glasses flicker; the page is kept; then Back, minimize, lock, reconnect; repeat on a TV show page and Home | Route fix implemented; **flicker OPEN**, physical pending |
+| B11-2 | Promare 1:30→3:15 without seeking, Picture off and on, tablet / glasses 2D / 3D mono. If it stalls: one automatic retry after ~15 s, then the "isn't loading" panel with Retry / Back, position kept. Trace has `buffering sample`, `playbackBytes`, `longestReadMs`, `load error` lines. Ultron 2:16:40→2:16:50 | Implemented, physical pending |
+| B11-3 | Glasses in 3D, Back on Home: panel with Cancel / Exit anyway; Cancel stays; switch the glasses to 2D with the panel open: it closes; Exit anyway closes CineVault. 2D exits normally; minimize / lock show nothing | Implemented, physical pending |
+| B11-4 | Picture Auto + experimental switch: Mononoke, Spider-Verse, Promare, Ultron, Transformers. Status shows "Pixel check (experimental) … fresh / remembered"; Look Again gives `reanalyse bypass=cache` in the trace; manual override still works | Implemented, physical pending |
+| B11-6 | Subtitle Master: move between every tab five times in tablet, glasses 2D and glasses 3D: the window's top edge stays; drag and double-tap reset still work; Manage Files delete confirmation above the window, Cancel and Delete on a disposable file; Capture with it open | Implemented, physical pending |
+

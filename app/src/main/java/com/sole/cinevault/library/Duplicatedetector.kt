@@ -116,14 +116,13 @@ fun findDuplicateGroups(context: Context, videos: List<VideoWithMetadata>): List
 
 /**
  * Copies of one film in different qualities (a 4K HDR file and a 1080p file) never match by
- * size, but they are the same film: same TMDB id. Movies only; TV episodes are never folded.
+ * size, but they are the same film. Movies only; TV episodes are never folded. The rules are in
+ * [groupFilmVersions]; running times come from the media database when a file has been read.
  */
-internal fun sameFilmGroups(videos: List<VideoWithMetadata>): List<List<VideoWithMetadata>> =
-    videos.filter { it.type.equals("movie", ignoreCase = true) && it.tmdbId != null }
-        .distinctBy { it.video.path }
-        .groupBy { it.tmdbId }
-        .values
-        .filter { it.size > 1 }
+internal fun sameFilmGroups(
+    videos: List<VideoWithMetadata>,
+    runtimeMs: (String) -> Long? = com.sole.cinevault.mediainfo.MediaInfoStore::runtimeMs,
+): List<List<VideoWithMetadata>> = groupFilmVersions(videos, runtimeMs)
 
 /** Same key = same film: its TMDB id when matched, otherwise its tidied title. */
 internal fun filmIdentityKey(tmdbId: Int?, title: String): String =

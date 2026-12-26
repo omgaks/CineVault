@@ -149,6 +149,7 @@ suspend fun clearAutomaticMetadataCache(
 ): List<VideoWithMetadata> = withContext(Dispatchers.IO) {
     val database = CachedVideoMetadataDatabase.getInstance(context)
     database.cachedVideoMetadataDao().clearAll()
+    database.animationMetadataDao().clearAll()
     database.artworkPreferenceDao().resetAutomaticAttemptTimestamps()
 
     val reset = videos.map { item ->

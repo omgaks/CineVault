@@ -22,11 +22,18 @@
    same exclusions kept in sync.
 -->
 <full-backup-content>
+    <exclude domain="file" path="captures/" />
+    <exclude domain="file" path="whisper-tiny-int8/" />
+    <exclude domain="file" path="whisper-base-int8/" />
+    <exclude domain="file" path="whisper-small-int8/" />
+    <exclude domain="file" path="voice_kws_v1/" />
     <exclude domain="sharedpref" path="cinevault_secret.xml"/>
     <exclude domain="sharedpref" path="cinevault_secret_secure.xml"/>
     <exclude domain="sharedpref" path="cinevault_restricted_folders.xml"/>
+    <exclude domain="sharedpref" path="cinevault_picture_visual.xml"/>
     <exclude domain="sharedpref" path="cinevault_smb_shares.xml"/>
     <exclude domain="sharedpref" path="cinevault_smb_shares_secure.xml"/>
     <exclude domain="sharedpref" path="cinevault_network_credentials_secure.xml"/>
+    <exclude domain="sharedpref" path="cinevault_trakt.xml"/>
     <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml"/>
 </full-backup-content>

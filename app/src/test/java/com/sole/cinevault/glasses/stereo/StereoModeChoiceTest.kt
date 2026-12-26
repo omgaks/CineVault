@@ -53,4 +53,15 @@ class StereoModeChoiceTest {
         assert(StereoNoticeResolver.resolve(tab, convertedTopBottom = true, hardware3d = true)!!.detail.contains("Converted"))
         assertNull(StereoNoticeResolver.resolve(flat))
     }
+
+    @org.junit.Test
+    fun aBlockedFilmKeepsItsInstructionsButNeverCoversTheControls() {
+        val blocked = StereoNotice("Can't show", "HDR", steps = listOf("Switch to 2D", "Press Play"))
+        val info = StereoNotice("3D", "Side-by-side")
+        assert(stereoNoticeVisible(blocked, fresh = true, controlsVisible = true))
+        assert(stereoNoticeVisible(blocked, fresh = false, controlsVisible = false))
+        assert(!stereoNoticeVisible(blocked, fresh = false, controlsVisible = true))
+        assert(!stereoNoticeVisible(info, fresh = false, controlsVisible = false))
+        assert(!stereoNoticeVisible(null, fresh = true, controlsVisible = false))
+    }
 }

@@ -73,6 +73,20 @@ class PlaybackErrorFormattingTest {
     }
 
     @Test
+    fun networkHttpFailuresExplainSafeRecovery() {
+        fun message(status: String) = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+            errorCodeName = "ERROR_CODE_IO_BAD_HTTP_STATUS",
+            httpStatusDetail = status,
+        )
+        assertTrue(message("403 Forbidden").contains("reconnect"))
+        assertTrue(message("404 Not Found").contains("Refresh"))
+        assertTrue(message("503 Unavailable").contains("retry"))
+        assertFalse(message("403 private-token").contains("private-token"))
+        assertTrue(message("403 Forbidden").contains("HTTP 403"))
+    }
+
+    @Test
     fun ordinaryThrowableHasNoHttpStatusDetail() {
         val nested = IllegalArgumentException(
             "outer",
@@ -80,5 +94,25 @@ class PlaybackErrorFormattingTest {
         )
 
         assertEquals(null, findHttpStatusDetail(nested))
+    }
+
+    @Test
+    fun protectedVideoSaysWhyInsteadOfAGenericError() {
+        val message = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED,
+            errorCodeName = "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED",
+            originalMessage = "raw",
+        )
+        assertTrue(message.contains("copy-protected"))
+        assertFalse(message.contains("raw"))
+    }
+
+    @Test
+    fun pictureProcessingFailureOffersAWayForward() {
+        val message = friendlyPlaybackErrorForCode(
+            errorCode = PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+            errorCodeName = "ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED",
+        )
+        assertTrue(message.contains("Turn Picture off"))
     }
 }

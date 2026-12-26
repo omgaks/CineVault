@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-5: lifecycle decisions for the unified Glasses Display Mode.
+ * Lifecycle decisions for the unified Glasses Display Mode.
  *
  * This layer decides WHEN the host/external render ownership must change.
  * It deliberately performs no Android Presentation work itself, which keeps

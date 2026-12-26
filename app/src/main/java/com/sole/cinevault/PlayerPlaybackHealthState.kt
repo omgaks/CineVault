@@ -16,6 +16,8 @@ internal class PlayerPlaybackHealthState {
     var isBuffering by mutableStateOf(false)
     var showBufferingSpinner by mutableStateOf(false)
     var stuckBufferingHint by mutableStateOf(false)
+    /** B11-02: the automatic retry didn't help; the player is paused with Retry / Back shown. */
+    var stallRecoveryOffered by mutableStateOf(false)
     var playerErrorMessage by mutableStateOf<String?>(null)
     var errorRetryCount by mutableIntStateOf(0)
 

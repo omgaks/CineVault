@@ -29,6 +29,13 @@ internal object GlassesDisplay3d {
     /** The glasses' screen currently looks like two eye views side by side. */
     var wideDetected by mutableStateOf(false)
 
+    /**
+     * The glasses were in their own 3D mode when they went away during playback. RayNeo firmware
+     * can come back in 2D (1920x1080) after an unplug; the app only notices and asks, it never
+     * sends a mode command. Cleared once 3D is seen again or playback ends.
+     */
+    var wanted3dOnReconnect by mutableStateOf(false)
+
     /** What the app actually uses: the manual switch, or the glasses' own 3D mode detected. */
     val active: Boolean get() = enabled || (autoDetect && wideDetected)
 
@@ -67,10 +74,20 @@ internal fun looksLikeDualEyeDisplay(widthPx: Int, heightPx: Int): Boolean =
 internal fun resolveDualEyeDisplay(widthPx: Int, heightPx: Int, previous: Boolean): Boolean =
     if (widthPx <= 0 || heightPx <= 0) previous else looksLikeDualEyeDisplay(widthPx, heightPx)
 
-/** The app is drawn once per eye except while a 3D film owns the full frame. */
-internal fun shouldSplitForEyes(display3dOn: Boolean, fullFrame3dFilm: Boolean): Boolean =
-    display3dOn && !fullFrame3dFilm
-
 /** A 2D film in the glasses' 3D mode reaches one eye only; worth a note on how to go back. */
 internal fun shouldShowReturnTo2dNote(display3dActive: Boolean, filmShown: Boolean, fullFrame3dFilm: Boolean): Boolean =
     display3dActive && filmShown && !fullFrame3dFilm
+
+/** Active output timing can be wide before the Presentation has been remeasured.
+ * Neither signal proves a manufacturer's internal optical state. */
+internal fun outputLooksStereo(modeWidth: Int, modeHeight: Int, windowWidth: Int, windowHeight: Int,
+                               previous: Boolean): Boolean {
+    if (looksLikeDualEyeDisplay(modeWidth, modeHeight)) return true
+    if (windowWidth > 0 && windowHeight > 0) return looksLikeDualEyeDisplay(windowWidth, windowHeight)
+    return resolveDualEyeDisplay(modeWidth, modeHeight, previous)
+}
+
+/** Desired 3D (before the unplug) versus the confirmed state now. */
+internal fun shouldPromptReturnTo3d(wanted: Boolean, dualNow: Boolean, filmShown: Boolean,
+                                    filmIncompatibleIn3d: Boolean = false): Boolean =
+    wanted && !dualNow && filmShown && !filmIncompatibleIn3d

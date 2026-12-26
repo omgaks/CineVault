@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Rational
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
@@ -118,7 +119,22 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onShowSeekPreviewChanged: (Boolean) -> Unit,
     onPreviewPositionChanged: (Long) -> Unit,
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
+    onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
+    onDlnaSeek: ((Long) -> Unit)? = null,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
+    val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
+    val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
+    val recoveryStatus = castOwner?.recoveryStatus?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE
+    val stereoDock = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        com.sole.cinevault.glasses.display.ExternalPlayerHudState.perEyeHud
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -126,7 +142,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             driftDialogVisible ||
             appearanceStudioVisible ||
             dialogueSyncArmed ||
-            showSubtitleDock ||
+            (showSubtitleDock && !stereoDock && com.sole.cinevault.glasses.PlayerOutput.external == null) ||
             showSubtitleBloom ||
             showDualSubsWindow ||
             showSubtitleBehaviourWindow ||
@@ -155,13 +171,18 @@ internal fun BoxScope.PlayerMainControlsChrome(
         com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
             com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
             com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-            com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.perEyeHud
 
     PlayerControlsVisibilityShell(
         visible = mainControlsVisible,
         duplicateEyes = nativeStereoControls,
     ) {
         PlayerTopControlCluster(
+            ownerPhase = ownerPhase,
+            receiverStatus = receiverStatus,
+            recoveryStatus = recoveryStatus,
+            dlnaPhase = dlnaPhase,
+            dlnaStatus = dlnaStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
@@ -186,6 +207,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 val wasOpen = showSleepMenu
                 playerMenuCloseCoordinator.closeAll()
                 onShowSleepMenuChanged(!wasOpen)
+                onShowControlsChanged(true)
+            },
+            onPictureClick = {
+                val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                val wasOpen = picture?.panelOpen == true
+                playerMenuCloseCoordinator.closeAll()
+                if (!wasOpen) picture?.togglePanel()
                 onShowControlsChanged(true)
             },
             onConnectClick = {
@@ -322,6 +350,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
             onShowSeekPreviewChanged = onShowSeekPreviewChanged,
             onPreviewPositionChanged = onPreviewPositionChanged,
             onPreviewBitmapChanged = onPreviewBitmapChanged,
+            castOwner = castOwner,
+            castActive = castActive,
+            onDlnaPlayPause = onDlnaPlayPause,
+            onDlnaSeek = onDlnaSeek,
+            onCastNext = onCastNext,
+            hasCastPrevious = hasCastPrevious,
+            onCastPrevious = onCastPrevious,
         )
     }
 }

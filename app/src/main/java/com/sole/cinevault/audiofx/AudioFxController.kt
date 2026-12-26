@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import com.sole.cinevault.receiverTransport
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
@@ -142,7 +143,8 @@ internal class AudioFxController(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
-    private var presetReverb: PresetReverb? = null
+    /** B13-10: read when shown. The reverb works inside the player, see [RoomReverb]. */
+    val reverbState: ReverbState get() = RoomReverb.state()
     private var loudnessEnhancer: LoudnessEnhancer? = null
     // API 28+ only — a real multi-band-EQ -> multi-band-compressor ->
     // limiter mastering chain, built into Android since Oreo. Null below
@@ -160,13 +162,14 @@ internal class AudioFxController(private val context: Context) {
     private var tap: ((ByteArray, ByteArray, Int) -> Unit)? = null
 
     internal fun pathStatus(): String {
+        if (bypassed) return "Audio Studio turned off after output failure. Settings retained."
         val effects = listOfNotNull<android.media.audiofx.AudioEffect>(
-            equalizer, bassBoost, virtualizer, presetReverb, loudnessEnhancer,
+            equalizer, bassBoost, virtualizer, loudnessEnhancer,
         ).toMutableList()
         if (Build.VERSION.SDK_INT >= 28) dynamicsProcessing?.let(effects::add)
         val count = effects.count {
             try { it.hasControl() && it.enabled } catch (_: IllegalStateException) { false }
-        }
+        } + if (reverbState == ReverbState.APPLIED) 1 else 0
         return audioPath(enabled, attachedSessionId, count,
             lastPcmMs > 0 && android.os.SystemClock.elapsedRealtime() - lastPcmMs < 1500)
     }
@@ -337,6 +340,7 @@ internal class AudioFxController(private val context: Context) {
 
     private fun applyOutputProfile(profile: AudioOutputProfile?) {
         currentOutputProfile = profile
+        if (guard.blocked) return
         val presetName = profile?.let { profileAssignments[it] } ?: return
         applyPreset(presetName)
     }
@@ -352,7 +356,23 @@ internal class AudioFxController(private val context: Context) {
     // player for its audioSessionId, so storing the reference here (set
     // in attachToPlayer, cleared in detachFromPlayer) is the natural place
     // for the other half of that same relationship, not a new one.
+    private val guard = EffectGuard()
+    var bypassed by mutableStateOf(false)
+        private set
+
+    internal fun bypass(reason: String) {
+        guard.reject()
+        bypassed = true
+        enabled = false
+        StudioDownmix.requested = false
+        putBool(KEY_ENABLED, false)
+        com.sole.cinevault.glasses.GlassesTrace.event("Audio FX rollback reason=$reason session=$attachedSessionId")
+        // Preserve attenuation, title settings and the selected output. Never reset volume on failure.
+        release()
+    }
+
     private var currentPlayer: ExoPlayer? = null
+    private val loudnessGate = LoudnessAnalysisGate()
     var loudnessNormalizationEnabled by mutableStateOf(false)
         private set
     var isAnalyzingLoudness by mutableStateOf(false)
@@ -367,12 +387,55 @@ internal class AudioFxController(private val context: Context) {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             if (currentPlayer?.audioSessionId == audioSessionId) attach(audioSessionId)
         }
+
+        // A file opened with Audio Studio already on can reach the audio output before this
+        // controller has bound to it. Catch that once per file when playback is ready.
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) reopenForStereoIfNeeded("ready")
+        }
+    }
+
+    /** Channels Android's effects will see: stereo once the downmix is active. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun effectChannelCount(): Int =
+        if (StudioDownmix.configuredActive || (StudioDownmix.requested &&
+                stereoDownmixMatrix(StudioDownmix.lastInputChannels) != null)) 2
+        else (currentPlayer?.audioFormat?.channelCount ?: 2).coerceIn(1, 8)
+
+    private var stereoReopenedPath: String? = null
+
+    /**
+     * Reopens the audio output once (same position, same play/pause intent) so a multichannel
+     * track is folded to stereo before Android's effects run on it. Never while a receiver owns
+     * playback, and never twice for the same file, so it cannot loop.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun reopenForStereoIfNeeded(reason: String) {
+        val player = currentPlayer ?: return
+        val path = boundPath ?: return
+        if (!enabled || stereoReopenedPath == path) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        if (player.receiverTransport()?.remote == true) return
+        if (!needsDownmixReopen(StudioDownmix.requested, StudioDownmix.lastInputChannels,
+                StudioDownmix.configuredActive)) return
+        stereoReopenedPath = path
+        com.sole.cinevault.glasses.GlassesTrace.event(
+            "Audio FX stereo reopen reason=$reason channels=${StudioDownmix.lastInputChannels}")
+        val position = player.currentPosition.coerceAtLeast(0L)
+        try {
+            player.stop()
+            player.prepare()
+            if (player.isCurrentMediaItemSeekable) player.seekTo(position)
+        } catch (failure: RuntimeException) {
+            bypass("stereo_reopen_${failure.javaClass.simpleName}")
+        }
     }
 
     fun attachToPlayer(player: ExoPlayer) {
         if (currentPlayer !== player) {
             currentPlayer?.let { detachFromPlayer(it) }
             currentPlayer = player
+            stereoReopenedPath = null
             player.addListener(playerListener)
         }
         attach(player.audioSessionId)
@@ -387,7 +450,10 @@ internal class AudioFxController(private val context: Context) {
         // explain.
         if (currentPlayer === player) {
             player.volume = 1f
+            RoomReverb.wanted = null
             currentPlayer = null
+            loudnessGate.invalidate()
+            isAnalyzingLoudness = false
             release()
         }
     }
@@ -443,43 +509,53 @@ internal class AudioFxController(private val context: Context) {
     }
 
     suspend fun analyzeAndNormalizeLoudness(videoPath: String, videoDurationMs: Long) {
-        if (isAnalyzingLoudness) return
+        val owner = currentPlayer
+        val ticket = loudnessGate.begin(videoPath, owner) ?: return
         isAnalyzingLoudness = true
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var outcome = "cancelled"
         try {
             val windowDurationMs = 60_000L
             val startMs = if (videoDurationMs > 240_000L) 180_000L
                 else (videoDurationMs / 2 - windowDurationMs / 2).coerceAtLeast(0L)
             val safeDuration = windowDurationMs.coerceAtMost((videoDurationMs - startMs).coerceAtLeast(1000L))
-
-            val extracted = AutoSyncAudioExtractor.extractWindow(
-                context = context,
-                filePath = videoPath,
-                trackLanguage = null,
-                startMs = startMs,
-                durationMs = safeDuration,
-                targetSampleRate = LoudnessAnalyzer.analysisSampleRate()
-            ) ?: run {
-                isAnalyzingLoudness = false
-                return
-            }
-
-            val result = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                LoudnessAnalyzer.analyze(extracted.samples, channelCount = 1)
-            }
-
-            if (result != null && result.integratedLufs.isFinite()) {
-                lastMeasuredLufs = result.integratedLufs
-                lastAppliedGainDb = result.gainDb
-                if (boundPath == videoPath && titleKey != null) {
-                    titlePrefs.edit()
-                        .putString(fieldKey(KEY_LUFS_MEASURED), result.integratedLufs.toString())
-                        .putString(fieldKey(KEY_LUFS_GAIN), result.gainDb.toString())
-                        .apply()
-                }
-                applyLoudnessGain(result.gainDb)
-            }
+            // B12-07: the extractor opens, seeks and decodes off the main thread; gain is only
+            // applied if this is still the request for the same file and the same player.
+            val result = runLoudnessAnalysis(
+                io = kotlinx.coroutines.Dispatchers.IO,
+                compute = kotlinx.coroutines.Dispatchers.Default,
+                extract = {
+                    AutoSyncAudioExtractor.extractWindow(
+                        context = context,
+                        filePath = videoPath,
+                        trackLanguage = null,
+                        startMs = startMs,
+                        durationMs = safeDuration,
+                        targetSampleRate = LoudnessAnalyzer.analysisSampleRate()
+                    )
+                },
+                measure = { extracted ->
+                    LoudnessAnalyzer.analyze(extracted.samples, channelCount = 1)
+                        ?.takeIf { it.integratedLufs.isFinite() }
+                },
+                stillCurrent = { enabled && loudnessGate.isCurrent(ticket, boundPath, currentPlayer) },
+                apply = { measured ->
+                    lastMeasuredLufs = measured.integratedLufs
+                    lastAppliedGainDb = measured.gainDb
+                    if (boundPath == videoPath && titleKey != null) {
+                        titlePrefs.edit()
+                            .putString(fieldKey(KEY_LUFS_MEASURED), measured.integratedLufs.toString())
+                            .putString(fieldKey(KEY_LUFS_GAIN), measured.gainDb.toString())
+                            .apply()
+                    }
+                    applyLoudnessGain(measured.gainDb)
+                },
+            )
+            outcome = result.name.lowercase()
         } finally {
-            isAnalyzingLoudness = false
+            if (loudnessGate.finish(ticket)) isAnalyzingLoudness = false
+            com.sole.cinevault.glasses.GlassesTrace.event(
+                "loudness analysis outcome=$outcome durationMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         }
     }
 
@@ -504,11 +580,16 @@ internal class AudioFxController(private val context: Context) {
     }
 
     private fun attach(audioSessionId: Int) {
+        if (!guard.canAttach(enabled, audioSessionId)) return release()
         when (sessionAction(attachedSessionId, audioSessionId)) {
             SessionAction.KEEP -> return
             SessionAction.RELEASE -> return release()
             SessionAction.BIND -> release()
         }
+        guard.initialize({ configureSession(audioSessionId) }, ::bypass)
+    }
+
+    private fun configureSession(audioSessionId: Int) {
         attachedSessionId = audioSessionId
 
         // Captured into a local BEFORE any .apply{} below: every one of
@@ -526,7 +607,8 @@ internal class AudioFxController(private val context: Context) {
         // Priority 0 — this app doesn't need to outrank another app's
         // effects on the same session, which normally only happens with
         // system-level audio effect apps anyway.
-        equalizer = runCatching { Equalizer(0, audioSessionId) }.getOrNull()?.apply {
+        equalizer = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
+        equalizer?.apply {
             bandCount = numberOfBands
             val range = bandLevelRange
             bandLevelRangeDb = (range[0] / 100)..(range[1] / 100)
@@ -537,37 +619,40 @@ internal class AudioFxController(private val context: Context) {
             // silently drop bands; pad/truncate to what's real here.
             val reconciled = (0 until numberOfBands).map { i -> bandLevelsDb.getOrElse(i) { 0 } }
             bandLevelsDb = reconciled
-            setEnabled(shouldEnable)
+            check(setEnabled(shouldEnable) == 0)
             reconciled.forEachIndexed { index, db ->
                 runCatching { setBandLevel(index.toShort(), (db * 100).toShort()) }
             }
         }
 
-        bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()?.apply {
-            setEnabled(shouldEnable)
+        bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
+        bassBoost?.apply {
+            check(setEnabled(shouldEnable) == 0)
             runCatching { setStrength(bassBoostStrength.toShort()) }
         }
 
-        virtualizer = runCatching { Virtualizer(0, audioSessionId) }.getOrNull()?.apply {
-            setEnabled(shouldEnable)
+        virtualizer = runCatching { Virtualizer(0, audioSessionId) }.getOrNull()
+        virtualizer?.apply {
+            check(setEnabled(shouldEnable) == 0)
             runCatching { setStrength(virtualizerStrength.toShort()) }
         }
 
-        presetReverb = runCatching { PresetReverb(0, audioSessionId) }.getOrNull()?.apply {
-            setEnabled(shouldEnable)
-            runCatching { preset = reverbPreset }
-        }
+        applyReverb()
 
-        loudnessEnhancer = runCatching { LoudnessEnhancer(audioSessionId) }.getOrNull()?.apply {
-            setEnabled(shouldEnable)
+        loudnessEnhancer = runCatching { LoudnessEnhancer(audioSessionId) }.getOrNull()
+        loudnessEnhancer?.apply {
+            check(setEnabled(shouldEnable) == 0)
             runCatching { setTargetGain(loudnessGainMillibels) }
         }
 
         if (dynamicsProcessingAvailable) {
+            // Configure every channel the track really carries. A 1-channel config on a
+            // stereo or 5.1 session left the other channels unprocessed or rejected.
+            val channels = effectChannelCount()
             val dp = runCatching {
                 val config = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    1,
+                    channels,
                     false, 0,
                     true, 6,
                     false, 0,
@@ -575,12 +660,13 @@ internal class AudioFxController(private val context: Context) {
                 ).build()
                 DynamicsProcessing(0, audioSessionId, config)
             }.getOrNull()
+            dynamicsProcessing = dp
             if (dp != null) {
-                dp.setEnabled(shouldEnable)
+                dynamicsChannels = channels
+                check(dp.setEnabled(shouldEnable) == 0)
                 applyCompressorAmount(dp, compressorAmount)
                 applyLimiterEnabled(dp, limiterEnabled)
             }
-            dynamicsProcessing = dp
         }
 
         // Spectrum + scene detection read the player's own decoded audio (PcmTap),
@@ -605,23 +691,32 @@ internal class AudioFxController(private val context: Context) {
         // 1:1 (no compression) up to 4:1 at amount=100 — gentle-to-
         // noticeable, not a brick-wall setting.
         val ratio = 1f + 3f * fraction
-        for (band in 0..5) {
-            runCatching {
-                val mbcBand = dp.getMbcBandByChannelIndex(0, band) ?: return@runCatching
-                mbcBand.threshold = thresholdDb
-                mbcBand.ratio = ratio
-                dp.setMbcBandByChannelIndex(0, band, mbcBand)
+        // Every channel, or the right channel stays uncompressed and the image leans left.
+        for (channel in 0 until dynamicsChannels) {
+            for (band in 0..5) {
+                runCatching {
+                    val mbcBand = dp.getMbcBandByChannelIndex(channel, band) ?: return@runCatching
+                    mbcBand.threshold = thresholdDb
+                    mbcBand.ratio = ratio
+                    dp.setMbcBandByChannelIndex(channel, band, mbcBand)
+                }
             }
         }
     }
 
     private fun applyLimiterEnabled(dp: DynamicsProcessing, isOn: Boolean) {
-        runCatching {
-            val limiter = dp.getLimiterByChannelIndex(0) ?: return@runCatching
-            limiter.isEnabled = isOn
-            dp.setLimiterByChannelIndex(0, limiter)
+        for (channel in 0 until dynamicsChannels) {
+            runCatching {
+                val limiter = dp.getLimiterByChannelIndex(channel) ?: return@runCatching
+                limiter.isEnabled = isOn
+                dp.setLimiterByChannelIndex(channel, limiter)
+            }
         }
     }
+
+    /** Channels the live DynamicsProcessing was built for (recorded, not queried: API 28). */
+    private var dynamicsChannels = 1
+
 
     fun updateAdaptiveAudioEnabled(value: Boolean) {
         adaptiveAudioEnabled = value
@@ -728,25 +823,43 @@ internal class AudioFxController(private val context: Context) {
 
     fun release() {
         attachedSessionId = 0
-        equalizer?.release(); equalizer = null
-        bassBoost?.release(); bassBoost = null
-        virtualizer?.release(); virtualizer = null
-        presetReverb?.release(); presetReverb = null
-        loudnessEnhancer?.release(); loudnessEnhancer = null
-        dynamicsProcessing?.release(); dynamicsProcessing = null
         setTapListening(false)
+        fun dispose(effect: android.media.audiofx.AudioEffect?) {
+            try { effect?.release() } catch (failure: RuntimeException) {
+                com.sole.cinevault.glasses.GlassesTrace.event("FX release failed type=${failure.javaClass.simpleName}")
+            }
+        }
+        dispose(equalizer); equalizer = null
+        dispose(bassBoost); bassBoost = null
+        dispose(virtualizer); virtualizer = null
+        RoomReverb.wanted = null
+        dispose(loudnessEnhancer); loudnessEnhancer = null
+        if (Build.VERSION.SDK_INT >= 28) { dispose(dynamicsProcessing); dynamicsProcessing = null }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun updateEnabled(value: Boolean) {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio enabled=$value")
+        updateEnabled(value, fromUser = true)
+    }
+
+    /**
+     * [fromUser] is false when a file's saved state is restored: that file's audio output is
+     * still being created, so it already starts with the right layout and needs no reopen.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun updateEnabled(value: Boolean, fromUser: Boolean) {
+        if (value) {
+            guard.reset()
+            bypassed = false
+        }
         enabled = value
-        equalizer?.let { runCatching { it.enabled = value } }
-        bassBoost?.let { runCatching { it.enabled = value } }
-        virtualizer?.let { runCatching { it.enabled = value } }
-        presetReverb?.let { runCatching { it.enabled = value } }
-        loudnessEnhancer?.let { runCatching { it.enabled = value } }
-        dynamicsProcessing?.let { dp -> runCatching { dp.enabled = value } }
-        setTapListening(value)
         putBool(KEY_ENABLED, value)
+        // Stereo stays in place after turning off until the file reopens: reopening the
+        // output just to restore surround would interrupt the film a second time.
+        StudioDownmix.requested = value
+        if (value) currentPlayer?.let { attach(it.audioSessionId) } else release()
+        if (value && fromUser) reopenForStereoIfNeeded("enabled")
         if (!value) {
             // Master off means master off: undo the automatic loudness change too.
             currentPlayer?.volume = 1f
@@ -782,8 +895,13 @@ internal class AudioFxController(private val context: Context) {
 
     fun updateReverbPreset(preset: Short) {
         reverbPreset = preset
-        runCatching { presetReverb?.preset = preset }
         putInt(KEY_REVERB_PRESET, preset.toInt())
+        if (attachedSessionId != 0) applyReverb()
+    }
+
+    private fun applyReverb() {
+        RoomReverb.wanted = if (enabled) RoomShapes.byPreset[reverbPreset] else null
+        if (RoomReverb.wanted != null) com.sole.cinevault.glasses.GlassesTrace.event("reverb state=$reverbState room=$reverbPreset engine=cinevault")
     }
 
     fun setLoudnessGain(millibels: Int) {
@@ -812,6 +930,7 @@ internal class AudioFxController(private val context: Context) {
     }
 
     fun resetAll() {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio reset all")
         updateAdaptiveAudioEnabled(false)
         updateLoudnessNormalizationEnabled(false)
         updateEnabled(false)
@@ -868,6 +987,29 @@ internal class AudioFxController(private val context: Context) {
         updateLimiterEnabled(preset.limiterEnabled)
     }
 
+    /** The experience whose every value is set right now, or null after any change by hand. */
+    val currentExperience: SoundExperience?
+        get() = if (!enabled) null else SOUND_EXPERIENCES.firstOrNull {
+            bandLevelsDb == experienceBands(it) && bassBoostStrength == it.bass && virtualizerStrength == it.width &&
+                reverbPreset == it.room && compressorAmount == it.compressor && limiterEnabled == it.limiter && loudnessGainMillibels == 0
+        }
+
+    private fun experienceBands(e: SoundExperience) =
+        e.bands(bandCenterFreqHz).map { it.coerceIn(bandLevelRangeDb.first, bandLevelRangeDb.last) }
+
+    fun applyExperience(e: SoundExperience) {
+        com.sole.cinevault.glasses.GlassesTrace.event("audio experience=${SOUND_EXPERIENCES.indexOf(e)}")
+        // First, because the equalizer's bands are only known once the effects are attached.
+        updateEnabled(true)
+        experienceBands(e).forEachIndexed { index, db -> setBandLevel(index, db) }
+        updateBassBoostStrength(e.bass)
+        updateVirtualizerStrength(e.width)
+        updateReverbPreset(e.room)
+        setLoudnessGain(0)
+        updateCompressorAmount(e.compressor)
+        updateLimiterEnabled(e.limiter)
+    }
+
     fun deletePreset(name: String) {
         val updated = presets.filterNot { it.name == name }
         presets = updated
@@ -915,11 +1057,16 @@ internal class AudioFxController(private val context: Context) {
      */
     fun bindVideo(path: String) {
         if (path == boundPath) return
+        guard.reset()
+        bypassed = false
         boundPath = path
+        stereoReopenedPath = null
         titleKey = soundTitleKey(path)
         lastMeasuredLufs = null
         lastAppliedGainDb = null
         lastAnalyzedVideoPath = null
+        loudnessGate.invalidate()
+        isAnalyzingLoudness = false
         currentPlayer?.volume = 1f
 
         enabled = readBool(KEY_ENABLED)
@@ -938,7 +1085,7 @@ internal class AudioFxController(private val context: Context) {
 
     /** Writes the current values into the live effects (used when the file changes). */
     private fun pushStateToEffects() {
-        updateEnabled(enabled)
+        updateEnabled(enabled, fromUser = false)
         equalizer?.let { eq ->
             bandLevelsDb.forEachIndexed { index, db ->
                 runCatching { eq.setBandLevel(index.toShort(), (db * 100).toShort()) }
@@ -946,7 +1093,7 @@ internal class AudioFxController(private val context: Context) {
         }
         runCatching { bassBoost?.setStrength(bassBoostStrength.toShort()) }
         runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
-        runCatching { presetReverb?.preset = reverbPreset }
+        if (attachedSessionId != 0) applyReverb()
         runCatching { loudnessEnhancer?.setTargetGain(loudnessGainMillibels) }
         restoreManualBaseline()
     }

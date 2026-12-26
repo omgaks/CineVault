@@ -66,11 +66,16 @@ fun Modifier.videoPlaybackGestures(
             onTap = { onTap() },
             // Double-tap the middle to play / pause; the sides still skip back / forward.
             onDoubleTap = { offset ->
-                val w = size.width
-                when {
-                    offset.x < w * 0.35f -> onSeekBack()
-                    offset.x > w * 0.65f -> onSeekForward()
-                    else -> onTogglePlayPause()
+                // B13-05: from the tablet pad, the side the finger tapped, not where the pointer rests.
+                val pointer = offset.x / size.width.coerceAtLeast(1)
+                val finger = com.sole.cinevault.glasses.PadTapSide.consume()
+                val zone = com.sole.cinevault.glasses.tapZone(finger ?: pointer)
+                if (finger != null) com.sole.cinevault.glasses.GlassesTrace.event(
+                    "pad double tap finger=$zone pointer=${com.sole.cinevault.glasses.tapZone(pointer)}")
+                when (zone) {
+                    com.sole.cinevault.glasses.TapZone.LEFT -> onSeekBack()
+                    com.sole.cinevault.glasses.TapZone.RIGHT -> onSeekForward()
+                    com.sole.cinevault.glasses.TapZone.MIDDLE -> onTogglePlayPause()
                 }
             },
             // Long-press the middle to switch fit / fill (the old double-tap-middle action).

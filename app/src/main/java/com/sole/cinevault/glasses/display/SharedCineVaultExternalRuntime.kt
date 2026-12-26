@@ -11,14 +11,15 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.sole.cinevault.glasses.ExternalDisplayInfo
 
 /**
- * D7-3 — live owner for the shared external CineVault renderer.
+ * Live owner for the shared external CineVault renderer.
  *
  * This activates the existing unified renderer/lifecycle stack. It creates no
  * second player, subtitle tree, FFmpeg path, studio, navigation stack, or
  * glasses-specific feature UI.
  */
 @Composable
-fun rememberSharedCineVaultExternalRuntime(
+internal fun rememberSharedCineVaultExternalRuntime(
+    session: com.sole.cinevault.glasses.AppGlassesSession,
     activity: Activity?,
     externalDisplay: ExternalDisplayInfo,
     enabled: Boolean,
@@ -30,28 +31,33 @@ fun rememberSharedCineVaultExternalRuntime(
         )
     }
 
-    val renderer = remember(activity) {
-        CineVaultExternalComposeRenderer(activity)
+    val renderer = remember(activity, session) {
+        CineVaultExternalComposeRenderer(activity, session)
     }
     val runtime = remember(renderer) {
         UnifiedGlassesDisplayRuntime(renderer)
     }
 
-    // When CineVault leaves the screen (minimised, another app opened) the glasses go back to
-    // showing the tablet; they come back by themselves when the app returns.
+    // RayNeo-style session: a glasses window that is already showing stays while CineVault is
+    // only in the background (minimised, a system folder picker, screen lock), so the paused
+    // film and the glasses copy's screen, navigation and pending picker results survive. A new
+    // window still opens only in the foreground; finishing the app releases it.
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val appInForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val showing = externalDisplay.displayId?.let(renderer::isAttachedTo) == true
+    val kept = keepsGlassesSession(appInForeground, showing, activity.isFinishing)
 
     val modeState =
         externalDisplay.toGlassesDisplayModeState(
-            enabled = enabled && appInForeground,
+            enabled = enabled && kept,
         )
 
     // Window operations belong to committed compositions. A failed or lost
     // Presentation must never leave the host surface hidden.
     val lost = renderer.lostWindow
     val initialLossCount = remember(runtime, modeState) { lost }
-    androidx.compose.runtime.LaunchedEffect(runtime, modeState, lost) {
+    val resumed = lifecycleState == Lifecycle.State.RESUMED
+    androidx.compose.runtime.LaunchedEffect(runtime, modeState, lost, resumed) {
         if (modeState.active && lost != initialLossCount) {
             runtime.release()
             // At most one repair for an unsolicited dismissal on an unchanged display.
@@ -60,9 +66,16 @@ fun rememberSharedCineVaultExternalRuntime(
         }
         val change = runtime.apply(modeState)
         com.sole.cinevault.glasses.GlassesTrace.log(activity,
-            "route=${change.action} display=${modeState.externalDisplayId} connected=${modeState.externalDisplayConnected} foreground=$appInForeground enabled=$enabled lost=$lost")
+            "route=${change.action} display=${modeState.externalDisplayId} connected=${modeState.externalDisplayConnected} foreground=$appInForeground kept=$kept enabled=$enabled lost=$lost")
         val id = runtime.snapshot.externalDisplayId
-        if (id != null && !renderer.isAttachedTo(id)) runtime.release()
+        if (id != null && !renderer.isAttachedTo(id)) {
+            runtime.release()
+            if (resumed && modeState.active) {
+                kotlinx.coroutines.delay(350)
+                runtime.apply(modeState)
+                if (!renderer.isAttachedTo(id)) runtime.release()
+            }
+        }
     }
 
     DisposableEffect(runtime) {
@@ -73,6 +86,13 @@ fun rememberSharedCineVaultExternalRuntime(
 
     return confirmedExternalSession(modeState, renderer::isAttachedTo)
 }
+
+/**
+ * Whether the glasses window may exist right now. Only the foreground opens one; a window that
+ * is already showing is kept while CineVault is merely in the background. Finishing releases it.
+ */
+internal fun keepsGlassesSession(foreground: Boolean, showing: Boolean, finishing: Boolean): Boolean =
+    !finishing && (foreground || showing)
 
 internal fun confirmedExternalSession(
     requested: GlassesDisplayModeState,
