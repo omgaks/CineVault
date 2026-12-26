@@ -62,7 +62,8 @@ internal fun csvCell(value: String): String {
 
 /** New file in Downloads/CineVault/MediaInfo through MediaStore; hidden until complete, no permission. */
 @RequiresApi(29)
-internal fun saveMediaInfo(context: Context, format: MediaInfoFormat, entries: List<ExportEntry>, atMillis: Long): String {
+internal fun saveMediaInfo(context: Context, format: MediaInfoFormat, entries: List<ExportEntry>, atMillis: Long, allowed: () -> Boolean): String {
+    if (!allowed()) throw IOException("Visibility changed")
     val name = mediaInfoFileName(format, atMillis)
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -79,9 +80,10 @@ internal fun saveMediaInfo(context: Context, format: MediaInfoFormat, entries: L
             if (format == MediaInfoFormat.CSV) out.write("\uFEFF")
             out.write(renderMediaInfo(format, entries))
         } ?: throw IOException("Downloads unavailable")
+        if (!allowed()) throw IOException("Visibility changed")
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        done = resolver.update(uri, values, null, null) == 1
+        done = resolver.update(uri, values, null, null) == 1 && allowed()
         if (!done) throw IOException("Downloads unavailable")
         return name
     } finally {

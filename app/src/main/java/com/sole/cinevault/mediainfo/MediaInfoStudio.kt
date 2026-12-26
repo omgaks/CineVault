@@ -174,13 +174,18 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
 
     fun export(format: MediaInfoFormat) {
         if (exporting) return
-        val entries = chosen.ifEmpty { shown }.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
+        val access = InfoAccess()
+        val targets = chosen.ifEmpty { shown }
+        val paths = targets.map { it.video.path }
+        val entries = targets.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
         if (entries.isEmpty()) { message = "Nothing to export yet. Read your files first."; return }
         if (Build.VERSION.SDK_INT < 29) { message = "Saving to Downloads needs Android 10 or later."; return }
         exporting = true
         scope.launch {
             message = try {
-                val name = withContext(Dispatchers.IO) { saveMediaInfo(context, format, entries, System.currentTimeMillis()) }
+                val name = withContext(Dispatchers.IO) { saveMediaInfo(context, format, entries, System.currentTimeMillis()) {
+                    access.valid() && visibleForInfo(context, paths)
+                } }
                 "Saved $name (${entries.size} files) in Downloads/CineVault/MediaInfo"
             } catch (_: IOException) {
                 "Not saved: Downloads isn't available."
@@ -339,9 +344,11 @@ internal fun MediaInfoDialog(title: String, path: String, store: Boolean, onClos
     val context = LocalContext.current
     var record by remember(path) { mutableStateOf<MediaInfoRecord?>(null) }
     LaunchedEffect(path) {
+        val access = InfoAccess()
         val fresh = runInterruptible(Dispatchers.IO) { MediaInspector.inspect(context, path) }
+        if (store && !access.valid()) return@LaunchedEffect
         record = fresh
-        if (store) MediaInfoStore.put(context, path, fresh)
+        if (store) withContext(Dispatchers.IO) { MediaInfoStore.put(context, path, fresh, access) }
     }
     ProjectedDialog(onDismissRequest = onClose) {
         Column(

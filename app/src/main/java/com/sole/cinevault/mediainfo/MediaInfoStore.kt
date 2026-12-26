@@ -1,6 +1,9 @@
 package com.sole.cinevault.mediainfo
 
 import android.content.Context
+import com.sole.cinevault.library.secretVisibilityRevision
+import com.sole.cinevault.profiles.ProfileStore
+import com.sole.cinevault.profiles.ParentalPolicy
 import android.database.sqlite.SQLiteException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +30,27 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
+internal class InfoAccess {
+    private val revision = secretVisibilityRevision.get()
+    private val profile = ProfileStore.receiverProfileRevision
+    fun valid() = revision == secretVisibilityRevision.get() &&
+        profile == ProfileStore.receiverProfileRevision && !ParentalPolicy.isKids
+}
+
+internal fun visibleForInfo(context: Context, paths: Collection<String>): Boolean =
+    hiddenRecords(paths, loadSecretVideoPaths(context), loadSecretFolderPaths(context)).isEmpty()
+
+/** Room can suspend across a privacy change. Never publish before the second check. */
+internal suspend fun commitVisibleInfo(
+    allowed: () -> Boolean, write: suspend () -> Unit, purge: suspend () -> Unit, publish: () -> Unit,
+): Boolean {
+    if (!allowed()) return false
+    write()
+    if (!allowed()) { purge(); return false }
+    publish()
+    return true
+}
+
 /** B12-18: the records in memory, backed by [MediaInfoDatabase]. */
 internal object MediaInfoStore {
     val records = mutableStateMapOf<String, MediaInfoRecord>()
@@ -43,7 +67,18 @@ internal object MediaInfoStore {
     suspend fun ensureLoaded(context: Context) = loading.withLock {
         if (loaded) return@withLock
         try {
-            MediaInfoDatabase.getInstance(context).mediaInfoDao().getAll().forEach { row ->
+            val dao = MediaInfoDatabase.getInstance(context).mediaInfoDao()
+            val revision = secretVisibilityRevision.get()
+            val rows = dao.getAll()
+            val hidden = hiddenRecords(rows.map { it.videoPath }, loadSecretVideoPaths(context),
+                loadSecretFolderPaths(context)).toSet()
+            rows.forEach { row ->
+                if (revision != secretVisibilityRevision.get()) return@withLock
+                if (row.videoPath in hidden) {
+                    records.remove(row.videoPath)
+                    try { dao.delete(row.videoPath) } catch (_: SQLiteException) { /* retry on next open */ }
+                    return@forEach
+                }
                 val record = try { gson.fromJson(row.json, MediaInfoRecord::class.java) } catch (_: JsonSyntaxException) { null }
                 if (record != null && records[row.videoPath] == null) records[row.videoPath] = record
             }
@@ -54,31 +89,40 @@ internal object MediaInfoStore {
         }
     }
 
-    suspend fun put(context: Context, path: String, fresh: MediaInfoRecord) {
-        val record = keepBetter(records[path], fresh)
-        records[path] = record
-        if (record.video?.stereo == "sbs" || record.video?.stereo == "tb") stereoRevision++
-        try {
-            MediaInfoDatabase.getInstance(context).mediaInfoDao().upsert(MediaInfoEntity(path, gson.toJson(record)))
-        } catch (_: SQLiteException) {
+    suspend fun put(context: Context, path: String, fresh: MediaInfoRecord, access: InfoAccess): Boolean =
+        loading.withLock {
+            val record = keepBetter(records[path], fresh)
+            try {
+                val dao = MediaInfoDatabase.getInstance(context).mediaInfoDao()
+                commitVisibleInfo(
+                    allowed = { access.valid() && visibleForInfo(context, listOf(path)) },
+                    write = { dao.upsert(MediaInfoEntity(path, gson.toJson(record))) },
+                    purge = { records.remove(path); dao.delete(path) },
+                    publish = {
+                        val old = records.put(path, record)
+                        if (old?.video?.stereo != record.video?.stereo) stereoRevision++
+                    },
+                )
+            } catch (_: SQLiteException) { false }
         }
-    }
 
-    suspend fun forget(context: Context, path: String) {
+    suspend fun forget(context: Context, path: String) = loading.withLock {
         if (records.remove(path) != null) stereoRevision++
         MediaInfoDatabase.getInstance(context).mediaInfoDao().delete(path)
     }
 
-    /**
-     * Whatever is Secret leaves the media database, one file or a whole folder. The Secret lists
-     * call this themselves whenever they are saved, so no screen can forget to.
-     */
     fun forgetHidden(context: Context) {
         val app = context.applicationContext
         MediaInfoScanner.scope.launch {
-            ensureLoaded(app)
-            hiddenRecords(records.keys.toList(), loadSecretVideoPaths(app), loadSecretFolderPaths(app)).forEach { path ->
-                try { forget(app, path) } catch (_: SQLiteException) { }
+            loading.withLock {
+                val hidden = loadSecretVideoPaths(app)
+                val folders = loadSecretFolderPaths(app)
+                hiddenRecords(records.keys.toList(), hidden, folders).forEach { records.remove(it) }
+                stereoRevision++
+                try {
+                    val dao = MediaInfoDatabase.getInstance(app).mediaInfoDao()
+                    hiddenRecords(dao.getAll().map { it.videoPath }, hidden, folders).forEach { dao.delete(it) }
+                } catch (_: SQLiteException) { loaded = false } // reconcile from encrypted prefs on next load
             }
         }
     }
@@ -154,6 +198,7 @@ internal object MediaInfoScanner {
         val app = context.applicationContext
         running = true; paused = false
         jobs.clear()
+        val access = InfoAccess()
         job = scope.launch {
             try {
                 MediaInfoStore.ensureLoaded(app)
@@ -171,9 +216,10 @@ internal object MediaInfoScanner {
                     waiting = false
                     // Hidden while the scan was running: leave it alone.
                     if (hiddenRecords(listOf(path), loadSecretVideoPaths(app), loadSecretFolderPaths(app)).isNotEmpty()) { jobs.remove(path); continue }
+                    if (!access.valid()) break
                     jobs[path] = InfoJob.RUNNING
                     val record = runInterruptible { MediaInspector.inspect(app, path) }
-                    MediaInfoStore.put(app, path, record)
+                    if (!MediaInfoStore.put(app, path, record, access)) { jobs.remove(path); continue }
                     jobs[path] = jobResult(record.outcome)
                 }
             } finally {
