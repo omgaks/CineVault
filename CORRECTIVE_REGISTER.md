@@ -2,7 +2,9 @@
 
 PR 179 · baseline 2170c7a03e74839c5ab8a0aab905f026c5b54a2b, documentation only since audited bc3ab917. No signing, delivery or production changes.
 
-Local evidence: 20 focused host JUnit tests (pure source extracted for Android-bound files), Mesa glasses harness passed including mono and TB. No physical acceptance. CI and release decision pending. SHA references identify first implementation, see subsequent entries for follow-ups.
+Local evidence: 20 focused host JUnit tests (pure source extracted for Android-bound files), Mesa glasses harness passed including mono and TB. No physical acceptance. Review checkpoint **b3d81b2d56ef09cca9a4bf7c532172a77dd22504** immutable by SHA. [CI 51914627799](https://github.com/omgaks/CineVault/actions/runs/51914627799) 5/5 succeeded. Archived debug JVM HTML reported 2,113 tests, 0 failures, 0 skipped. JaCoCo covered lines 12,870 of 64,806, branches 9,832 of 42,664, instructions 98,977 of 636,835. Android tests compiled only. No approved signed package or delivery. Phase D revisions below are separate from this checkpoint.
+
+Open owner decisions: opt-in routing changes for an actual multichannel reference mode, permission for a future private test build and assignment of device testing. Existing permanent ID must remain com.sole.cinevault.test. No hardware, provider, migration or acoustic outcome follows from CI. SHA references identify first implementation, see subsequent entries for follow-ups.
 
 
 ## CV01 · P0 · Load floor
@@ -31,7 +33,7 @@ mediainfo/MediaInfoStore.kt:57–83,155–181, MediaInfoDatabase.kt:20–36
 
 Pause inspection just after visibility check, hide the file and let purge finish, then complete inspection. put writes to memory and Room without another authorization decision. Purge and inspection are independent IO operations. Failed deletes are swallowed. Persistence violates the exclusion contract even if UI filters later hide it.
 
-**Disposition** — c13167d6 · Both writers, purge and initial load serialized with revalidation, export guarded through publication. Room failure/restart injection pending.
+**Disposition** — c13167d6 · Both writers, purge and initial load serialized with revalidation, export guarded through publication. Room failure/restart injection pending. e98ef168 adds stale-selection denial and isolated Room reopen instrumentation (execution pending).
 
 **Remaining verification** — Latch the interleaving for file and folder, inject SQLite failure and restart. Require zero restricted rows in memory, DB, exports or shares after reconciliation.
 
@@ -71,7 +73,7 @@ audiofx/SoundExperiences.kt:37–49, audiofx/AudioFxController.kt:851–868,990�
 
 Studio Reference engages the master and can request stereo instead of preserving surround. Master off can leave stereo until reopen. Neutral preset values are different from transparent routing. Current experience comparison omits channel path.
 
-**Disposition** — Pending Phase D review. Expose flat stereo versus original routing. Make restoration explicit at safe boundary. Immediate reopen can cause a glitch.
+**Disposition** — 92bf5dcb · Retain stereo routing for effect compatibility. Disclose fold in Reference. Do not reopen HDMI or change saved effects without opt-in.
 
 **Remaining verification** — Compare channel-ID impulses and level-matched null tests for stereo, 5.1 and HDMI before, during and after selection. Report actual channels.
 
@@ -81,7 +83,7 @@ audiofx/RoomReverb.kt:176–238, audiofx/AudioFxController.kt:146–147,903
 
 Select room after stereo configure before first PCM, then change sink. Global channels can report applied absent current rendered evidence. Status follows configuration and desired room. Mono, multichannel without downmix, passthrough and bypassed processors lack that guarantee.
 
-**Disposition** — Pending Phase D review. Per-sink generation with processed frame counter, active format and observed route. Say configured until consumed. Avoid per-frame UI traffic.
+**Disposition** — 92bf5dcb · Report applied only after complete stereo PCM processing on current sink. Invalidate on reset, seek and preset change. No guarantee of audibility.
 
 **Remaining verification** — Change tracks, float path, E-AC3 decode and bitstream, offload, BT and USB. Old reset cannot change new state. Confirm wet output separately.
 
@@ -91,7 +93,7 @@ mediainfo/MediaInfoDatabase.kt:20, mediainfo/MediaInfoStore.kt:92–124,155–16
 
 Rename forces new identity. Replace at same path with identical length and mtime and inspection may be skipped. Absolute local path filter omits document URIs from this batch. File attributes are cache hints. Stale layout and runtime can influence playback and grouping.
 
-**Disposition** — Pending Phase D review. Use volume/document identity plus cheap revision and bounded sample digest where permitted. Invalidate on uncertainty. Preserve manual overrides by confirmed identity only. Extra reads cost cold start.
+**Disposition** — c85ca878 · Local stat identity plus off-main check before accepting cached stereo signaling. Unknown identity abstains until rescan. Coarse timestamps and provider identity remain limitations. No automatic rename linkage.
 
 **Remaining verification** — Move, replace and revoke SAF access. Confirm unknown remains unknown and prior stereo facts never force replacement media.
 
@@ -101,7 +103,7 @@ library/FilmNames.kt:26–41,54–80
 
 Compare identical names, equal year, missing runtime and distinct edits. Local files can group without provider evidence, multiple matches intentionally abstain. Technical token truncation and runtime proximity are ambiguous. Some alternate cuts have legitimate runtime differences.
 
-**Disposition** — Pending Phase D review. Show reason and confidence, reversible link/split scoped to profile. Never merge checkpoints. Remote-only matching hurts offline use.
+**Disposition** — a2ead079 · Require consistent title matches across group members. Deterministic fallback ordering. Preserve explicit provider groups and independent resume. Manual grouping deferred pending UX scope.
 
 **Remaining verification** — Test remakes, sequels, missing years, localized titles, alternate cuts and provider conflicts in all scan orders. Verify one resume per file.
 
@@ -111,7 +113,7 @@ library/VideoThumbnailHelper.kt:425–470, PlayerSeekVisuals.kt
 
 Long-GOP preview uses closest sync frame. IO cancellation cannot preempt an already blocked native frame read. Release correctly avoids UI wait. Thumbnail time and committed seek accuracy are separate.
 
-**Disposition** — Pending Phase D review. Latest-target queue with generation and bounded in-flight decode. Label approximation. Exact decoding only on settle costs more.
+**Disposition** — 7fec19f2 · Reuse synchronized live retriever for settled closest-frame seeks. Cancelled output dropped. Platform fetch may still block IO. Test rapid seek on long GOP.
 
 **Remaining verification** — Seek VFR with 10 s GOP repeatedly, compare thumb, target, presentation timestamp and final frame, then dismiss during fetch. No late updates or growing retriever count.
 
@@ -131,7 +133,7 @@ glasses/audio/RoutedOutput.kt:24–59
 
 Track B starts before it sends a routing callback. follow changes current but retains A device. Null routing returns without invalidation. clear drops device but retains track. Request, last observed and currently routed are different facts.
 
-**Disposition** — Pending Phase D review. Track-scoped listener handle with removal, invalidate on replacement, sample routedDevice after playout and on resume, show unknown on null. Avoid stale posted clears.
+**Disposition** — cf13e1b2 · Replace track listener and null stale route state, scope cleanup by player. Verify delayed AudioTrack callbacks on device.
 
 **Remaining verification** — A speaker to B Bluetooth with absent, null and delayed callbacks. No false confirmation or volume increase. Stress 100 replacements and count retained tracks.
 
@@ -141,7 +143,7 @@ BrowserPanel.kt:35–40,110–130, casting/BrowserReceiver.kt:12–75, CastLibra
 
 Browser is a one-file TLS session with trust provisioning. Closing panel revokes. Cast library scopes cannot be inferred for that interface. No universal offline TV acceptance. Distinct trust and transport models. LAN bearer grants cannot recall buffered bytes.
 
-**Disposition** — Pending Phase D review. Show receiver-specific scope, trust prerequisites, remaining lifetime and stop action. Keep explicit HTTPS and per-peer policy. Do not broaden listener for discovery.
+**Disposition** — cf13e1b2 · Remove raw route names from trace. Retain scoped filtering and per-chunk authorization. Browser remains one movie with trusted HTTPS. No TV-wide browsing or insecure fallback.
 
 **Remaining verification** — On isolated lab network verify profile switch, expiry, concurrent in-flight stop, old peer, empty selection, reconnect, no internet and unsupported TV. Require deny on next authorization and bounded stream termination.
 
@@ -151,7 +153,7 @@ picture/PictureEnlargeEffect.kt:61–107 onward, tools/prism/scale_bench.py, ani
 
 In the 854-wide film fixture EASU scored 49.31 dB against limited Lanczos3 51.53. Sharpness maximum amplified noise x2.66 in final anime case. Optimization trades taps and acutance against fidelity. Synthetic downsample kernels bias rankings.
 
-**Disposition** — Pending Phase D review. Retain EASU baseline. Test phase-aware limited reconstruction at equal energy and thermal budgets. Avoid adaptive oscillation.
+**Disposition** — Retain EASU. Host benchmark rankings reversed by workload. No power-matched hardware evidence for a replacement. No new pass.
 
 **Remaining verification** — Held-out thin lines, faces, moving grain and captions. Compare flicker, color errors, warm frame time and blind preference separately.
 
@@ -161,7 +163,7 @@ picture/PictureLab.kt:15–57, PictureFusionPlanner.kt:53–95, PictureControlle
 
 Pass plan and estimated source frame count cannot measure GPU execution time or prove every frame reached display. Presentation reports installed configuration and processed cadence. Dropped frame estimate can be biased by VFR, speed and pauses.
 
-**Disposition** — Pending Phase D review. Show measured versus inferred values, denominator and observation age. Instrument sampled GPU timestamps only where available. Avoid synchronous readback.
+**Disposition** — 3d8f3108 · Only fresh, finite playing-filter samples are displayed. GPU timing remains unavailable. No performance claim.
 
 **Remaining verification** — Compare sustained cadence to FrameTimeline and renderer counters at 24, 60, VFR, 2x and pause. Report unavailable instead of guessed GPU cost.
 
@@ -171,7 +173,7 @@ picture/PictureLibraryEvidence.kt:10–21, picture/visual/PictureFrameAnalysis.k
 
 Missing provider fields yield empty signals. Movie filename and visual guesses cannot establish creative origin or packing. Tile presence depends on category and count. Provider absence explains missing evidence only. Same label can mean signal, guess or user choice.
 
-**Disposition** — Pending Phase D review. Separate format and artistic classification. Show verified and candidate counts and durable user choice. Sample locally only by opt-in. Avoid title lists.
+**Disposition** — c85ca878 · Preserve manual style and separate stereo evidence. Revalidate file before accepting inspected packing. Classifier tuning and UI counts require labeled field evidence.
 
 **Remaining verification** — Offline blind set with hybrids, split screens, false filename hints and unknown language. Report abstentions and precision by class. No forced conversion on weak evidence.
 
@@ -181,7 +183,7 @@ glasses/keyboard/TabletKeyboard.kt:62–100, glasses/display/CineVaultExternalCo
 
 During nested dialog recreation, IME target or Back ownership may lag projected focus. No physical reproduction here. Multiple windows and independent pointer and keyboard lifetimes.
 
-**Disposition** — Pending Phase D review. Single modal owner, IME target revision, focus restoration and one trace-state source. Preserve native keyboard and Halo. Avoid a second player or wholesale redesign.
+**Disposition** — 3d8f3108 · Require current session at native IME focus, input, polling and submit. Preserve projected dialogs. Hardware keyboard acceptance pending.
 
 **Remaining verification** — Compose text with accents and deletion during display changes. Back closes only the uppermost layer. D-pad can reach and exit every action. No film on tablet.
 
@@ -191,7 +193,7 @@ PRISM_PROGRESS.md:203–244, mediainfo/CodecSetupReader.kt, MediaInfoStore.kt:92
 
 No measured recall for 45 leads. Several are unavailable formats, aliases or correlated sources. A method count cannot quantify certainty.
 
-**Disposition** — Pending Phase D review. Try trusted per-file sidecars and cross-scene consistency checks only after rights and privacy review. Keep unknown as valid result. No depth modification.
+**Disposition** — Research only. Existing 45-method ledger is a taxonomy. Require licensed holdout data, conflicting negatives, calibrated abstention and independent per-eye metrics before automatic routing. No depth changes.
 
 **Remaining verification** — Pre-register title-disjoint corpus and confusing negatives. Publish confusion by packing, false activations and confidence intervals before automatic routing.
 
@@ -201,7 +203,7 @@ No measured recall for 45 leads. Several are unavailable formats, aliases or cor
 
 Release packaging and JVM tests do not sign or install the private test variant and compile-only instrumentation cannot verify device lifecycle. Variant-specific minification, credentials, manifest and ABI loading differ.
 
-**Disposition** — Pending Phase D review. Generate signed evidence manifest at later authorized build. Compare private and release dependency graphs and inspect packaged native payload. Keep certificate external. Extra CI cost.
+**Disposition** — Source and CI readiness only. Historical test ID and b12 certificate expected. ARM packages checked in CI. No b13 binary inspected or produced for delivery. New certificate continuity and installation require separate approval.
 
 **Remaining verification** — Require actual binary inspection and disposable b12 update rehearsal before delivery, preserving profiles, model checksums and app data. Production isolated.
 
