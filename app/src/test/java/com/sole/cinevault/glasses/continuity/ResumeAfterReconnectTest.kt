@@ -7,6 +7,13 @@ import org.junit.Test
 class ResumeAfterReconnectTest {
     private val r = ResumeAfterReconnect()
 
+    @Test fun interventionWhileDetachedInvalidatesEvenASecondLoss() {
+        r.paused("a", 0)
+        r.forget()
+        r.lostAgain(44_000)
+        assertFalse(r.shouldPlay("a", false, false, 45_000))
+    }
+
     @Test fun aShortReconnectPlaysOnExactlyOnce() {
         r.paused("a", 0)
         assertTrue(r.shouldPlay("a", false, false, 6_500))

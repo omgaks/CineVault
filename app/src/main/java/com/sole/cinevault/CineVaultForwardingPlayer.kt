@@ -45,7 +45,11 @@ class CineVaultForwardingPlayer(private val delegatePlayer: Player) : Forwarding
     override fun getDuration(): Long = remote?.takeIf { it.remote }?.let { it.durationMs ?: androidx.media3.common.C.TIME_UNSET }
         ?: super.getDuration()
     override fun play() { if (remote?.play() != true) super.play() }
-    override fun pause() { if (remote?.pause() != true) super.pause() }
+    override fun pause() {
+        // A headset can send pause while already paused. No Player event follows.
+        if (delegatePlayer === CineVaultPlayerHolder.currentPlayer) CineVaultPlayerHolder.pendingReconnect?.forget()
+        if (remote?.pause() != true) super.pause()
+    }
     override fun setPlayWhenReady(value: Boolean) {
         if (value) play() else pause()
     }

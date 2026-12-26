@@ -487,9 +487,32 @@ fun VideoPlayerScreen(
     )
     val externalDisplay = glasses.display
     var projectedId by remember(exoPlayer) { mutableStateOf<Int?>(null) }
-    val resumeAfterReconnect = remember(exoPlayer) { com.sole.cinevault.glasses.continuity.ResumeAfterReconnect() }
+    val resumeAfterReconnect = remember(exoPlayer, currentVideo.path) { com.sole.cinevault.glasses.continuity.ResumeAfterReconnect() }
+    DisposableEffect(exoPlayer, resumeAfterReconnect) {
+        CineVaultPlayerHolder.pendingReconnect = resumeAfterReconnect
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Even a short play/pause between display callbacks cancels restoration.
+                if (playWhenReady) resumeAfterReconnect.forget()
+            }
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK) resumeAfterReconnect.forget()
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            if (CineVaultPlayerHolder.pendingReconnect === resumeAfterReconnect) CineVaultPlayerHolder.pendingReconnect = null
+        }
+    }
     val waitingFor3d = com.sole.cinevault.glasses.display.GlassesDisplay3d.let { it.wanted3dOnReconnect && !it.active }
-    LaunchedEffect(glasses.isActive, externalDisplay.displayId, waitingFor3d) {
+    LaunchedEffect(glasses.isActive, externalDisplay.displayId, waitingFor3d, resumeAfterReconnect,
+        transport.remote, castBusy, dlnaOwnsControls) {
+        if (transport.remote || castBusy || dlnaOwnsControls) resumeAfterReconnect.forget()
         val now = android.os.SystemClock.elapsedRealtime()
         if (externalDisplay.displayId == null) resumeAfterReconnect.lostAgain(now)
         else if (glasses.isActive && !transport.remote && !castBusy && !dlnaOwnsControls &&

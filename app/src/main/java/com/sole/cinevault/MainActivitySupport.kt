@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object CineVaultPlayerHolder {
+    internal var pendingReconnect: com.sole.cinevault.glasses.continuity.ResumeAfterReconnect? = null
     internal var transport by mutableStateOf<ReceiverTransport?>(null)
     // State-backed so the glasses copy of the app notices when a film starts or stops.
     var currentPlayer: ExoPlayer? by mutableStateOf(null)
