@@ -85,7 +85,7 @@ class StudioStereoDownmixTest {
         assertEquals(4, output.remaining())
         val left = output.short / 32768f
         val right = output.short / 32768f
-        val gain = 1f / 1.7071f
+        val gain = 1f / (1f + 2f * 0.7071f) // front, centre and surround
         assertEquals((16000 / 32768f + 0.7071f * 8000 / 32768f) * gain, left, 1e-3f)
         assertEquals((0.7071f * 8000 / 32768f) * gain, right, 1e-3f)
     }
