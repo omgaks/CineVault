@@ -37,11 +37,17 @@ class PlaybackStartupTest {
                 val row = preset?.let { "$it,AUTO,0.6,0.4,0.2,0.3,0.0" }
                 prefs.edit().putString(key, row).apply()
                 compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.cacheDir.path) }
+                var last = ""
                 compose.waitUntil(timeoutMillis = 45_000) {
                     var playing = false
                     instrumentation.runOnMainSync {
                         val player = CineVaultPlayerHolder.currentPlayer
                         check(player?.playerError == null) { "Playback failed: ${player?.playerError?.errorCodeName}" }
+                        val state = "case=$index state=${player?.playbackState} ready=${player?.playWhenReady} " +
+                            "video=${player?.videoSize?.width} suppression=${player?.playbackSuppressionReason} " +
+                            "active=${PictureEnhanceRegistry.current != null}"
+                        if (state != last) android.util.Log.i("CineStartupTest", state)
+                        last = state
                         playing = player != null && player.playbackState == Player.STATE_READY &&
                             player.videoSize.width > 0 && player.currentPosition > 0
                     }

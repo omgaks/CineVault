@@ -35,10 +35,15 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -noaudio -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/avd.log"; exit 1; }
           adb shell getprop ro.product.cpu.abilist
-          adb shell input keyevent 82
+          adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
       - name: Exercise production playback and retained settings
         run: |
           bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.PlaybackStartupTest --max-workers=2 --no-daemon
+      - name: Record observed controller and player transitions
+        if: always()
+        run: timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s CineStartupTest:I || true
       - name: Show startup failure
         if: failure()
         run: |
