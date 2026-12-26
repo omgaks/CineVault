@@ -90,7 +90,7 @@ internal object MediaInfoStore {
      * the stored frame size is the one playing now, so a replaced file can't inherit an old layout.
      */
     fun signalledLayout(path: String?, width: Int, height: Int): StereoPlaybackMode? =
-        signalledLayout(records[path ?: return null]?.video, width, height)
+        path?.let { signalledLayout(records[it]?.video, width, height) }
 
     fun stereoFacts(path: String): StereoFacts? =
         records[path]?.video?.let { StereoFacts(it.width, it.height, it.stereo) }
