@@ -26,7 +26,12 @@ internal fun filmNameKey(fileName: String, newestYear: Int = 2035): FilmNameKey?
     if (NOT_A_WHOLE_FILM.containsMatchIn(base)) return null
     val words = base.lowercase().replace("'", "").replace("’", "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
     // The first word is always title. Technical words end it, but only "3d" may stand before the year.
-    val end = (1 until words.size).firstOrNull { words[it] in TECH_WORDS && words[it] != "3d" } ?: words.size
+    val end = (1 until words.size).firstOrNull { i ->
+        val word = words[i]
+        // WEB is also a title word. Keep it unless it terminates the name or starts a release suffix.
+        word in TECH_WORDS && word != "3d" && (word != "web" || i == words.lastIndex ||
+            words[i + 1] in TECH_WORDS || words[i + 1] == "dl")
+    } ?: words.size
     val yearAt = (end - 1 downTo 1).firstOrNull { words[it].length == 4 && words[it].toIntOrNull()?.let { y -> y in 1900..newestYear } == true }
     val title = words.take(yearAt ?: end).let { list -> list.take(1) + list.drop(1).filter { it != "3d" } }.joinToString(" ")
     if (title.isBlank() || (yearAt == null && title.none { it.isLetter() })) return null

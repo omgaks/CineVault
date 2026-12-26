@@ -16,6 +16,15 @@ class FilmNamesTest {
     private fun names(films: List<VideoWithMetadata>, runtimes: Map<String, Long> = emptyMap()) =
         groupFilmVersions(films) { runtimes[it.removePrefix("/m/")] }.map { g -> g.map { it.video.name }.toSet() }
 
+    @Test fun standaloneWebIsPartOfTheTitle() {
+        val files = listOf("The Web of Time 2019.mkv", "The Web of Lies 2019.mkv")
+        assertEquals(FilmNameKey("the web of time", 2019), filmNameKey(files.first()))
+        for (order in listOf(files, files.reversed())) {
+            assertTrue(names(order.map { film(it) }, files.associateWith { 6000000L }).isEmpty())
+        }
+        assertEquals(FilmNameKey("example", null), filmNameKey("Example.WEB-DL.1080p.mkv"))
+    }
+
     @Test fun titlesAndYearsAreRead() {
         assertEquals(FilmNameKey("world war z", 2013), filmNameKey("World.War.Z.2013.1080p.3D.HSBS.BluRay.x264.mp4"))
         assertEquals(FilmNameKey("gravity", 2013), filmNameKey("Gravity.3D.2013.1080p.BluRay.Half-SBS.mkv"))
