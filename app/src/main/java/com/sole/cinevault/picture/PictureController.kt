@@ -182,7 +182,7 @@ class PictureEnhanceController(
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     /** StereoVision Advanced, experimental and off by default. */
     private val rebuild = com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
-        chainLive = { pipelineInstalled && nativeSbsInstalled }) {
+        path = { currentPath }, chainLive = { pipelineInstalled && nativeSbsInstalled }, next = { fusionInput().rebuild }) {
         if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
     }
     private var pipelineInstalled = false
@@ -1001,7 +1001,7 @@ class PictureEnhanceController(
 
     /** For the Test Lab: what was asked for, what really runs, and why. */
     internal fun rebuildState() = rebuild.state()
-    internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
+    internal fun setRebuild(on: Boolean) = rebuild.set(on)
 
     private fun fusionInput() = PictureFusionPlanner.Input(
         active = isActive, content = resolvedContent(),
@@ -1015,7 +1015,6 @@ class PictureEnhanceController(
         },
         load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
         rebuild = rebuild.plan(monoEyeRequested && nativeSbsRequested, fusionSource()?.verifiedSdr == true,
-            com.sole.cinevault.glasses.display.ExternalViewportSessionState.eyeAspect,
             performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL),
     )
 

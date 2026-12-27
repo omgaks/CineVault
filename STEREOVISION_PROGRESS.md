@@ -1,7 +1,7 @@
 # StereoVision Advanced: research register and milestone report
 
 Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 28 Dec 2026 is `438ce2d0`; this branch merges into it without a conflict (checked with `git merge-tree`).
-**Off by default. No physical test has been done. No merge, APK or signing without the owner's approval.** Milestone 2 was conditionally accepted by the owner on 27 Dec 2026.
+**Off by default. No physical test has been done. No merge into `main`, no public release.** On 28 Dec 2026 the owner authorised Codex to put the corrected version into the next suitable private 2.5 test build, off by default, after successful combined checks. Research is paused until physical results arrive.
 
 ## Result in short
 
@@ -144,7 +144,16 @@ Licence files were read at the revision shown on 27 Dec 2026. Nothing was copied
 
 One switch: Picture Studio, Intelligence Lab, "Test: rebuild 3D detail". Stored in its own small settings file, default off. With it off the chosen passes are the same as before (test: `offLeavesTheChainExactlyAsItWas`), and no device check runs.
 
-**Which films.** Only Half side by side on 3D glasses, proven SDR, at most 2048 pixels wide. Refused with a plain reason: HDR, Dolby Vision, unknown colour, protected, rotated, Full side by side, odd or too large sizes, top/bottom and 2D. Half or Full follows from the shape one eye would have (1.3 to 2.8). Where both are possible the library's eye shape decides, and if that is unclear the film is left alone.
+**Which films.** Only on 3D glasses, proven SDR, at most 2048 pixels wide, and only with a **confirmed Half side-by-side layout**. There are two proofs:
+
+| Proof | Counts because |
+|---|---|
+| Your saved "Half SBS" choice for this very file (Cinema Void › 3D Cinema) | it is your word for this file. The shape can still veto it: a frame that can't be Half is refused |
+| Side-by-side signalling inside the file, with a shape that can only be Half | the file says side by side, the shape settles Half. If the shape allows both, it is refused |
+
+A file name, a folder name or the picture's shape alone is never enough, so a film named "HSBS" still needs your one-time confirmation. That is stricter than the existing 3D playback, which is unchanged. The saved choice is only read here, never written. Confirming, changing or forgetting it during the film takes effect within a moment. Network films without a local address can't store a choice, so they are refused.
+
+Also refused, each with its own reason: HDR, Dolby Vision, unknown colour, protected, rotated, Full side by side, odd or too large sizes, top/bottom and 2D.
 
 **Which devices.** The first time a suitable film meets the switch, `StereoRebuildCheck` asks the GPU, away from the film:
 1. Can it hold a 4096-wide picture, with full precision?
@@ -155,34 +164,57 @@ The film gets the pass only if that time, scaled to its size, is at most 30% of 
 
 **When it stops.** Two windows in a row with more than 8% of frames lost, severe heat, or a GPU fault end it for the current film, which continues with the normal picture. It never restarts by itself, so it can't switch back and forth. Heavy load only keeps it from starting.
 
-The Lab shows what is really installed, frames really drawn by the pass, the reason, and the speed test, marked as measured without a film.
+The Lab shows what is really installed, frames rebuilt, frames dropped, the layout and how it is known, the graphics check, heat, the reason, and the speed test, marked as run alone without a film.
 
 ### Real GPU tests (`StereoRebuildDeviceTest`)
 
-They run on an Android emulator in CI through its GL driver: GPU against reference at three sizes, no light across the seam, equal and swapped eyes, size changes, the device check with a real time, and a Half side-by-side clip through the real player with a seek. An emulator renders in software: this proves the picture, not the speed.
+They run on an Android emulator in CI through its GL driver: GPU against reference at three sizes, no light across the seam, equal and swapped eyes, size changes, the device check with a real time, a Half side-by-side clip through the real player with a seek, and the app's own controller from start to end: an unconfirmed film is refused, confirming Half starts the rebuild and frames are counted, choosing Full stops it. An emulator renders in software: this proves the picture, not the speed.
 
 These tests found two faults the browser harness could not show, both fixed:
 - Media3 sets every texture it binds to blended reading, after we asked for exact reading. The pass now sets it back before each draw.
 - On perfectly level edges the shader asked for `atan(0, negative)`. The emulator's driver evidently answers 0 instead of half a turn, so those edges got the filter for upright ones. The shader no longer passes an exact zero. Such edges also lie exactly between two filter groups; a small fixed nudge now settles that in the shader, the reference and the fitting.
 
-## For Codex: integration proposal
+## For Codex: integration instructions (contract 2)
 
 | Shared file | Change |
 |---|---|
 | `picture/PictureFusionPlanner.kt` | first pass `REBUILD_COLUMNS`; optional `Input.rebuild`, default null; the Scale step gives its reason |
-| `picture/PictureController.kt` | 26 lines: creates `StereoRebuildSession` and calls it. Drop and heat handling live in the session, so your new suspension logic is untouched |
+| `picture/PictureController.kt` | about 25 lines: creates `StereoRebuildSession` and calls it. Drop and heat handling live in the session, so your new suspension logic is untouched |
 | `picture/PictureLab.kt`, `picture/PicturePanel.kt` | label and one switch |
 | `.github/workflows/playback-startup.yml` | one more step for the device tests; triggers unchanged |
 
-1. **Test Lab** (read at `438ce2d0`). Proposed new passive action `picture.rebuild`: read `PictureEnhanceRegistry.current?.rebuildState()`, wait as `video.frames` does, read it again and store `after.labResult(before)`. It answers in the Lab's own PASS, FAIL, BLOCKED and SKIP words, holds no title or path, and passes only if the pass really drew frames. That gives the evidence `CV25.md` notes as missing: installed passes don't prove GPU work. `setRebuild(Boolean)` is there for a later active plan.
-2. **Content Intelligence.** Nothing here classifies content or reads a title. Colour and protection come from runtime evidence only. `ContentSnapshot.layout` says side by side but not Half or Full, so `StereoRebuildPolicy.packing` still decides that from the frame's shape. If the snapshot gains a confirmed Half or Full, it should win over the shape rule. Whether a film whose layout still `needsConfirmation` should be refused here too is an open question for you.
-3. **PRISM.** Proposal: while `effective` is true, use half the look's *sharpening* (not its colour), for all looks. Needs your decision and an A/B by the owner.
+**How to take it.** The research commits sit directly on b14, an ancestor of your branch, so nothing historical comes along.
+
+```
+git fetch origin research/stereovision-advanced
+git log --oneline HEAD..<reviewed SHA>       # must list research commits only
+git merge --no-ff <reviewed SHA>             # one merge commit
+git revert -m 1 <merge commit>               # the whole experiment out again
+```
+
+The reviewed SHA is in the newest note on PR #181. Don't merge PR #181 itself: its base is the older branch. Then run the full combined checks, `StereoRebuildDeviceTest` included.
+
+1. **Test Lab.** New passive action `picture.rebuild`: read `PictureEnhanceRegistry.current?.rebuildState()`, wait as `video.frames` does, read it again, store `after.labResult(before)`. It passes only if the pass really drew frames. Add `after.report()` to the exported file: fixed keys, no title or path.
+
+| `rebuildState()` | Meaning |
+|---|---|
+| `requested`, `effective` | the switch, and whether the pass is really in the running chain |
+| `reason`, `stopped` | why it runs or not; what ended it for this film (drops, heat, GPU fault) or null |
+| `layout` | CONFIRMED_HALF, SIGNALLED_HALF, FULL, OTHER, MISMATCH, PENDING |
+| `deviceCheck` | NOT_CHECKED, CHECKING, PASSED, TOO_SMALL, IMPRECISE, WRONG_PICTURE, FAILED |
+| `thermal` | Android's heat status now, null before Android 10 |
+| `benchmark` | **isolated**: the pass alone without a film. `isolatedGpuMs`, `scaledToFilmMs`, `filmLimitMs` |
+| `playback` | **real**: `framesRebuilt`, `lastFrameTimeUs`, `droppedFrames` (any cause, as the player reports them, in batches). `gpuMsDuringPlayback` is always null, because Media3 doesn't measure it |
+| `generation` | rises with every change of the chain; compare states only within one |
+
+2. **Content Intelligence.** Nothing here classifies content or reads a title. The layout proof comes from `StereoModePrefs.confirmedLookup` for the playing file, and works with your `forgetPacking` and `autoSelected` unchanged: Auto keeps an earlier confirmation, Forget removes it and stops the rebuild.
+3. **PRISM.** Don't halve any look globally. The bench suggests testing half the *sharpening* (not the colour) while `effective` is true, as a controlled A/B: same film and moment, rebuild on, normal against reduced.
 4. **Order.** Keep this pass first. Later passes then see square pixels. Your `installedPasses` shows it without further change.
-5. **Private test candidate.** Only with the owner's approval, switch off.
+5. **Private test candidate.** Authorised by the owner on 28 Dec 2026 after successful combined checks. Switch off.
 
 **Rollback:** switch it off in the Lab, or revert the app commit. No database, file format or existing setting changes.
 
-## Milestone report (second)
+## Milestone report (integration readiness)
 
 - **Date, base, PR:** 28 Dec 2026, `d93b35e6`; the PR and its HEAD are on GitHub.
 - **Scope done:** M0 to M3, and M4 except physical tests.
@@ -190,10 +222,12 @@ These tests found two faults the browser harness could not show, both fixed:
 - **Performance:** P50/P95/P99, heat, memory and dropped frames: **not measured**, needs the devices.
 - **Privacy and dependencies:** no new permission, library, model, download or network call. No film data in the repository.
 - **Known limits:** Half side by side only; modest on compressed live action; GPU cost on phones not yet known; the film pauses briefly when the switch is used.
-- **Decision asked:** Ash's approval for Codex to include this version, switched off, in the next private test candidate; and Codex's answer on halving the looks' sharpening.
+- **Decision asked:** none. Research is paused until physical results arrive.
 - **Next:** the device results decide. If the pass is too slow, use the smaller table. If real films show no visible gain, reject it, however good the numbers are.
 
 ## Device test plan (all PENDING)
+
+**First, once per film:** confirm its layout as Half SBS in Cinema Void › 3D Cinema. Then switch the rebuild on and check that the Lab says "On" and that the rebuilt frames count up. Otherwise there is nothing to compare.
 
 On the Xiaomi Pad 7 and the Vivo X300 Pro with the RayNeo Air 4 Pro. Open the Lab, start a trace, compare the switch off and on at the same moment, Picture off first and then Natural.
 

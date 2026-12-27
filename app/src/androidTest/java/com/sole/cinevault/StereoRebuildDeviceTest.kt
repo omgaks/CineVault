@@ -14,11 +14,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sole.cinevault.glasses.stereo.PackingChoice
+import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import com.sole.cinevault.picture.PictureClassification
+import com.sole.cinevault.picture.PictureEnhanceController
 import com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect
 import com.sole.cinevault.picture.stereo.HalfSbsReference
+import com.sole.cinevault.picture.stereo.StereoDeviceCheck
+import com.sole.cinevault.picture.stereo.StereoLayoutProof
 import com.sole.cinevault.picture.stereo.StereoRebuildCheck
+import com.sole.cinevault.picture.stereo.StereoRebuildPolicy
+import com.sole.cinevault.picture.stereo.StereoRebuildState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -131,5 +140,92 @@ class StereoRebuildDeviceTest {
             texture.release()
             file.delete()
         }
+    }
+
+    /**
+     * The app's own controller, switch and saved layout, from start to end: an unconfirmed film is refused, a film
+     * confirmed as Half is really rebuilt, and the same film marked Full stops being rebuilt.
+     */
+    @OptIn(UnstableApi::class)
+    @Test fun onlyAConfirmedHalfFilmIsRebuiltByTheRealController() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val file = File(context.cacheDir, "rebuild-controller.mp4")
+        instrumentation.context.assets.open("startup-HSBS.mp4").use { src -> file.outputStream().use { src.copyTo(it) } }
+        val texture = SurfaceTexture(false).apply { setDefaultBufferSize(1920, 540) }
+        val surface = Surface(texture)
+        lateinit var player: ExoPlayer
+        lateinit var picture: PictureEnhanceController
+        val owner = Any()
+        fun state(): StereoRebuildState { lateinit var s: StereoRebuildState; instrumentation.runOnMainSync { s = picture.rebuildState() }; return s }
+        fun until(what: String, seconds: Int, ok: (StereoRebuildState) -> Boolean): StereoRebuildState {
+            val end = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
+            var s = state()
+            while (!ok(s) && android.os.SystemClock.elapsedRealtime() < end) { Thread.sleep(100); s = state() }
+            assertTrue("$what: ${s.report()}", ok(s))
+            return s
+        }
+        fun choose(choice: PackingChoice) = instrumentation.runOnMainSync {
+            StereoModePrefs.selectPacking(context, choice)
+            // The app's screens do this by themselves; a test without a screen has to.
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        try {
+            instrumentation.runOnMainSync {
+                StereoModePrefs.bindTitle(context, file.path)
+                StereoModePrefs.selectPacking(context, PackingChoice.AUTO)
+                player = ExoPlayer.Builder(context).build().apply {
+                    volume = 0f
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    setVideoSurface(surface)
+                    for (i in 0 until rendererCount) if (getRendererType(i) == C.TRACK_TYPE_VIDEO)
+                        createMessage(getRenderer(i)).setType(Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION).setPayload(Size(1920, 540)).send()
+                    setMediaItem(MediaItem.fromUri(file.path))
+                }
+                picture = PictureEnhanceController(context, player)
+                picture.bindVideo(file.path, PictureClassification.SAFE_FALLBACK)
+                assertFalse("off by default", picture.rebuildState().requested)
+                picture.project(owner, enabled = true, topBottom = false, nativeSbs = true)
+                player.prepare()
+                player.play()
+            }
+            until("the film's format", 30) { it.eyes.isNotEmpty() }
+            instrumentation.runOnMainSync { picture.setRebuild(true) }
+            val refused = until("refused with a reason", 15) { it.requested && it.reason == StereoRebuildPolicy.CONFIRM }
+            assertFalse(refused.effective)
+            assertEquals(StereoLayoutProof.PENDING, refused.layout)
+            assertEquals("the GPU isn't asked for a film that can't use it", 0L, refused.playback.framesRebuilt)
+
+            choose(PackingChoice.HALF_SBS)
+            val on = until("rebuilt after confirming", 60) { it.effective && it.playback.framesRebuilt > 0 }
+            assertEquals(StereoLayoutProof.CONFIRMED_HALF, on.layout)
+            assertEquals(StereoDeviceCheck.PASSED, on.deviceCheck)
+            assertNotNull(on.benchmark)
+            assertEquals(on.eyes[0][2] * 4, on.outputWidth)
+            android.util.Log.i("StereoRebuildTest", "controller ${on.report()}")
+
+            choose(PackingChoice.FULL_SBS)
+            val off = until("stopped after choosing Full", 30) { !it.effective }
+            assertEquals(StereoLayoutProof.FULL, off.layout)
+            assertNull(player.playerErrorOnMain(instrumentation))
+        } finally {
+            instrumentation.runOnMainSync {
+                picture.setRebuild(false)
+                StereoModePrefs.selectPacking(context, PackingChoice.AUTO)
+                StereoModePrefs.bindTitle(context, null)
+                picture.unproject(owner)
+                picture.release()
+                player.release()
+            }
+            surface.release()
+            texture.release()
+            file.delete()
+        }
+    }
+
+    private fun ExoPlayer.playerErrorOnMain(on: android.app.Instrumentation): PlaybackException? {
+        var e: PlaybackException? = null
+        on.runOnMainSync { e = playerError }
+        return e
     }
 }
