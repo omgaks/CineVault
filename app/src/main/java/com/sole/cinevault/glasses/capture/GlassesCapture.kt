@@ -403,6 +403,7 @@ internal object GlassesCapture {
         }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
         if (kind == CaptureKind.Trace) return startTrace(context)
         if (active != null || window == null || ParentalPolicy.isKids) return
@@ -436,6 +437,17 @@ internal object GlassesCapture {
             "_" + java.util.UUID.randomUUID().toString().take(4)
         val file = File(dir, "$name.${kind.suffix}")
         val temp = File(dir, "$name.part")
+        val videoOnly = File(dir, "$name.video.part")
+        val recording = kind == CaptureKind.Clip
+        fun playable(): Boolean {
+            val audio = target.player.audioFormat ?: return false
+            return target.filmEligible() && target.player.isPlaying && target.player.playbackParameters.speed == 1f &&
+                audio.drmInitData == null && audio.sampleMimeType == "audio/mp4a-latm" && audio.channelCount in 1..2
+        }
+        if (recording && !playable()) {
+            status = "Video needs playing, unprotected local SDR at 1× with AAC mono or stereo audio."
+            return
+        }
         active = kind
         stopping = false
         interrupted = false
@@ -443,6 +455,7 @@ internal object GlassesCapture {
         seconds = 0
         status = "Preparing"
         scope.launch {
+            var sound: MovieSound? = null
             var started = false
             var saved = false
             var journalOk = true
@@ -490,21 +503,26 @@ internal object GlassesCapture {
                         try {
                             if (kind == CaptureKind.Clip) withContext(worker) {
                                 check(Build.VERSION.SDK_INT >= 29 && size in supportedSizes(checkNotNull(original)))
+                                val selected = MovieSound(target.path)
+                                sound = selected
+                                selected.prepare()
                                 val encoder = Clip()
                                 clip = encoder
-                                encoder.begin(temp, checkNotNull(size))
+                                encoder.begin(videoOnly, checkNotNull(size))
                             }
                             started = true
                             if (kind != CaptureKind.Frame) log(kind, CaptureResult.STARTED)
                             if (trace) log(CaptureKind.Trace, CaptureResult.STARTED)
                             status = "Capturing ${kind.name}"
                             GlassesTrace.event("capture $kind view=$modeLabel file=${file.name} source=$original output=$size dual=$mode format=$sourceMode swap=$swap traceRunning=$tracing wallClock=${System.currentTimeMillis()}")
+                            var newSpan = true
                             var held = false
                             while (current()) {
                                 val now = SystemClock.elapsedRealtime()
                                 if (!clock.tick(now - start, paused)) break
                                 seconds = (clock.elapsed / 1000).toInt()
                                 if (paused != held) {
+                                    newSpan = true
                                     held = paused
                                     withContext(worker) { clip?.pause(held) }
                                     if (trace) GlassesTrace.pauseRecording(held)
@@ -514,6 +532,11 @@ internal object GlassesCapture {
                                     continue
                                 }
                                 if (!current()) break
+                                if (recording) {
+                                    check(playable())
+                                    checkNotNull(sound).frame(clock.elapsed, target.player.currentPosition, newSpan)
+                                    newSpan = false
+                                }
                                 val result = if (compositor != null && Build.VERSION.SDK_INT >= 26) {
                                     val glassesWindow = window ?: break
                                     val layout = compositor.layout(glassesWindow, target.view)
@@ -568,6 +591,12 @@ internal object GlassesCapture {
                         log(CaptureKind.Trace, CaptureResult.SAVED, "$name.txt")
                     }
                 }
+                if (recording) {
+                    check(!interrupted && target === source && target.filmEligible() && target.allowed(app) &&
+                        profile == ProfileStore.activeProfileId() && privacyRevision == secretVisibilityRevision.get())
+                    status = "Saving video with original audio…"
+                    withContext(Dispatchers.IO) { checkNotNull(sound).finish(videoOnly, temp) }
+                }
                 run {
                     check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids &&
                         profile == ProfileStore.activeProfileId() && secretVisibilityRevision.get() == privacyRevision)
@@ -611,9 +640,14 @@ internal object GlassesCapture {
             } catch (failure: Exception) {
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
                 GlassesTrace.event("capture failed ${failure.javaClass.simpleName}")
-                status = "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
+                status = if (recording) "Video not saved. Use one AAC mono/stereo track at 1× without seeking. Check storage."
+                    else "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
             } finally {
-                withContext(NonCancellable + Dispatchers.IO) { temp.delete() }
+                withContext(NonCancellable + Dispatchers.IO) {
+                    temp.delete()
+                    videoOnly.delete()
+                    sound?.close()
+                }
                 if (!saved) log(kind, CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"
                 active = null
