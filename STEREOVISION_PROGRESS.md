@@ -1,18 +1,25 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 27 Dec 2026 is `79aa50be`, one commit ahead, and shares no file with this branch.
-**Off by default. No physical test has been done. No merge, APK or signing without the owner's approval.**
+Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 28 Dec 2026 is `6023caf8`; this branch merges into it without a conflict (checked with `git merge-tree`).
+**Off by default. No physical test has been done. No merge, APK or signing without the owner's approval.** Milestone 2 was conditionally accepted by the owner on 27 Dec 2026.
 
 ## Result in short
 
-Half side-by-side films carry only half the columns of each eye. b14 widens them with a fixed curve (Catmull-Rom). This branch adds one optional GPU pass before the existing picture pass. It rebuilds the missing columns inside each eye with a small table of 144 filters, chosen by the direction and strength of the local edge.
+Half side-by-side films carry only half the columns of each eye. b14 widens them with a fixed curve (Catmull-Rom). This branch adds one optional step before the existing picture pass. It rebuilds the missing columns inside each eye with a small table of 144 filters, chosen by the direction and strength of the local edge.
 
-- Drawn pictures: a moderate gain on patterns the filters were never fitted on (+0.95 dB clean, +0.5 dB compressed). The larger +2.7 dB on the first drawn scene is flattered, because its patterns resemble the fitting scenes.
-- Live action: +1.2 dB clean on photos the filters never saw, but only +0.15 to +0.2 dB at 2 Mbps. At a bitrate like Avatar's, most of the lost detail was removed by the encoder and does not come back.
+Second milestone, against b14 with Picture off:
+
+| Fair test (pictures the filters never saw) | First version | Now |
+|---|---|---|
+| Photos, clean | +1.21 dB | **+1.28 dB** |
+| Photos, 2.7 Mbps | +0.18 dB | **+0.31 dB** |
+| Drawn, clean | +0.95 dB | +0.87 dB |
+| Drawn, 4.2 Mbps | +0.48 dB | **+0.54 dB** |
+| GPU work on a software renderer | 100% | **45 to 56%** |
+
+- Compressed live action gained the most, and it is still a modest step: the encoder removed most of the detail.
 - Depth is unchanged in every test that can measure it.
-- Using both eyes together, or earlier frames, is not worth it yet. Numbers below.
-
-Every number comes from generated scenes on a computer. None is from a film, a phone or the glasses.
+- Every number comes from generated scenes and free photos on a computer. None is from a film, a phone or the glasses.
 
 ## M0: audit of b14
 
@@ -36,52 +43,62 @@ Every number comes from generated scenes on a computer. None is from a film, a p
 | `python3 geometry.py` | depth, seam, equal eyes, swap, mirror, odd sizes, shimmer |
 | `python3 ceiling.py 2` | the most that both eyes, or earlier frames, could add with perfect alignment |
 | `python3 stereo_real.py` | the same with estimated alignment |
-| `python3 fit.py` | fits the table again (about 7 minutes) |
+| `python3 fit.py` | fits the table again (about 2 minutes) and writes it into the app source |
+| `python3 prism.py` | the rebuild under every PRISM look and strength |
+| `python3 cost.py` | relative cost against the first version |
 | `python3 preview.py out.png` | side-by-side crops |
 
 Needs numpy, OpenCV, scikit-image, ffmpeg with x264, and Playwright's Chromium.
 
 ## M2: the candidate
 
-`picture/stereo/HalfSbsRebuildEffect.kt` with `HalfSbsTable.kt`. Input is the packed Half frame, output the same height at twice the width. The new columns fall between the old ones, so every output pixel is calculated; none is a plain copy. Every read is clamped inside its own eye, and results stay near the range of the surrounding pixels. Cost: 20 picture reads and 5 table reads per output pixel, plus one texture of twice the source width. The table (2,880 numbers, 4 KB of text) was fitted by least squares on our own generated scenes only; no photograph and no test scene was used. It is not a neural network and uses no third-party weights.
+`picture/stereo/HalfSbsRebuildEffect.kt` with `HalfSbsTable.kt`. Input is the packed Half frame, output the same height at twice the width. The new columns fall between the old ones, so every output pixel is calculated; none is a plain copy. Every read is clamped inside its own eye, and results stay near the range of the surrounding pixels.
 
-Luma against the truth, Picture off in both columns. "Detail" is the share of the true fine detail that survives.
+**Two passes inside one effect.**
+1. Brightness of four neighbouring columns packed into one texel (4 reads per film pixel).
+2. The picture: 5 packed reads, 5 table reads (none where the picture is flat) and 2 colour reads. The first version made 25 reads per output pixel.
 
-| Scene | b14 dB / detail | Lanczos dB | EASU dB | Candidate dB / detail |
+Colour comes from the two nearest pixels, weighted towards the one whose brightness fits. That matched or beat the four-pixel curve on every compressed scene.
+
+**The table** (2,880 numbers, 4 KB of text) is a least-squares fit, not a neural network. The first one learned from drawn shapes and noise. The present one learned from six textures that are CC0 (camera, brick, grass, gravel, retina) or NASA public domain (Hubble), softened and compressed at several bitrates. No pixel of them is stored in the app, and the four test photos are not among them. `fit.py` reproduces it in about two minutes.
+
+Luma against the truth. "Detail" is the share of the true fine detail that survives. The bitrates are the ones the encoder really used when asked for 2.12 Mbps on these short clips.
+
+| Scene | b14 off, dB / detail | Lanczos | EASU | Rebuild, Picture off |
 |---|---|---|---|---|
-| Film, clean | 36.53 / .671 | 36.89 | 36.55 | **37.19 / .762** |
-| Film, 2 Mbps | 32.06 / .531 | 32.16 | - | **32.21 / .593** |
-| Photos, clean | 40.70 / .851 | 41.69 | - | **41.91 / .914** |
-| Photos, 2 Mbps | 33.78 / .764 | - | - | **33.96 / .812** |
-| Unseen drawn, clean | 29.56 / .748 | 29.97 | 29.63 | **30.51 / .842** |
-| Unseen drawn, compressed (4.2 Mbps, the encoder missed 2) | 26.76 / .688 | 26.99 | 26.94 | **27.24 / .760** |
-| Drawn like the fitting scenes, clean | 32.12 / .652 | - | 32.96 | **34.83 / .869** |
-| Drawn like the fitting scenes, 2 Mbps | 29.82 / .590 | - | 30.27 | **30.89 / .765** |
-| Grain, clean / 2 Mbps | 34.03 / 30.02 | - | - | **34.30 / 30.10** |
-| Dark, clean | 47.43 / .683 | - | - | **47.92 / .735** |
-| Dark, 2 Mbps | 40.61 / .383 | - | - | **40.69 / .408** |
+| Photos, clean | 40.70 / .851 | 41.69 | 40.59 | **41.98 / .927** |
+| Photos, 2.7 Mbps | 33.78 / .764 | 33.92 | 33.84 | **34.09 / .827** |
+| Unseen drawn, clean | 29.56 / .748 | 29.97 | 29.63 | **30.43 / .831** |
+| Unseen drawn, 4.2 Mbps | 26.76 / .688 | 26.99 | 26.94 | **27.30 / .762** |
+| Film, clean | 36.53 / .671 | 36.89 | 36.55 | **37.22 / .758** |
+| Film, 3.3 Mbps | 32.06 / .531 | 32.16 | 32.12 | **32.27 / .600** |
 
-"-" means the value isn't repeated here; `bench.py` prints it. SSIM is also best in every row.
+SSIM is best in every row. Overshoot rises slightly (photos .07 to .08, unseen drawn .33 to .39 of 255). VMAF was not run because the library isn't available here. The test photos are softened the same way as the fitting textures, which may still flatter the result a little.
 
-**Read this with care.**
-- Only photos and unseen drawn are fair tests. Film, drawn, grain and dark share generators with the fitting scenes, which favours the candidate.
-- Part of the gain is also available today: on unseen drawn, b14 with Natural reaches 30.12 dB and the candidate with Natural 30.55.
-- A test on unsoftened sharp photos gave about 0 dB gain, with detail .61 to .66. A fair verdict needs real films.
-- With the Natural look on, compressed film keeps more detail (.597 to .655) but scores slightly lower in dB.
-- Overshoot and false detail rise slightly.
-- VMAF was not run because the library isn't available here.
+### Together with PRISM
+
+`prism.py`, one compressed frame per scene. The rebuild improves dB and SSIM under **every** look. It also makes the looks' own sharpening partly unnecessary:
+
+| Compressed scene | b14 Natural, dB / detail / false detail | Rebuild + Natural | Rebuild + Natural at half strength |
+|---|---|---|---|
+| Photos | 33.67 / .845 / .438 | 33.75 / .899 / .432 | **33.93** / .866 / **.400** |
+| Film | 32.08 / .577 / .519 | 32.12 / .638 / .549 | **32.25** / .607 / **.512** |
+| Unseen drawn | 26.96 / .727 / .399 | **27.23** / .783 / .410 | 27.16 / .761 / .402 |
+| Dark | 40.43 / .414 / .557 | 40.47 / .433 / .562 | **40.54** / .410 / **.520** |
+
+**Finding:** with the rebuild on, a look at half strength is more accurate than today's look at full strength and keeps about as much or more real detail. Anime at full strength still overshoots on drawings (.63) and gains most from less. The presets are Codex's, so nothing is changed here; see the proposal below.
 
 ### Geometry gates (17 of 17 pass)
 
 | Gate | Result |
 |---|---|
-| Depth, film | median error 0.00 px clean, 0.073 px at 2 Mbps, the same as b14 (limit 0.25) |
-| Depth, drawn | median 0.165 px in b14, 0.062 px here. The worst 10% are large in both, because repeating patterns can't be matched reliably |
+| Depth, film | median error 0.00 px clean, 0.064 px compressed; b14 0.073 (limit 0.25) |
+| Depth, drawn | median 0.165 px in b14, 0.082 px here. The worst 10% are large in both, because repeating patterns can't be matched reliably |
 | Light crossing the seam between the eyes | none |
 | The same picture in both eyes | identical output |
 | Eye swap, mirrored picture | exact |
-| 1916x1078, 1920x800, 1280x720, 1918x1080, 1920x804 | moved less than 0.02 px, same black bars |
-| Shimmer in motion | film 5.87 to 5.82, drawn 11.84 to 8.30, grain 8.76 to 8.74 |
+| 1916x1078, 1920x800, 1280x720, 1918x1080, 1920x804 | moved less than 0.05 px, same black bars |
+| Shimmer in motion | film 5.87 to 5.78, drawn 11.84 to 9.70, grain 8.76 to 8.71 |
 
 Cuts and seeks can't leave traces, because the pass keeps no earlier frame.
 
@@ -98,7 +115,7 @@ Licence files were read at the revision shown on 27 Dec 2026. Nothing was copied
 
 | Method | Source, revision | Code licence | Weights | Decision | Why |
 |---|---|---|---|---|---|
-| Fitted directional filter table | this branch | project's own | own fit, own scenes | IMPLEMENT (off by default) | best in the bench at a bounded cost |
+| Fitted directional filter table | this branch | project's own | own fit, CC0 and public-domain textures | IMPLEMENT (off by default) | best in the bench at a bounded cost |
 | Bilinear, Catmull-Rom | b14 | project's own | - | REUSE_EXISTING | the baseline and the fallback |
 | Lanczos | own shader; Media3 `androidx/media` c2ad13e | Apache-2.0 | - | REJECT_WITH_EVIDENCE | better than b14, below the table everywhere |
 | Jinc | not implemented | - | - | REJECT_WITH_EVIDENCE | by reasoning, not measured: a round filter is meant for enlarging both ways, and only columns are missing |
@@ -111,6 +128,9 @@ Licence files were read at the revision shown on 27 Dec 2026. Nothing was copied
 | libplacebo | haasn/libplacebo aaafef9 | LGPL-2.1 | - | REJECT_WITH_EVIDENCE | needs a native library; ideas only |
 | mpv, FFmpeg filters | a3348ef, 4bb3912 | GPL/LGPL mixes | - | REJECT_WITH_EVIDENCE | references only; no new native code |
 | Media3 GlEffect | 1.9.0, already used | Apache-2.0 | - | REUSE_EXISTING | carries the new pass |
+| Our own small network, 1,522 weights, trained here on the same data | this branch, offline only | own | own | PROTOTYPE_DISABLED | on unseen photos no better than the table (36.82 against 36.87 dB brightness, compressed) and roughly two to three times the reads. Better only on scenes like its training |
+| Smaller table (3 rows instead of 5) | this branch | own | own fit | PROTOTYPE_DISABLED | keeps about 85% of the gain for 8 reads instead of 12; the fallback if devices are too slow |
+| Brightness-guided colour | this branch | own | - | IMPLEMENT | see M2 |
 | Slant search, clean-up before enlarging | this branch | own | - | REJECT_WITH_EVIDENCE | slant search is worse than b14; clean-up loses detail |
 | NAFSSR | megvii-research/NAFNet 2b4af71 | MIT | terms not stated separately | BLOCKED | needs a neural runtime and weights; no phone speed evidence |
 | NAFRSSR | JNUChenYiHong/NAFRSSR c1b2c38 | **no licence file** | none stated | BLOCKED | no permission to use the code; its paper reports 50 ms per image, over a whole 24 fps frame |
@@ -122,34 +142,52 @@ Licence files were read at the revision shown on 27 Dec 2026. Nothing was copied
 
 ## M4: how it is wired
 
-One switch: Picture Studio, Intelligence Lab, "Test: rebuild 3D detail". Stored in its own small settings file, default off. With it off the chosen passes are the same as before (test: `offLeavesTheChainExactlyAsItWas`).
+One switch: Picture Studio, Intelligence Lab, "Test: rebuild 3D detail". Stored in its own small settings file, default off. With it off the chosen passes are the same as before (test: `offLeavesTheChainExactlyAsItWas`), and no device check runs.
 
-It runs only when the film is Half side by side, shown on 3D glasses, proven SDR, even in width and at most 2048 wide. HDR, Dolby Vision, unknown colour, Full side by side, top/bottom and 2D are left alone, and the Lab gives the reason. It ends for the current film after two windows in a row with more than 8% of frames lost, on severe heat, or when the GPU reports a failure. The film then continues with the normal picture. It does not restart by itself, so it can't switch back and forth.
+**Which films.** Only Half side by side on 3D glasses, proven SDR, at most 2048 pixels wide. Refused with a plain reason: HDR, Dolby Vision, unknown colour, protected, rotated, Full side by side, odd or too large sizes, top/bottom and 2D. Half or Full follows from the shape one eye would have (1.3 to 2.8). Where both are possible the library's eye shape decides, and if that is unclear the film is left alone.
 
-The Lab shows the passes really installed, each eye's source size, the reason, and processed frames. GPU time per frame stays "Not available", because Media3 doesn't report it. Trace lines use fixed words: `3d detail rebuild requested/effective/input/output/stopped reason`.
+**Which devices.** The first time a suitable film meets the switch, `StereoRebuildCheck` asks the GPU, away from the film:
+1. Can it hold a 4096-wide picture, with full precision?
+2. Does it draw a small 3D test picture as `HalfSbsReference` says, within 2 steps of 255?
+3. How long does a 1920x1080 packed frame really take?
 
-### Shared files changed, for Codex
+The film gets the pass only if that time, scaled to its size, is at most 30% of one of its frames (12.5 ms at 24 frames a second). The 30% is an engineering choice to be calibrated on the devices. A good answer is remembered until the system software changes. A slow or failed one is asked again.
 
-| File | Change |
+**When it stops.** Two windows in a row with more than 8% of frames lost, severe heat, or a GPU fault end it for the current film, which continues with the normal picture. It never restarts by itself, so it can't switch back and forth. Heavy load only keeps it from starting.
+
+The Lab shows what is really installed, frames really drawn by the pass, the reason, and the speed test, marked as measured without a film.
+
+### Real GPU tests (`StereoRebuildDeviceTest`)
+
+They run on an Android emulator in CI through its GL driver: GPU against reference at three sizes, no light across the seam, equal and swapped eyes, size changes, the device check with a real time, and a Half side-by-side clip through the real player with a seek. An emulator renders in software: this proves the picture, not the speed.
+
+## For Codex: integration proposal
+
+| Shared file | Change |
 |---|---|
-| `picture/PictureFusionPlanner.kt` | new first pass `REBUILD_COLUMNS`; optional `Input.rebuild`, default null; the Scale step gives its reason |
-| `picture/PictureController.kt` | installs the pass, `setRebuild`, stops on drops, heat or GPU failure |
+| `picture/PictureFusionPlanner.kt` | first pass `REBUILD_COLUMNS`; optional `Input.rebuild`, default null; the Scale step gives its reason |
+| `picture/PictureController.kt` | 26 lines: creates `StereoRebuildSession` and calls it. Drop and heat handling live in the session, so your new suspension logic is untouched |
 | `picture/PictureLab.kt`, `picture/PicturePanel.kt` | label and one switch |
+| `.github/workflows/playback-startup.yml` | one more step for the device tests; triggers unchanged |
 
-Proposal for the shared snapshot: read `labReport().facts["Passes"]` and the Scale step as the effective state, and `StereoRebuildFlag.requested` as the requested state. `setRebuild(Boolean)` is the action hook for the Test Lab. No other interface is asked for.
+1. **Test Lab.** Read `PictureEnhanceController.rebuildState()`: requested, effective, reason, stopped, generation, frames drawn, time of the last frame, measured GPU time, per-eye source rectangles, output size. Switch with `setRebuild(Boolean)`. A comparison is valid only while `generation` stays the same and `effective` matches the request; otherwise fail closed.
+2. **Content Intelligence.** Nothing here classifies content or reads a title. Colour and protection come from runtime evidence only, packing from the existing eye layout. If you publish a confirmed packing (Half, Full, unknown) in the shared snapshot, `StereoRebuildSource.eyeAspect` should give way to it.
+3. **PRISM.** Proposal: while `effective` is true, use half the look's *sharpening* (not its colour), for all looks. Needs your decision and an A/B by the owner.
+4. **Order.** Keep this pass first. Later passes then see square pixels.
+5. **Private test candidate.** Only with the owner's approval, switch off.
 
 **Rollback:** switch it off in the Lab, or revert the app commit. No database, file format or existing setting changes.
 
-## Milestone report
+## Milestone report (second)
 
-- **Date, base, PR:** 27 Dec 2026, `d93b35e6`; the PR and its HEAD are on GitHub.
-- **Scope done:** M0 to M3, and the software part of M4.
-- **Tests:** host tests `StereoRebuildTest`, `PictureFusionPlannerTest`, `PictureLabTest`, `PictureLooksTest`. CI results are in the PR.
+- **Date, base, PR:** 28 Dec 2026, `d93b35e6`; the PR and its HEAD are on GitHub.
+- **Scope done:** M0 to M3, and M4 except physical tests.
+- **Tests:** host tests `StereoRebuildTest`, `PictureFusionPlannerTest`, `PictureLabTest`, `PictureLooksTest`. Device tests on an emulator: `StereoRebuildDeviceTest`. CI results are in the PR.
 - **Performance:** P50/P95/P99, heat, memory and dropped frames: **not measured**, needs the devices.
 - **Privacy and dependencies:** no new permission, library, model, download or network call. No film data in the repository.
-- **Known limits:** Half side by side only; modest on compressed live action; one more GPU pass of unknown cost; the film pauses briefly when the switch is used.
-- **Decision asked:** early review by Sole and Ash, and whether Codex may include the switch, still off, in a later private test build.
-- **Next:** the device results decide. If the pass is too slow, use fewer reads. If real films show no visible gain, reject it, however good the numbers are.
+- **Known limits:** Half side by side only; modest on compressed live action; GPU cost on phones not yet known; the film pauses briefly when the switch is used.
+- **Decision asked:** Ash's approval for Codex to include this version, switched off, in the next private test candidate; and Codex's answer on halving the looks' sharpening.
+- **Next:** the device results decide. If the pass is too slow, use the smaller table. If real films show no visible gain, reject it, however good the numbers are.
 
 ## Device test plan (all PENDING)
 
@@ -159,7 +197,7 @@ On the Xiaomi Pad 7 and the Vivo X300 Pro with the RayNeo Air 4 Pro. Open the La
 2. Ready Player One 04:14 to 04:40, and an Endgame scene with fast movement.
 3. A drawn or animated Half SBS film if there is one. The clearest gain is expected there.
 4. The 3D calibration clip: depth, eye order and round shapes the same with the switch off and on.
-5. The Lab lists "Rebuild 3D detail (test)" first under Passes. A Full SBS, HDR or 2D film shows the reason instead.
+5. Note the Lab's "Rebuild speed test" on both devices. That number decides a lot. The Lab lists "Rebuild 3D detail (test)" first under Passes. A Full SBS, HDR or 2D film shows the reason instead.
 6. Seek, pause, swap eyes, subtitles, unplug and reconnect the glasses, with the switch on.
 7. 30 minutes off and 30 minutes on: dropped frames, heat, battery, sound sync.
 8. Comfort: any eye strain with the switch on that isn't there with it off?
