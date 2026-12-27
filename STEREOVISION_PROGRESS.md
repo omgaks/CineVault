@@ -1,6 +1,6 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 28 Dec 2026 is `6023caf8`; this branch merges into it without a conflict (checked with `git merge-tree`).
+Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 28 Dec 2026 is `438ce2d0`; this branch merges into it without a conflict (checked with `git merge-tree`).
 **Off by default. No physical test has been done. No merge, APK or signing without the owner's approval.** Milestone 2 was conditionally accepted by the owner on 27 Dec 2026.
 
 ## Result in short
@@ -174,10 +174,10 @@ These tests found two faults the browser harness could not show, both fixed:
 | `picture/PictureLab.kt`, `picture/PicturePanel.kt` | label and one switch |
 | `.github/workflows/playback-startup.yml` | one more step for the device tests; triggers unchanged |
 
-1. **Test Lab.** Read `PictureEnhanceController.rebuildState()`: requested, effective, reason, stopped, generation, frames drawn, time of the last frame, measured GPU time, per-eye source rectangles, output size. Switch with `setRebuild(Boolean)`. A comparison is valid only while `generation` stays the same and `effective` matches the request; otherwise fail closed.
-2. **Content Intelligence.** Nothing here classifies content or reads a title. Colour and protection come from runtime evidence only, packing from the existing eye layout. If you publish a confirmed packing (Half, Full, unknown) in the shared snapshot, `StereoRebuildSource.eyeAspect` should give way to it.
+1. **Test Lab** (read at `438ce2d0`). Proposed new passive action `picture.rebuild`: read `PictureEnhanceRegistry.current?.rebuildState()`, wait as `video.frames` does, read it again and store `after.labResult(before)`. It answers in the Lab's own PASS, FAIL, BLOCKED and SKIP words, holds no title or path, and passes only if the pass really drew frames. That gives the evidence `CV25.md` notes as missing: installed passes don't prove GPU work. `setRebuild(Boolean)` is there for a later active plan.
+2. **Content Intelligence.** Nothing here classifies content or reads a title. Colour and protection come from runtime evidence only. `ContentSnapshot.layout` says side by side but not Half or Full, so `StereoRebuildPolicy.packing` still decides that from the frame's shape. If the snapshot gains a confirmed Half or Full, it should win over the shape rule. Whether a film whose layout still `needsConfirmation` should be refused here too is an open question for you.
 3. **PRISM.** Proposal: while `effective` is true, use half the look's *sharpening* (not its colour), for all looks. Needs your decision and an A/B by the owner.
-4. **Order.** Keep this pass first. Later passes then see square pixels.
+4. **Order.** Keep this pass first. Later passes then see square pixels. Your `installedPasses` shows it without further change.
 5. **Private test candidate.** Only with the owner's approval, switch off.
 
 **Rollback:** switch it off in the Lab, or revert the app commit. No database, file format or existing setting changes.

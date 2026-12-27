@@ -113,6 +113,15 @@ class StereoRebuildTest {
         assertTrue("the test picture exercises the filters", a.toSet().size > 200)
     }
 
+    @Test fun theTestLabPassesOnlyWhenFramesWereReallyDrawn() {
+        val s = StereoRebuildState(true, true, "running", null, 3, 100, 4_000_000, 5f, emptyList(), 3840, 1080)
+        assertEquals("PASS · +24 frames rebuilt", s.copy(frames = 124).labResult(s))
+        assertEquals("FAIL · no new frames", s.labResult(s))
+        assertEquals("BLOCKED · the film isn't proven SDR", s.copy(effective = false, reason = "the film isn't proven SDR").labResult(s))
+        assertEquals("SKIP · interrupted", s.copy(generation = 4, frames = 500).labResult(s))
+        assertEquals("SKIP · off", s.copy(requested = false, frames = 124).labResult(s))
+    }
+
     @Test fun theTableIsWholeAndSmall() {
         val bytes = java.util.Base64.getDecoder().decode(HalfSbsTable.BASE64)
         assertEquals(HalfSbsTable.PLACES * HalfSbsTable.WEIGHTS, bytes.size)

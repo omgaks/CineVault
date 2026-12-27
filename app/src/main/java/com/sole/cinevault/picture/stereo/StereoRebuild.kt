@@ -129,4 +129,16 @@ data class StereoRebuildState(
     val generation: Int, val frames: Long, val lastFrameTimeUs: Long?, val gpuFrameMs: Float?,
     /** Packed film pixels: left, top, right, bottom of each eye. Empty while no film format is known. */
     val eyes: List<List<Int>>, val outputWidth: Int?, val outputHeight: Int?,
-)
+) {
+    /**
+     * One Test Lab step in the Lab's own words, compared with a state read a moment [before] while the film
+     * played. Passing means that this pass really drew frames, not that they looked right on the glasses.
+     */
+    fun labResult(before: StereoRebuildState): String = when {
+        !requested -> "SKIP · off"
+        before.generation != generation -> "SKIP · interrupted"
+        !effective -> "BLOCKED · $reason"
+        frames > before.frames -> "PASS · +${frames - before.frames} frames rebuilt"
+        else -> "FAIL · no new frames"
+    }
+}

@@ -19,6 +19,7 @@ import kotlin.math.abs
  * The time is real: the pass at the film's largest size, each frame waited for until the GPU has finished.
  * It is the pass alone, so it says nothing about heat or a whole evening's playback.
  */
+@OptIn(UnstableApi::class)
 internal object StereoRebuildCheck {
     /** Raise when the passes change, so every device is asked again. */
     private const val VERSION = 4
