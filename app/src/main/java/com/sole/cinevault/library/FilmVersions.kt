@@ -37,7 +37,7 @@ internal data class FilmVersion(
 internal data class StereoFacts(val width: Int?, val height: Int?, val signalled: String?)
 
 internal fun filmVersion(item: VideoWithMetadata, confirmed: PackingChoice?, facts: StereoFacts? = null): FilmVersion {
-    val parent = item.video.folderPath.trimEnd('/').substringAfterLast('/')
+    val parent = item.video.folderPath.orEmpty().trimEnd('/').substringAfterLast('/')
     val declared = when (facts?.signalled) {
         "sbs" -> StereoPlaybackMode.SIDE_BY_SIDE
         "tb" -> StereoPlaybackMode.TOP_BOTTOM

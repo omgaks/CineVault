@@ -38,7 +38,11 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
         confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
         text = {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // ProjectedAlertDialog already scrolls its body and measures children unbounded.
+                val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                    com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
+                val body = if (projected) Modifier else Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
+                Column(body, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (receiver != null) {
                         Text(receiver)
                         Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
@@ -161,7 +165,7 @@ internal enum class OutputType { BLUETOOTH, WIRED, HDMI, SPEAKER, UNKNOWN }
  * becomes a plain route description. Bluetooth and wired devices keep their own names.
  */
 internal fun outputDisplayName(raw: String, type: OutputType, fallback: String): String {
-    val name = raw.trim()
+    val name = raw.trim().removePrefix("dontapplycevolume").trim()
     if (name.contains("rayneo", ignoreCase = true) && !looksLikePlatformNode(name)) return name
     if (name.isNotEmpty() && !looksLikePlatformNode(name) && type != OutputType.HDMI) return name
     return when {

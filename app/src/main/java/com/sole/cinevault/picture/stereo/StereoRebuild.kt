@@ -20,24 +20,24 @@ data class StereoGpu(val works: Boolean, val frameMs: Float?, val fault: Fault?)
 
 /**
  * The film as the decoder reports it, never its name. [confirmed] is the layout the owner saved for this very
- * file; [signalled] is true when the file itself says it is side by side.
+ * file. [local] is false unless the player, the picture and the saved layout agree on one unprotected local file.
  */
 internal data class StereoRebuildSource(
     val width: Int, val height: Int, val pixelRatio: Float = 1f, val frameRate: Float = 0f, val rotation: Int = 0,
     val verifiedSdr: Boolean = false, val protectedFilm: Boolean = false,
-    val confirmed: PackingChoice? = null, val signalled: Boolean = false,
+    val confirmed: PackingChoice? = null, val local: Boolean = true,
 )
 
 data class StereoRebuildPlan(val runs: Boolean, val reason: String)
 
-/** What is known about the layout, and how. Only the first two let the rebuild run. */
+/** What is known about the layout. Only the first lets the rebuild run. */
 enum class StereoLayoutProof(val label: String) {
     CONFIRMED_HALF("Half side by side, confirmed by you for this file"),
-    SIGNALLED_HALF("Half side by side, marked inside the file"),
     FULL("Full side by side"),
     OTHER("2D or top and bottom, chosen by you"),
     MISMATCH("Half side by side chosen, but the picture's shape doesn't fit"),
     PENDING("Not confirmed"),
+    NOT_LOCAL("Not a film stored on this device"),
     /** No film format yet, for example while the player sets itself up again. It says nothing about your choice. */
     WAITING("Waiting for the film"),
 }
@@ -71,7 +71,8 @@ internal object StereoRebuildPolicy {
             StereoLayoutProof.MISMATCH -> return no("the Half SBS layout chosen for this film doesn't fit its shape")
             StereoLayoutProof.PENDING -> return no(CONFIRM)
             StereoLayoutProof.WAITING -> return no("waiting for the film's format")
-            StereoLayoutProof.CONFIRMED_HALF, StereoLayoutProof.SIGNALLED_HALF -> Unit
+            StereoLayoutProof.NOT_LOCAL -> return no("only for unprotected films stored on this device")
+            StereoLayoutProof.CONFIRMED_HALF -> Unit
         }
         if (source.width % 2 != 0 || source.width > MAX_PACKED_WIDTH || source.height > MAX_PACKED_WIDTH) return no("this film's size isn't supported")
         if (gpu == null) return no(CHECKING)
@@ -100,25 +101,19 @@ internal object StereoRebuildPolicy {
     private fun rate(s: StereoRebuildSource) = s.frameRate.takeIf { it.isFinite() && it in 1f..240f } ?: 30f
 
     /**
-     * A file name, a folder or the picture's shape alone is a guess, and a guess never starts the rebuild.
-     * It needs your saved Half SBS choice for this file, or side-by-side signalling inside the file together
-     * with a shape that can only be Half. The shape can still overrule your choice, never replace it.
+     * A file name, a folder, a mark inside the file or the picture's shape is a hint, and a hint never starts the
+     * rebuild. Only your saved Half SBS choice for this very file does. The shape can overrule that choice, never
+     * replace it.
      */
     fun layout(s: StereoRebuildSource): StereoLayoutProof {
+        if (!s.local) return StereoLayoutProof.NOT_LOCAL
         if (s.width <= 0 || s.height <= 0) return StereoLayoutProof.WAITING
         val packed = s.width.toFloat() / s.height * (s.pixelRatio.takeIf { it.isFinite() && it > 0f } ?: 1f)
-        val half = packed in EYE_SHAPES
-        val full = packed / 2f in EYE_SHAPES
         return when (s.confirmed) {
-            PackingChoice.HALF_SBS -> if (half) StereoLayoutProof.CONFIRMED_HALF else StereoLayoutProof.MISMATCH
+            PackingChoice.HALF_SBS -> if (packed in EYE_SHAPES) StereoLayoutProof.CONFIRMED_HALF else StereoLayoutProof.MISMATCH
             PackingChoice.FULL_SBS -> StereoLayoutProof.FULL
             PackingChoice.MONO, PackingChoice.HALF_TB, PackingChoice.FULL_TB -> StereoLayoutProof.OTHER
-            null, PackingChoice.AUTO -> when {
-                !s.signalled -> StereoLayoutProof.PENDING
-                half && !full -> StereoLayoutProof.SIGNALLED_HALF
-                full && !half -> StereoLayoutProof.FULL
-                else -> StereoLayoutProof.PENDING
-            }
+            null, PackingChoice.AUTO -> StereoLayoutProof.PENDING
         }
     }
 }
@@ -188,6 +183,10 @@ data class StereoRebuildState(
     /** Packed film pixels: left, top, right, bottom of each eye. Empty while no film format is known. */
     val eyes: List<List<Int>>, val outputWidth: Int?, val outputHeight: Int?,
 ) {
+    // Short names the Test Lab reads.
+    val frames get() = playback.framesRebuilt
+    val gpuFrameMs get() = benchmark?.isolatedGpuMs
+
     /**
      * One Test Lab step in the Lab's own words, compared with a state read a moment [before] while the film
      * played. Passing means that this pass really drew frames, not that they looked right on the glasses.
@@ -227,3 +226,9 @@ data class StereoRebuildState(
         }
     }
 }
+
+/** Shape is not consent to reconstruct. Require the controller, title binding and local item to agree. */
+internal fun confirmedRebuildSource(
+    bound: String, scheme: String?, playing: String?, drm: Boolean, confirmedHalf: Boolean,
+): Boolean = confirmedHalf && !drm && bound.startsWith("/") && !bound.startsWith("//") &&
+    (scheme == null || scheme == "file") && playing == bound

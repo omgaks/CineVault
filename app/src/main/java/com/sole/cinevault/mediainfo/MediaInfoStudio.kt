@@ -335,7 +335,7 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
             }
         }
     }
-    opened?.let { video -> MediaInfoDialog(video.title, video.video.path, store = true) { opened = null } }
+    opened?.let { video -> MediaInfoDialog(video.title, video.video.path, store = true, item = video) { opened = null } }
 }
 
 /**
@@ -343,7 +343,7 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
  * can be looked at from their own page, but nothing about them is stored or exported.
  */
 @Composable
-internal fun MediaInfoDialog(title: String, path: String, store: Boolean, onClose: () -> Unit) {
+internal fun MediaInfoDialog(title: String, path: String, store: Boolean, item: VideoWithMetadata? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     var record by remember(path) { mutableStateOf<MediaInfoRecord?>(null) }
     LaunchedEffect(path) {
@@ -369,6 +369,20 @@ internal fun MediaInfoDialog(title: String, path: String, store: Boolean, onClos
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (store && item != null && item.video.path == path) {
+                    val revision = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
+                    val snapshot = remember(item, known, revision) {
+                        com.sole.cinevault.picture.contentSnapshot(path, item.video.name, item, known,
+                            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context)(path))
+                    }
+                    val style = snapshot.editorial
+                    val choice = remember(path, known) { com.sole.cinevault.picture.PictureMemory.load(context, path)?.content }
+                    Text("Library estimate · ${style.content.label} · ${style.confidence.name.lowercase()} confidence\n" +
+                        "${style.source.label} · ${style.reason}\nSource layout · ${snapshot.layout?.status ?: "Unknown"}",
+                        color = TextBright, fontSize = CineType.Body)
+                    if (choice != null && choice != com.sole.cinevault.picture.PictureContent.AUTO)
+                        Text("Saved picture choice · ${choice.label}", color = TextMuted, fontSize = CineType.Body)
+                }
                 infoSections(known).forEach { section ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(section.title, color = GelSky, fontSize = CineType.Label, fontWeight = FontWeight.Bold)

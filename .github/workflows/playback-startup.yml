@@ -40,7 +40,7 @@ jobs:
           adb shell wm dismiss-keyguard
       - name: Exercise production playback and retained settings
         run: |
-          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.PlaybackStartupTest --max-workers=2 --no-daemon
+          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.PlaybackStartupTest,com.sole.cinevault.OutputPanelStartupTest,com.sole.cinevault.MovieSoundDeviceTest --max-workers=2 --no-daemon
       - name: Record observed controller and player transitions
         if: always()
         run: timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s CineStartupTest:I || true

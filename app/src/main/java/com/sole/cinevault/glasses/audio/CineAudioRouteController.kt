@@ -52,7 +52,7 @@ internal class CineAudioRouteController(
 
     fun refresh(added: Array<out AudioDeviceInfo>, initial: Boolean) {
         if (!live) return
-        outputs = devices().filter { it.isSink }
+        outputs = devices().filter { it.isSink }.distinctBy { it.id }
         headphones = hotPlugHeadphones(outputs, if (initial) emptySet() else added.map { it.id }.toSet(), headphones)
         if (manual != null && retainedOutput(manual, outputs) == null) {
             manual = null

@@ -1,0 +1,106 @@
+package com.sole.cinevault.glasses.capture
+
+import android.media.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.nio.ByteBuffer
+
+/** Source AAC, before Studio and hardware effects. No recording permission or additional decoder. */
+internal class MovieSound(private val path: String) : AutoCloseable {
+    private val revision = checkNotNull(com.sole.cinevault.mediainfo.MediaInspector.revision(path))
+    private val input = MediaExtractor()
+    private val spans = mutableListOf<Pair<Long, Long>>() // recorded clock -> movie clock, microseconds
+    private lateinit var audio: MediaFormat
+    private var first = -1L
+    private var last = -1L
+
+    fun prepare() {
+        input.setDataSource(path)
+        check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
+        val index = (0 until input.trackCount).filter {
+            input.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        }.singleOrNull() ?: error("One audio track required")
+        audio = input.getTrackFormat(index)
+        check(audio.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC)
+        check(audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT) in 1..2)
+        input.selectTrack(index)
+    }
+
+    fun frame(elapsedMs: Long, movieMs: Long, resumed: Boolean) {
+        if (first < 0) first = elapsedMs
+        val time = (elapsedMs - first) * 1000
+        val position = movieMs * 1000
+        if (spans.isEmpty() || resumed) {
+            check(spans.size < 128 && time > last)
+            spans.add(time to position)
+        }
+        val anchor = spans.last()
+        check(kotlin.math.abs(position - anchor.second - (time - anchor.first)) <= 120_000)
+        last = time
+    }
+
+    suspend fun finish(video: File, output: File) {
+        check(last in 200_000L..90_000_000L)
+        val frames = MediaExtractor()
+        try {
+            frames.setDataSource(video.path)
+            val videoIndex = (0 until frames.trackCount).single {
+                frames.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            }
+            frames.selectTrack(videoIndex)
+            val mux = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            try {
+                val v = mux.addTrack(frames.getTrackFormat(videoIndex))
+                val a = mux.addTrack(audio)
+                mux.start()
+                val buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024)
+                val info = MediaCodec.BufferInfo()
+                val job = currentCoroutineContext()
+                fun copy(track: MediaExtractor, dst: Int, pts: Long) {
+                    job.ensureActive()
+                    check(track.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0)
+                    buffer.clear()
+                    val n = track.readSampleData(buffer, 0)
+                    check(n in 1..buffer.capacity())
+                    info.set(0, n, pts, if (track.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
+                        MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                    mux.writeSampleData(dst, buffer, info)
+                    track.advance()
+                }
+                val start = frames.sampleTime
+                var videoEnd = -1L
+                while (frames.sampleTime >= 0) {
+                    val pts = frames.sampleTime - start
+                    check(pts > videoEnd && pts <= 91_000_000)
+                    copy(frames, v, pts)
+                    videoEnd = pts
+                }
+                check(kotlin.math.abs(videoEnd - last) <= 120_000)
+                var previous = -1L
+                for ((i, span) in spans.withIndex()) {
+                    val end = spans.getOrNull(i + 1)?.first ?: videoEnd + 1
+                    input.seekTo(span.second, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    var skipped = 0
+                    while (input.sampleTime >= 0 && input.sampleTime < span.second) {
+                        job.ensureActive()
+                        check(++skipped <= 4096)
+                        input.advance()
+                    }
+                    while (input.sampleTime >= 0) {
+                        val pts = span.first + input.sampleTime - span.second
+                        if (pts >= end) break
+                        check(pts > previous && pts - previous <= 60_000)
+                        copy(input, a, pts)
+                        previous = pts
+                    }
+                }
+                check(previous > 0 && videoEnd - previous <= 60_000)
+                check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
+                mux.stop()
+            } finally { mux.release() }
+        } finally { frames.release() }
+    }
+
+    override fun close() = input.release()
+}

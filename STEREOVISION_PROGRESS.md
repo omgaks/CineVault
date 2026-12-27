@@ -1,6 +1,6 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. The live development head on 28 Dec 2026 is `438ce2d0`; this branch merges into it without a conflict (checked with `git merge-tree`).
+Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. Codex merged this research up to `7cf28c4e` into the 2.5 branch on 28 Dec 2026. This branch then took in his head `afc5be1d`, so its checks run on the combined 2.5 code. His branch was not changed.
 **Off by default. No physical test has been done. No merge into `main`, no public release.** On 28 Dec 2026 the owner authorised Codex to put the corrected version into the next suitable private 2.5 test build, off by default, after successful combined checks. Research is paused until physical results arrive.
 
 ## Result in short
@@ -79,6 +79,8 @@ SSIM is best in every row. Overshoot rises slightly (photos .07 to .08, unseen d
 
 `prism.py`, one compressed frame per scene. The rebuild improves dB and SSIM under **every** look. It also makes the looks' own sharpening partly unnecessary:
 
+Strength here means the whole look (`uAmount`), not its sharpening alone.
+
 | Compressed scene | b14 Natural, dB / detail / false detail | Rebuild + Natural | Rebuild + Natural at half strength |
 |---|---|---|---|
 | Photos | 33.67 / .845 / .438 | 33.75 / .899 / .432 | **33.93** / .866 / **.400** |
@@ -144,16 +146,11 @@ Licence files were read at the revision shown on 27 Dec 2026. Nothing was copied
 
 One switch: Picture Studio, Intelligence Lab, "Test: rebuild 3D detail". Stored in its own small settings file, default off. With it off the chosen passes are the same as before (test: `offLeavesTheChainExactlyAsItWas`), and no device check runs.
 
-**Which films.** Only on 3D glasses, proven SDR, at most 2048 pixels wide, and only with a **confirmed Half side-by-side layout**. There are two proofs:
+**Which films.** Only on 3D glasses, proven SDR, at most 2048 pixels wide, and only with a **confirmed Half side-by-side layout**: your saved "Half SBS" choice for this very file (Cinema Void › 3D Cinema). The player, the picture and the saved choice must agree on the same unprotected file stored on the device. That gate is Codex's `confirmedRebuildSource`. On top of it, the shape can veto the choice: a frame that can't be Half is refused.
 
-| Proof | Counts because |
-|---|---|
-| Your saved "Half SBS" choice for this very file (Cinema Void › 3D Cinema) | it is your word for this file. The shape can still veto it: a frame that can't be Half is refused |
-| Side-by-side signalling inside the file, with a shape that can only be Half | the file says side by side, the shape settles Half. If the shape allows both, it is refused |
+A file name, a folder name, a 3D mark inside the file or the picture's shape is never enough, so a film named "HSBS" still needs your one-time confirmation. The saved choice is only read here, never written. Changing or forgetting it during the film takes effect at once.
 
-A file name, a folder name or the picture's shape alone is never enough, so a film named "HSBS" still needs your one-time confirmation. That is stricter than the existing 3D playback, which is unchanged. The saved choice is only read here, never written. Confirming, changing or forgetting it during the film takes effect within a moment. Network films without a local address can't store a choice, so they are refused.
-
-Also refused, each with its own reason: HDR, Dolby Vision, unknown colour, protected, rotated, Full side by side, odd or too large sizes, top/bottom and 2D.
+Every refusal has its own reason in the Lab: not confirmed, confirmed but the shape doesn't fit, marked as Full, 2D or top/bottom, not a local file, HDR, Dolby Vision, unknown colour, protected, rotated, odd or too large sizes.
 
 **Which devices.** The first time a suitable film meets the switch, `StereoRebuildCheck` asks the GPU, away from the film:
 1. Can it hold a 4096-wide picture, with full precision?
@@ -179,36 +176,36 @@ These tests found two faults the browser harness could not show, both fixed:
 | Shared file | Change |
 |---|---|
 | `picture/PictureFusionPlanner.kt` | first pass `REBUILD_COLUMNS`; optional `Input.rebuild`, default null; the Scale step gives its reason |
-| `picture/PictureController.kt` | about 25 lines: creates `StereoRebuildSession` and calls it. Drop and heat handling live in the session, so your new suspension logic is untouched |
+| `picture/PictureController.kt` | creates `StereoRebuildSession` and calls it; `savedLayout()` tells it the film's saved layout. Drop and heat handling live in the session, so your new suspension logic is untouched |
 | `picture/PictureLab.kt`, `picture/PicturePanel.kt` | label and one switch |
 | `.github/workflows/playback-startup.yml` | one more step for the device tests; triggers unchanged |
 
-**How to take it.** The research commits sit directly on b14, an ancestor of your branch, so nothing historical comes along.
+**How to take it.** `7cf28c4e` is already in your branch. The corrected version contains your `afc5be1d` and changes seven files, so it merges without a conflict:
 
 ```
 git fetch origin research/stereovision-advanced
-git log --oneline HEAD..<reviewed SHA>       # must list research commits only
-git merge --no-ff <reviewed SHA>             # one merge commit
-git revert -m 1 <merge commit>               # the whole experiment out again
+git diff --stat afc5be1d..<reviewed SHA>     # seven files expected
+git merge --no-ff <reviewed SHA>
+git revert -m 1 <merge commit>               # back to your present version
 ```
 
-The reviewed SHA is in the newest note on PR #181. Don't merge PR #181 itself: its base is the older branch. Then run the full combined checks, `StereoRebuildDeviceTest` included.
+To take the whole experiment out, revert that merge first and then follow the rollback order in `CV25.md`. The reviewed SHA is in the newest note on PR #181. Don't merge PR #181 itself: its base is the older branch. If your branch has moved past `afc5be1d`, run the combined checks again, `StereoRebuildDeviceTest` included.
 
-1. **Test Lab.** New passive action `picture.rebuild`: read `PictureEnhanceRegistry.current?.rebuildState()`, wait as `video.frames` does, read it again, store `after.labResult(before)`. It passes only if the pass really drew frames. Add `after.report()` to the exported file: fixed keys, no title or path.
+1. **Test Lab.** Your `picture.rebuild` step works unchanged: `requested`, `effective`, `stopped`, `frames`, `gpuFrameMs`, `labResult` and `rebuildMetrics()` all remain. Optional addition: put `after.report()` in the exported file. It has fixed keys and no title or path. Its `isolatedBenchmark.` keys must never be shown as playback speed.
 
 | `rebuildState()` | Meaning |
 |---|---|
 | `requested`, `effective` | the switch, and whether the pass is really in the running chain |
 | `reason`, `stopped` | why it runs or not; what ended it for this film (drops, heat, GPU fault) or null |
-| `layout` | CONFIRMED_HALF, SIGNALLED_HALF, FULL, OTHER, MISMATCH, PENDING (not confirmed), WAITING (no film format yet, for example during a restart) |
+| `layout` | CONFIRMED_HALF, FULL, OTHER, MISMATCH, NOT_LOCAL, PENDING (not confirmed), WAITING (no film format yet, for example during a restart) |
 | `deviceCheck` | NOT_CHECKED, CHECKING, PASSED, TOO_SMALL, IMPRECISE, WRONG_PICTURE, FAILED |
 | `thermal` | Android's heat status now, null before Android 10 |
 | `benchmark` | **isolated**: the pass alone without a film. `isolatedGpuMs`, `scaledToFilmMs`, `filmLimitMs` |
 | `playback` | **real**: `framesRebuilt`, `lastFrameTimeUs`, `droppedFrames` (any cause, as the player reports them, in batches). `gpuMsDuringPlayback` is always null, because Media3 doesn't measure it |
 | `generation` | rises with every change of the chain; compare states only within one |
 
-2. **Content Intelligence.** Nothing here classifies content or reads a title. The layout proof comes from `StereoModePrefs.confirmedLookup` for the playing file, and works with your `forgetPacking` and `autoSelected` unchanged: Auto keeps an earlier confirmation, Forget removes it and stops the rebuild.
-3. **PRISM.** Don't halve any look globally. The bench suggests testing half the *sharpening* (not the colour) while `effective` is true, as a controlled A/B: same film and moment, rebuild on, normal against reduced.
+2. **Content Intelligence.** Nothing here classifies content or reads a title. `confirmsHalfSbs`, `forgetPacking` and `autoSelected` are used as they are.
+3. **PRISM.** Don't halve any look globally. You are right that `prism.py` lowers the whole look, not only `uSharpen`. It shows that a weaker look can be more accurate once the detail is rebuilt. It does **not** show that half the sharpening is best. That needs your controlled comparison: same film and moment, rebuild on, normal against reduced sharpening.
 4. **Order.** Keep this pass first. Later passes then see square pixels. Your `installedPasses` shows it without further change.
 5. **Private test candidate.** Authorised by the owner on 28 Dec 2026 after successful combined checks. Switch off.
 
@@ -218,6 +215,7 @@ The reviewed SHA is in the newest note on PR #181. Don't merge PR #181 itself: i
 
 - **Date, base, PR:** 28 Dec 2026, `d93b35e6`; the PR and its HEAD are on GitHub.
 - **Scope done:** M0 to M3, and M4 except physical tests.
+- **Correction, 28 Dec 2026:** confirmed layout required, complete `rebuildState()`, separate isolated and playback figures.
 - **Tests:** host tests `StereoRebuildTest`, `PictureFusionPlannerTest`, `PictureLabTest`, `PictureLooksTest`. Device tests on an emulator: `StereoRebuildDeviceTest`. CI results are in the PR.
 - **Performance:** P50/P95/P99, heat, memory and dropped frames: **not measured**, needs the devices.
 - **Privacy and dependencies:** no new permission, library, model, download or network call. No film data in the repository.

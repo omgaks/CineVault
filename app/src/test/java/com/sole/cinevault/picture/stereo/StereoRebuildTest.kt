@@ -38,26 +38,23 @@ class StereoRebuildTest {
         assertFalse("too wide", plan(film.copy(width = 3840, height = 2160)).runs)
     }
 
-    @Test fun onlyConfirmedOrSignalledHalfCounts() {
-        fun layout(confirmed: PackingChoice?, signalled: Boolean = false, w: Int = 1920, h: Int = 1080, par: Float = 1f) =
-            StereoRebuildPolicy.layout(StereoRebuildSource(w, h, par, confirmed = confirmed, signalled = signalled))
-        // A shape that can only be Half is still a guess without your word or the file's.
+    @Test fun onlyYourHalfChoiceForThisFileCounts() {
+        fun layout(confirmed: PackingChoice?, w: Int = 1920, h: Int = 1080, par: Float = 1f, local: Boolean = true) =
+            StereoRebuildPolicy.layout(StereoRebuildSource(w, h, par, confirmed = confirmed, local = local))
+        // A shape that can only be Half is still a guess without your word.
         for (none in listOf(null, PackingChoice.AUTO)) assertEquals(StereoLayoutProof.PENDING, layout(none))
         assertEquals(StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS))
-        assertEquals("your word settles 2.70, which could be either", StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS, w = 1836, h = 680))
-        assertEquals("but not against the shape", StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, w = 1920, h = 540))
-        assertEquals(StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, w = 1000, h = 1080))
-        assertEquals("your Full wins over the file's signal", StereoLayoutProof.FULL, layout(PackingChoice.FULL_SBS, signalled = true))
-        for (c in listOf(PackingChoice.MONO, PackingChoice.HALF_TB, PackingChoice.FULL_TB)) assertEquals(StereoLayoutProof.OTHER, layout(c, signalled = true))
-        assertEquals(StereoLayoutProof.SIGNALLED_HALF, layout(null, signalled = true))
-        assertEquals("square pixels not assumed", StereoLayoutProof.SIGNALLED_HALF, layout(null, true, 1440, 1080, 4f / 3f))
-        assertEquals(StereoLayoutProof.FULL, layout(null, true, 3840, 1080))
-        assertEquals("signalled, but could be Half or Full", StereoLayoutProof.PENDING, layout(null, true, 1836, 680))
-        assertEquals(StereoLayoutProof.PENDING, layout(null, true, 1080, 1080))
-        assertEquals("no format yet", StereoLayoutProof.WAITING, layout(PackingChoice.HALF_SBS, w = 0, h = 0))
-        assertTrue("signalled runs", plan(film.copy(confirmed = null, signalled = true)).runs)
+        assertEquals("your word settles 2.70, which could be either", StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS, 1836, 680))
+        assertEquals("square pixels not assumed", StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS, 1440, 1080, 4f / 3f))
+        assertEquals("but not against the shape", StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, 1920, 540))
+        assertEquals(StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, 1000, 1080))
+        assertEquals(StereoLayoutProof.FULL, layout(PackingChoice.FULL_SBS))
+        for (c in listOf(PackingChoice.MONO, PackingChoice.HALF_TB, PackingChoice.FULL_TB)) assertEquals(StereoLayoutProof.OTHER, layout(c))
+        assertEquals("no format yet", StereoLayoutProof.WAITING, layout(PackingChoice.HALF_SBS, 0, 0))
+        assertEquals("another file's choice", StereoLayoutProof.NOT_LOCAL, layout(PackingChoice.HALF_SBS, local = false))
         assertEquals(StereoRebuildPolicy.CONFIRM, plan(film.copy(confirmed = null)).reason)
         assertTrue("the reason says what to do", "3D Cinema" in StereoRebuildPolicy.CONFIRM)
+        refused(plan(film.copy(confirmed = null)), plan(film.copy(local = false)), plan(film.copy(height = 540)), plan(film.copy(confirmed = PackingChoice.FULL_SBS)))
     }
 
     @Test fun theGpuMustProveItselfAndBeFastEnough() {
@@ -157,5 +154,18 @@ class StereoRebuildTest {
         // -128 is never used, so 128 is a true zero and the range is even.
         assertTrue(bytes.none { it.toInt() == 0 })
         assertTrue(HalfSbsTable.SCALE in 0.1f..1f)
+    }
+
+    @Test fun localConfirmationCannotAuthorizeAnotherMovieOrRemoteSource() {
+        val path = "/movies/packed.mp4"
+        fun can(playing: String? = path, scheme: String? = "file", drm: Boolean = false, confirmed: Boolean = true) =
+            confirmedRebuildSource(path, scheme, playing, drm, confirmed)
+        assertTrue(can())
+        assertFalse(can(confirmed = false))
+        assertFalse(can(playing = "/movies/other.mp4"))
+        assertFalse(can(playing = null))
+        assertFalse(can(scheme = "https"))
+        assertFalse(can(scheme = "content"))
+        assertFalse(can(drm = true))
     }
 }

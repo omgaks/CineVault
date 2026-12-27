@@ -22,6 +22,7 @@ class HaloInteractionCoordinator(
         sample: HaloPointerSample,
         eventTimeMillis: Long,
         deltaTimeMillis: Long,
+        holdTarget: (HaloVector) -> Boolean = { false },
     ): HaloInteractionFrame {
         if (sample.pressed && !lastPressed) {
             motionEngine.anchorRaw(sample.xFraction, sample.yFraction)
@@ -35,7 +36,10 @@ class HaloInteractionCoordinator(
         val pressStarted = sample.pressed && !lastPressed
         val precisionAtPressDown = pressStarted && lastStability.isStable
 
-        val dragEvents = if (sample.moveOnly && sample.pressed) {
+        val dragEvents = if (lastPressed && sample.pressed && !sample.moveOnly &&
+            !dragController.isDragging() && holdTarget(position)) {
+            dragController.startStationaryHold(position)
+        } else if (sample.moveOnly && sample.pressed) {
             emptyList()
         } else {
             dragController.update(

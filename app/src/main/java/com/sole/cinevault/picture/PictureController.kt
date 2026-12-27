@@ -128,8 +128,37 @@ class PictureEnhanceController(
     var statusLive by mutableStateOf(false)
         private set
 
+    private var suspended by mutableStateOf(false)
+    private var hot = false
+    private var retried = false
+    private var smoothSince = 0L
+    private var lastPosition = -1L
+    private val resumeCheck = object : Runnable {
+        override fun run() {
+            if (!suspended || released) return
+            val position = player.currentPosition
+            val now = SystemClock.elapsedRealtime()
+            if (hot || !player.isPlaying || position <= lastPosition || lastPosition < 0 ||
+                position - lastPosition > 4_000 || availability !is PictureAvailability.Available) smoothSince = now
+            lastPosition = position
+            if (now - smoothSince >= 15_000L) {
+                suspended = false
+                retried = true
+                badDropWindows = 0
+                note = null
+                applyEffects()
+            } else gateHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun cancelSuspension() {
+        gateHandler.removeCallbacks(resumeCheck)
+        suspended = false
+        retried = false
+    }
+
     val isActive: Boolean
-        get() = settings.preset != PicturePreset.OFF && availability is PictureAvailability.Available
+        get() = !hot && !suspended && settings.preset != PicturePreset.OFF && availability is PictureAvailability.Available
 
     /** Height of the playing video, kept as state so the suggestion can react to it. */
     private var sourceHeight by mutableStateOf(0)
@@ -179,10 +208,12 @@ class PictureEnhanceController(
 
     var enlargeStatus by mutableStateOf("Anime enlargement · Off")
         private set
+    private var installedPasses = emptyList<PicturePass>()
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     /** StereoVision Advanced, experimental and off by default. */
-    private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession = com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
-        path = { currentPath }, chainLive = { pipelineInstalled && nativeSbsInstalled }, next = { fusionInput().rebuild }) {
+    private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession =
+        com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
+        saved = { savedLayout() }, chainLive = { pipelineInstalled && nativeSbsInstalled }) {
         if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
     }
     private var pipelineInstalled = false
@@ -241,7 +272,12 @@ class PictureEnhanceController(
     private var released = false
 
     internal fun project(owner: Any, enabled: Boolean, topBottom: Boolean, nativeSbs: Boolean) {
-        if (outputLease.bind(owner)) setMonoEyeOutput(enabled, topBottom, nativeSbs)
+        if (!outputLease.bind(owner)) return
+        if (enabled && nativeSbs && monoEyeRequested && nativeSbsRequested && pipelineInstalled &&
+            rebuild.state().requested) {
+            if ((fusionInput().rebuild?.runs == true) != (PicturePass.REBUILD_COLUMNS in installedPasses))
+                installPipeline(restart = true)
+        } else setMonoEyeOutput(enabled, topBottom, nativeSbs)
     }
 
     internal fun unproject(owner: Any) {
@@ -313,6 +349,7 @@ class PictureEnhanceController(
             droppedFrames: Int,
             elapsedMs: Long,
         ) {
+            if (suspended && droppedFrames > 0) smoothSince = SystemClock.elapsedRealtime()
             if (!pipelineInstalled || !isActive || comparing) return
             // Analytics reports dropped frames in an elapsed window; estimate total frames
             // from source fps, including the dropped frames themselves.
@@ -448,6 +485,7 @@ class PictureEnhanceController(
             refreshLive()
             return
         }
+        cancelSuspension()
         currentPath = path
         openEyeGate()
         // A retained SDR effect must never be carried into a different title.
@@ -537,6 +575,7 @@ class PictureEnhanceController(
     }
 
     fun setEnabled(on: Boolean) {
+        cancelSuspension()
         if (on) {
             selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.ADAPTIVE else lastPreset)
         } else {
@@ -552,6 +591,7 @@ class PictureEnhanceController(
     }
 
     fun selectPreset(preset: PicturePreset) {
+        cancelSuspension()
         if (preset == PicturePreset.OFF) {
             setEnabled(false)
             return
@@ -741,7 +781,7 @@ class PictureEnhanceController(
         when {
             !isActive -> {
                 statusLive = false
-                statusLine = requestedStatusLine(settings.preset != PicturePreset.OFF,
+                statusLine = if (suspended) "Paused · preference retained" else requestedStatusLine(settings.preset != PicturePreset.OFF,
                     (availability as? PictureAvailability.Unavailable)?.reason)
             }
             !pipelineInstalled -> {
@@ -825,6 +865,7 @@ class PictureEnhanceController(
     }
 
     fun release() {
+        cancelSuspension()
         released = true
         openEyeGate()
         boundHolder = null
@@ -944,7 +985,7 @@ class PictureEnhanceController(
         val mono = monoEyeRequested && eyeSafe &&
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
         if (failureHandled || setupFailed || released || !(verifiedSdr || mono)) return
-        if (reusePicturePass(pipelineInstalled, installedUpscale != null,
+        if (PicturePass.REBUILD_COLUMNS !in installedPasses && reusePicturePass(pipelineInstalled, installedUpscale != null,
                 monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested,
                 packedShapeInstalled, mono && nativeSbsRequested) &&
             (nativeSbsInstalled || (nativeSbsRequested && mono))) {
@@ -955,7 +996,7 @@ class PictureEnhanceController(
             enhancementInstalled = true
             return
         }
-        if (pipelineInstalled && (monoEyeInstalled != mono ||
+        if (pipelineInstalled && ((PicturePass.REBUILD_COLUMNS in installedPasses && (!mono || !nativeSbsRequested || !confirmedLocalHalf() || !verifiedSdr)) || monoEyeInstalled != mono ||
                 (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != verifiedSdr))))) {
             if (!mono && !isActive) {
                 try {
@@ -994,14 +1035,33 @@ class PictureEnhanceController(
         plan = PictureFusionPlanner.plan(fusionInput().let { it.copy(rebuild = rebuild.shown(it.rebuild)) }), requestedIntensity = settings.intensity,
         performance = performancePlan, processedFps = processedFps?.takeIf {
             pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
-        }, installed = pipelineInstalled,
+        }, installed = pipelineInstalled, installedPasses = installedPasses,
         outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
         unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
     ).let { it.copy(facts = it.facts + rebuild.facts()) }
 
     /** For the Test Lab: what was asked for, what really runs, and why. */
+    internal fun startRebuildTrial(token: Any) {
+        if (!released && confirmedLocalHalf() && pipelineInstalled && nativeSbsInstalled)
+            rebuild.startTrial(token) { fusionInput().rebuild }
+    }
+    internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
+    internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
-    internal fun setRebuild(on: Boolean) = rebuild.set(on)
+    internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
+
+    private fun confirmedLocalHalf(): Boolean =
+        savedLayout() == true to com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
+
+    /** Whether the playing film is the bound local file, and the layout you saved for it. Half counts only when bound to it. */
+    private fun savedLayout(): Pair<Boolean, com.sole.cinevault.glasses.stereo.PackingChoice?> {
+        val half = com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
+        val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
+        val item = player.currentMediaItem?.localConfiguration ?: return false to null
+        val local = com.sole.cinevault.picture.stereo.confirmedRebuildSource(
+            currentPath, item.uri.scheme, item.uri.path, item.drmConfiguration != null, confirmedHalf = true)
+        return local to if (prefs.confirmsHalfSbs(currentPath)) half else prefs.packing.takeIf { it != half }
+    }
 
     private fun fusionInput() = PictureFusionPlanner.Input(
         active = isActive, content = resolvedContent(),
@@ -1043,6 +1103,7 @@ class PictureEnhanceController(
                     PicturePass.EYE_TOP_BOTTOM -> topBottomEffect
                 }
             })
+            installedPasses = plan.passes.toList()
             // Fixed words only: which passes and stages were chosen, never a name or path.
             com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
                 "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")
@@ -1096,9 +1157,10 @@ class PictureEnhanceController(
     /** Switches the filter off without forgetting the user's saved choice for this title. */
     private fun pauseAutomatically(reason: String) {
         if (!isActive) return
-        if (settings.preset != PicturePreset.CUSTOM) lastPreset = settings.preset
-        settings = settings.copy(preset = PicturePreset.OFF)
-        note = reason
+        suspended = true
+        lastPosition = -1
+        note = if (retried) "$reason · switch off and on to retry" else "$reason · retry after 15 smooth seconds"
+        if (!retried) gateHandler.postDelayed(resumeCheck, 1000)
         CineVaultToast.show(context, reason)
         refreshLive()
     }
@@ -1107,11 +1169,11 @@ class PictureEnhanceController(
     private fun registerThermalListener() {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
         val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            if (released) return@OnThermalStatusChangedListener
+            if (status >= PowerManager.THERMAL_STATUS_SEVERE) pauseAutomatically("Phone is hot — picture enhancement paused")
+            hot = status >= PowerManager.THERMAL_STATUS_SEVERE
             performance.setThermalStatus(status)
             updatePerformancePlan()
-            if (status >= PowerManager.THERMAL_STATUS_SEVERE) {
-                pauseAutomatically("Phone is hot — picture enhancement paused")
-            }
         }
         thermalListener = listener
         pm.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)

@@ -104,7 +104,8 @@ internal fun PlayerVideoSurface(
         androidx.compose.runtime.DisposableEffect(token) {
             onDispose { pictureOwner.unproject(token) }
         }
-        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested, target.value, aspect) {
+        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested, target.value, aspect,
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision) {
             val size = target.value
             if (monoEyeRequested && (size.width < 2 || size.height <= 0)) return@LaunchedEffect
             ExternalViewportSessionState.eyeAspect = aspect
@@ -120,7 +121,7 @@ internal fun PlayerVideoSurface(
     // new one draws, stretched by the new size, so every layout waits for its own first frame.
     val sbsStartupMask = externalOwner && (pictureOwner?.eyeFramePending == true || (nativeSbsRequested &&
         pictureOwner?.eyeStagePending(topBottomRequested, nativeSbsRequested) == true))
-    androidx.compose.runtime.LaunchedEffect(request, aspect, stereoRuntime.media.height, eyes, display.wideDetected, display.enabled) {
+    androidx.compose.runtime.LaunchedEffect(request, aspect, stereoRuntime.media.height, eyes, display.wideDetected, display.enabled, target.value, windowGeneration) {
         if (externalOwner) {
             ExternalViewportSessionState.eyeAspect = aspect
             ExternalViewportSessionState.sourceHeight = stereoRuntime.media.height / if (request.vertical) 2 else 1
@@ -417,10 +418,13 @@ private class StereoSubtitlePlayerView(context: android.content.Context) : Playe
             }
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
                 val timing = surface.display?.mode
-                val eye = if (duplicateSubtitleEyes) width / 2 else width
+                val dual = com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+                val origin = IntArray(2)
+                surface.getLocationInWindow(origin)
+                val midpoint = if (dual) (width / 2).toString() else "none"
                 com.sole.cinevault.glasses.GlassesTrace.event(
                     "window=$window surface=$generation timing=${timing?.physicalWidth}x${timing?.physicalHeight}@${timing?.refreshRate} " +
-                        "root=${rootView.width}x${rootView.height} buffer=${width}x$height eyeWidth=$eye rightX=$eye resize=$resizeMode")
+                        "root=${rootView.width}x${rootView.height} buffer=${width}x$height origin=${origin[0]},${origin[1]} view=${surface.width}x${surface.height} dualPolicy=$dual subtitleDual=$duplicateSubtitleEyes expectedSplit=$midpoint resize=$resizeMode")
             }
         })
     }

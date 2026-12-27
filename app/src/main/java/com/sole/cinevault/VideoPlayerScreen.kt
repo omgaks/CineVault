@@ -1176,12 +1176,15 @@ fun VideoPlayerScreen(
     val pictureMeta = cachedPicture?.takeIf { it.video.path == picturePath &&
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
-        val classification = com.sole.cinevault.picture.PictureContentDetector.classify(
-            com.sole.cinevault.picture.pictureEvidenceFor(currentVideo.name, pictureMeta),
+        val evidence = com.sole.cinevault.picture.contentSnapshot(
+            currentVideo.path, currentVideo.name, pictureMeta,
+            com.sole.cinevault.mediainfo.MediaInfoStore.records[currentVideo.path],
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.packing,
         )
+        val classification = evidence.editorial
         // Privacy-safe: counts and decision only, no file names, titles or paths.
         com.sole.cinevault.glasses.GlassesTrace.event(
-            "picture auto=${classification.content} confidence=${classification.confidence} source=${classification.source} " +
+            "picture snapshot=${evidence.version} inspected=${evidence.inspectedAt != null} packing=${evidence.layout?.kind} auto=${classification.content} confidence=${classification.confidence} source=${classification.source} " +
                 "reason=\"${classification.reason}\" conflict=${classification.conflict != null} " +
                 "metadata=${if (pictureMeta == null) "none" else if (pictureMeta === cachedPicture) "cache" else "library"} " +
                 "matched=${pictureMeta?.tmdbId != null} stream=$isStreamMedia " +

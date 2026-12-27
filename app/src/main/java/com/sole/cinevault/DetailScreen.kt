@@ -666,7 +666,7 @@ fun DetailScreen(
 
         if (showMediaInfo) {
             com.sole.cinevault.mediainfo.MediaInfoDialog(
-                title = item.title, path = playItem.video.path,
+                title = item.title, path = playItem.video.path, item = playItem,
                 // libraryVideos leaves out Secret and restricted files; nothing is stored for those.
                 store = libraryVideos.any { it.video.path == playItem.video.path }
             ) { showMediaInfo = false }

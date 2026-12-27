@@ -25,6 +25,13 @@ class HaloDragController(
     private var previous: HaloVector? = null
     private var dragging = false
 
+    internal fun startStationaryHold(position: HaloVector): List<HaloDragEvent> {
+        start = position
+        previous = position
+        dragging = true
+        return listOf(HaloDragEvent(HaloDragEventType.DRAG_START, position, HaloVector(0f, 0f)))
+    }
+
     fun update(
         position: HaloVector,
         pressed: Boolean,

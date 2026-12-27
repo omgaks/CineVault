@@ -140,10 +140,17 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                                 color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
                         }
                         PackingChoice.entries.forEach { choice ->
-                            GlassPill(choice.label, selected = choice == StereoModePrefs.packing) {
+                            GlassPill(choice.label, selected = if (StereoModePrefs.autoSelected)
+                                choice == PackingChoice.AUTO else choice == StereoModePrefs.packing) {
                                 StereoModePrefs.selectPacking(traceContext, choice)
                                 ExternalViewportSessionState.reset()
                                 // B12-16: a harmless setting change keeps the panel open.
+                            }
+                        }
+                        if (StereoModePrefs.packing != PackingChoice.AUTO) {
+                            GlassPill("Forget saved ${StereoModePrefs.packing.label}", selected = false) {
+                                StereoModePrefs.forgetPacking(traceContext)
+                                ExternalViewportSessionState.reset()
                             }
                         }
                         if (ExternalPlayerHudState.swapAvailable) {
