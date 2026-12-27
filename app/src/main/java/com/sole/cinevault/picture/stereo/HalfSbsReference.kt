@@ -42,7 +42,8 @@ internal object HalfSbsReference {
             if (l1 >= .0025f) {
                 val l2 = sqrt(max((xx + yy - gap) / 2, 0f))
                 val turn = if (gap > 0f) .5f * atan2(2 * xy, xx - yy) / PI.toFloat() else 0f
-                val angle = min(((turn - floor(turn)) * 12f).toInt(), 11)
+                val nudged = turn * 12f + .01f
+                val angle = min((nudged - 12f * floor(nudged / 12f)).toInt(), 11)
                 val clear = (l1 - l2) / (l1 + l2 + 1e-6f)
                 val strength = 1 + (if (l1 >= .008f) 1 else 0) + (if (l1 >= .025f) 1 else 0)
                 val place = angle * 12 + 3 * strength + (if (clear >= .25f) 1 else 0) + (if (clear >= .5f) 1 else 0)

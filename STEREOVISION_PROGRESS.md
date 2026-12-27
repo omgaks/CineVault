@@ -11,10 +11,10 @@ Second milestone, against b14 with Picture off:
 
 | Fair test (pictures the filters never saw) | First version | Now |
 |---|---|---|
-| Photos, clean | +1.21 dB | **+1.28 dB** |
+| Photos, clean | +1.21 dB | **+1.27 dB** |
 | Photos, 2.7 Mbps | +0.18 dB | **+0.31 dB** |
 | Drawn, clean | +0.95 dB | +0.87 dB |
-| Drawn, 4.2 Mbps | +0.48 dB | **+0.54 dB** |
+| Drawn, 4.2 Mbps | +0.48 dB | **+0.53 dB** |
 | GPU work on a software renderer | 100% | **45 to 56%** |
 
 - Compressed live action gained the most, and it is still a modest step: the encoder removed most of the detail.
@@ -66,10 +66,10 @@ Luma against the truth. "Detail" is the share of the true fine detail that survi
 
 | Scene | b14 off, dB / detail | Lanczos | EASU | Rebuild, Picture off |
 |---|---|---|---|---|
-| Photos, clean | 40.70 / .851 | 41.69 | 40.59 | **41.98 / .927** |
-| Photos, 2.7 Mbps | 33.78 / .764 | 33.92 | 33.84 | **34.09 / .827** |
+| Photos, clean | 40.70 / .851 | 41.69 | 40.59 | **41.97 / .926** |
+| Photos, 2.7 Mbps | 33.78 / .764 | 33.92 | 33.84 | **34.09 / .826** |
 | Unseen drawn, clean | 29.56 / .748 | 29.97 | 29.63 | **30.43 / .831** |
-| Unseen drawn, 4.2 Mbps | 26.76 / .688 | 26.99 | 26.94 | **27.30 / .762** |
+| Unseen drawn, 4.2 Mbps | 26.76 / .688 | 26.99 | 26.94 | **27.29 / .761** |
 | Film, clean | 36.53 / .671 | 36.89 | 36.55 | **37.22 / .758** |
 | Film, 3.3 Mbps | 32.06 / .531 | 32.16 | 32.12 | **32.27 / .600** |
 
@@ -160,6 +160,10 @@ The Lab shows what is really installed, frames really drawn by the pass, the rea
 ### Real GPU tests (`StereoRebuildDeviceTest`)
 
 They run on an Android emulator in CI through its GL driver: GPU against reference at three sizes, no light across the seam, equal and swapped eyes, size changes, the device check with a real time, and a Half side-by-side clip through the real player with a seek. An emulator renders in software: this proves the picture, not the speed.
+
+These tests found two faults the browser harness could not show, both fixed:
+- Media3 sets every texture it binds to blended reading, after we asked for exact reading. The pass now sets it back before each draw.
+- Perfectly level or upright edges lay exactly between two filter groups, so rounding noise picked the filter and two GPUs could differ. A small fixed nudge now decides, in the shader, the reference and the fitting.
 
 ## For Codex: integration proposal
 

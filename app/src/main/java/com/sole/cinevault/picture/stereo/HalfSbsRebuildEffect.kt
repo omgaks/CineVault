@@ -242,7 +242,8 @@ internal class HalfSbsGl {
                 if (l1 >= 0.0025) {
                     float l2 = sqrt(max((xx + yy - gap) * 0.5, 0.0));
                     float angle = gap > 0.0 ? 0.5 * atan(2.0 * xy, xx - yy) / 3.14159265 : 0.0;
-                    angle = min(floor(fract(angle) * 12.0), 11.0);
+                    // Level and upright edges lie exactly between two groups. The nudge gives every GPU the same one.
+                    angle = min(floor(mod(angle * 12.0 + 0.01, 12.0)), 11.0);
                     float clear = (l1 - l2) / (l1 + l2 + 0.000001);
                     float place = angle * 12.0 + 3.0 + 3.0 * (step(0.008, l1) + step(0.025, l1)) + step(0.25, clear) + step(0.5, clear);
                     y += (dot(weights(place, 0.0), r0 - plain) + dot(weights(place, 1.0), r1 - plain) + dot(weights(place, 2.0), r2 - plain)

@@ -35,7 +35,7 @@ def kind_of_place(p):
             w = (2. if j == n else 1.) * (2. if i == m else 1.); xx = xx + w * gx * gx; yy = yy + w * gy * gy; xy = xy + w * gx * gy
     s = 16. if ry >= 5 else 4.; xx, yy, xy = xx / s, yy / s, xy / s
     disc = np.sqrt((xx - yy) ** 2 + 4 * xy * xy); l1, l2 = np.sqrt((xx + yy + disc) / 2), np.sqrt(np.maximum((xx + yy - disc) / 2, 0))
-    ang = np.minimum(((.5 * np.arctan2(2 * xy, xx - yy)) % np.pi) / np.pi * ANGLES, ANGLES - 1).astype(int)
+    ang = np.minimum((.5 * np.arctan2(2 * xy, xx - yy) / np.pi * ANGLES + .01) % ANGLES, ANGLES - 1).astype(int)   # the nudge: level and upright edges always fall in the same group
     return ang * 12 + np.digitize(l1, STRENGTH) * 3 + np.digitize((l1 - l2) / (l1 + l2 + 1e-6), COHERENCE)
 
 def scenes(seed):

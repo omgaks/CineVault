@@ -21,7 +21,7 @@ import kotlin.math.abs
  */
 internal object StereoRebuildCheck {
     /** Raise when the passes change, so every device is asked again. */
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val PREFS = "cinevault_stereovision_lab"
     private const val KEY = "gpu_check"
     private const val KEY_FOR = "gpu_check_for"
