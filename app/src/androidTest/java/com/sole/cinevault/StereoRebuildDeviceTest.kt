@@ -8,8 +8,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect
@@ -37,8 +39,10 @@ class StereoRebuildDeviceTest {
 
     @Test fun theGpuDrawsWhatTheReferenceSays() {
         for ((w, h) in listOf(64 to 48, 128 to 72, 62 to 45)) {
-            val worst = StereoRebuildCheck.onGpu { StereoRebuildCheck.worstError(w, h) }
-            assertTrue("$w x $h differs by $worst steps", worst <= StereoRebuildCheck.MAX_ERROR)
+            val (worst, all) = StereoRebuildCheck.onGpu { StereoRebuildCheck.worstError(w, h) to StereoRebuildCheck.errors(w, h) }
+            val bad = all.indices.filter { all[it] > StereoRebuildCheck.MAX_ERROR }
+            assertTrue("$w x $h differs by $worst steps; ${bad.size} of ${all.size} pixels, first " +
+                bad.take(12).joinToString { "${it % (w * 2)},${it / (w * 2)}:${all[it]}" }, worst <= StereoRebuildCheck.MAX_ERROR)
         }
     }
 
@@ -102,6 +106,9 @@ class StereoRebuildDeviceTest {
                     })
                     setVideoEffects(listOf(HalfSbsRebuildEffect { time -> drawn.incrementAndGet(); lastTime.set(time) }))
                     setVideoSurface(surface)
+                    // A bare surface has no size the player could know, and without one effects never draw.
+                    for (i in 0 until rendererCount) if (getRendererType(i) == C.TRACK_TYPE_VIDEO)
+                        createMessage(getRenderer(i)).setType(Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION).setPayload(Size(1920, 540)).send()
                     volume = 0f
                     setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
                     prepare()

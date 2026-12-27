@@ -87,14 +87,15 @@ internal object StereoRebuildCheck {
     }
 
     /** Largest difference in 8-bit steps between this GPU and [HalfSbsReference], leaving out a stray few pixels. */
-    internal fun worstError(w: Int, h: Int): Int {
+    internal fun worstError(w: Int, h: Int): Int = errors(w, h).sortedArray().let { it[(it.size * 995L / 1000).toInt()] }
+    // A pixel exactly on the border between two filters may fall either way on another GPU, hence the few left out.
+
+    /** One number per output pixel, for [worstError] and for a failing test to say where. */
+    internal fun errors(w: Int, h: Int): IntArray {
         val film = HalfSbsReference.testPicture(w, h)
         val want = HalfSbsReference.rebuild(film, w, h, Base64.decode(HalfSbsTable.BASE64, Base64.DEFAULT))
         val got = draw(film, w, h)
-        val errors = IntArray(want.size) { i -> intArrayOf(16, 8, 0).maxOf { s -> abs((want[i] shr s and 255) - (got[i] shr s and 255)) } }
-        errors.sort()
-        // A pixel exactly on the border between two filters may fall either way on another GPU.
-        return errors[(errors.size * 995L / 1000).toInt()]
+        return IntArray(want.size) { i -> intArrayOf(16, 8, 0).maxOf { s -> abs((want[i] shr s and 255) - (got[i] shr s and 255)) } }
     }
 
     /** Draws [film] (0xRRGGBB) with the real passes and reads the result back. Row order is kept. */

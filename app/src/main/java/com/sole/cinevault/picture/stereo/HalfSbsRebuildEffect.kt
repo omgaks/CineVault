@@ -103,6 +103,7 @@ internal class HalfSbsGl {
         pack.setSamplerTexIdUniform("uFilm", film, 0)
         pack.setFloatsUniform("uTexel", texel)
         pack.bindAttributesAndUniforms()
+        readExactly(1)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bound[0])
         GLES20.glViewport(port[0], port[1], port[2], port[3])
@@ -113,8 +114,22 @@ internal class HalfSbsGl {
         rebuild.setFloatsUniform("uTexel", texel)
         rebuild.setFloatUniform("uScale", HalfSbsTable.SCALE)
         rebuild.bindAttributesAndUniforms()
+        readExactly(3)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GlUtil.checkGlError()
+    }
+
+    /**
+     * Media3 sets every texture it binds to blended reading. A brightness or a filter number that is off by one
+     * step at a hard edge can pick another filter, so the bound textures are set back before each draw.
+     */
+    private fun readExactly(units: Int) {
+        for (unit in 0 until units) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     }
 
     fun release() {
@@ -191,7 +206,7 @@ internal class HalfSbsGl {
             // Brightness of columns -2 (far) .. 1 (near side) around the pixel, j rows away.
             vec4 row(float j) {
                 vec4 v = texture2D(uLuma, vec2(window, clamp((centre.y + j) * uTexel.y, 0.5 * uTexel.y, 1.0 - 0.5 * uTexel.y)));
-                // Media3 turns blending on for every texture it binds, so stored numbers are rounded back to their step.
+                // Stored numbers are rounded back to their 8-bit step.
                 v = floor(v * 255.0 + 0.5) / 255.0;
                 return way > 0.0 ? v : v.wzyx;
             }
