@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: arm64
-        options: [arm64, arm32, universal]
+        options: [arm64, arm32, universal, services-only]
 
 permissions:
   contents: read
@@ -18,7 +18,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  private-service-check:
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'services-only'
+    environment: private-device
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test dedicated provider credentials without checkout or artifacts
+        env:
+          TMDB: ${{ secrets.TEST_TMDB_TOKEN }}
+          OMDB: ${{ secrets.TEST_OMDB_API_KEY }}
+          OPENSUB: ${{ secrets.TEST_OPENSUB_API_KEY }}
+          SUBDL: ${{ secrets.TEST_SUBDL_API_KEY }}
+          FANART: ${{ secrets.TEST_FANART_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import http.client, json, os, urllib.parse
+          def probe(name, host, path, validate, header=None):
+              token = os.getenv(name, '').strip()
+              if not token:
+                  return 'missing'
+              conn = http.client.HTTPSConnection(host, timeout=12)
+              try:
+                  headers = {'User-Agent':'CineVault v1.0', 'Accept':'application/json'}
+                  if header:
+                      headers[header] = ('Bearer ' if name == 'TMDB' else '') + token
+                  conn.request('GET', path.replace('{key}', urllib.parse.quote(token, safe='')), headers=headers)
+                  reply = conn.getresponse()
+                  if reply.status != 200:
+                      return 'HTTP ' + str(reply.status)
+                  payload = json.loads(reply.read(2097152))
+                  return 'verified' if validate(payload) else 'no verified result'
+              except Exception:
+                  return 'transport or response failure'
+              finally:
+                  conn.close()
+          checks = [
+              ('TMDB','api.themoviedb.org','/3/movie/603',lambda x:x.get('id')==603,'Authorization'),
+              ('OMDB','www.omdbapi.com','/?i=tt0133093&apikey={key}',lambda x:x.get('imdbID')=='tt0133093'),
+              ('OPENSUB','api.opensubtitles.com','/api/v1/subtitles?imdb_id=133093&languages=en',lambda x:bool(x.get('data')),'Api-Key'),
+              ('SUBDL','api.subdl.com','/api/v1/subtitles?api_key={key}&film_name=The%20Matrix&languages=EN',lambda x:bool(x.get('status') and x.get('subtitles'))),
+              ('FANART','webservice.fanart.tv','/v3/movies/603?api_key={key}',lambda x:bool(x.get('movieposter') or x.get('moviebackground')))]
+          failed = False
+          for spec in checks:
+              result = probe(*spec)
+              print(spec[0], result)
+              failed |= spec[0] != 'FANART' and result != 'verified'
+          raise SystemExit(int(failed))
+          PY
   debug-apk:
+    if: inputs.architecture != 'services-only'
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
       CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
