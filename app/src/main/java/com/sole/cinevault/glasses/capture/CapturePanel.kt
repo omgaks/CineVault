@@ -108,6 +108,7 @@ internal fun CapturePanel(connected: Boolean) {
                     Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (section) {
+                            "Test Lab" -> TestLab()
                             "Gallery" -> Gallery()
                             "History" -> History(directory)
                             "Settings" -> CaptureSettings(state, directory, connected, ready, sizes, selected, { selected = it }, logs, { logs = it })
@@ -140,6 +141,7 @@ internal fun CapturePanel(connected: Boolean) {
                                     CaptureAction("History", false) { section = "History" }
                                     CaptureAction("Settings", false) { section = "Settings" }
                                 }
+                                CaptureAction("Test Lab", false) { section = "Test Lab" }
                                 Text(captureNote(connected, source != null, access, state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26,
                                     limit, ready).takeIf { free } ?: " ", color = Color.LightGray)
                             }
