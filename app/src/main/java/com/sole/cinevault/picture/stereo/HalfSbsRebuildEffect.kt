@@ -241,7 +241,10 @@ internal class HalfSbsGl {
                 float y = plain;
                 if (l1 >= 0.0025) {
                     float l2 = sqrt(max((xx + yy - gap) * 0.5, 0.0));
-                    float angle = gap > 0.0 ? 0.5 * atan(2.0 * xy, xx - yy) / 3.14159265 : 0.0;
+                    // Never exactly zero: some drivers answer atan(0, -x) with 0 instead of half a turn, and a level
+                    // edge would get the filter for an upright one.
+                    float slant = abs(2.0 * xy) < 0.00001 * gap ? 0.00001 * gap : 2.0 * xy;
+                    float angle = gap > 0.0 ? 0.5 * atan(slant, xx - yy) / 3.14159265 : 0.0;
                     // Level and upright edges lie exactly between two groups. The nudge gives every GPU the same one.
                     angle = min(floor(mod(angle * 12.0 + 0.01, 12.0)), 11.0);
                     float clear = (l1 - l2) / (l1 + l2 + 0.000001);

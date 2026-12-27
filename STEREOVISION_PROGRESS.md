@@ -163,7 +163,7 @@ They run on an Android emulator in CI through its GL driver: GPU against referen
 
 These tests found two faults the browser harness could not show, both fixed:
 - Media3 sets every texture it binds to blended reading, after we asked for exact reading. The pass now sets it back before each draw.
-- Perfectly level or upright edges lay exactly between two filter groups, so rounding noise picked the filter and two GPUs could differ. A small fixed nudge now decides, in the shader, the reference and the fitting.
+- On perfectly level edges the shader asked for `atan(0, negative)`. The emulator's driver evidently answers 0 instead of half a turn, so those edges got the filter for upright ones. The shader no longer passes an exact zero. Such edges also lie exactly between two filter groups; a small fixed nudge now settles that in the shader, the reference and the fitting.
 
 ## For Codex: integration proposal
 
