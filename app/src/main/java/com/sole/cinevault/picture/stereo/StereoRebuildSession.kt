@@ -196,7 +196,7 @@ internal class StereoRebuildSession(
                 StereoDeviceCheck.CHECKING -> "Running"
                 else -> "Not passed"
             },
-            "Rebuild speed test" to (s.gpuFrameMs?.let { "%.1f ms per frame, tested alone without a film. Not playback speed".format(java.util.Locale.getDefault(), it) } ?: "Not available"),
+            "Rebuild speed test" to (s.gpuFrameMs?.let { "%.1f ms per frame on a test picture. Not playback speed".format(java.util.Locale.getDefault(), it) } ?: "Not available"),
             "Heat" to (s.thermal?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Not available"),
         )
     }

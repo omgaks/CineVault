@@ -157,11 +157,13 @@ Every refusal has its own reason in the Lab: not confirmed, confirmed but the sh
 2. Does it draw a small 3D test picture as `HalfSbsReference` says, within 2 steps of 255?
 3. How long does a 1920x1080 packed frame really take?
 
-The film gets the pass only if that time, scaled to its size, is at most 30% of one of its frames (12.5 ms at 24 frames a second). The 30% is an engineering choice to be calibrated on the devices. A good answer is remembered until the system software changes. A slow or failed one is asked again.
+The film gets the pass only if that time, scaled to its size, is at most 30% of one of its frames (12.5 ms at 24 frames a second). The 30% is an engineering choice to be calibrated on the devices. A good answer is remembered until the system software changes. A slow or failed one is asked again when the switch is turned off and on.
+
+**A playing film disturbs this test.** On the emulator it read 1,152 ms while a film played and 255 ms with nothing playing. Pause the film before switching on for the first time; otherwise a good device can look too slow and be refused.
 
 **When it stops.** Two windows in a row with more than 8% of frames lost, severe heat, or a GPU fault end it for the current film, which continues with the normal picture. It never restarts by itself, so it can't switch back and forth. Heavy load only keeps it from starting.
 
-The Lab shows what is really installed, frames rebuilt, frames dropped, the layout and how it is known, the graphics check, heat, the reason, and the speed test, marked as run alone without a film.
+The Lab shows what is really installed, frames rebuilt, frames dropped, the layout and how it is known, the graphics check, heat, the reason, and the speed test, marked as run on a test picture, not as playback speed.
 
 ### Real GPU tests (`StereoRebuildDeviceTest`)
 
@@ -200,7 +202,7 @@ To take the whole experiment out, revert that merge first and then follow the ro
 | `layout` | CONFIRMED_HALF, FULL, OTHER, MISMATCH, NOT_LOCAL, PENDING (not confirmed), WAITING (no film format yet, for example during a restart) |
 | `deviceCheck` | NOT_CHECKED, CHECKING, PASSED, TOO_SMALL, IMPRECISE, WRONG_PICTURE, FAILED |
 | `thermal` | Android's heat status now, null before Android 10 |
-| `benchmark` | **isolated**: the pass alone without a film. `isolatedGpuMs`, `scaledToFilmMs`, `filmLimitMs` |
+| `benchmark` | **isolated**: the pass alone on a test picture. `isolatedGpuMs`, `scaledToFilmMs`, `filmLimitMs` |
 | `playback` | **real**: `framesRebuilt`, `lastFrameTimeUs`, `droppedFrames` (any cause, as the player reports them, in batches). `gpuMsDuringPlayback` is always null, because Media3 doesn't measure it |
 | `generation` | rises with every change of the chain; compare states only within one |
 
@@ -225,7 +227,7 @@ To take the whole experiment out, revert that merge first and then follow the ro
 
 ## Device test plan (all PENDING)
 
-**First, once per film:** confirm its layout as Half SBS in Cinema Void › 3D Cinema. Then switch the rebuild on and check that the Lab says "On" and that the rebuilt frames count up. Otherwise there is nothing to compare.
+**First, once per film:** confirm its layout as Half SBS in Cinema Void › 3D Cinema. Then **pause the film**, switch the rebuild on, wait for the speed test, play, and check that the Lab says "On" and that the rebuilt frames count up. Otherwise there is nothing to compare.
 
 On the Xiaomi Pad 7 and the Vivo X300 Pro with the RayNeo Air 4 Pro. Open the Lab, start a trace, compare the switch off and on at the same moment, Picture off first and then Natural.
 

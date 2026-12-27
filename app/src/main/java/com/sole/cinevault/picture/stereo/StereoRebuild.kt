@@ -148,8 +148,8 @@ internal class StereoRebuildGuard(private val settleMs: Long = 6_000L) {
 enum class StereoDeviceCheck { NOT_CHECKED, CHECKING, PASSED, TOO_SMALL, IMPRECISE, WRONG_PICTURE, FAILED }
 
 /**
- * An isolated test: the rebuild pass alone, on an invented picture, with no film playing. It decides whether a
- * film may try the pass. It is not how playback performs.
+ * An isolated test: the rebuild pass alone, on an invented picture. It decides whether a film may try the pass.
+ * It is not how playback performs. A film playing at the same time shares the GPU and makes it read slower.
  */
 data class StereoBenchmark(
     /** Milliseconds per frame at 1920 x 1080 packed. */
