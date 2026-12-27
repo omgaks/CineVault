@@ -23,6 +23,7 @@ private suspend fun publicRevision(context: Context, path: String) = withContext
     else MediaInspector.revision(path)
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun TestLab() {
     if (ParentalPolicy.isKids) return

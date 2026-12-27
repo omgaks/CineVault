@@ -655,3 +655,6 @@ B12-02, 03, 04, 05, 17 and 18 are implemented and pass CI; B12-19 research is do
 ### Post-challenge corrective work
 
 [Consolidated issue register](CORRECTIVE_REGISTER.md) tracks CV01–CV22. Physical acceptance and signing are separate decisions.
+
+### CineVault 2.5 corrective work
+[Integration evidence and open gates](CV25.md) tracks B14-01 to B14-13, the passive Test Lab subset and controlled calibration. Preserve b14 and private owner records. No candidate release until deployment authorization, provider configuration, capture and display acceptance gaps are resolved.
