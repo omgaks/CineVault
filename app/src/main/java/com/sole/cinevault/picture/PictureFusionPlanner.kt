@@ -1,7 +1,7 @@
 package com.sole.cinevault.picture
 
 /** The passes CineVault can hand to Media3, in the order they run. */
-enum class PicturePass { ENHANCE, ENLARGE, EYE_COPY, EYE_TOP_BOTTOM }
+enum class PicturePass { REBUILD_COLUMNS, ENHANCE, ENLARGE, EYE_COPY, EYE_TOP_BOTTOM }
 
 /** What the glasses need from the picture chain. */
 enum class PictureEyeRequest { NONE, COPY, SIDE_BY_SIDE, TOP_BOTTOM }
@@ -29,6 +29,8 @@ object PictureFusionPlanner {
         val load: PictureAdaptivePerformancePolicy.Load,
         val droppingFrames: Boolean,
         val params: PictureShaderParams = PictureShaderParams.OFF,
+        /** StereoVision Advanced, experimental: null unless the owner switched it on in the Lab. */
+        val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildPlan? = null,
     )
 
     data class Source(
@@ -67,7 +69,9 @@ object PictureFusionPlanner {
             droppedFramePressure = input.droppingFrames,
         ))
         val enlarges = enlarge.mode == PictureAnime4kPolicy.Mode.UPSCALE
+        val rebuilds = packed && eyeStage && sdr && input.rebuild?.runs == true
         val passes = buildList {
+            if (rebuilds) add(PicturePass.REBUILD_COLUMNS)
             // An untagged film on the glasses gets the eye stage alone, never the enhancement.
             if (!wantsEye || packed || sdr) add(PicturePass.ENHANCE)
             if (enlarges) add(PicturePass.ENLARGE)
@@ -75,12 +79,12 @@ object PictureFusionPlanner {
                 if (input.eye == PictureEyeRequest.TOP_BOTTOM) PicturePass.EYE_TOP_BOTTOM else PicturePass.EYE_COPY)
         }
         return Plan(passes, eyeStage, enlarge,
-            stages = stages(input, sdr, enlarges, enlarge, eyeStage, PicturePass.ENHANCE in passes))
+            stages = stages(input, sdr, enlarges, enlarge, eyeStage, PicturePass.ENHANCE in passes, rebuilds))
     }
 
     private fun stages(
         input: Input, sdr: Boolean, enlarges: Boolean, enlarge: PictureAnime4kPolicy.Plan,
-        eyeStage: Boolean, enhancePass: Boolean
+        eyeStage: Boolean, enhancePass: Boolean, rebuilds: Boolean
     ): List<PictureStageDecision> {
         val p = input.params
         val on = input.active && sdr && enhancePass && p.amount > 0.002f
@@ -104,7 +108,9 @@ object PictureFusionPlanner {
             stage(PictureProcessingStage.CHROMA_RECONSTRUCTION, p.deband > 0.01f, "cleans colour in smooth areas", "gradients set to zero"),
             stage(PictureProcessingStage.RECONSTRUCTION, true,
                 if (film) "recovers fine detail, protecting faces and grain" else "firms up line art", ""),
-            PictureStageDecision(PictureProcessingStage.SCALE, enlarges,
+            if (rebuilds || (input.rebuild != null && input.eye == PictureEyeRequest.SIDE_BY_SIDE))
+                PictureStageDecision(PictureProcessingStage.SCALE, rebuilds, input.rebuild!!.reason)
+            else PictureStageDecision(PictureProcessingStage.SCALE, enlarges,
                 if (enlarges) "enlarged to ${enlarge.targetWidth}×${enlarge.targetHeight}, following edges" else when {
                     !on -> off
                     input.eye != PictureEyeRequest.NONE -> "not used on the glasses' eye output"

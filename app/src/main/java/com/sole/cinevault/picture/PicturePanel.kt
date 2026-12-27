@@ -409,6 +409,13 @@ private fun PictureLabSection(controller: PictureEnhanceController) {
                 Text(value, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(.58f))
             }
         }
+        // StereoVision Advanced: the only switch for the experiment. Off by default.
+        val lab = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(lab) { com.sole.cinevault.picture.stereo.StereoRebuildFlag.load(lab) }
+        val rebuild = com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested
+        Chip("Test: rebuild 3D detail" + if (rebuild) " · On" else " · Off", rebuild, true, Modifier.fillMaxWidth()) { controller.setRebuild(!rebuild) }
+        Text("For Half side-by-side 3D films. It doesn't change depth. The film pauses for a moment when you switch.",
+            color = TextMuted, fontSize = 11.sp)
         Text("Steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         report.stages.forEach { stage ->
             Row(Modifier.fillMaxWidth()) {

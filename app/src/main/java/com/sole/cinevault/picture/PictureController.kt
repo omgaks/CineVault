@@ -180,6 +180,10 @@ class PictureEnhanceController(
     var enlargeStatus by mutableStateOf("Anime enlargement · Off")
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
+    // StereoVision Advanced, experimental: see StereoRebuildFlag. Off by default.
+    private val rebuildGuard = com.sole.cinevault.picture.stereo.StereoRebuildGuard()
+    private var rebuildInChain = false
+    private val rebuildInstalled get() = pipelineInstalled && rebuildInChain
     private var pipelineInstalled = false
     private var monoEyeRequested = false
     var monoEyeInstalled by mutableStateOf(false)
@@ -308,6 +312,10 @@ class PictureEnhanceController(
             droppedFrames: Int,
             elapsedMs: Long,
         ) {
+            if (rebuildInstalled && !comparing && rebuildGuard.dropped(droppedFrames, elapsedMs, player.videoFormat?.frameRate ?: 0f, SystemClock.elapsedRealtime() - installedAtMs)) {
+                stopRebuild("dropped frames")
+                return
+            }
             if (!pipelineInstalled || !isActive || comparing) return
             // Analytics reports dropped frames in an elapsed window; estimate total frames
             // from source fps, including the dropped frames themselves.
@@ -465,6 +473,8 @@ class PictureEnhanceController(
         comparing = false
         splitView = false
         badDropWindows = 0
+        rebuildGuard.newFilm()
+        rebuildInChain = false
         suggestionSeen = false
         performance.reset()
         live.performanceScale = 1f
@@ -776,6 +786,18 @@ class PictureEnhanceController(
         val decoderRightAfterInstall = code in 4001..4005 && sinceInstall < 20_000L
         if (!frameProcessing && !decoderRightAfterInstall) return false
 
+        if (rebuildInstalled) {
+            // The experiment failed, not the film: drop it and continue with the normal picture.
+            val position = player.currentPosition.coerceAtLeast(0L)
+            val playing = player.playWhenReady
+            rebuildGuard.suspend()
+            com.sole.cinevault.glasses.GlassesTrace.event("3d detail rebuild stopped reason=failed")
+            installPipeline(restart = false)
+            player.prepare()
+            player.seekTo(position)
+            player.playWhenReady = playing
+            return true
+        }
         val eyeOutputFailed = monoEyeInstalled || nativeSbsRequested
         failureHandled = true
         openEyeGate()
@@ -976,7 +998,9 @@ class PictureEnhanceController(
     internal fun labReport(): PictureLabReport = pictureLabReport(
         source = fusionSource(), quality = sourceQuality, classification = effectiveClassification,
         manualContent = settings.content != PictureContent.AUTO, visualVerdict = visualVerdict?.reason,
-        plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
+        // Show what is really in the chain, not what would be chosen for the next one.
+        plan = PictureFusionPlanner.plan(fusionInput().let { if (it.rebuild?.runs == true && !rebuildInstalled)
+            it.copy(rebuild = com.sole.cinevault.picture.stereo.StereoRebuildPlan(false, "not started; switch it off and on again")) else it }), requestedIntensity = settings.intensity,
         performance = performancePlan, processedFps = processedFps?.takeIf {
             pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
         }, installed = pipelineInstalled,
@@ -995,7 +1019,36 @@ class PictureEnhanceController(
             else -> PictureEyeRequest.COPY
         },
         load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
+        rebuild = rebuildPlan(),
     )
+
+    private fun rebuildPlan(): com.sole.cinevault.picture.stereo.StereoRebuildPlan? {
+        com.sole.cinevault.picture.stereo.StereoRebuildFlag.load(context)
+        if (!com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested) return null
+        val format = player.videoFormat
+        return com.sole.cinevault.picture.stereo.StereoRebuildPolicy.plan(
+            requested = true, sideBySide = monoEyeRequested && nativeSbsRequested,
+            verifiedSdr = fusionSource()?.verifiedSdr == true,
+            width = format?.width ?: 0, height = format?.height ?: 0, pixelRatio = format?.pixelWidthHeightRatio ?: 1f,
+            filmEyeAspect = com.sole.cinevault.glasses.display.ExternalViewportSessionState.eyeAspect,
+            underPressure = performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL && !rebuildInstalled,
+            suspended = rebuildGuard.suspended)
+    }
+
+    /** From the Lab. Rebuilds the chain only when this film's chain really changes. */
+    internal fun setRebuild(on: Boolean) {
+        com.sole.cinevault.picture.stereo.StereoRebuildFlag.set(context, on)
+        if (on) rebuildGuard.newFilm()
+        com.sole.cinevault.glasses.GlassesTrace.event("3d detail rebuild requested=$on effective=${rebuildPlan()?.runs == true}")
+        if (nativeSbsInstalled && pipelineInstalled && rebuildInstalled != (rebuildPlan()?.runs == true)) installPipeline(restart = true)
+    }
+
+    private fun stopRebuild(reason: String) {
+        rebuildGuard.suspend()
+        com.sole.cinevault.glasses.GlassesTrace.event("3d detail rebuild stopped reason=$reason")
+        CineVaultToast.show(context, "3D detail rebuild stopped to keep playback smooth")
+        installPipeline(restart = true)
+    }
 
     /**
      * The one and only change to the Media3 effect list. [restart] is needed when the player
@@ -1015,6 +1068,7 @@ class PictureEnhanceController(
             // source-sized pass. The swap uniform changes without stopping the decoder.
             player.setVideoEffects(plan.passes.map { pass ->
                 when (pass) {
+                    PicturePass.REBUILD_COLUMNS -> com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect()
                     PicturePass.ENHANCE -> effect
                     PicturePass.ENLARGE -> PictureEnlargeEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
                     PicturePass.EYE_COPY -> monoEyeEffect
@@ -1029,6 +1083,8 @@ class PictureEnhanceController(
                 topBottomInstalled != (plan.eyeStage && topBottomRequested) ||
                 nativeSbsInstalled != (plan.eyeStage && nativeSbsRequested)
             enhancementInstalled = !plan.eyeStage || sdr
+            rebuildInChain = PicturePass.REBUILD_COLUMNS in plan.passes
+            rebuildGuard.installed()
             topBottomInstalled = plan.eyeStage && topBottomRequested
             nativeSbsInstalled = plan.eyeStage && nativeSbsRequested
             packedShapeInstalled = plan.eyeStage && nativeSbsRequested
@@ -1087,6 +1143,7 @@ class PictureEnhanceController(
             performance.setThermalStatus(status)
             updatePerformancePlan()
             if (status >= PowerManager.THERMAL_STATUS_SEVERE) {
+                if (rebuildInstalled) stopRebuild("heat")
                 pauseAutomatically("Phone is hot — picture enhancement paused")
             }
         }
