@@ -80,6 +80,21 @@ def drawn_unseen_layers():
         out.append((c * (1 - ink[..., None]) + .05 * ink[..., None], a, int(rng.integers(0, W - 500)), int(rng.integers(0, H - 460)), float(rng.uniform(-6, 16)), float(rng.uniform(-1.8, 1.8))))
     return sorted(out, key=lambda l: l[4])
 
+TEXTURES = ('camera', 'brick', 'grass', 'gravel', 'hubble_deep_field', 'retina')   # CC0, and NASA public domain for Hubble; never the four test photographs
+def texture_layers(seed, soft):
+    """Fitting only: a wall of real textures at several sizes, softened as lenses are, moving, 6 px of depth."""
+    rng = np.random.default_rng(seed); m = np.zeros((H + 60, W + 80, 3), np.float32); y = 0
+    while y < m.shape[0]:
+        x, row = 0, int(rng.integers(230, 420))
+        while x < m.shape[1]:
+            a = getattr(data, str(rng.choice(TEXTURES)))(); a = a if a.ndim == 3 else np.repeat(a[..., None], 3, 2); a = a[..., :3].astype(np.float32) / 255
+            s = max(float(rng.choice([1., .75, .5])), row / a.shape[0]); a = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else a
+            if rng.random() < .5: a = a[:, ::-1]
+            a = a ** float(rng.uniform(.7, 1.5)) * rng.uniform(.6, 1, 3).astype(np.float32)
+            w, h = min(a.shape[1], m.shape[1] - x), min(row, m.shape[0] - y, a.shape[0]); top = int(rng.integers(0, a.shape[0] - h + 1)); m[y:y + h, x:x + w] = a[top:top + h, :w]; x += w
+        y += row
+    return [(cv2.GaussianBlur(m, (0, 0), soft), None, -40, -20, 6., float(rng.uniform(-2, 2)))]
+
 def photo_layers():
     """The four free photographs at their own size, slightly softened as a camera lens and film would, 6 px of depth."""
     m = np.zeros((H, W + 80, 3), np.float32); x = y = row = 0; names = ('coffee', 'astronaut', 'rocket', 'chelsea') * 6

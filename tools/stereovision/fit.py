@@ -1,8 +1,9 @@
 """M2: fits CineVault's own column-rebuilding table for Half side-by-side films, and exports it.
 
 Not a neural network and nobody's weights: for each of a few dozen kinds of place (edge direction, strength,
-coherence) this solves one least-squares problem on generated scenes and stores the resulting small filter.
-Rerunning it gives the same numbers. The scenes come from fixtures.py; test scenes and photographs are never used here.
+coherence) this solves one least-squares problem and stores the resulting small filter. Rerunning it gives the same
+numbers. It learns from six freely licensed textures (fixtures.TEXTURES); the test photographs and test scenes are never used.
+The first table learned from drawn shapes and noise only (`scenes`); real textures nearly doubled the gain on photographs.
 """
 import sys, cv2, numpy as np
 import fixtures as fx
@@ -72,12 +73,23 @@ def rebuild(y, F, size, limit=True):
             m, n = cx // 2, ry // 2; q = p[..., n - 1:n + 2, m - 1:m + 1]; l, h = q.min((-1, -2)), q.max((-1, -2)); s = .15 * (h - l); v = np.clip(v, l - s, h + s)
         o[:, ph::2] = v
     return np.clip(o, 0, 1)
-RATES = {'clean': None, '8M': ['-b:v', '8M'], '2M': ['-b:v', '2120k']}
+RATES = {'clean': None, '8M': ['-b:v', '8M'], '4M': ['-b:v', '4M'], '2M': ['-b:v', '2120k']}
 
 # ---- export: 144 filters x 20 numbers, one signed byte each (128 is zero), 5 RGBA texels per row ----
 def quantise(F):
     s = float(np.abs(F).max()); return np.clip(np.round(F / s * 127), -127, 127).astype(int), s
+def write_kotlin(q, s):
+    import base64, re, pathlib
+    f = pathlib.Path(__file__).resolve().parents[2] / 'app/src/main/java/com/sole/cinevault/picture/stereo/HalfSbsTable.kt'; t = f.read_text()
+    b = base64.b64encode((q.reshape(-1) + 128).astype(np.uint8).tobytes()).decode(); parts = [b[i:i + 128] for i in range(0, len(b), 128)]
+    t = re.sub(r'SCALE = [\d.]+f', f'SCALE = {s:.6f}f', t); i = t.index('const val BASE64 =') + len('const val BASE64 =')
+    f.write_text(t[:i] + '\n' + ' +\n'.join(f'        "{p}"' for p in parts) + '\n}\n')
 if __name__ == '__main__':
-    data = (p for a in RATES.values() for s in range(200, 208) for p in pairs(s, a, (6,))); F = solve(data, 'mid')
+    def data():
+        for args in RATES.values():
+            for k, soft in enumerate((.3, .45, .6, .7, .8, 1., 1.3)):
+                st = fx.texture_layers(900 + k, soft); fr = [fx.render('film', t, st) for t in range(8)]; packed = [fx.pack(l, r) for l, r, *_ in fr]
+                yield luma((packed if args is None else fx.encode_decode(packed, args)[0])[6][:, :EW]), luma(fx.to8(fr[6][0]))
+    F = solve(data(), 'mid')
     q, s = quantise(F); assert np.abs(F - q * s / 127).max() < s / 250
-    np.savez('/tmp/table.npz' if len(sys.argv) < 2 else sys.argv[1], q=q, scale=s); print('scale', s, 'largest', np.abs(F).max(), 'numbers', q.size)
+    np.savez('/tmp/table.npz' if len(sys.argv) < 2 else sys.argv[1], q=q, scale=s); write_kotlin(q, s); print('scale', s, 'largest', np.abs(F).max(), 'numbers', q.size)

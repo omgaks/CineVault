@@ -33,11 +33,11 @@ if __name__ == '__main__':
         o = run(np.hstack([np.zeros((1080, 960, 3), np.uint8), np.full((1080, 960, 3), 255, np.uint8)]), NEW); check('no light crosses the eyes', o[:, :1920].max() == 0 and o[:, 1920:].min() == 255, f'black eye max {o[:, :1920].max()}, white eye min {o[:, 1920:].min()}')
         l = fx.to8(fx.squeeze(film[0])); o = run(np.hstack([l, l]), NEW).astype(int); check('same picture in both eyes stays the same', np.abs(o[:, :1920] - o[:, 1920:]).max() == 0, f'largest difference {np.abs(o[:, :1920] - o[:, 1920:]).max()}')
         a = run(fx.pack(*film[:2]), NEW); b = run(fx.pack(film[1], film[0]), NEW); check('eyes swapped in = eyes swapped out', (a[:, :1920] == b[:, 1920:]).all() and (a[:, 1920:] == b[:, :1920]).all(), 'exact')
-        sw = [FULL, (sh.B14, 3840, 1080, dict(sh.B14_OFF, uSwap=1))]; check('Eye Swap button', (run(fx.pack(*film[:2]), sw)[:, :1920] == a[:, 1920:]).all(), 'exact')
+        sw = [*FULL, (sh.B14, 3840, 1080, dict(sh.B14_OFF, uSwap=1))]; check('Eye Swap button', (run(fx.pack(*film[:2]), sw)[:, :1920] == a[:, 1920:]).all(), 'exact')
         m = run(fx.pack(film[0][:, ::-1], film[1][:, ::-1]), NEW).astype(int); d = np.abs(m[:, :1920][:, ::-1] - a[:, :1920]); check('no left/right preference', d.mean() < .1, f'mirrored film differs by {d.mean():.3f} of 255 on average')
         for w, h, aspect in ((1916, 1078, 16/9), (1920, 800, 2.4), (1280, 720, 16/9), (1918, 1080, 16/9), (1920, 804, 2.39)):
             ew = w // 2; e = [fx.to8(cv2.resize(x, (ew, h), interpolation=cv2.INTER_AREA)) for x in film[:2]]; p = np.hstack(e); ratio = aspect / (16/9); vp = dict(sh.B14_OFF, uViewport=[min(1, ratio), min(1, 1/ratio), 0, 0])
-            o1 = run(p, [(sh.B14, 3840, 1080, vp)]); o2 = run(p, [(FULL[0], w * 2, h, FULL[3]), (sh.B14, 3840, 1080, vp)]); g1, g2 = luma(o1), luma(o2); s = [cv2.phaseCorrelate(g1[:, k:k+1920].astype(np.float64), g2[:, k:k+1920].astype(np.float64))[0] for k in (0, 1920)]
+            o1 = run(p, [(sh.B14, 3840, 1080, vp)]); o2 = run(p, [*sh.rebuild(w, h)[0], (sh.B14, 3840, 1080, vp)]); g1, g2 = luma(o1), luma(o2); s = [cv2.phaseCorrelate(g1[:, k:k+1920].astype(np.float64), g2[:, k:k+1920].astype(np.float64))[0] for k in (0, 1920)]
             bars = (o1.max(2) == 0) == (o2.max(2) == 0); check(f'{w}x{h}', max(abs(v) for q in s for v in q) < .06 and bars.mean() > .9995, f'moved {np.round(s, 3).tolist()} px against b14, same black bars {bars.mean():.4%}')
         for kind in ('film', 'drawn', 'grain'):
             fr = [fx.render(kind, t)[:2] for t in range(4, 9)]; src = fx.encode_decode([fx.pack(*f) for f in fr], ['-b:v', '2120k'])[0]; res = {}

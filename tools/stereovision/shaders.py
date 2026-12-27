@@ -73,9 +73,11 @@ void main(){ eyeInit(); vec2 p = vTexSamplingCoord/uTexel; vec3 b = at(p-vec2(0,
  nz = clamp(abs(nz)/max(max(max(bl, dl), max(el, max(fl, hl))) - min(min(bl, dl), min(el, min(fl, hl))), 1e-4), 0.0, 1.0); lobe *= 1.0 - 0.5*nz;
  gl_FragColor = vec4(clamp((lobe*(b + d + f + h) + e)/(4.0*lobe + 1.0), 0.0, 1.0), 1.0); }'''
 
-def rebuild():
-    """The candidate pass, its table and scale, read from the app source: what is measured is what the app would run."""
+def rebuild(w=1920, h=1080):
+    """The app's own two passes for a packed w x h film, and the table, read from the app source: what is measured is what the app would run."""
     import base64, numpy as np
-    t = grab('stereo/HalfSbsTable.kt', r'const val BASE64 =(.*?)\n}'); b = base64.b64decode(''.join(re.findall(r'"(.*?)"', t)))
-    return (grab('stereo/HalfSbsRebuildEffect.kt', r'const val FRAGMENT = """(.*?)"""'), dict(uScale=float(grab('stereo/HalfSbsTable.kt', r'SCALE = ([\d.]+)f'))),
-            np.frombuffer(b, np.uint8).reshape(144, 5, 4))
+    f, t = 'stereo/HalfSbsRebuildEffect.kt', 'stereo/HalfSbsTable.kt'; code = lambda n: grab(f, r'const val ' + n + r' = """(.*?)"""').replace('vAt', 'vTexSamplingCoord')
+    b = base64.b64decode(''.join(re.findall(r'"(.*?)"', grab(t, r'const val BASE64 =(.*?)\n}'))))
+    # glrun.py's names: uTexSampler is the pass before, uOrig the film.
+    pack = code('PACK').replace('uFilm', 'uTexSampler'); full = code('REBUILD').replace('uTexel', 'uOrigTexel').replace('uFilm', 'uOrig').replace('uLuma', 'uTexSampler')
+    return [(pack, w + 2, h, {}), (full, w * 2, h, dict(uScale=float(grab(t, r'SCALE = ([\d.]+)f'))))], np.frombuffer(b, np.uint8).reshape(144, 5, 4)

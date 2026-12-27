@@ -3,7 +3,7 @@ import sys, cv2, numpy as np
 import fixtures as fx, shaders as sh
 from glrun import Gl
 OW, OH = 3840, 1080
-RB, RB_U, TABLE = sh.rebuild(); FULL = (RB, 3840, 1080, RB_U)          # Half -> Full side by side, then the app's own pass
+FULL, TABLE = sh.rebuild()          # Half -> Full side by side, then the app's own pass
 CHAINS = {
     'plain fit (linear)': [(sh.LINEAR, OW, OH, {})],
     'b14, Picture off': [(sh.B14, OW, OH, sh.B14_OFF)],
@@ -14,10 +14,10 @@ CHAINS = {
     'Lanczos': [(sh.LANCZOS, OW, OH, {})],
     'EASU': [(sh.easu(), OW, OH, {})],
     'Lanczos + RCAS': [(sh.LANCZOS, OW, OH, {}), (sh.RCAS, OW, OH, dict(uSharp=.6))],
-    'REBUILD, Picture off': [FULL, (sh.B14, OW, OH, sh.B14_OFF)],
-    'REBUILD + Natural': [FULL, (sh.B14, OW, OH, sh.B14_FILM)],
-    'REBUILD + Crystal': [FULL, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
-    'REBUILD + Anime': [FULL, (sh.B14, OW, OH, sh.B14_ANIME)],
+    'REBUILD, Picture off': [*FULL, (sh.B14, OW, OH, sh.B14_OFF)],
+    'REBUILD + Natural': [*FULL, (sh.B14, OW, OH, sh.B14_FILM)],
+    'REBUILD + Crystal': [*FULL, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
+    'REBUILD + Anime': [*FULL, (sh.B14, OW, OH, sh.B14_ANIME)],
 }
 OLD = {   # the first round, kept for the record: `python3 bench.py rejected film`
     'slant search': [(sh.SLANT, OW, OH, dict(uSlantCost=.02))],
