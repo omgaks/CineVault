@@ -56,6 +56,20 @@ internal fun TestLab() {
             catch (_: Exception) { status = "Invalid reference register. Previous hints retained." }
         }
     }
+    var binding by remember(owner, plan) { mutableStateOf(false) }
+    var ready by remember(owner, plan) { mutableStateOf(false) }
+    val exportPlan = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val document = plan.json()
+            try {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(document.toByteArray()) }
+                }
+                status = "Plan saved"
+            } catch (e: java.io.IOException) { status = "Cannot save plan" }
+            catch (e: SecurityException) { status = "Destination unavailable" }
+        }
+    }
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             try {
@@ -64,7 +78,7 @@ internal fun TestLab() {
                 }
                 status = "Review the plan before starting."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Plan rejected. Only passive v1 actions are supported. Previous plan retained." }
+            catch (_: Exception) { status = "Plan rejected. Unsupported or invalid v1/v2 inputs. Previous plan retained." }
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -87,7 +101,7 @@ internal fun TestLab() {
             }
         }
     }
-    Text("Local v1 · ${plan.id} · current local library film · about 4 seconds plus manual check · report under 16 KB")
+    Text("Local · ${plan.id} · current local library film · bounded checks plus manual review · report under 16 KB")
     Text("Start while playing. No recording or automatic sharing. Closing the panel stops checks. A temporary rebuild trial may briefly rebuffer playback.")
     for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
     Text(status)
@@ -104,8 +118,36 @@ internal fun TestLab() {
             prefs.edit().remove(owner).apply()
             keys = emptySet()
         }) { Text("Forget hints and allow any eligible local film") }
+        TextButton(onClick = { exportPlan.launch("CineVault.cvtest") }) { Text("Export plan") }
+        plan.reference?.let { slot ->
+            Text("$slot · ${plan.setup} · seek ${plan.positionMs} ms if playback.cycle is listed · minimum ${plan.minFrames} frames")
+            TextButton(enabled = !binding, onClick = {
+                binding = true
+                ready = false
+                val player = CineVaultPlayerHolder.currentPlayer
+                val item = player?.currentMediaItem
+                scope.launch {
+                    try {
+                        val uri = checkNotNull(item?.localConfiguration).uri
+                        check(uri.scheme == null || uri.scheme == "file")
+                        val path = checkNotNull(uri.path)
+                        val rev = checkNotNull(publicRevision(context, path))
+                        check(owner == ProfileStore.activeProfileId() && !ParentalPolicy.isKids &&
+                            player === CineVaultPlayerHolder.currentPlayer && player?.currentMediaItem === item)
+                        prefs.edit().putString("ref:$owner:$slot", revisionHint(path, rev)).apply()
+                        status = "$slot linked to current revision"
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status = "Open an eligible local film first" }
+                    finally { binding = false }
+                }
+            }) { Text("Bind or replace $slot with current film") }
+            TextButton(onClick = { ready = !ready }) {
+                Text(if (ready) "Setup confirmed · undo" else "Confirm setup and allow listed playback changes")
+            }
+        }
         Button(onClick = { load.launch(arrayOf("*/*")) }) { Text("Import .cvtest") }
-        Button(onClick = {
+        Button(enabled = !binding && (plan.reference == null || ready), onClick = {
+            ready = false
             offsets.clear()
             val started = android.os.SystemClock.elapsedRealtime()
             val authorizedTrial = trial
@@ -125,13 +167,21 @@ internal fun TestLab() {
                     check(uri.scheme == "file" || uri.scheme == null)
                     val path = checkNotNull(uri.path)
                     val revision = checkNotNull(publicRevision(context, path))
-                    if (keys.isNotEmpty()) {
+                    if (plan.reference != null) {
+                        check(prefs.getString("ref:$owner:${plan.reference}", null) == revisionHint(path, revision))
+                    } else if (keys.isNotEmpty()) {
                         val hints = keys
                         check(withContext(Dispatchers.IO) { LabReferences.matches(java.io.File(path), hints) })
                     }
                     fun current() = valid() && player === CineVaultPlayerHolder.currentPlayer &&
                         player.currentMediaItem === item && CineVaultPlayerHolder.transport?.remote != true
                     check(current())
+                    val external = GlassesCapture.source?.takeIf { it.player === player && it.path == path }
+                    if (plan.reference != null) {
+                        val dual = com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+                        check(if (plan.setup == "local") external == null else
+                            external?.view?.display?.isValid == true && dual == (plan.setup == "external3d"))
+                    }
                     offsets["session.preflight"] = android.os.SystemClock.elapsedRealtime() - started
                     results["session.preflight"] = "PASS · authorized local playback"
                     for (step in plan.steps.drop(1).dropLast(1)) {
@@ -140,6 +190,26 @@ internal fun TestLab() {
                         check(current())
                         val source = GlassesCapture.source?.takeIf { it.player === player && it.path == path }
                         results[step] = when (step) {
+                            "playback.cycle" -> playbackCycle(player, plan, ::current)
+                            "audio.route" -> com.sole.cinevault.glasses.audio.RoutedOutput.device?.let {
+                                "PASS · Android route type ${it.type}"
+                            } ?: "BLOCKED · route not reported"
+                            "subtitle.tracks" -> {
+                                val tracks = player.currentTracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+                                if (tracks.isEmpty()) "SKIP · no text groups"
+                                else "PASS · groups=${tracks.size} selected=${tracks.count { it.isSelected }}"
+                            }
+                            "picture.compare" -> {
+                                val ctl = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) && it.isActive && !it.comparing }
+                                if (ctl == null) "BLOCKED · enable Picture first" else try {
+                                    ctl.holdCompare(true)
+                                    delay(500)
+                                    check(current() && ctl === PictureEnhanceRegistry.current)
+                                    if (ctl.comparing) "PASS · controller comparison state only" else "FAIL · comparison inactive"
+                                } finally {
+                                    if (ctl === PictureEnhanceRegistry.current) ctl.holdCompare(false)
+                                }
+                            }
                             "player.ready" -> if (player.playbackState == Player.STATE_READY) "PASS · READY" else "BLOCKED · waiting"
                             "player.advance", "video.frames" -> {
                                 val counters = player.videoDecoderCounters
@@ -155,8 +225,8 @@ internal fun TestLab() {
                                         paused || !player.isPlaying -> "SKIP · interrupted"
                                         step == "player.advance" -> if (elapsed in 1L..5000L) "PASS · +$elapsed ms" else "FAIL · discontinuity"
                                         counters == null || before == null || player.videoDecoderCounters !== counters -> "BLOCKED · counters unavailable"
-                                        counters.renderedOutputBufferCount > before -> "PASS · +${counters.renderedOutputBufferCount - before} buffers"
-                                        else -> "FAIL · no new output buffers"
+                                        counters.renderedOutputBufferCount - before >= plan.minFrames -> "PASS · +${counters.renderedOutputBufferCount - before} buffers"
+                                        else -> "FAIL · below frame threshold"
                                     }
                                 }
                             }
@@ -208,7 +278,7 @@ internal fun TestLab() {
                 } catch (_: Exception) {
                     offsets.clear()
                     results.clear()
-                    status = "Blocked. Check the current local film, profile and playback owner."
+                    status = "Blocked. Check film revision, setup, playback owner and profile."
                 } finally {
                     for (step in plan.steps.dropLast(1)) if (step !in results)
                         results[step] = if (isActive) "BLOCKED" else "CANCELLED"
@@ -230,5 +300,45 @@ internal fun TestLab() {
             Button(onClick = { save.launch("CineVault-Lab-$run.zip") }) { Text("Export anonymous results ZIP") }
         }
         TextButton(onClick = { results.clear(); run = "" }) { Text("Discard run") }
+    }
+}
+
+internal fun revisionHint(path: String, revision: String) =
+    java.security.MessageDigest.getInstance("SHA-256").digest("$path\u0000$revision".toByteArray())
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+/** No remote transport, playlist changes or unbounded waits. Do not resume after a user pause. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private suspend fun playbackCycle(
+    player: androidx.media3.exoplayer.ExoPlayer, plan: LabPlan, current: () -> Boolean,
+): String {
+    val start = player.currentPosition
+    val target = plan.positionMs
+    if (!player.isCurrentMediaItemSeekable || player.isPlayingAd ||
+        player.duration < maxOf(start, target) + 15_000 || !player.isPlaying)
+        return "BLOCKED · needs playing seekable film away from end"
+    var pausedByLab = true
+    try {
+        player.pause()
+        if (player.playWhenReady || !current()) return "FAIL · pause"
+        player.seekTo(target)
+        val observed = withTimeoutOrNull(plan.timeoutMs) {
+            while (current() && !player.playWhenReady && player.playerError == null &&
+                (player.playbackState != Player.STATE_READY || kotlin.math.abs(player.currentPosition - target) > 500))
+                delay(50)
+            check(current() && !player.playWhenReady && player.playerError == null)
+            pausedByLab = false
+            player.play()
+            val before = player.currentPosition
+            while (current() && player.playWhenReady && player.playerError == null && player.currentPosition <= before)
+                delay(50)
+            current() && player.isPlaying && player.currentPosition > before
+        }
+        return if (observed == true) "PASS · advanced after seek" else "FAIL · seek/resume timeout"
+    } finally {
+        if (current()) {
+            player.seekTo(start)
+            if (pausedByLab && player.playbackSuppressionReason == 0 && player.playerError == null) player.play()
+        }
     }
 }

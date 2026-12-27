@@ -6,14 +6,32 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-internal data class LabPlan(val id: String, val steps: List<String>) {
+internal data class LabPlan(val id: String, val steps: List<String>,
+    val reference: String? = null, val setup: String = "local", val positionMs: Long = 0,
+    val timeoutMs: Long = 5000, val minFrames: Int = 1,
+) {
+    fun json(): String = com.google.gson.JsonObject().apply {
+        addProperty("schemaVersion", if (reference == null) 1 else 2)
+        addProperty("planId", id)
+        reference?.let {
+            addProperty("reference", it)
+            addProperty("setup", setup)
+            addProperty("positionMs", positionMs)
+            addProperty("timeoutMs", timeoutMs)
+            addProperty("minFrames", minFrames)
+        }
+        add("steps", com.google.gson.JsonArray().apply {
+            steps.forEach { action -> add(com.google.gson.JsonObject().apply { addProperty("action", action) }) }
+        })
+    }.toString()
     fun fingerprint(): String = java.security.MessageDigest.getInstance("SHA-256")
-        .digest(("v1:" + steps.joinToString(",")).toByteArray())
+        .digest(copy(id = "anonymous").json().toByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     companion object {
         val actions = listOf("session.preflight", "player.ready", "player.advance", "video.frames",
             "display.external", "picture.active", "picture.rebuild", "capture.eligible", "checkpoint.manual")
+        val checks = listOf("playback.cycle", "audio.route", "subtitle.tracks", "picture.compare")
         val quick = LabPlan("local", actions)
 
         // V1 passive subset. No user-provided code, nested payload, path, free text or external action.
@@ -29,6 +47,16 @@ internal data class LabPlan(val id: String, val steps: List<String>) {
             require(n < bytes.size)
             val reader = JsonReader(bytes.decodeToString(0, n, throwOnInvalidSequence = true).reader())
             val fields = mutableSetOf<String>()
+            var version = ""
+            var reference = ""
+            var setup = ""
+            var position = -1L
+            var timeout = -1L
+            var frames = -1L
+            fun numeric(): Long {
+                require(reader.peek() == JsonToken.NUMBER)
+                return reader.nextString().toLong()
+            }
             var id = ""
             val steps = mutableListOf<String>()
             reader.beginObject()
@@ -36,7 +64,12 @@ internal data class LabPlan(val id: String, val steps: List<String>) {
                 val name = reader.nextName()
                 require(fields.add(name))
                 when (name) {
-                    "schemaVersion" -> require(reader.peek() == JsonToken.NUMBER && reader.nextString() == "1")
+                    "schemaVersion" -> version = numeric().toString()
+                    "reference" -> reference = reader.nextString()
+                    "setup" -> setup = reader.nextString()
+                    "positionMs" -> position = numeric()
+                    "timeoutMs" -> timeout = numeric()
+                    "minFrames" -> frames = numeric()
                     "planId" -> {
                         require(reader.peek() == JsonToken.STRING)
                         id = reader.nextString()
@@ -48,7 +81,7 @@ internal data class LabPlan(val id: String, val steps: List<String>) {
                             reader.beginObject()
                             require(reader.nextName() == "action" && reader.peek() == JsonToken.STRING)
                             val action = reader.nextString()
-                            require(action in actions && action !in steps)
+                            require(action in (actions + checks) && action !in steps)
                             steps += action
                             reader.endObject()
                         }
@@ -58,9 +91,17 @@ internal data class LabPlan(val id: String, val steps: List<String>) {
                 }
             }
             reader.endObject()
-            require(reader.peek() == JsonToken.END_DOCUMENT && fields.size == 3 &&
+            require(reader.peek() == JsonToken.END_DOCUMENT &&
                 steps.firstOrNull() == actions.first() && steps.last() == actions.last())
-            return LabPlan(id, steps)
+            require(id.isNotEmpty())
+            if (version == "1") {
+                require(fields.size == 3 && steps.all { it in actions })
+                return LabPlan(id, steps)
+            }
+            require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|10|11)")))
+            require(setup in setOf("local", "external2d", "external3d"))
+            require(position in 0..43_200_000L && timeout in 1500..10000L && frames in 1L..120L)
+            return LabPlan(id, steps, reference, setup, position, timeout, frames.toInt())
         }
     }
 }
@@ -69,7 +110,7 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
     plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap()) {
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
     val json = com.google.gson.JsonObject().apply {
-        addProperty("schemaVersion", 1)
+        addProperty("schemaVersion", 2)
         addProperty("run", run)
         addProperty("commit", commit)
         addProperty("orderedActionsSha256", plan.fingerprint())
@@ -81,7 +122,8 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
             results.forEach { (step, result) -> addProperty(step, result) }
         })
     }
-    for ((name, body) in listOf("report.json" to json.toString(), "summary.txt" to
+    for ((name, body) in listOf("plan.cvtest" to plan.copy(id = "anonymous").json(),
+        "steps.tsv" to offsets.entries.joinToString("\n") { "${it.value}\t${it.key}" }, "report.json" to json.toString(), "summary.txt" to
         "CineVault Test Lab · $run\n$rows\nHuman · $verdict\nDecoder output does not prove optical alignment or sync.")) {
         putNextEntry(ZipEntry(name))
         write(body.toByteArray())

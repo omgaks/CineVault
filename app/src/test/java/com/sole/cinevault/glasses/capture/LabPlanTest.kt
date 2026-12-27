@@ -22,10 +22,10 @@ class LabPlanTest {
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { it.labReport("run", mapOf("video.frames" to "BLOCKED"), "PENDING") }
         ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
-            for (name in listOf("report.json", "summary.txt")) {
+            for (name in listOf("plan.cvtest", "steps.tsv", "report.json", "summary.txt")) {
                 assertEquals(name, zip.nextEntry.name)
                 val body = zip.readBytes().decodeToString()
-                assertTrue("BLOCKED" in body && "PENDING" in body)
+                if (name == "report.json" || name == "summary.txt") assertTrue("BLOCKED" in body && "PENDING" in body)
                 assertFalse("owner" in body)
             }
             assertNull(zip.nextEntry)
@@ -46,5 +46,18 @@ class LabPlanTest {
                 LabReferences.read(source.replace(record, "$record,$record").byteInputStream())
             }.isFailure)
         } finally { file.delete() }
+    }
+
+    @Test fun shippedPlansRoundTripAndPrivilegeIsVersioned() {
+        val folder = java.io.File("../tools/test-lab").takeIf { it.isDirectory } ?: java.io.File("tools/test-lab")
+        for (index in 1..11) {
+            val slot = "R" + index.toString().padStart(2, '0')
+            val plan = folder.resolve("$slot.cvtest").inputStream().use { LabPlan.read(it) }
+            assertEquals(slot, plan.reference)
+            assertEquals(plan, LabPlan.read(plan.json().byteInputStream()))
+            assertTrue(runCatching { LabPlan.read(plan.copy(timeoutMs = 99999).json().byteInputStream()) }.isFailure)
+        }
+        assertTrue(runCatching { LabPlan.read(valid.replace("video.frames", "playback.cycle").byteInputStream()) }.isFailure)
+        assertNotEquals(revisionHint("/copy", "one"), revisionHint("/copy", "two"))
     }
 }
