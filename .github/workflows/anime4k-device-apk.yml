@@ -8,7 +8,11 @@ on:
         required: true
         type: choice
         default: arm64
-        options: [arm64, arm32, universal, services-only]
+        options: [arm64, arm32, universal, services-only, private-b15]
+      candidate:
+        description: Exact approved development SHA required for private-b15
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,7 +23,7 @@ concurrency:
 
 jobs:
   private-service-check:
-    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'services-only'
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b15' && inputs.candidate == github.sha))
     environment: private-device
     permissions: {}
     runs-on: ubuntu-latest
@@ -67,8 +71,101 @@ jobs:
               failed |= spec[0] != 'FANART' and result != 'verified'
           raise SystemExit(int(failed))
           PY
+  private-b15:
+    needs: private-service-check
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b15' && inputs.candidate == github.sha
+    environment: private-device
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Universal private variant and encrypt before transfer
+        env:
+          CINEVAULT_BUILD_NUMBER: '15'
+          CINEVAULT_PRIVATE_TEST: 'true'
+          TMDB_TOKEN: ${{ secrets.TEST_TMDB_TOKEN }}
+          OMDB_API_KEY: ${{ secrets.TEST_OMDB_API_KEY }}
+          OPENSUB_API_KEY: ${{ secrets.TEST_OPENSUB_API_KEY }}
+          SUBDL_API_KEY: ${{ secrets.TEST_SUBDL_API_KEY }}
+          FANART_API_KEY: ${{ secrets.TEST_FANART_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TEST_TRAKT_CLIENT_ID }}
+          TRAKT_REDIRECT: ${{ secrets.TEST_TRAKT_REDIRECT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e cinevault-release.jks
+          test ! -e local.properties
+          trap 'rm -f local.properties "$RUNNER_TEMP/private.log"' EXIT
+          sha256sum -c scripts/speech-libs.sha256
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path('app/build.gradle.kts')
+          s = p.read_text()
+          old = 'applicationId = "com.sole.cinevault"'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'applicationId = "com.sole.cinevault.test"'))
+          with open("local.properties", "x") as f:
+              for key in ["TMDB_TOKEN","OMDB_API_KEY","OPENSUB_API_KEY","SUBDL_API_KEY","FANART_API_KEY","TRAKT_CLIENT_ID","TRAKT_REDIRECT"]:
+                  value = os.environ.get(key,"")
+                  if not value and key in ("FANART_API_KEY","TRAKT_CLIENT_ID","TRAKT_REDIRECT"): continue
+                  if not re.fullmatch(r"[A-Za-z0-9_./+=:-]+",value): raise SystemExit("Invalid private configuration")
+                  f.write(key+"="+value+"\n")
+          PY
+          unset TMDB_TOKEN OMDB_API_KEY OPENSUB_API_KEY SUBDL_API_KEY FANART_API_KEY TRAKT_CLIENT_ID TRAKT_REDIRECT
+          bash gradlew :app:assembleRelease -PcinevaultArch=universal --no-build-cache --no-daemon '-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8' >"$RUNNER_TEMP/private.log" 2>&1
+          python3 scripts/verify_apk.py app/build/outputs/apk/release universal
+          grep -q '"com.sole.cinevault.test"' app/build/outputs/apk/release/output-metadata.json
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEJTCCAo2gAwIBAgIUavqbGXKklNePpekgdDBk4mq26TowDQYJKoZIhvcNAQEL
+          BQAwIjEgMB4GA1UEAwwXQ2luZVZhdWx0IFRlc3QgVHJhbnNmZXIwHhcNMjYxMjI3
+          MjIzMzQxWhcNMjcwMzI3MjIzMzQxWjAiMSAwHgYDVQQDDBdDaW5lVmF1bHQgVGVz
+          dCBUcmFuc2ZlcjCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMPwZEgH
+          8+NLRPlfn6Kl/a6XUkUsglD/eWbzieGs46e3AIxXtAMcLsj7Zk+cqZabOaRBlh1n
+          qv/15C3p9iJN2rHiaaTEcmiI3J+h4xEafQymY14rw/wLnMUSJUDGwS7l9sq7oPEF
+          vVFrDGlEeYqm8tvVYyhYDENZqeNCVV2GRKbEX+5/8Fyt74VhBVqh8D+aFEZbanw2
+          Lq7d9x9FdzVEBMy30TXByBH4RgI/g2GmWgn8M5JEqPSdemlg0MTV4kJmPmSvuXi6
+          CsdOHeAS0vUuL26fRVbXHrhzTwcg+O/Ir1943lbWx/cxcDCmrxUEuym4PErzsBPT
+          zMu5LEE6oxONSbmgRmiuTs8AAYImK8CNPAk8BFzXmOxB22X+bcMNUXUazQrQyOvy
+          PWjl55K8U2FXZRMmk9uu3QbcNMUY4A68DqE5XpZSNbt2yMJpR3pya9GPNcJ2Bod1
+          gS1fzmDZxJ7ySgkjQFH3pFs6PpAsUCkorSAjtgB1ir3MONK1/WgzOAkUvQIDAQAB
+          o1MwUTAdBgNVHQ4EFgQUH7X13c3QRhf0U1ou9axvKgEsUsEwHwYDVR0jBBgwFoAU
+          H7X13c3QRhf0U1ou9axvKgEsUsEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0B
+          AQsFAAOCAYEAHFktGFuInYoY+883OqsR5HEPy+HAvK4UwJllb7Kr9jPbxhW/Sgp1
+          n36lFNE4BmRV4E9MOgT8x+flAJuZsyj7K4JvZOMGHiOpOsvhrkZ7+OpJir2/o06W
+          sfciW1nMBSrIJcv09jnzpr/4Hq2mGCbMUyhDcMc96g9pIdx+4DFRZTTJw6LWjHmu
+          88JGGq43W6MPzstOcSGuhxIMsabnxK2RSSisdka/Buy3jZGLjsuQEO5v7wlTJsCi
+          2lUIHxe/N4NMwoNERXbyCW4G/afGfcwQBw3cJaKp8hTGFGSoI0PuMeJ2i2S1K+pu
+          O1Au2MS82aTOaSl1H4TzAVRBw9HGtg60HThtrggnu5zPPh6dXii60aaE/YTlD6in
+          sCa9LftpDhd99jDY3cKJceHlbL11kEgMW58iyWNzHg3jFMXfmCjlA2ksDnccFqf+
+          cOvwJ9+yg1wphgXINDnWi/3QZhH/rB8pw6COZEk+Ew8bzndCFnxPIPmbu2Dh/h43
+          vK4plze0kfV7
+          -----END CERTIFICATE-----
+          CERT
+          openssl x509 -in "$RUNNER_TEMP/recipient.pem" -checkend 3600 -noout
+          mkdir protected
+          for file in app/build/outputs/apk/release/CineVault-2.5-b15-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
+            test -s "$file"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$file" -out "protected/$(basename "$file").cms" "$RUNNER_TEMP/recipient.pem"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-b15-encrypted
+          path: protected/*.cms
+          if-no-files-found: error
+          retention-days: 1
   debug-apk:
-    if: inputs.architecture != 'services-only'
+    if: contains(fromJSON('["arm64","arm32","universal"]'), inputs.architecture)
     env:
       ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
       CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
