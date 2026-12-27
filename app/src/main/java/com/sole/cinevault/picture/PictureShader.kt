@@ -31,7 +31,7 @@ class PictureEnhanceEffect(private val live: PictureLiveParams) : GlEffect {
 }
 
 @OptIn(UnstableApi::class)
-private class PictureShaderProgram(private val live: PictureLiveParams) :
+internal class PictureShaderProgram(private val live: PictureLiveParams) :
     BaseGlShaderProgram(false, 1) {
 
     private val glProgram = try { GlProgram(VERTEX_SHADER, FRAGMENT_SHADER) }
@@ -46,7 +46,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
             GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
     }
 
-    override fun configure(inputWidth:Int,inputHeight:Int):Size {
+    public override fun configure(inputWidth:Int,inputHeight:Int):Size {
         texel=floatArrayOf(1f/inputWidth.coerceAtLeast(1),1f/inputHeight.coerceAtLeast(1))
         sourceHeight=inputHeight.coerceAtLeast(1)
         if (live.layout == 1) {
@@ -61,7 +61,7 @@ private class PictureShaderProgram(private val live: PictureLiveParams) :
         return Size(inputWidth,inputHeight)
     }
 
-    override fun drawFrame(inputTexId:Int,presentationTimeUs:Long) {
+    public override fun drawFrame(inputTexId:Int,presentationTimeUs:Long) {
         val p=live.current
         val performanceScale = live.performanceScale.coerceIn(0.65f, 1f)
         try {

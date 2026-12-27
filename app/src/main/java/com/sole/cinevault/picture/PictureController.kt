@@ -274,7 +274,7 @@ class PictureEnhanceController(
     internal fun project(owner: Any, enabled: Boolean, topBottom: Boolean, nativeSbs: Boolean) {
         if (!outputLease.bind(owner)) return
         if (enabled && nativeSbs && monoEyeRequested && nativeSbsRequested && pipelineInstalled &&
-            com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested) {
+            rebuild.state().requested) {
             if ((fusionInput().rebuild?.runs == true) != (PicturePass.REBUILD_COLUMNS in installedPasses))
                 installPipeline(restart = true)
         } else setMonoEyeOutput(enabled, topBottom, nativeSbs)
@@ -1041,14 +1041,20 @@ class PictureEnhanceController(
     ).let { it.copy(facts = it.facts + rebuild.facts()) }
 
     /** For the Test Lab: what was asked for, what really runs, and why. */
+    internal fun startRebuildTrial(token: Any) {
+        if (!released && confirmedLocalHalf() && pipelineInstalled && nativeSbsInstalled)
+            rebuild.startTrial(token) { fusionInput().rebuild }
+    }
+    internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
+    internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
     internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
 
     private fun confirmedLocalHalf(): Boolean {
         val item = player.currentMediaItem?.localConfiguration ?: return false
-        return item.drmConfiguration == null && currentPath.startsWith("/") &&
-            (item.uri.scheme == null || item.uri.scheme == "file") && item.uri.path == currentPath &&
-            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmsHalfSbs(currentPath)
+        return com.sole.cinevault.picture.stereo.confirmedRebuildSource(
+            currentPath, item.uri.scheme, item.uri.path, item.drmConfiguration != null,
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmsHalfSbs(currentPath))
     }
 
     private fun fusionInput() = PictureFusionPlanner.Input(

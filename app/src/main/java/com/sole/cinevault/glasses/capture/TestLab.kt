@@ -29,6 +29,7 @@ internal fun TestLab() {
     if (ParentalPolicy.isKids) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var trial by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf(LabPlan.quick) }
     var run by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Choose a plan, then start explicitly.") }
@@ -86,11 +87,16 @@ internal fun TestLab() {
             }
         }
     }
-    Text("Passive v1 · ${plan.id} · current local library film · about 4 seconds plus manual check · report under 16 KB")
-    Text("Start while playing. No recording, changes to playback or automatic sharing. Closing this panel ends the run.")
+    Text("Local v1 · ${plan.id} · current local library film · about 4 seconds plus manual check · report under 16 KB")
+    Text("Start while playing. No recording or automatic sharing. Closing the panel stops checks. A temporary rebuild trial may briefly rebuffer playback.")
     for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
     Text(status)
     if (active == null && run.isEmpty()) {
+        if ("picture.rebuild" in plan.steps) {
+            TextButton(onClick = { trial = !trial }) {
+                Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Observe only · allow temporary Half SBS rebuild")
+            }
+        }
         Button(onClick = { references.launch(arrayOf("*/*")) }) {
             Text("Replace reference hints · ${keys.size} · JSON")
         }
@@ -102,6 +108,8 @@ internal fun TestLab() {
         Button(onClick = {
             offsets.clear()
             val started = android.os.SystemClock.elapsedRealtime()
+            val authorizedTrial = trial
+            trial = false
             paused = false
             verdict = "PENDING"
             val profile = ProfileStore.activeProfileId()
@@ -158,13 +166,32 @@ internal fun TestLab() {
                             "picture.rebuild" -> {
                                 val controller = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
                                 if (controller == null) "BLOCKED · no matching picture owner" else {
-                                    val before = controller.rebuildState()
-                                    if (before.effective && player.isPlaying) delay(1200)
-                                    check(current() && controller === PictureEnhanceRegistry.current)
-                                    val after = controller.rebuildState()
-                                    val result = if (after.effective && (paused || !player.isPlaying))
-                                        "SKIP · playback interrupted" else after.labResult(before)
-                                    "$result · GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"}"
+                                    val token = Any()
+                                    try {
+                                        if (authorizedTrial && player.isPlaying) {
+                                            controller.startRebuildTrial(token)
+                                            val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                                            while (android.os.SystemClock.elapsedRealtime() < deadline && !paused) {
+                                                check(current() && controller === PictureEnhanceRegistry.current)
+                                                val sample = controller.rebuildState()
+                                                if (!sample.requested || sample.stopped != null ||
+                                                    (sample.effective && player.isPlaying && sample.frames > 0)) break
+                                                delay(200)
+                                            }
+                                        }
+                                        val before = controller.rebuildState()
+                                        if (before.effective && player.isPlaying) delay(1200)
+                                        check(current() && controller === PictureEnhanceRegistry.current)
+                                        val after = controller.rebuildState()
+                                        val result = when {
+                                            authorizedTrial && !after.requested -> "BLOCKED · requires playing local confirmed Half SBS"
+                                            after.effective && (paused || !player.isPlaying) -> "SKIP · playback interrupted"
+                                            else -> after.labResult(before)
+                                        }
+                                        "$result · GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"} · ${controller.rebuildMetrics()}"
+                                    } finally {
+                                        controller.endRebuildTrial(token)
+                                    }
                                 }
                             }
                             "picture.active" -> if (PictureEnhanceRegistry.current?.let { it.ownsPlayer(player) && it.isActive } == true) "PASS · controller enabled only" else "SKIP · inactive"

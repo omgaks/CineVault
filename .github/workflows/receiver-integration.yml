@@ -129,6 +129,6 @@ jobs:
           python3 -m unittest discover -s scripts
           test ! -e cinevault-release.jks
           for arch in arm64 arm32 universal; do
-            bash gradlew :app:assembleRelease -PcinevaultArch="$arch"
+            bash gradlew '-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8' :app:assembleRelease -PcinevaultArch="$arch"
             python3 scripts/verify_apk.py app/build/outputs/apk/release "$arch"
           done

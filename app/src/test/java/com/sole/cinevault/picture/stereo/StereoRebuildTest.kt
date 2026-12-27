@@ -129,4 +129,17 @@ class StereoRebuildTest {
         assertTrue(bytes.none { it.toInt() == 0 })
         assertTrue(HalfSbsTable.SCALE in 0.1f..1f)
     }
+
+    @Test fun localConfirmationCannotAuthorizeAnotherMovieOrRemoteSource() {
+        val path = "/movies/packed.mp4"
+        fun can(playing: String? = path, scheme: String? = "file", drm: Boolean = false, confirmed: Boolean = true) =
+            confirmedRebuildSource(path, scheme, playing, drm, confirmed)
+        assertTrue(can())
+        assertFalse(can(confirmed = false))
+        assertFalse(can(playing = "/movies/other.mp4"))
+        assertFalse(can(playing = null))
+        assertFalse(can(scheme = "https"))
+        assertFalse(can(scheme = "content"))
+        assertFalse(can(drm = true))
+    }
 }

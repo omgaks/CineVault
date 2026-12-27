@@ -1,5 +1,10 @@
 package com.sole.cinevault
 
+import androidx.media3.common.util.GlUtil
+import com.sole.cinevault.picture.PictureLiveParams
+import com.sole.cinevault.picture.PictureShaderParams
+import com.sole.cinevault.picture.PictureShaderProgram
+import java.nio.ByteBuffer
 import android.graphics.SurfaceTexture
 import android.opengl.GLES20
 import android.view.Surface
@@ -132,4 +137,82 @@ class StereoRebuildDeviceTest {
             file.delete()
         }
     }
+
+    /** Freeze one packed source and PTS. Only uSharpen changes in the fifth arm. */
+    @Test
+    @OptIn(UnstableApi::class)
+    fun fiveConfigurationsUseTheSamePackedFrame() {
+        StereoRebuildCheck.onGpu {
+            val w = 320
+            val h = 180
+            val film = HalfSbsReference.testPicture(w, h)
+            val frozen = film.copyOf()
+            val rebuilt = StereoRebuildCheck.draw(film, w, h)
+            val off = PictureShaderParams.OFF
+            val natural = PictureShaderParams(.9f, .5f, .5f, .15f, 0f)
+            fun render(input: IntArray, params: PictureShaderParams): ByteArray {
+                val live = PictureLiveParams().apply { layout = 1; current = params }
+                val program = PictureShaderProgram(live)
+                val width = input.size / h
+                val tex = upload(input, width, h)
+                try {
+                    val size = program.configure(width, h)
+                    val output = GlUtil.createTexture(size.width, size.height, false)
+                    val target = GlUtil.createFboForTexture(output)
+                    try {
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
+                        GLES20.glViewport(0, 0, size.width, size.height)
+                        program.drawFrame(tex, 1_000_000L)
+                        val bytes = ByteBuffer.allocateDirect(size.width * size.height * 4)
+                        GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                        GlUtil.checkGlError()
+                        assertEquals(1L, live.frames)
+                        bytes.rewind()
+                        return ByteArray(bytes.capacity()).also { bytes.get(it) }
+                    } finally {
+                        GlUtil.deleteFbo(target)
+                        GlUtil.deleteTexture(output)
+                    }
+                } finally {
+                    GlUtil.deleteTexture(tex)
+                    program.release()
+                }
+            }
+            val original = render(film, off)
+            val prism = render(film, natural)
+            val advanced = render(rebuilt, off)
+            val both = render(rebuilt, natural)
+            val softer = render(rebuilt, natural.copy(sharpen = natural.sharpen * .5f))
+            fun compare(label: String, a: ByteArray, b: ByteArray) {
+                assertEquals(a.size, b.size)
+                var sum = 0L
+                var changed = 0
+                for (i in a.indices) if (i % 4 != 3) {
+                    val delta = kotlin.math.abs((a[i].toInt() and 255) - (b[i].toInt() and 255))
+                    sum += delta
+                    if (delta != 0) changed++
+                }
+                android.util.Log.i("StereoRebuildTest", "$label changed=$changed meanAbs=${sum * 4.0 / (3 * a.size)}")
+                assertTrue(label, changed > 0)
+            }
+            compare("PRISM", original, prism)
+            compare("rebuild", original, advanced)
+            compare("combined", advanced, both)
+            compare("half-sharpen", both, softer)
+            assertArrayEquals(frozen, film)
+            assertArrayEquals(original, render(film, off))
+        }
+    }
+
+    private fun upload(film: IntArray, w: Int, h: Int): Int {
+        val b = ByteBuffer.allocateDirect(w * h * 4)
+        for (c in film) b.put((c shr 16).toByte()).put((c shr 8).toByte()).put(c.toByte()).put(-1)
+        b.rewind()
+        val t = GlUtil.createTexture(w, h, false)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+        GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, b)
+        GlUtil.checkGlError()
+        return t
+    }
+
 }

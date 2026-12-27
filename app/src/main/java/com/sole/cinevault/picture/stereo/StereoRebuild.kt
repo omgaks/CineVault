@@ -142,3 +142,9 @@ data class StereoRebuildState(
         else -> "FAIL · no new frames"
     }
 }
+
+/** Shape is not consent to reconstruct. Require the controller, title binding and local item to agree. */
+internal fun confirmedRebuildSource(
+    bound: String, scheme: String?, playing: String?, drm: Boolean, confirmedHalf: Boolean,
+): Boolean = confirmedHalf && !drm && bound.startsWith("/") && !bound.startsWith("//") &&
+    (scheme == null || scheme == "file") && playing == bound

@@ -26,6 +26,10 @@ import java.util.concurrent.atomic.AtomicLong
 internal class StereoRebuildSession(
     private val context: Context, private val player: ExoPlayer, private val chainLive: () -> Boolean, private val reinstall: () -> Unit,
 ) {
+    private var trial: Any? = null
+    private val requested get() = trial != null || StereoRebuildFlag.requested
+    private var dropsSeen = 0L
+    private var thermalStatus = -1
     private val guard = StereoRebuildGuard()
     private var released = false
     private var checking = false
@@ -35,13 +39,14 @@ internal class StereoRebuildSession(
     private val main by lazy { android.os.Handler(player.applicationLooper) }
     private var installedAtMs = 0L
     private var generation = 0
-    private val frames = AtomicLong()
-    private val lastFrame = AtomicLong(C.TIME_UNSET)
+    private var frames = AtomicLong()
+    private var lastFrame = AtomicLong(C.TIME_UNSET)
     private var heat: Any? = null
     private var last = StereoRebuildPlan(false, "off")
 
     private val drops = object : AnalyticsListener {
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+            if (inChain) dropsSeen += droppedFrames
             if (inChain && guard.dropped(droppedFrames, elapsedMs, player.videoFormat?.frameRate ?: 0f, SystemClock.elapsedRealtime() - installedAtMs)) fallBack()
         }
     }
@@ -50,7 +55,9 @@ internal class StereoRebuildSession(
         StereoRebuildFlag.load(context)
         player.addAnalyticsListener(drops)
         if (Build.VERSION.SDK_INT >= 29) (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { power ->
+            thermalStatus = power.currentThermalStatus
             val listener = PowerManager.OnThermalStatusChangedListener { status ->
+                thermalStatus = status
                 if (!released && inChain && status >= PowerManager.THERMAL_STATUS_SEVERE) { guard.stop("the device is hot"); fallBack() }
             }
             power.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
@@ -60,7 +67,9 @@ internal class StereoRebuildSession(
 
     /** What the next chain should do. Null while the switch is off: the planner then behaves as if this didn't exist. */
     fun plan(sideBySide: Boolean, verifiedSdr: Boolean, eyeAspect: Float, underPressure: Boolean): StereoRebuildPlan? {
-        if (!StereoRebuildFlag.requested) return null
+        if (!requested) return null
+        if (Build.VERSION.SDK_INT >= 29 && thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)
+            guard.stop("the device is hot")
         val source = source(verifiedSdr, eyeAspect)
         // Pressure keeps it from starting. Once it runs, dropped frames and heat decide, so it can't flap.
         fun decide() = StereoRebuildPolicy.plan(true, sideBySide, source, gpu, underPressure && !inChain, guard.stopped)
@@ -82,7 +91,14 @@ internal class StereoRebuildSession(
         else -> next
     }
 
-    fun effect() = HalfSbsRebuildEffect { time -> frames.incrementAndGet(); lastFrame.set(time) }
+    // A late GL callback retains only the counters of its own pass.
+    fun effect(): HalfSbsRebuildEffect {
+        val count = AtomicLong()
+        val pts = AtomicLong(C.TIME_UNSET)
+        frames = count
+        lastFrame = pts
+        return HalfSbsRebuildEffect { time -> pts.set(time); count.incrementAndGet() }
+    }
 
     fun installed(rebuilds: Boolean) {
         if (rebuilds != inChain) GlassesTrace.event("3d detail rebuild effective=$rebuilds")
@@ -95,12 +111,15 @@ internal class StereoRebuildSession(
     }
 
     fun newFilm() {
+        trial = null
+        dropsSeen = 0
         guard.newFilm()
         installedNow = false
     }
 
     /** From the Lab. The chain is set up again only when it would really change. */
     fun set(on: Boolean, next: () -> StereoRebuildPlan?) {
+        trial = null
         StereoRebuildFlag.set(context, on)
         if (on) {
             guard.newFilm()
@@ -112,6 +131,20 @@ internal class StereoRebuildSession(
     }
 
     /** The GPU gave up on the chain. True when this pass was in it: the caller then sets up the chain without it. */
+    fun startTrial(token: Any, next: () -> StereoRebuildPlan?) {
+        if (released || requested || guard.stopped != null) return
+        trial = token
+        if (next()?.runs == true && !inChain) reinstall()
+    }
+
+    fun endTrial(token: Any) {
+        if (trial !== token) return
+        trial = null
+        if (!released && inChain) reinstall()
+    }
+
+    fun metrics() = "drops=$dropsSeen thermal=$thermalStatus"
+
     fun failed(): Boolean {
         if (!inChain) return false
         guard.stop("the graphics driver reported a fault")
@@ -125,8 +158,8 @@ internal class StereoRebuildSession(
         val h = f?.height ?: 0
         val known = w > 1 && h > 0
         return StereoRebuildState(
-            requested = StereoRebuildFlag.requested, effective = inChain,
-            reason = if (!StereoRebuildFlag.requested) "off" else (shown(last) ?: last).reason,
+            requested = requested, effective = inChain,
+            reason = if (!requested) "off" else (shown(last) ?: last).reason,
             stopped = guard.stopped, generation = generation, frames = frames.get(),
             lastFrameTimeUs = lastFrame.get().takeIf { it != C.TIME_UNSET }, gpuFrameMs = gpu?.frameMs,
             eyes = if (known) listOf(listOf(0, 0, w / 2, h), listOf(w / 2, 0, w, h)) else emptyList(),
@@ -136,7 +169,7 @@ internal class StereoRebuildSession(
 
     /** Two lines for the Lab, only while the switch is on. */
     fun facts(): List<Pair<String, String>> {
-        if (!StereoRebuildFlag.requested) return emptyList()
+        if (!requested) return emptyList()
         val s = state()
         return listOf(
             "3D detail rebuild" to if (s.effective) "On · ${s.frames} frames" else "Requested, not running · ${s.reason}",
@@ -162,7 +195,8 @@ internal class StereoRebuildSession(
         GlassesTrace.event("3d detail rebuild stopped reason=${if (guard.stopped == "the device is hot") "heat" else "dropped frames"}")
         CineVaultToast.show(context, "3D detail rebuild stopped to keep playback smooth")
         // Not from inside the player's own report.
-        main.post { if (!released && installedNow) reinstall() }
+        val ticket = generation
+        main.post { if (!released && installedNow && generation == ticket) reinstall() }
     }
 
     private fun check() {
@@ -173,7 +207,7 @@ internal class StereoRebuildSession(
             main.post {
                 checking = false
                 gpu = answer
-                if (!released && StereoRebuildFlag.requested && !inChain && last.reason == CHECKING && answer.works) reinstall()
+                if (!released && requested && !inChain && last.reason == CHECKING && answer.works) reinstall()
             }
         }, "3d-rebuild-check").start()
     }
