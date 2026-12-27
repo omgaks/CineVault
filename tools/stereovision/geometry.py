@@ -1,0 +1,47 @@
+"""Gates: nothing moves, no eye sees the other, equal eyes stay equal, odd shapes work, no added shimmer."""
+import cv2, numpy as np
+import fixtures as fx, shaders as sh
+from bench import CHAINS, TABLE, FULL, eyes, luma
+from glrun import Gl
+BASE, NEW = CHAINS['b14, Picture off'], CHAINS['REBUILD, Picture off']
+def flow_x(a, b, pts, r=14):
+    """Horizontal shift of a patch between the eyes, to about 0.02 px (correlation peak on a 0.05 px grid, then a parabola)."""
+    out = []
+    for x, y in pts:
+        t = a[y-r:y+r+1, x-r:x+r+1]; s = np.arange(-19, 12, .05); base = b[y-r:y+r+1]
+        xs = np.arange(x-r, x+r+1)[None] + s[:, None]; i = np.floor(xs).astype(int); f = (xs - i)[:, None]; g = lambda k: base[:, np.clip(i + k, 0, b.shape[1]-1)].transpose(1, 0, 2)
+        p, q, u, v = g(-1), g(0), g(1), g(2); w = q + .5*f*(u - p + f*(2*p - 5*q + 4*u - v + f*(3*(q - u) + v - p)))
+        e = ((w - w.mean((1, 2), keepdims=True) - t + t.mean()) ** 2).sum((1, 2)); k = int(np.clip(e.argmin(), 1, len(e)-2)); d = e[k-1] - 2*e[k] + e[k+1]
+        out.append(-(s[k] + .05 * .5 * (e[k-1] - e[k+1]) / d if d else s[k]))
+    return np.array(out)
+if __name__ == '__main__':
+    ok = True
+    def check(name, good, text): global ok; ok &= bool(good); print(('PASS ' if good else 'FAIL ') + name + ': ' + text, flush=True)
+    with Gl() as gl:
+        run = lambda p, ch: gl.run(p, ch, {'uTable': TABLE})
+        film = fx.render('film', 5); drawn = fx.render('drawn', 5); rng = np.random.default_rng(1)
+        for kind, (l, r, d, both) in (('film', film), ('drawn', drawn)):
+            g = luma(fx.to8(l)); act = cv2.boxFilter(np.abs(cv2.Sobel(g, cv2.CV_32F, 1, 0)), -1, (29, 29)); flat = cv2.dilate(d, np.ones((33, 33))) - cv2.erode(d, np.ones((33, 33)))
+            ys, xs = np.nonzero((flat < .01) & (cv2.erode(both.astype(np.uint8), np.ones((33, 33))) > 0) & (act > .06)); keep = (ys > 40) & (ys < 1040) & (xs > 60) & (xs < 1860); ys, xs = ys[keep], xs[keep]
+            i = rng.choice(len(ys), 220, replace=False); pts = list(zip(xs[i], ys[i])); true = d[ys[i], xs[i]]
+            for args in (None, ['-b:v', '2120k']):
+                src = fx.pack(l, r) if args is None else fx.encode_decode([fx.pack(*fx.render(kind, t)[:2]) for t in range(3, 7)], args)[0][2]; res = {}
+                for n, ch in (('b14', BASE), ('rebuild', NEW)):
+                    a, b = map(luma, eyes(run(src, ch))); res[n] = np.abs(flow_x(a, b, pts) - true)
+                q = {n: np.percentile(e, [50, 90, 99]).round(3).tolist() for n, e in res.items()}
+                check(f'depth kept, {kind}, {"as made" if args is None else "2.1 Mbps"}', q['rebuild'][0] <= .25 and q['rebuild'][0] <= q['b14'][0] + .02, f'error px 50/90/99%: b14 {q["b14"]}, rebuild {q["rebuild"]} ({len(pts)} places)')
+        o = run(np.hstack([np.zeros((1080, 960, 3), np.uint8), np.full((1080, 960, 3), 255, np.uint8)]), NEW); check('no light crosses the eyes', o[:, :1920].max() == 0 and o[:, 1920:].min() == 255, f'black eye max {o[:, :1920].max()}, white eye min {o[:, 1920:].min()}')
+        l = fx.to8(fx.squeeze(film[0])); o = run(np.hstack([l, l]), NEW).astype(int); check('same picture in both eyes stays the same', np.abs(o[:, :1920] - o[:, 1920:]).max() == 0, f'largest difference {np.abs(o[:, :1920] - o[:, 1920:]).max()}')
+        a = run(fx.pack(*film[:2]), NEW); b = run(fx.pack(film[1], film[0]), NEW); check('eyes swapped in = eyes swapped out', (a[:, :1920] == b[:, 1920:]).all() and (a[:, 1920:] == b[:, :1920]).all(), 'exact')
+        sw = [*FULL, (sh.B14, 3840, 1080, dict(sh.B14_OFF, uSwap=1))]; check('Eye Swap button', (run(fx.pack(*film[:2]), sw)[:, :1920] == a[:, 1920:]).all(), 'exact')
+        m = run(fx.pack(film[0][:, ::-1], film[1][:, ::-1]), NEW).astype(int); d = np.abs(m[:, :1920][:, ::-1] - a[:, :1920]); check('no left/right preference', d.mean() < .1, f'mirrored film differs by {d.mean():.3f} of 255 on average')
+        for w, h, aspect in ((1916, 1078, 16/9), (1920, 800, 2.4), (1280, 720, 16/9), (1918, 1080, 16/9), (1920, 804, 2.39)):
+            ew = w // 2; e = [fx.to8(cv2.resize(x, (ew, h), interpolation=cv2.INTER_AREA)) for x in film[:2]]; p = np.hstack(e); ratio = aspect / (16/9); vp = dict(sh.B14_OFF, uViewport=[min(1, ratio), min(1, 1/ratio), 0, 0])
+            o1 = run(p, [(sh.B14, 3840, 1080, vp)]); o2 = run(p, [*sh.rebuild(w, h)[0], (sh.B14, 3840, 1080, vp)]); g1, g2 = luma(o1), luma(o2); s = [cv2.phaseCorrelate(g1[:, k:k+1920].astype(np.float64), g2[:, k:k+1920].astype(np.float64))[0] for k in (0, 1920)]
+            bars = (o1.max(2) == 0) == (o2.max(2) == 0); check(f'{w}x{h}', max(abs(v) for q in s for v in q) < .06 and bars.mean() > .9995, f'moved {np.round(s, 3).tolist()} px against b14, same black bars {bars.mean():.4%}')
+        for kind in ('film', 'drawn', 'grain'):
+            fr = [fx.render(kind, t)[:2] for t in range(4, 9)]; src = fx.encode_decode([fx.pack(*f) for f in fr], ['-b:v', '2120k'])[0]; res = {}
+            for n, ch in (('b14', BASE), ('b14 Natural', CHAINS['b14 Natural']), ('rebuild', NEW)):
+                o = [luma(run(s, ch)[:, :1920]) for s in src]; t = [luma(fx.to8(f[0])) for f in fr]; res[n] = float(np.mean([np.sqrt((((o[i] - o[i-1]) - (t[i] - t[i-1])) ** 2).mean()) for i in range(1, 5)])) * 255
+            check(f'shimmer, {kind}', res['rebuild'] <= max(res['b14'] * 1.05, res['b14 Natural']), '  '.join(f'{k} {v:.2f}' for k, v in res.items()) + ' (false change between frames, of 255)')
+    raise SystemExit(0 if ok else 1)

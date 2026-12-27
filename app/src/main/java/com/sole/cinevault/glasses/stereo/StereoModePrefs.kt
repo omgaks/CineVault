@@ -83,6 +83,9 @@ internal object StereoModePrefs {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("asked_$key", true) }
     }
 
+    fun confirmsHalfSbs(path: String): Boolean = packing == PackingChoice.HALF_SBS &&
+        titleKey != null && titleKey == swapPreferenceKey(path)
+
     fun bindTitle(context: Context, path: String?) {
         load(context)
         titleKey = swapPreferenceKey(path)

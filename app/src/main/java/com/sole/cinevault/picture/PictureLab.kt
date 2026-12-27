@@ -64,6 +64,7 @@ internal fun pictureLabReport(
 }
 
 private val PicturePass.label get() = when (this) {
+    PicturePass.REBUILD_COLUMNS -> "Rebuild 3D detail (test)"
     PicturePass.ENHANCE -> "Enhance"
     PicturePass.ENLARGE -> "Enlarge"
     PicturePass.EYE_COPY -> "Copy to each eye"

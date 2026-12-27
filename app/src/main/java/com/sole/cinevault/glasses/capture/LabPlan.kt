@@ -13,7 +13,7 @@ internal data class LabPlan(val id: String, val steps: List<String>) {
 
     companion object {
         val actions = listOf("session.preflight", "player.ready", "player.advance", "video.frames",
-            "display.external", "picture.active", "capture.eligible", "checkpoint.manual")
+            "display.external", "picture.active", "picture.rebuild", "capture.eligible", "checkpoint.manual")
         val quick = LabPlan("local", actions)
 
         // V1 passive subset. No user-provided code, nested payload, path, free text or external action.

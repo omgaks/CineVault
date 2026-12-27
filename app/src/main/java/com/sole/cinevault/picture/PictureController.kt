@@ -210,6 +210,12 @@ class PictureEnhanceController(
         private set
     private var installedPasses = emptyList<PicturePass>()
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
+    /** StereoVision Advanced, experimental and off by default. */
+    private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession =
+        com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
+        chainLive = { pipelineInstalled && nativeSbsInstalled }) {
+        if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
+    }
     private var pipelineInstalled = false
     private var monoEyeRequested = false
     var monoEyeInstalled by mutableStateOf(false)
@@ -266,7 +272,12 @@ class PictureEnhanceController(
     private var released = false
 
     internal fun project(owner: Any, enabled: Boolean, topBottom: Boolean, nativeSbs: Boolean) {
-        if (outputLease.bind(owner)) setMonoEyeOutput(enabled, topBottom, nativeSbs)
+        if (!outputLease.bind(owner)) return
+        if (enabled && nativeSbs && monoEyeRequested && nativeSbsRequested && pipelineInstalled &&
+            com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested) {
+            if ((fusionInput().rebuild?.runs == true) != (PicturePass.REBUILD_COLUMNS in installedPasses))
+                installPipeline(restart = true)
+        } else setMonoEyeOutput(enabled, topBottom, nativeSbs)
     }
 
     internal fun unproject(owner: Any) {
@@ -498,6 +509,7 @@ class PictureEnhanceController(
         splitView = false
         badDropWindows = 0
         suggestionSeen = false
+        rebuild.newFilm()
         performance.reset()
         live.performanceScale = 1f
         updatePerformanceSource()
@@ -810,6 +822,14 @@ class PictureEnhanceController(
         val decoderRightAfterInstall = code in 4001..4005 && sinceInstall < 20_000L
         if (!frameProcessing && !decoderRightAfterInstall) return false
 
+        if (rebuild.failed()) {
+            // The experiment failed, not the film: continue at the same place with the normal picture.
+            val position = player.currentPosition.coerceAtLeast(0L)
+            installPipeline(restart = false)
+            player.prepare()
+            player.seekTo(position)
+            return true
+        }
         val eyeOutputFailed = monoEyeInstalled || nativeSbsRequested
         failureHandled = true
         openEyeGate()
@@ -849,6 +869,7 @@ class PictureEnhanceController(
         released = true
         openEyeGate()
         boundHolder = null
+        rebuild.release()
         outputLease.release()
         try {
             player.removeListener(playerListener)
@@ -964,7 +985,7 @@ class PictureEnhanceController(
         val mono = monoEyeRequested && eyeSafe &&
             (!nativeSbsRequested || (format != null && format.width in 2..4096 && format.width % 2 == 0))
         if (failureHandled || setupFailed || released || !(verifiedSdr || mono)) return
-        if (reusePicturePass(pipelineInstalled, installedUpscale != null,
+        if (PicturePass.REBUILD_COLUMNS !in installedPasses && reusePicturePass(pipelineInstalled, installedUpscale != null,
                 monoEyeInstalled && !nativeSbsInstalled, mono && !nativeSbsRequested,
                 packedShapeInstalled, mono && nativeSbsRequested) &&
             (nativeSbsInstalled || (nativeSbsRequested && mono))) {
@@ -975,7 +996,7 @@ class PictureEnhanceController(
             enhancementInstalled = true
             return
         }
-        if (pipelineInstalled && (monoEyeInstalled != mono ||
+        if (pipelineInstalled && ((PicturePass.REBUILD_COLUMNS in installedPasses && (!mono || !nativeSbsRequested || !confirmedLocalHalf() || !verifiedSdr)) || monoEyeInstalled != mono ||
                 (mono && (topBottomInstalled != topBottomRequested || nativeSbsInstalled != nativeSbsRequested || (!nativeSbsRequested && enhancementInstalled != verifiedSdr))))) {
             if (!mono && !isActive) {
                 try {
@@ -1011,13 +1032,24 @@ class PictureEnhanceController(
     internal fun labReport(): PictureLabReport = pictureLabReport(
         source = fusionSource(), quality = sourceQuality, classification = effectiveClassification,
         manualContent = settings.content != PictureContent.AUTO, visualVerdict = visualVerdict?.reason,
-        plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
+        plan = PictureFusionPlanner.plan(fusionInput().let { it.copy(rebuild = rebuild.shown(it.rebuild)) }), requestedIntensity = settings.intensity,
         performance = performancePlan, processedFps = processedFps?.takeIf {
             pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
         }, installed = pipelineInstalled, installedPasses = installedPasses,
         outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
         unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
-    )
+    ).let { it.copy(facts = it.facts + rebuild.facts()) }
+
+    /** For the Test Lab: what was asked for, what really runs, and why. */
+    internal fun rebuildState() = rebuild.state()
+    internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
+
+    private fun confirmedLocalHalf(): Boolean {
+        val item = player.currentMediaItem?.localConfiguration ?: return false
+        return item.drmConfiguration == null && currentPath.startsWith("/") &&
+            (item.uri.scheme == null || item.uri.scheme == "file") && item.uri.path == currentPath &&
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmsHalfSbs(currentPath)
+    }
 
     private fun fusionInput() = PictureFusionPlanner.Input(
         active = isActive, content = resolvedContent(),
@@ -1030,6 +1062,9 @@ class PictureEnhanceController(
             else -> PictureEyeRequest.COPY
         },
         load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
+        rebuild = rebuild.plan(monoEyeRequested && nativeSbsRequested && confirmedLocalHalf(), fusionSource()?.verifiedSdr == true,
+            com.sole.cinevault.glasses.display.ExternalViewportSessionState.eyeAspect,
+            performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL),
     )
 
     /**
@@ -1050,6 +1085,7 @@ class PictureEnhanceController(
             // source-sized pass. The swap uniform changes without stopping the decoder.
             player.setVideoEffects(plan.passes.map { pass ->
                 when (pass) {
+                    PicturePass.REBUILD_COLUMNS -> rebuild.effect()
                     PicturePass.ENHANCE -> effect
                     PicturePass.ENLARGE -> PictureEnlargeEffect(plan.enlarge.targetWidth, plan.enlarge.targetHeight)
                     PicturePass.EYE_COPY -> monoEyeEffect
@@ -1065,6 +1101,7 @@ class PictureEnhanceController(
                 topBottomInstalled != (plan.eyeStage && topBottomRequested) ||
                 nativeSbsInstalled != (plan.eyeStage && nativeSbsRequested)
             enhancementInstalled = !plan.eyeStage || sdr
+            rebuild.installed(PicturePass.REBUILD_COLUMNS in plan.passes)
             topBottomInstalled = plan.eyeStage && topBottomRequested
             nativeSbsInstalled = plan.eyeStage && nativeSbsRequested
             packedShapeInstalled = plan.eyeStage && nativeSbsRequested

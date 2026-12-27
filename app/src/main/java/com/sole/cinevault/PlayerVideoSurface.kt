@@ -104,7 +104,8 @@ internal fun PlayerVideoSurface(
         androidx.compose.runtime.DisposableEffect(token) {
             onDispose { pictureOwner.unproject(token) }
         }
-        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested, target.value, aspect) {
+        androidx.compose.runtime.LaunchedEffect(token, monoEyeRequested, topBottomRequested, nativeSbsRequested, target.value, aspect,
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision) {
             val size = target.value
             if (monoEyeRequested && (size.width < 2 || size.height <= 0)) return@LaunchedEffect
             ExternalViewportSessionState.eyeAspect = aspect

@@ -44,6 +44,10 @@ jobs:
       - name: Record observed controller and player transitions
         if: always()
         run: timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s CineStartupTest:I || true
+      - name: Check the experimental 3D detail pass on a real GL driver
+        run: |
+          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.StereoRebuildDeviceTest --max-workers=2 --no-daemon
+          timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s StereoRebuildTest:I || true
       - name: Show startup failure
         if: failure()
         run: |

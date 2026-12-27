@@ -86,7 +86,7 @@ internal fun TestLab() {
             }
         }
     }
-    Text("Passive v1 · ${plan.id} · current local library film · about 3 seconds plus manual check · report under 16 KB")
+    Text("Passive v1 · ${plan.id} · current local library film · about 4 seconds plus manual check · report under 16 KB")
     Text("Start while playing. No recording, changes to playback or automatic sharing. Closing this panel ends the run.")
     for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
     Text(status)
@@ -155,6 +155,18 @@ internal fun TestLab() {
                             "display.external" -> if (source != null && source.view.display?.isValid == true &&
                                 (source.view.display?.displayId ?: 0) != 0 && source.view.holder.surface.isValid) "PASS · external surface" else "BLOCKED · external surface unavailable"
                             "capture.eligible" -> if (source?.filmEligible() == true) "PASS · film capture eligible" else "BLOCKED · no eligible film surface"
+                            "picture.rebuild" -> {
+                                val controller = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
+                                if (controller == null) "BLOCKED · no matching picture owner" else {
+                                    val before = controller.rebuildState()
+                                    if (before.effective && player.isPlaying) delay(1200)
+                                    check(current() && controller === PictureEnhanceRegistry.current)
+                                    val after = controller.rebuildState()
+                                    val result = if (after.effective && (paused || !player.isPlaying))
+                                        "SKIP · playback interrupted" else after.labResult(before)
+                                    "$result · GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"}"
+                                }
+                            }
                             "picture.active" -> if (PictureEnhanceRegistry.current?.let { it.ownsPlayer(player) && it.isActive } == true) "PASS · controller enabled only" else "SKIP · inactive"
                             else -> error("Unsupported step")
                         }
