@@ -213,7 +213,7 @@ class PictureEnhanceController(
     /** StereoVision Advanced, experimental and off by default. */
     private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession =
         com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
-        saved = { savedLayout() }, chainLive = { pipelineInstalled && nativeSbsInstalled }) {
+        saved = { savedLayout() }, chainLive = { pipelineInstalled && nativeSbsInstalled }, next = { fusionInput().rebuild }) {
         if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
     }
     private var pipelineInstalled = false
@@ -1043,12 +1043,12 @@ class PictureEnhanceController(
     /** For the Test Lab: what was asked for, what really runs, and why. */
     internal fun startRebuildTrial(token: Any) {
         if (!released && confirmedLocalHalf() && pipelineInstalled && nativeSbsInstalled)
-            rebuild.startTrial(token) { fusionInput().rebuild }
+            rebuild.startTrial(token)
     }
     internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
     internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
-    internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
+    internal fun setRebuild(on: Boolean) = rebuild.set(on)
 
     private fun confirmedLocalHalf(): Boolean =
         savedLayout() == true to com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS

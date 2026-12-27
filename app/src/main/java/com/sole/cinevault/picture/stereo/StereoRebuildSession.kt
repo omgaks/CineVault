@@ -7,9 +7,11 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.sole.cinevault.CineVaultToast
@@ -28,7 +30,9 @@ internal class StereoRebuildSession(
     private val context: Context, private val player: ExoPlayer,
     /** Whether the playing film is the bound, unprotected local file, and the layout saved for it. */
     private val saved: () -> Pair<Boolean, PackingChoice?>,
-    private val chainLive: () -> Boolean, private val reinstall: () -> Unit,
+    private val chainLive: () -> Boolean,
+    /** Asks the controller again what the next chain would do. */
+    private val next: () -> StereoRebuildPlan?, private val reinstall: () -> Unit,
 ) {
     private var trial: Any? = null
     private val requested get() = trial != null || StereoRebuildFlag.requested
@@ -49,6 +53,14 @@ internal class StereoRebuildSession(
     private var last = StereoRebuildPlan(false, "off")
 
     private val drops = object : AnalyticsListener {
+        // The chain can be set up before the film's format is known, or while the player restarts. The answer was
+        // "waiting" then, so it is asked once more now; the device check starts from there too.
+        override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) {
+            main.post {
+                if (!released && requested && chainLive() && !inChain && last.reason == StereoRebuildPolicy.NO_FORMAT && next()?.runs == true) reinstall()
+            }
+        }
+
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
             if (inChain) dropsSeen += droppedFrames
             if (inChain && guard.dropped(droppedFrames, elapsedMs, player.videoFormat?.frameRate ?: 0f, SystemClock.elapsedRealtime() - installedAtMs)) fallBack()
@@ -122,7 +134,7 @@ internal class StereoRebuildSession(
     }
 
     /** From the Lab. The chain is set up again only when it would really change. */
-    fun set(on: Boolean, next: () -> StereoRebuildPlan?) {
+    fun set(on: Boolean) {
         trial = null
         StereoRebuildFlag.set(context, on)
         if (on) {
@@ -135,7 +147,7 @@ internal class StereoRebuildSession(
     }
 
     /** One Test Lab run, without touching the saved switch. */
-    fun startTrial(token: Any, next: () -> StereoRebuildPlan?) {
+    fun startTrial(token: Any) {
         if (released || requested || guard.stopped != null) return
         trial = token
         if (next()?.runs == true && !inChain) reinstall()

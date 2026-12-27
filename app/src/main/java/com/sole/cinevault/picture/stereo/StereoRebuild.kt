@@ -47,6 +47,7 @@ internal object StereoRebuildPolicy {
     /** Twice this must fit the largest texture the GPU offers; the device check asks for it. */
     const val MAX_PACKED_WIDTH = 2048
     const val CHECKING = "checking this device's graphics"
+    const val NO_FORMAT = "waiting for the film's format"
     const val HOT = "the device is hot"
     const val CONFIRM = "confirm this film as Half SBS in Cinema Void › 3D Cinema first"
     /** The pass may take this share of a frame. The rest is for the decoder, the picture pass and the screen. */
@@ -61,7 +62,7 @@ internal object StereoRebuildPolicy {
         fun no(reason: String) = StereoRebuildPlan(false, reason)
         if (!requested) return no("off")
         if (!sideBySide) return no("only for side-by-side 3D films on 3D glasses")
-        if (source == null || source.width < 4 || source.height <= 0) return no("waiting for the film's format")
+        if (source == null || source.width < 4 || source.height <= 0) return no(NO_FORMAT)
         if (source.protectedFilm) return no("protected films are left alone")
         if (!source.verifiedSdr) return no("the film isn't proven SDR")
         if (source.rotation % 360 != 0) return no("the film is stored rotated")
@@ -70,7 +71,7 @@ internal object StereoRebuildPolicy {
             StereoLayoutProof.OTHER -> return no("you marked this film as 2D or top and bottom")
             StereoLayoutProof.MISMATCH -> return no("the Half SBS layout chosen for this film doesn't fit its shape")
             StereoLayoutProof.PENDING -> return no(CONFIRM)
-            StereoLayoutProof.WAITING -> return no("waiting for the film's format")
+            StereoLayoutProof.WAITING -> return no(NO_FORMAT)
             StereoLayoutProof.NOT_LOCAL -> return no("only for unprotected films stored on this device")
             StereoLayoutProof.CONFIRMED_HALF -> Unit
         }

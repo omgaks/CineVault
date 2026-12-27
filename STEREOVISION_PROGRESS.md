@@ -169,9 +169,10 @@ The Lab shows what is really installed, frames rebuilt, frames dropped, the layo
 
 They run on an Android emulator in CI through its GL driver: GPU against reference at three sizes, no light across the seam, equal and swapped eyes, size changes, the device check with a real time, a Half side-by-side clip through the real player with a seek, and the app's own controller from start to end: an unconfirmed film is refused, confirming Half starts the rebuild and frames are counted, choosing Full stops it. An emulator renders in software: this proves the picture, not the speed.
 
-These tests found two faults the browser harness could not show, both fixed:
+These tests found three faults the browser harness could not show, all fixed:
 - Media3 sets every texture it binds to blended reading, after we asked for exact reading. The pass now sets it back before each draw.
 - On perfectly level edges the shader asked for `atan(0, negative)`. The emulator's driver evidently answers 0 instead of half a turn, so those edges got the filter for upright ones. The shader no longer passes an exact zero. Such edges also lie exactly between two filter groups; a small fixed nudge now settles that in the shader, the reference and the fitting.
+- The rebuild could be considered while the player had no film format yet, and nothing asked again when it arrived. With the Lab closed, a film could then play without the rebuild although the switch was on. It is now asked again as soon as the format is known.
 
 ## For Codex: integration instructions (contract 2)
 
