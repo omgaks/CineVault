@@ -1175,10 +1175,16 @@ fun VideoPlayerScreen(
     }
     val pictureMeta = cachedPicture?.takeIf { it.video.path == picturePath &&
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
-    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta) {
+    val mediaRecord = com.sole.cinevault.mediainfo.MediaInfoStore.records[picturePath]
+    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta, mediaRecord) {
+        val verifiedRecord = mediaRecord?.takeIf { row ->
+            !isStreamMedia && row.localRevision != null && withContext(Dispatchers.IO) {
+                row.localRevision == com.sole.cinevault.mediainfo.MediaInspector.revision(picturePath)
+            }
+        }
         val evidence = com.sole.cinevault.picture.contentSnapshot(
             currentVideo.path, currentVideo.name, pictureMeta,
-            com.sole.cinevault.mediainfo.MediaInfoStore.records[currentVideo.path],
+            verifiedRecord,
             com.sole.cinevault.glasses.stereo.StereoModePrefs.packing,
         )
         val classification = evidence.editorial

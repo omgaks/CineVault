@@ -256,9 +256,9 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
                             CineButton("Stop", onClick = scanner::stop, style = CineButtonStyle.Secondary)
                         } else {
                             if (chosen.isNotEmpty()) CineButton("Read ${chosen.size} selected",
-                                onClick = { message = null; scanner.start(context, chosen.map { it.video.path }, again = true) })
+                                onClick = { message = null; scanner.start(context, chosen.map { it.video.path }, again = true, rows = chosen) })
                             CineButton("Read new and changed files",
-                                onClick = { message = null; scanner.start(context, videos.map { it.video.path }) },
+                                onClick = { message = null; scanner.start(context, videos.map { it.video.path }, rows = videos) },
                                 style = if (chosen.isEmpty()) CineButtonStyle.Primary else CineButtonStyle.Secondary)
                             if ((jobs[InfoJob.FAILED] ?: 0) > 0) CineButton("Retry failed",
                                 onClick = { scanner.retryFailed(context) }, style = CineButtonStyle.Secondary)
@@ -348,7 +348,9 @@ internal fun MediaInfoDialog(title: String, path: String, store: Boolean, item: 
     var record by remember(path) { mutableStateOf<MediaInfoRecord?>(null) }
     LaunchedEffect(path) {
         val access = InfoAccess()
-        val fresh = runInterruptible(Dispatchers.IO) { MediaInspector.inspect(context, path) }
+        val fresh = runInterruptible(Dispatchers.IO) {
+            com.sole.cinevault.picture.rememberStyleEvidence(path, item, MediaInspector.inspect(context, path))
+        }
         if (store && !access.valid()) return@LaunchedEffect
         record = fresh
         if (store) withContext(Dispatchers.IO) { MediaInfoStore.put(context, path, fresh, access) }

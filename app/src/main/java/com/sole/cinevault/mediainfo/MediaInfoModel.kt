@@ -77,7 +77,9 @@ internal data class MediaInfoRecord(
     val chapters: List<MediaChapter>? = null,
     val version: Int? = VERSION,
     /** Private local revision hint only. Never export filesystem identifiers. */
-    val localRevision: String? = null
+    val localRevision: String? = null,
+    val embeddedStyle: String? = null,
+    val styleMemo: com.sole.cinevault.picture.StyleMemo? = null
 ) {
     val video get() = tracks?.firstOrNull { it.isVideo }
     val audio get() = tracks.orEmpty().filter { it.isAudio }

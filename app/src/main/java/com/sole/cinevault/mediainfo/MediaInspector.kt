@@ -74,7 +74,20 @@ internal object MediaInspector {
         val tracks = if (found == null) emptyList() else (0 until found.length).flatMap { g ->
             (0 until found[g].length).mapNotNull { track(found[g].getFormat(it)) }
         }
+        // Reuse the already extracted track tags. Never infer language of origin from the audio track.
+        val embedded = found?.let { groups ->
+            (0 until groups.length).asSequence().flatMap { g ->
+                (0 until groups[g].length).asSequence().mapNotNull { i ->
+                    val builder = androidx.media3.common.MediaMetadata.Builder()
+                    groups[g].getFormat(i).metadata?.let { tags ->
+                        for (j in 0 until minOf(tags.length(), 128)) tags.get(j).populateMediaMetadata(builder)
+                    }
+                    builder.build().genre?.toString()?.take(160)
+                }
+            }.mapNotNull { com.sole.cinevault.picture.embeddedStyleTag(it) }.firstOrNull()
+        }
         if (tracks.isNotEmpty()) return base.copy(
+            embeddedStyle = embedded,
             outcome = InspectOutcome.READ, tracks = tracks.map { t ->
                 if (t === tracks.firstOrNull { it.isVideo }) mergedStereo(t, streamStereo(file, t.mime)) else t
             },

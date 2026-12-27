@@ -201,7 +201,8 @@ internal object MediaInfoScanner {
     private var job: Job? = null
 
     /** [again] reads the files even when nothing changed: the user picked them. */
-    fun start(context: Context, paths: List<String>, again: Boolean = false) {
+    fun start(context: Context, paths: List<String>, again: Boolean = false,
+              rows: List<com.sole.cinevault.VideoWithMetadata> = emptyList()) {
         if (running) return
         val app = context.applicationContext
         running = true; paused = false
@@ -210,6 +211,7 @@ internal object MediaInfoScanner {
         job = scope.launch {
             try {
                 MediaInfoStore.ensureLoaded(app)
+                val byPath = rows.associateBy { it.video.path }
                 val pending = paths.distinct().filter { path ->
                     val file = File(path)
                     path.startsWith("/") && !path.startsWith("//") && (again ||
@@ -227,7 +229,8 @@ internal object MediaInfoScanner {
                     if (hiddenRecords(listOf(path), loadSecretVideoPaths(app), loadSecretFolderPaths(app)).isNotEmpty()) { jobs.remove(path); continue }
                     if (!access.valid()) break
                     jobs[path] = InfoJob.RUNNING
-                    val record = runInterruptible { MediaInspector.inspect(app, path) }
+                    val inspected = runInterruptible { MediaInspector.inspect(app, path) }
+                    val record = com.sole.cinevault.picture.rememberStyleEvidence(path, byPath[path], inspected)
                     if (!MediaInfoStore.put(app, path, record, access)) { jobs.remove(path); continue }
                     jobs[path] = jobResult(record.outcome)
                 }
