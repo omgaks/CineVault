@@ -696,6 +696,21 @@ fun LocalVideoLibraryScreen(
                 Spacer(modifier = Modifier.height(64.dp))
             }
 
+            if (selectedCategory != "All" || searchQuery.isNotBlank() || searchFilters.anyOn) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        selectedCategory = "All"
+                        LibraryScrollState.category = "All"
+                        searchQuery = ""
+                        LibraryScrollState.searchQuery = ""
+                        searchFilters = SearchFilters()
+                        openPanel = null
+                    }) {
+                        androidx.compose.material3.Text("Show all movies · Clear filters")
+                    }
+                }
+            }
+
             LocalLibraryCollectionsShelf(
                 selectedCategory = shownCategory,
                 visibleSortedVideos = visibleSortedVideos,

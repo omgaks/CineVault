@@ -177,6 +177,18 @@ class SubtitleSearchCoordinator(
     @SuppressLint("UnsafeOptInUsageError")
     fun selectSubtitleTrack(choice: SubtitleTrackChoice) {
         studioUi.menuTouchKey++
+        // Deselecting a row detaches it. The global Off switch still only hides it.
+        if (choice !is SubtitleTrackChoice.On && choice !is SubtitleTrackChoice.Off &&
+            choice.key == trackUi.selectedKey) {
+            externalOverlay?.clear()
+            stashedKey = null
+            stashedLabel = ""
+            stashedSource = ""
+            adoptEmbeddedAsPrimary(null)
+            clearRememberedSubtitleReference(context, getCurrentVideoPath())
+            selectSubtitleTrack(SubtitleTrackChoice.Off)
+            return
+        }
         when (choice) {
             is SubtitleTrackChoice.On -> {
                 val overlay = externalOverlay
