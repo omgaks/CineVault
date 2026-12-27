@@ -54,7 +54,7 @@ class StereoRebuildTest {
         assertEquals(StereoLayoutProof.FULL, layout(null, true, 3840, 1080))
         assertEquals("signalled, but could be Half or Full", StereoLayoutProof.PENDING, layout(null, true, 1836, 680))
         assertEquals(StereoLayoutProof.PENDING, layout(null, true, 1080, 1080))
-        assertEquals("no format yet", StereoLayoutProof.PENDING, layout(PackingChoice.HALF_SBS, w = 0, h = 0))
+        assertEquals("no format yet", StereoLayoutProof.WAITING, layout(PackingChoice.HALF_SBS, w = 0, h = 0))
         assertTrue("signalled runs", plan(film.copy(confirmed = null, signalled = true)).runs)
         assertEquals(StereoRebuildPolicy.CONFIRM, plan(film.copy(confirmed = null)).reason)
         assertTrue("the reason says what to do", "3D Cinema" in StereoRebuildPolicy.CONFIRM)

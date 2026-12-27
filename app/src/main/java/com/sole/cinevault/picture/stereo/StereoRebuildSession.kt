@@ -154,7 +154,7 @@ internal class StereoRebuildSession(
             requested = StereoRebuildFlag.requested, effective = inChain,
             reason = if (!StereoRebuildFlag.requested) "off" else (shown(last) ?: last).reason,
             stopped = guard.stopped,
-            layout = source?.let { StereoRebuildPolicy.layout(it) } ?: StereoLayoutProof.PENDING,
+            layout = source?.let { StereoRebuildPolicy.layout(it) } ?: StereoLayoutProof.WAITING,
             deviceCheck = when {
                 checking -> StereoDeviceCheck.CHECKING
                 answer == null -> StereoDeviceCheck.NOT_CHECKED

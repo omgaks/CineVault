@@ -200,7 +200,7 @@ The reviewed SHA is in the newest note on PR #181. Don't merge PR #181 itself: i
 |---|---|
 | `requested`, `effective` | the switch, and whether the pass is really in the running chain |
 | `reason`, `stopped` | why it runs or not; what ended it for this film (drops, heat, GPU fault) or null |
-| `layout` | CONFIRMED_HALF, SIGNALLED_HALF, FULL, OTHER, MISMATCH, PENDING |
+| `layout` | CONFIRMED_HALF, SIGNALLED_HALF, FULL, OTHER, MISMATCH, PENDING (not confirmed), WAITING (no film format yet, for example during a restart) |
 | `deviceCheck` | NOT_CHECKED, CHECKING, PASSED, TOO_SMALL, IMPRECISE, WRONG_PICTURE, FAILED |
 | `thermal` | Android's heat status now, null before Android 10 |
 | `benchmark` | **isolated**: the pass alone without a film. `isolatedGpuMs`, `scaledToFilmMs`, `filmLimitMs` |

@@ -38,6 +38,8 @@ enum class StereoLayoutProof(val label: String) {
     OTHER("2D or top and bottom, chosen by you"),
     MISMATCH("Half side by side chosen, but the picture's shape doesn't fit"),
     PENDING("Not confirmed"),
+    /** No film format yet, for example while the player sets itself up again. It says nothing about your choice. */
+    WAITING("Waiting for the film"),
 }
 
 /** Pure rules: whether the columns are rebuilt for this film, and the plain reason either way. */
@@ -68,6 +70,7 @@ internal object StereoRebuildPolicy {
             StereoLayoutProof.OTHER -> return no("you marked this film as 2D or top and bottom")
             StereoLayoutProof.MISMATCH -> return no("the Half SBS layout chosen for this film doesn't fit its shape")
             StereoLayoutProof.PENDING -> return no(CONFIRM)
+            StereoLayoutProof.WAITING -> return no("waiting for the film's format")
             StereoLayoutProof.CONFIRMED_HALF, StereoLayoutProof.SIGNALLED_HALF -> Unit
         }
         if (source.width % 2 != 0 || source.width > MAX_PACKED_WIDTH || source.height > MAX_PACKED_WIDTH) return no("this film's size isn't supported")
@@ -102,7 +105,7 @@ internal object StereoRebuildPolicy {
      * with a shape that can only be Half. The shape can still overrule your choice, never replace it.
      */
     fun layout(s: StereoRebuildSource): StereoLayoutProof {
-        if (s.width <= 0 || s.height <= 0) return StereoLayoutProof.PENDING
+        if (s.width <= 0 || s.height <= 0) return StereoLayoutProof.WAITING
         val packed = s.width.toFloat() / s.height * (s.pixelRatio.takeIf { it.isFinite() && it > 0f } ?: 1f)
         val half = packed in EYE_SHAPES
         val full = packed / 2f in EYE_SHAPES

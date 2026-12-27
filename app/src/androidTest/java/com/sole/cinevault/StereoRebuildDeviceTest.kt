@@ -205,8 +205,9 @@ class StereoRebuildDeviceTest {
             android.util.Log.i("StereoRebuildTest", "controller ${on.report()}")
 
             choose(PackingChoice.FULL_SBS)
-            val off = until("stopped after choosing Full", 30) { !it.effective }
-            assertEquals(StereoLayoutProof.FULL, off.layout)
+            until("stopped after choosing Full, and playing on", 30) { !it.effective && it.layout == StereoLayoutProof.FULL }
+            Thread.sleep(1_500)
+            assertFalse("it stays off", state().effective)
             assertNull(player.playerErrorOnMain(instrumentation))
         } finally {
             instrumentation.runOnMainSync {
