@@ -181,7 +181,7 @@ class PictureEnhanceController(
         private set
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     /** StereoVision Advanced, experimental and off by default. */
-    private val rebuild = com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
+    private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession = com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
         path = { currentPath }, chainLive = { pipelineInstalled && nativeSbsInstalled }, next = { fusionInput().rebuild }) {
         if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
     }
