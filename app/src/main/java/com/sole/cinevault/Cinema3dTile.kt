@@ -99,7 +99,14 @@ internal fun Cinema3dTile(films: List<VideoWithMetadata>, candidates: List<Video
             .clearAndSetSemantics { contentDescription = label }
     ) {
         Crossfade(targetState = art.getOrNull(index), animationSpec = tween(if (motion) 900 else 0), label = "cinema3dArt") { url ->
-            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (url != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val request = remember(context, url) {
+                    coil.request.ImageRequest.Builder(context).data(url)
+                        .networkCachePolicy(coil.request.CachePolicy.DISABLED).build()
+                }
+                AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0xE6000000)))))
         Turning3dEmblem(motion, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 12.dp else 30.dp))

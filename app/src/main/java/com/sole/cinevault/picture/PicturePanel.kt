@@ -412,7 +412,7 @@ private fun PictureLabSection(controller: PictureEnhanceController) {
                 Text(value, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(.58f))
             }
         }
-        Text("Steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Text("Planned steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         report.stages.forEach { stage ->
             Row(Modifier.fillMaxWidth()) {
                 Text((if (stage.runs) "On   " else "Off  ") + stage.stage.label,

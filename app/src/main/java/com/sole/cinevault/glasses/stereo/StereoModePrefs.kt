@@ -24,11 +24,29 @@ internal object StereoModePrefs {
     var packing by mutableStateOf(PackingChoice.AUTO)
         private set
 
-    fun selectPacking(context: Context, selection: PackingChoice) {
-        packing = selection
+    var autoSelected by mutableStateOf(true)
+        private set
+
+    // Auto consumes the confirmation for this file. Forget is a distinct reversible action.
+    fun forgetPacking(context: Context) {
+        packing = PackingChoice.AUTO
+        autoSelected = true
         val key = titleKey ?: return
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putString("packing_$key", selection.name)
+            remove("packing_$key")
+            remove("auto_$key")
+            remove("asked_$key")
+        }
+        confirmedRevision++
+    }
+
+    fun selectPacking(context: Context, selection: PackingChoice) {
+        autoSelected = selection == PackingChoice.AUTO
+        if (!autoSelected) packing = selection
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("auto_$key", autoSelected)
+            if (!autoSelected) putString("packing_$key", selection.name)
         }
         confirmedRevision++
     }
@@ -71,6 +89,7 @@ internal object StereoModePrefs {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = titleKey?.let { prefs.getString("packing_$it", null) }
         packing = PackingChoice.entries.firstOrNull { it.name == saved } ?: PackingChoice.AUTO
+        autoSelected = packing == PackingChoice.AUTO || titleKey?.let { prefs.getBoolean("auto_$it", false) } == true
         val default = prefs.getBoolean(SWAP_KEY, false)
         swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
         swapEyesSelected = swapTopBottomEyes

@@ -11,6 +11,7 @@ internal fun pictureLabReport(
     plan: PictureFusionPlanner.Plan, requestedIntensity: Float,
     performance: PictureAdaptivePerformancePolicy.Plan, processedFps: Float?, installed: Boolean,
     outputWidth: Int, outputHeight: Int, eye: PictureEyeRequest, unavailableReason: String?, lastError: String?,
+    installedPasses: List<PicturePass> = emptyList(),
 ): PictureLabReport {
     fun size(w: Int, h: Int) = if (w > 0 && h > 0) "$w × $h" else NOT_AVAILABLE
     val perEye = source?.takeIf { it.width > 0 }?.let {
@@ -49,7 +50,8 @@ internal fun pictureLabReport(
             "Visual check" to (visualVerdict ?: NOT_AVAILABLE),
             "Chosen by" to if (manualContent) "You" else "Auto",
             "Quality" to if (effective == tier) name(tier) else "${name(tier)} requested, ${name(effective)} applied · ${performance.reason.lowercase()}",
-            "Passes" to if (installed) plan.passes.joinToString(" → ") { it.label } else "None",
+            "Passes" to if (installed) installedPasses.joinToString(" → ") { it.label }.ifEmpty { NOT_AVAILABLE } else "None",
+            "Requested chain" to plan.passes.joinToString(" → ") { it.label }.ifEmpty { "None" },
             "Output surface" to size(outputWidth, outputHeight),
             "Processed frames" to (processedFps?.takeIf { it.isFinite() && it >= 1f }?.let { "${it.toInt()} per second · filter only" } ?: NOT_AVAILABLE),
             // Media3 doesn't report how long its GPU passes take.

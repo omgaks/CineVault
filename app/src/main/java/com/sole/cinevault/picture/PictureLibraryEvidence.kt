@@ -18,3 +18,27 @@ internal fun pictureEvidenceFor(fileName: String, meta: VideoWithMetadata?): Pic
         keywords = meta?.metadataKeywords ?: emptyList(),
     )
 }
+
+/** Ephemeral view of existing sources. Never persists a second copy or authorizes colour processing. */
+internal data class ContentSnapshot(
+    val version: Int,
+    val revision: String?,
+    val inspectedAt: Long?,
+    val editorial: PictureClassification,
+    val layout: com.sole.cinevault.glasses.stereo.StereoEvidence?,
+)
+
+internal fun contentSnapshot(
+    path: String, fileName: String, row: VideoWithMetadata?,
+    record: com.sole.cinevault.mediainfo.MediaInfoRecord?,
+    confirmed: com.sole.cinevault.glasses.stereo.PackingChoice?,
+): ContentSnapshot {
+    val exact = row?.takeIf { it.video.path == path }
+    val track = record?.video
+    val facts = track?.let { com.sole.cinevault.library.StereoFacts(it.width, it.height, it.stereo) }
+    return ContentSnapshot(
+        1, record?.localRevision, record?.inspectedAt,
+        PictureContentDetector.classify(pictureEvidenceFor(fileName, exact)),
+        exact?.let { com.sole.cinevault.library.filmVersion(it, confirmed, facts).evidence },
+    )
+}

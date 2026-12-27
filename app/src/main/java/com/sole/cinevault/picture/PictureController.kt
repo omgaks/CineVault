@@ -208,6 +208,7 @@ class PictureEnhanceController(
 
     var enlargeStatus by mutableStateOf("Anime enlargement · Off")
         private set
+    private var installedPasses = emptyList<PicturePass>()
     private var installedUpscale: PictureAnime4kPolicy.Plan? = null
     private var pipelineInstalled = false
     private var monoEyeRequested = false
@@ -1013,7 +1014,7 @@ class PictureEnhanceController(
         plan = PictureFusionPlanner.plan(fusionInput()), requestedIntensity = settings.intensity,
         performance = performancePlan, processedFps = processedFps?.takeIf {
             pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
-        }, installed = pipelineInstalled,
+        }, installed = pipelineInstalled, installedPasses = installedPasses,
         outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
         unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
     )
@@ -1055,6 +1056,7 @@ class PictureEnhanceController(
                     PicturePass.EYE_TOP_BOTTOM -> topBottomEffect
                 }
             })
+            installedPasses = plan.passes.toList()
             // Fixed words only: which passes and stages were chosen, never a name or path.
             com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
                 "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")

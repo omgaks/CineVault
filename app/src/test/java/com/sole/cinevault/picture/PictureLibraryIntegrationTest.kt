@@ -75,4 +75,16 @@ class PictureLibraryIntegrationTest {
         assertEquals(PictureEvidenceSource.FILENAME, c.source)
         assertFalse(c.heavyAnimeEligible)
     }
+
+    @Test fun editorialAndPackingDecisionsStayIndependentAndRejectOtherVersions() {
+        val row = stored("""{"video":{"name":"sample.mkv","path":"/movie/sample.mkv"},
+            "title":"Sample","type":"movie","tmdbId":1,"genres":["Animation"],"originalLanguage":"ja"}""")
+        val confirmed = com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
+        val exact = contentSnapshot(row.video.path, row.video.name, row, null, confirmed)
+        assertEquals(PictureContent.ANIME, exact.editorial.content)
+        assertEquals(com.sole.cinevault.glasses.stereo.StereoEvidenceKind.CONFIRMED, exact.layout?.kind)
+        val other = contentSnapshot("/alternate/sample.mkv", row.video.name, row, null, null)
+        assertEquals(PictureEvidenceSource.FALLBACK, other.editorial.source)
+        assertTrue(other.layout == null)
+    }
 }
