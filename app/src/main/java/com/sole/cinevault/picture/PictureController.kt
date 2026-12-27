@@ -128,8 +128,37 @@ class PictureEnhanceController(
     var statusLive by mutableStateOf(false)
         private set
 
+    private var suspended by mutableStateOf(false)
+    private var hot = false
+    private var retried = false
+    private var smoothSince = 0L
+    private var lastPosition = -1L
+    private val resumeCheck = object : Runnable {
+        override fun run() {
+            if (!suspended || released) return
+            val position = player.currentPosition
+            val now = SystemClock.elapsedRealtime()
+            if (hot || !player.isPlaying || position <= lastPosition || lastPosition < 0 ||
+                position - lastPosition > 4_000 || availability !is PictureAvailability.Available) smoothSince = now
+            lastPosition = position
+            if (now - smoothSince >= 15_000L) {
+                suspended = false
+                retried = true
+                badDropWindows = 0
+                note = null
+                applyEffects()
+            } else gateHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun cancelSuspension() {
+        gateHandler.removeCallbacks(resumeCheck)
+        suspended = false
+        retried = false
+    }
+
     val isActive: Boolean
-        get() = settings.preset != PicturePreset.OFF && availability is PictureAvailability.Available
+        get() = !hot && !suspended && settings.preset != PicturePreset.OFF && availability is PictureAvailability.Available
 
     /** Height of the playing video, kept as state so the suggestion can react to it. */
     private var sourceHeight by mutableStateOf(0)
@@ -308,6 +337,7 @@ class PictureEnhanceController(
             droppedFrames: Int,
             elapsedMs: Long,
         ) {
+            if (suspended && droppedFrames > 0) smoothSince = SystemClock.elapsedRealtime()
             if (!pipelineInstalled || !isActive || comparing) return
             // Analytics reports dropped frames in an elapsed window; estimate total frames
             // from source fps, including the dropped frames themselves.
@@ -443,6 +473,7 @@ class PictureEnhanceController(
             refreshLive()
             return
         }
+        cancelSuspension()
         currentPath = path
         openEyeGate()
         // A retained SDR effect must never be carried into a different title.
@@ -531,6 +562,7 @@ class PictureEnhanceController(
     }
 
     fun setEnabled(on: Boolean) {
+        cancelSuspension()
         if (on) {
             selectPreset(if (lastPreset == PicturePreset.OFF) PicturePreset.ADAPTIVE else lastPreset)
         } else {
@@ -546,6 +578,7 @@ class PictureEnhanceController(
     }
 
     fun selectPreset(preset: PicturePreset) {
+        cancelSuspension()
         if (preset == PicturePreset.OFF) {
             setEnabled(false)
             return
@@ -735,7 +768,7 @@ class PictureEnhanceController(
         when {
             !isActive -> {
                 statusLive = false
-                statusLine = requestedStatusLine(settings.preset != PicturePreset.OFF,
+                statusLine = if (suspended) "Paused · preference retained" else requestedStatusLine(settings.preset != PicturePreset.OFF,
                     (availability as? PictureAvailability.Unavailable)?.reason)
             }
             !pipelineInstalled -> {
@@ -811,6 +844,7 @@ class PictureEnhanceController(
     }
 
     fun release() {
+        cancelSuspension()
         released = true
         openEyeGate()
         boundHolder = null
@@ -1073,9 +1107,10 @@ class PictureEnhanceController(
     /** Switches the filter off without forgetting the user's saved choice for this title. */
     private fun pauseAutomatically(reason: String) {
         if (!isActive) return
-        if (settings.preset != PicturePreset.CUSTOM) lastPreset = settings.preset
-        settings = settings.copy(preset = PicturePreset.OFF)
-        note = reason
+        suspended = true
+        lastPosition = -1
+        note = if (retried) "$reason · switch off and on to retry" else "$reason · retry after 15 smooth seconds"
+        if (!retried) gateHandler.postDelayed(resumeCheck, 1000)
         CineVaultToast.show(context, reason)
         refreshLive()
     }
@@ -1084,11 +1119,11 @@ class PictureEnhanceController(
     private fun registerThermalListener() {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
         val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            if (released) return@OnThermalStatusChangedListener
+            if (status >= PowerManager.THERMAL_STATUS_SEVERE) pauseAutomatically("Phone is hot — picture enhancement paused")
+            hot = status >= PowerManager.THERMAL_STATUS_SEVERE
             performance.setThermalStatus(status)
             updatePerformancePlan()
-            if (status >= PowerManager.THERMAL_STATUS_SEVERE) {
-                pauseAutomatically("Phone is hot — picture enhancement paused")
-            }
         }
         thermalListener = listener
         pm.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)

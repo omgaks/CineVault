@@ -31,6 +31,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.sole.cinevault.glasses.halo.CompareBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -625,20 +628,23 @@ private fun LabeledSlider(
 
 @Composable
 private fun HoldToCompareButton(enabled: Boolean, controller: PictureEnhanceController) {
+    val root = androidx.compose.ui.platform.LocalView.current
+    val token = remember(enabled, root, controller) { Any() }
+    DisposableEffect(token) { onDispose { CompareBounds.remove(token) } }
     val shape = RoundedCornerShape(50)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxWidth().height(46.dp)
+        modifier = Modifier.fillMaxWidth().height(48.dp)
             .graphicsLayer(alpha = if (enabled) 1f else .45f)
             .clip(shape)
             .background(if (controller.comparing) AmberCore else Color.Transparent)
             .border(1.2.dp, AmberCore.copy(alpha = .75f), shape)
-            .pointerInput(enabled) {
+            .onGloballyPositioned { if (enabled) CompareBounds.update(token, root, it.boundsInRoot()) }
+            .pointerInput(enabled, controller) {
                 if (enabled) {
                     detectTapGestures(onPress = {
                         controller.holdCompare(true)
-                        tryAwaitRelease()
-                        controller.holdCompare(false)
+                        try { tryAwaitRelease() } finally { controller.holdCompare(false) }
                     })
                 }
             },

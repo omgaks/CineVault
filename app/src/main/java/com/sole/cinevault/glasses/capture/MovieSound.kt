@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 
 /** Source AAC, before Studio and hardware effects. No recording permission or additional decoder. */
 internal class MovieSound(private val path: String) : AutoCloseable {
+    private val revision = checkNotNull(com.sole.cinevault.mediainfo.MediaInspector.revision(path))
     private val input = MediaExtractor()
     private val spans = mutableListOf<Pair<Long, Long>>() // recorded clock -> movie clock, microseconds
     private lateinit var audio: MediaFormat
@@ -16,6 +17,7 @@ internal class MovieSound(private val path: String) : AutoCloseable {
 
     fun prepare() {
         input.setDataSource(path)
+        check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
         val index = (0 until input.trackCount).filter {
             input.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         }.singleOrNull() ?: error("One audio track required")
@@ -94,6 +96,7 @@ internal class MovieSound(private val path: String) : AutoCloseable {
                     }
                 }
                 check(previous > 0 && videoEnd - previous <= 60_000)
+                check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
                 mux.stop()
             } finally { mux.release() }
         } finally { frames.release() }

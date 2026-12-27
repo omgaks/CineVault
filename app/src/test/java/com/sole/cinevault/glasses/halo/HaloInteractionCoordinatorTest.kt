@@ -118,4 +118,15 @@ class HaloInteractionCoordinatorTest {
         assertFalse(frame.stability.isStable)
         assertEquals(HaloFocusConfidence.NONE, frame.focusConfidence)
     }
+
+    @Test fun stationaryCompareHoldDispatchesDownAndReleaseWithoutClick() {
+        val coordinator = HaloInteractionCoordinator()
+        val down = sample(.5f, .5f, true)
+        coordinator.update(down.copy(moveOnly = true), 1L, 1L)
+        val start = coordinator.update(down, 400L, 399L) { true }
+        assertEquals(HaloDragEventType.DRAG_START, start.dragEvents.single().type)
+        val end = coordinator.update(down.copy(pressed = false), 450L, 50L)
+        assertEquals(HaloDragEventType.DRAG_END, end.dragEvents.single().type)
+        assertTrue(end.clickEvents.isEmpty())
+    }
 }

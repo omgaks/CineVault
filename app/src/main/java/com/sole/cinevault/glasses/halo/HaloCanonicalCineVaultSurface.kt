@@ -105,6 +105,10 @@ fun HaloCanonicalCineVaultSurface(
                 sample = sample,
                 eventTimeMillis = now,
                 deltaTimeMillis = clock.deltaMillis(now),
+                holdTarget = { point ->
+                    CompareBounds.contains(rootView, point.x * HaloSurfaceBounds.projectedWidthPx(rootView.width),
+                        point.y * rootView.height)
+                },
             )
 
             com.sole.cinevault.glasses.GlassesTrace.pointer(
