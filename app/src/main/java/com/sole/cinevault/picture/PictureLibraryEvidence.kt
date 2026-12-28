@@ -72,10 +72,13 @@ internal fun rememberStyleEvidence(
 
 internal fun resolveStyle(e: PictureEvidence, record: com.sole.cinevault.mediainfo.MediaInfoRecord?): PictureClassification {
     val direct = PictureContentDetector.classify(e)
-    if (record?.localRevision == null || e.genres.any { it.isNotBlank() } || e.keywords.any { it.isNotBlank() }) return direct
+    if (record?.localRevision == null || e.genres.any { it.isNotBlank() }) return direct
+    // A plot keyword is not a genre. Preserve explicit editorial evidence, including live action.
+    val hasKeywords = e.keywords.any { it.isNotBlank() }
+    if (hasKeywords && !direct.conservative && direct.source in setOf(PictureEvidenceSource.LIBRARY, PictureEvidenceSource.COMBINED)) return direct
     val saved = record.styleMemo?.takeIf { it.schema == 1 &&
         (e.tmdbId == null || e.tmdbId == it.tmdb) && (e.type.isBlank() || e.type == it.kind) }
-    if (saved != null && e.language.isNullOrBlank()) {
+    if (saved != null && !hasKeywords && e.language.isNullOrBlank()) {
         val style = PictureContent.entries.firstOrNull { it.name == saved.content && it != PictureContent.AUTO }
         val confidence = PictureConfidence.entries.firstOrNull { it.name == saved.confidence }
         if (style != null && confidence != null && saved.source in setOf("LIBRARY", "COMBINED"))

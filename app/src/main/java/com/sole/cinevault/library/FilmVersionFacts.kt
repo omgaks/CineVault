@@ -58,10 +58,11 @@ internal fun readVersionFacts(path: String): VersionFacts {
 
 /** Packed frames are judged per eye, so a 1920x1080 Half SBS file still reads as 1080p. */
 internal fun versionResolution(width: Int?, height: Int?): String? {
-    if (width == null || height == null) return null
+    if (width == null || height == null || width <= 0 || height <= 0) return null
     return when {
+        height >= 4320 || width >= 7680 && height >= 3000 -> "8K"
         height >= 2000 || width in 3200..4400 && height >= 1500 -> "4K"
-        height >= 1300 && width in 2400..3199 -> "1440p"
+        height >= 1000 && width in 2400..3199 -> "1440p"
         height >= 780 && width >= 1400 || width in 1800..3999 -> "1080p"
         height >= 540 || width in 1200..1799 -> "720p"
         else -> "${width}×$height"

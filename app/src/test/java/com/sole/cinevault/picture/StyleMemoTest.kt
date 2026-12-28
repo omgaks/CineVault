@@ -29,6 +29,8 @@ class StyleMemoTest {
             record.copy(embeddedStyle = embeddedStyleTag("Drama | Animation"))).content)
         assertEquals(PictureContent.ANIME, resolveStyle(unknown.copy(language = "ja"),
             record.copy(embeddedStyle = "animation")).content)
+        assertEquals(PictureContent.ANIME, resolveStyle(unknown.copy(language = "ja", keywords = listOf("journey")),
+            record.copy(embeddedStyle = "animation")).content)
         assertNull(embeddedStyleTag("Japanese soundtrack"))
     }
 }
