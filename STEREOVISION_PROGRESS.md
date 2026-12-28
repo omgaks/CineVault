@@ -1,6 +1,6 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`. Separate draft PR, not #179. Base: b14 `d93b35e693ca45a134732b22fcbb88f07b72d6aa`. Codex merged this research up to `7cf28c4e` into the 2.5 branch on 28 Dec 2026. This branch then took in his head `afc5be1d`, so its checks run on the combined 2.5 code. His branch was not changed.
+Branch `research/stereovision-advanced`, draft PR #181, not #179. It started from b14 `d93b35e6`. Milestone 2 (`08ce7e52`) is in Codex's b15 `9444a253`, and this branch continues from there. His branch was not changed.
 **Off by default. No merge into `main`, no public release, no APK from this branch.** Milestone 3 was authorised on 29 Dec 2026, on top of b15 `9444a253`.
 
 ## Result in short (milestone 3)

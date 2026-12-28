@@ -75,7 +75,7 @@ internal object StereoRebuildCheck {
             EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_NONE)
         check(EGL14.eglChooseConfig(display, want, 0, configs, 0, 1, found, 0) && found[0] > 0) { "no config" }
         // Version 3 carries the GPU's own clock; the passes themselves need only 2.
-        val context = intArrayOf(3, 2).firstNotNullOfOrNull { v ->
+        val context = listOf(3, 2).firstNotNullOfOrNull { v ->
             EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, v, EGL14.EGL_NONE), 0)
                 ?.takeIf { it != EGL14.EGL_NO_CONTEXT }.also { EGL14.eglGetError() }
         }
