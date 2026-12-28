@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "planId": "smoke-R12",
+  "reference": "R12",
+  "setup": "external3d",
+  "positionMs": 717000,
+  "timeoutMs": 8000,
+  "minFrames": 2,
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "playback.cycle"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "audio.route"
+    },
+    {
+      "action": "subtitle.tracks"
+    },
+    {
+      "action": "display.external"
+    },
+    {
+      "action": "capture.eligible"
+    },
+    {
+      "action": "picture.active"
+    },
+    {
+      "action": "picture.compare"
+    },
+    {
+      "action": "picture.rebuild"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

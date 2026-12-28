@@ -168,6 +168,12 @@ class StereoRebuildTest {
     }
 
     @Test fun theReportKeepsTheIsolatedTestApartFromPlayback() {
+        val trial = running.copy(temporary = true, requestedTier = StereoTier.LITE,
+            benchmarkTier = StereoTier.BALANCED, tier = null, effective = false).report()
+        assertEquals("true", trial["temporary"])
+        assertEquals("LITE", trial["requestedTier"])
+        assertEquals("BALANCED", trial["benchmarkTier"])
+        assertEquals("none", trial["tier"])
         val r = running.report()
         assertEquals("5.0", r["isolatedBenchmark.gpuMs"])
         assertEquals("12.5", r["isolatedBenchmark.filmLimitMs"])

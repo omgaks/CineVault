@@ -67,7 +67,7 @@ class LabPlanTest {
 
     @Test fun shippedPlansRoundTripAndPrivilegeIsVersioned() {
         val folder = java.io.File("../tools/test-lab").takeIf { it.isDirectory } ?: java.io.File("tools/test-lab")
-        for (index in 1..11) {
+        for (index in 1..14) {
             val slot = "R" + index.toString().padStart(2, '0')
             val plan = folder.resolve("$slot.cvtest").inputStream().use { LabPlan.read(it) }
             assertEquals(slot, plan.reference)

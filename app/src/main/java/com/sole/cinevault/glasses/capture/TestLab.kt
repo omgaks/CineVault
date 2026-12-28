@@ -29,6 +29,7 @@ internal fun TestLab() {
     if (ParentalPolicy.isKids) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var trialTier by remember { mutableStateOf<com.sole.cinevault.picture.stereo.StereoTier?>(null) }
     var trial by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf(LabPlan.quick) }
     var run by remember { mutableStateOf("") }
@@ -111,6 +112,10 @@ internal fun TestLab() {
     Text(status)
     if (active == null && run.isEmpty()) {
         if ("picture.rebuild" in plan.steps) {
+            if (trial) TextButton(onClick = {
+                val tiers = com.sole.cinevault.picture.stereo.StereoTier.entries
+                trialTier = tiers.getOrNull((trialTier?.ordinal ?: -1) + 1)
+            }) { Text("Trial tier · ${trialTier?.label ?: "Adaptive"} · change") }
             TextButton(onClick = { trial = !trial }) {
                 Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Observe only · allow temporary Half SBS rebuild")
             }
@@ -172,6 +177,8 @@ internal fun TestLab() {
             offsets.clear()
             telemetry.clear()
             val started = android.os.SystemClock.elapsedRealtime()
+            val requestedTier = trialTier
+            trialTier = null
             val authorizedTrial = trial
             trial = false
             paused = false
@@ -182,6 +189,7 @@ internal fun TestLab() {
                 visibility == secretVisibilityRevision.get() }
             run = UUID.randomUUID().toString()
             active = scope.launch(start = CoroutineStart.LAZY) {
+                var restorePosition: (() -> Unit)? = null
                 var monitor: Job? = null
                 try {
                     val player = checkNotNull(CineVaultPlayerHolder.currentPlayer)
@@ -222,7 +230,10 @@ internal fun TestLab() {
                                 player.currentPosition, player.playbackState, player.isPlaying, epoch,
                                 counters?.renderedOutputBufferCount, counters?.droppedBufferCount, thermal,
                                 size.width, size.height, ctl?.isActive, rebuild?.requested, rebuild?.effective,
-                                rebuild?.generation, rebuild?.frames, rebuild?.playback?.lastFrameTimeUs, rebuild?.gpuFrameMs))
+                                rebuild?.generation, rebuild?.frames, rebuild?.playback?.lastFrameTimeUs, rebuild?.gpuFrameMs,
+                                rebuild?.tier?.name, rebuild?.benchmarkTier?.name, rebuild?.temporary,
+                                rebuild?.let { it.requestedTier?.name ?: if (it.requested) "adaptive" else "off" },
+                                rebuild?.let { it.stopped ?: it.reason }))
                             delay(500)
                         }
                     }
@@ -234,7 +245,7 @@ internal fun TestLab() {
                         check(current())
                         val source = GlassesCapture.source?.takeIf { it.player === player && it.path == path }
                         results[step] = when (step) {
-                            "playback.cycle" -> playbackCycle(player, plan, ::current)
+                            "playback.cycle" -> playbackCycle(player, plan, { restorePosition = it }, ::current)
                             "audio.route" -> com.sole.cinevault.glasses.audio.RoutedOutput.device?.let {
                                 "PASS · Android route type ${it.type}"
                             } ?: "BLOCKED · route not reported"
@@ -283,7 +294,7 @@ internal fun TestLab() {
                                     val token = Any()
                                     try {
                                         if (authorizedTrial && player.isPlaying) {
-                                            controller.startRebuildTrial(token)
+                                            controller.startRebuildTrial(token, requestedTier)
                                             val deadline = android.os.SystemClock.elapsedRealtime() + 8000
                                             while (android.os.SystemClock.elapsedRealtime() < deadline && !paused) {
                                                 check(current() && controller === PictureEnhanceRegistry.current)
@@ -298,6 +309,8 @@ internal fun TestLab() {
                                         check(current() && controller === PictureEnhanceRegistry.current)
                                         val after = controller.rebuildState()
                                         val result = when {
+                                            authorizedTrial && (!after.temporary || (requestedTier != null && after.tier != requestedTier)) ->
+                                                "BLOCKED · requested trial not installed · ${after.reason}"
                                             authorizedTrial && !after.requested -> "BLOCKED · requires playing local confirmed Half SBS"
                                             after.effective && (paused || !player.isPlaying) -> "SKIP · playback interrupted"
                                             else -> after.labResult(before)
@@ -333,6 +346,7 @@ internal fun TestLab() {
                     status = "Blocked. Check film revision, setup, playback owner and profile."
                 } finally {
                     monitor?.cancel()
+                    restorePosition?.invoke()
                     for (step in plan.steps.dropLast(1)) if (step !in results)
                         results[step] = if (isActive) "BLOCKED" else "CANCELLED"
                     active = null
@@ -363,13 +377,15 @@ internal fun revisionHint(path: String, revision: String) =
 /** No remote transport, playlist changes or unbounded waits. Do not resume after a user pause. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun playbackCycle(
-    player: androidx.media3.exoplayer.ExoPlayer, plan: LabPlan, current: () -> Boolean,
+    player: androidx.media3.exoplayer.ExoPlayer, plan: LabPlan,
+    deferRestore: ((() -> Unit) -> Unit)? = null, current: () -> Boolean,
 ): String {
     val start = player.currentPosition
     val target = plan.positionMs
     if (!player.isCurrentMediaItemSeekable || player.isPlayingAd ||
         player.duration < maxOf(start, target) + 15_000 || !player.isPlaying)
         return "BLOCKED · needs playing seekable film away from end"
+    var deferred = false
     var pausedByLab = true
     try {
         player.pause()
@@ -387,9 +403,13 @@ internal suspend fun playbackCycle(
                 delay(50)
             current() && player.isPlaying && player.currentPosition > before
         }
+        if (observed == true && deferRestore != null) {
+            deferRestore { if (current() && player.playerError == null) player.seekTo(start) }
+            deferred = true
+        }
         return if (observed == true) "PASS · advanced after seek" else "FAIL · seek/resume timeout"
     } finally {
-        if (current()) {
+        if (!deferred && current()) {
             player.seekTo(start)
             if (pausedByLab && player.playbackSuppressionReason == 0 && player.playerError == null) player.play()
         }

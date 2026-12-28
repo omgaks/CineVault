@@ -98,7 +98,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
                 require(fields.size == 3 && steps.all { it in actions })
                 return LabPlan(id, steps)
             }
-            require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|10|11)")))
+            require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
             require(setup in setOf("local", "external2d", "external3d"))
             require(position in 0..43_200_000L && timeout in 1500..10000L && frames in 1L..120L)
             return LabPlan(id, steps, reference, setup, position, timeout, frames.toInt())
@@ -148,10 +148,12 @@ internal data class LabSample(
     val width: Int, val height: Int, val picture: Boolean?, val requested: Boolean?,
     val effective: Boolean?, val generation: Int?, val reconstructed: Long?, val ptsUs: Long?,
     val gpuMs: Float?,
+    val tier: String? = null, val benchmark: String? = null, val temporary: Boolean? = null,
+    val selected: String? = null, val fallback: String? = null,
 ) {
     fun row() = listOf(elapsed, position, state, playing, decoder, rendered, dropped, thermal, width,
-        height, picture, requested, effective, generation, reconstructed, ptsUs, gpuMs).joinToString("\t") { it?.toString() ?: "" }
+        height, picture, requested, effective, generation, reconstructed, ptsUs, gpuMs, tier, benchmark, temporary, selected, fallback).joinToString("\t") { it?.toString() ?: "" }
     companion object {
-        const val header = "elapsedMs\tpositionMs\tstate\tplaying\tdecoderEpoch\trendered\tdropped\tthermalStatus\twidth\theight\tpictureControllerActive\trebuildRequested\trebuildEffective\trebuildEpoch\treconstructed\tlastRebuiltPtsUs\tgpuProbeMs"
+        const val header = "elapsedMs\tpositionMs\tstate\tplaying\tdecoderEpoch\trendered\tdropped\tthermalStatus\twidth\theight\tpictureControllerActive\trebuildRequested\trebuildEffective\trebuildEpoch\treconstructed\tlastRebuiltPtsUs\tgpuProbeMs\teffectiveTier\tbenchmarkTier\ttemporary\trequestedTier\trebuildReason"
     }
 }

@@ -3,7 +3,7 @@
   "planId": "smoke-R01",
   "reference": "R01",
   "setup": "external3d",
-  "positionMs": 30000,
+  "positionMs": 254000,
   "timeoutMs": 8000,
   "minFrames": 2,
   "steps": [
