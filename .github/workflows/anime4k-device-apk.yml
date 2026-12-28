@@ -36,9 +36,11 @@ jobs:
           OPENSUB: ${{ secrets.TEST_OPENSUB_API_KEY }}
           SUBDL: ${{ secrets.TEST_SUBDL_API_KEY }}
           FANART: ${{ secrets.TEST_FANART_API_KEY }}
+          TRAKT: ${{ secrets.TEST_TRAKT_CLIENT_ID }}
+          TRAKT_REDIRECT: ${{ secrets.TEST_TRAKT_REDIRECT }}
         run: |
           python3 - <<'PY'
-          import http.client, json, os, urllib.parse
+          import http.client, json, os, re, urllib.parse
           def probe(name, host, path, validate, header=None):
               token = os.getenv(name, '').strip()
               if not token:
@@ -46,6 +48,9 @@ jobs:
               conn = http.client.HTTPSConnection(host, timeout=12)
               try:
                   headers = {'User-Agent':'CineVault v1.0', 'Accept':'application/json'}
+                  if name == 'TRAKT':
+                      headers['trakt-api-version'] = '2'
+                      headers['Content-Type'] = 'application/json'
                   if header:
                       headers[header] = ('Bearer ' if name == 'TMDB' else '') + token
                   conn.request('GET', path.replace('{key}', urllib.parse.quote(token, safe='')), headers=headers)
@@ -69,6 +74,17 @@ jobs:
               result = probe(*spec)
               print(spec[0], result)
               failed |= spec[0] != 'FANART' and result != 'verified'
+          # Same constraints as app/build.gradle.kts. Never follow a configured redirect.
+          if re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', os.getenv('TRAKT', '')):
+              result = probe('TRAKT', 'api.trakt.tv', '/movies/tt0133093',
+                             lambda x: x['ids']['imdb'] == 'tt0133093', 'trakt-api-key')
+          else:
+              result = 'missing or incompatible'
+          redirect = os.getenv('TRAKT_REDIRECT', '')
+          compatible = bool(re.fullmatch(r'https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]*', redirect))
+          print('TRAKT', result)
+          print('Trakt refresh redirect', 'compatible syntax' if compatible else 'missing or incompatible')
+          failed |= result != 'verified' or not compatible
           raise SystemExit(int(failed))
           PY
   private-b15:
