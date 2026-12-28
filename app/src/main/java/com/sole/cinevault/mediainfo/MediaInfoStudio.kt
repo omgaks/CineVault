@@ -179,14 +179,22 @@ internal fun MediaInfoStudioScreen(videos: List<VideoWithMetadata>, onBack: () -
         val access = InfoAccess()
         val targets = if (picked.isEmpty()) shown else chosen
         val paths = targets.map { it.video.path }
-        val entries = targets.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { ExportEntry(v.title, it) } }
+        val entries = targets.mapNotNull { v -> MediaInfoStore.records[v.video.path]?.let { v to it } }
         if (entries.isEmpty()) { message = "Nothing to export yet. Read your files first."; return }
         if (Build.VERSION.SDK_INT < 29) { message = "Saving to Downloads needs Android 10 or later."; return }
         exporting = true
         scope.launch {
             message = try {
                 val exportJob = coroutineContext[kotlinx.coroutines.Job]
-                val name = withContext(Dispatchers.IO) { saveMediaInfo(context, format, entries, System.currentTimeMillis()) {
+                val name = withContext(Dispatchers.IO) {
+                    val lookup = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedLookup(context)
+                    val resolved = entries.map { (v, record) ->
+                        if (!access.valid() || exportJob?.isActive != true) throw IOException()
+                        if (record.localRevision != null && record.localRevision != MediaInspector.revision(v.video.path))
+                            throw IOException()
+                        resolveExport(v, record, lookup(v.video.path))
+                    }
+                    saveMediaInfo(context, format, resolved, System.currentTimeMillis()) {
                     exportJob?.isActive == true && access.valid() && visibleForInfo(context, paths)
                 } }
                 "Saved $name (${entries.size} files) in Downloads/CineVault/MediaInfo"

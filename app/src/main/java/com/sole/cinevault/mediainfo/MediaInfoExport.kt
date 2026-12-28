@@ -19,7 +19,36 @@ internal enum class MediaInfoFormat(val extension: String, val mime: String) {
 }
 
 /** One exported row. File names and film titles only: no folders, addresses or profile data. */
-internal data class ExportEntry(val title: String, val record: MediaInfoRecord)
+internal data class ExportEntry(val title: String, val record: MediaInfoRecord,
+    val resolved: Map<String, String> = emptyMap())
+
+private val intelligenceKeys = listOf("Revision fingerprint", "Inspected ms", "TMDB id", "Style", "Confidence",
+    "Evidence", "Conflict", "Stereo assessment", "Confirmed packing", "Eye pixels", "Reconstruction", "Transfer evidence")
+
+internal fun resolveExport(row: com.sole.cinevault.VideoWithMetadata, r: MediaInfoRecord,
+                           choice: com.sole.cinevault.glasses.stereo.PackingChoice?): ExportEntry {
+    val snapshot = com.sole.cinevault.picture.contentSnapshot(row.video.path, row.video.name, row, r, choice)
+    val v = r.video
+    val w = v?.width ?: 0
+    val h = v?.height ?: 0
+    val eye = when {
+        w <= 0 || h <= 0 -> null
+        choice?.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.SIDE_BY_SIDE && w % 2 == 0 -> "${w / 2}×$h"
+        choice?.mode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.TOP_BOTTOM && h % 2 == 0 -> "$w×${h / 2}"
+        else -> null
+    }
+    val fingerprint = r.localRevision?.let { rev ->
+        java.security.MessageDigest.getInstance("SHA-256").digest(rev.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+    val style = snapshot.editorial
+    val values = listOf(fingerprint, r.inspectedAt, row.tmdbId?.takeIf { it > 0 }, style.content.name,
+        style.confidence.name, "${style.source.name} · ${style.reason}", style.conflict,
+        snapshot.layout?.status, choice?.label, eye,
+        if (choice == com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS)
+            "Requires live SDR, protection and GPU checks" else "Requires confirmed Half SBS",
+        v?.transfer)
+    return ExportEntry(row.title, r, intelligenceKeys.zip(values.map { it?.toString() ?: "Unknown" }).toMap())
+}
 
 internal fun mediaInfoFileName(format: MediaInfoFormat, atMillis: Long): String =
     "CineVault_MediaInfo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(atMillis)) + "." + format.extension
@@ -28,17 +57,17 @@ internal fun renderMediaInfo(format: MediaInfoFormat, entries: List<ExportEntry>
     MediaInfoFormat.TXT -> entries.joinToString("\n\n") { e ->
         e.title + "\n" + infoSections(e.record).joinToString("\n") { s ->
             "  ${s.title}\n" + s.rows.joinToString("\n") { (k, v) -> "    $k: $v" }
-        }
+        } + e.resolved.entries.joinToString("") { "\n    ${it.key}: ${it.value}" }
     } + "\n"
     MediaInfoFormat.JSON -> GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
         .toJson(mapOf("format" to "cinevault-media-info", "version" to MediaInfoRecord.VERSION,
-            "files" to entries.map { mapOf("title" to it.title, "record" to it.record.copy(localRevision = null, styleMemo = null), "provenance" to provenanceOf(it.record)) }))
+            "files" to entries.map { mapOf("title" to it.title, "record" to it.record.copy(localRevision = null, styleMemo = null), "provenance" to provenanceOf(it.record), "resolved" to it.resolved) }))
     MediaInfoFormat.CSV -> (listOf(CSV_HEADER) + entries.map(::csvRow)).joinToString("\r\n") { row -> row.joinToString(",", transform = ::csvCell) } + "\r\n"
 }
 
 private val CSV_HEADER = listOf("Title", "File", "Status", "Size (bytes)", "Duration (s)", "Container", "Resolution", "Width", "Height",
     "Video codec", "Bit depth", "Range", "Frame rate", "3D signalling", "Average bitrate (bps)", "Audio", "Subtitles",
-    "Colour detail", "Scan", "Transfer", "Levels", "Chapters")
+    "Colour detail", "Scan", "Transfer", "Levels", "Chapters") + intelligenceKeys
 
 private fun csvRow(e: ExportEntry): List<String> {
     val r = e.record; val v = r.video
@@ -48,7 +77,7 @@ private fun csvRow(e: ExportEntry): List<String> {
         r.audio.joinToString(" | ") { t -> listOfNotNull(com.sole.cinevault.library.audioMimeLabel(t.mime, t.channels), t.language).joinToString(" ") },
         r.text.joinToString(" | ") { it.language ?: "unknown" },
         v?.chroma, v?.scan, v?.transfer, v?.fullRange?.let { if (it) "Full" else "Limited" }, r.chapters?.size
-    ).map { it?.toString().orEmpty() }
+    ).map { it?.toString().orEmpty() } + intelligenceKeys.map { e.resolved[it] ?: "Unknown" }
 }
 
 /**
