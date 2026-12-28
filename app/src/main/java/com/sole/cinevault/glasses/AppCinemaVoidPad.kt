@@ -57,9 +57,9 @@ private fun GlassesDisplayModePill(context: android.content.Context) {
         when {
             GlassesDisplay3d.enabled -> {
                 GlassesDisplay3d.setAutoDetect(context, false)
-                GlassesDisplay3d.set(context, false)
+                GlassesDisplay3d.set(false)
             }
-            GlassesDisplay3d.autoDetect -> GlassesDisplay3d.set(context, true)
+            GlassesDisplay3d.autoDetect -> GlassesDisplay3d.set(true)
             else -> GlassesDisplay3d.setAutoDetect(context, true)
         }
     }

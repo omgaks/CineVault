@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
  */
 internal object GlassesDisplay3d {
     private const val PREFS = "cinevault_glasses_pad"
-    private const val KEY = "display_3d"
     private const val KEY_AUTO = "display_3d_auto"
 
     /** The manual switch: always draw the app once per eye. */
@@ -41,16 +40,13 @@ internal object GlassesDisplay3d {
 
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        enabled = prefs.getBoolean(KEY, false)
+        // A manual optical override belongs to this presentation, never a later connection.
         autoDetect = prefs.getBoolean(KEY_AUTO, true)
     }
 
-    fun set(context: Context, value: Boolean) {
+    fun set(value: Boolean) {
         com.sole.cinevault.glasses.GlassesTrace.event("manual dual-eye override=$value")
         enabled = value
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY, value).apply()
     }
 
     fun setAutoDetect(context: Context, value: Boolean) {

@@ -172,6 +172,9 @@ private class CineVaultExternalPresentation(
                 com.sole.cinevault.glasses.GlassesTrace.event(line)
             }
             val modeChanged = timing.modeId != mode.modeId
+            if (timing.physicalWidth != mode.physicalWidth || timing.physicalHeight != mode.physicalHeight) {
+                if (GlassesFilmOwner.isCurrent(generation)) GlassesDisplay3d.set(false)
+            }
             timing = mode
             // A real mode change (2D <-> 3D) must re-measure this window; a repeat callback
             // with the same mode does nothing.
@@ -224,6 +227,7 @@ private class CineVaultExternalPresentation(
 
         GlassesScreenSize.bind(context, display.name)
         com.sole.cinevault.glasses.halo.PadScrollPrefs.load(context)
+        GlassesDisplay3d.set(false)
         GlassesDisplay3d.load(context)
         GlassesDisplay3d.wideDetected = looksLikeDualEyeDisplay(timing.physicalWidth, timing.physicalHeight)
         com.sole.cinevault.glasses.stereo.StereoModePrefs.load(context)
@@ -281,7 +285,7 @@ private class CineVaultExternalPresentation(
                             val display3dActive = GlassesDisplay3d.enabled ||
                                 (GlassesDisplay3d.autoDetect && dualEyeWindow)
                             androidx.compose.runtime.LaunchedEffect(timing, windowSize, display3dActive) {
-                                GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} refresh=${"%.2f".format(java.util.Locale.ROOT, timing.refreshRate)} window=$windowSize dual=$display3dActive")
+                                GlassesTrace.event("mode=${timing.modeId} timing=${timing.physicalWidth}x${timing.physicalHeight} refresh=${"%.2f".format(java.util.Locale.ROOT, timing.refreshRate)} window=$windowSize dual=$display3dActive forced=${GlassesDisplay3d.enabled} auto=${GlassesDisplay3d.autoDetect}")
                             }
                             androidx.compose.runtime.SideEffect {
                                 if (GlassesFilmOwner.isCurrent(generation)) {

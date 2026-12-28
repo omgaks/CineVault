@@ -512,15 +512,15 @@ fun SettingsScreen(
             Text(text = "Glasses in their own 3D display mode", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "When the glasses are switched into their own 3D mode the screen looks split in two. CineVault notices that by itself and draws the app once per eye so it stays usable, while 3D films still get the full frame. If it ever misses it, turn this On by hand. Also on the tablet touchpad.",
+                text = "When the glasses are switched into their own 3D mode the screen looks split in two. CineVault notices that by itself and draws the app once per eye so it stays usable, while 3D films still get the full frame. If it ever misses it, turn this On for the current connection. Also on the tablet touchpad.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CineChip(text = "Off", selected = !com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(settingsContext, false) })
-                CineChip(text = "On", selected = com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(settingsContext, true) })
+                CineChip(text = "Off", selected = !com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(false) })
+                CineChip(text = "On", selected = com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(true) })
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = "Detect the glasses' 3D mode automatically", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)

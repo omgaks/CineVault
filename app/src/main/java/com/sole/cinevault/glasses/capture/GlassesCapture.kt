@@ -671,7 +671,8 @@ internal object GlassesCapture {
                 throw failure
             } catch (failure: Exception) {
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
-                GlassesTrace.event("capture failed ${failure.javaClass.simpleName}")
+                val origin = failure.stackTrace.firstOrNull { it.className.contains(".glasses.capture.") }
+                GlassesTrace.event("capture failed ${failure.javaClass.simpleName} stage=${origin?.fileName}:${origin?.lineNumber} decoded=${processed != null} seconds=$seconds")
                 status = if (recording) "Video not saved. Check storage and audio output. Use 1× without seeking or switching tracks."
                     else "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
             } finally {
