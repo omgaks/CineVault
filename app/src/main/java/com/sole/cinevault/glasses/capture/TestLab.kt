@@ -32,6 +32,8 @@ internal fun TestLab() {
     var trialTier by remember { mutableStateOf<com.sole.cinevault.picture.stereo.StereoTier?>(null) }
     var trial by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf(LabPlan.quick) }
+    var runTime by remember { mutableStateOf(0L) }
+    var restoration by remember { mutableStateOf("not requested") }
     var run by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Choose a plan, then start explicitly.") }
     var paused by remember { mutableStateOf(false) }
@@ -93,11 +95,14 @@ internal fun TestLab() {
             val chosen = plan
             val answer = verdict
             val id = run
+            val time = runTime
+            val restored = restoration
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         ZipOutputStream(checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))).use {
-                            it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples)
+                            it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples,
+                                com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored)
                         }
                     }
                     status = "Report saved"
@@ -187,9 +192,11 @@ internal fun TestLab() {
             val visibility = secretVisibilityRevision.get()
             valid = { !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
                 visibility == secretVisibilityRevision.get() }
+            runTime = System.currentTimeMillis()
+            restoration = "not requested"
             run = UUID.randomUUID().toString()
             active = scope.launch(start = CoroutineStart.LAZY) {
-                var restorePosition: (() -> Unit)? = null
+                var restorePosition: (() -> Boolean)? = null
                 var monitor: Job? = null
                 try {
                     val player = checkNotNull(CineVaultPlayerHolder.currentPlayer)
@@ -346,7 +353,11 @@ internal fun TestLab() {
                     status = "Blocked. Check film revision, setup, playback owner and profile."
                 } finally {
                     monitor?.cancel()
-                    restorePosition?.invoke()
+                    restorePosition?.let { restore ->
+                        restoration = try {
+                            if (restore()) "seek requested, not verified" else "skipped, ownership changed or player error"
+                        } catch (_: IllegalStateException) { "player unavailable" }
+                    }
                     for (step in plan.steps.dropLast(1)) if (step !in results)
                         results[step] = if (isActive) "BLOCKED" else "CANCELLED"
                     active = null
@@ -378,7 +389,7 @@ internal fun revisionHint(path: String, revision: String) =
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun playbackCycle(
     player: androidx.media3.exoplayer.ExoPlayer, plan: LabPlan,
-    deferRestore: ((() -> Unit) -> Unit)? = null, current: () -> Boolean,
+    deferRestore: ((() -> Boolean) -> Unit)? = null, current: () -> Boolean,
 ): String {
     val start = player.currentPosition
     val target = plan.positionMs
@@ -404,7 +415,11 @@ internal suspend fun playbackCycle(
             current() && player.isPlaying && player.currentPosition > before
         }
         if (observed == true && deferRestore != null) {
-            deferRestore { if (current() && player.playerError == null) player.seekTo(start) }
+            deferRestore {
+                val allowed = current() && player.playerError == null
+                if (allowed) player.seekTo(start)
+                allowed
+            }
             deferred = true
         }
         return if (observed == true) "PASS · advanced after seek" else "FAIL · seek/resume timeout"

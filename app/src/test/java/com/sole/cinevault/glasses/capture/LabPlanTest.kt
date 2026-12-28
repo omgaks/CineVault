@@ -34,10 +34,14 @@ class LabPlanTest {
                 plan = LabPlan.read(valid.byteInputStream()), trace = List(241) { sample })
         }
         ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
-            for (name in listOf("plan.cvtest", "telemetry.tsv", "steps.tsv", "report.json", "summary.txt")) {
+            for (name in listOf("plan.cvtest", "telemetry.tsv", "steps.tsv", "report.json", "summary.txt", "manifest.json")) {
                 assertEquals(name, zip.nextEntry.name)
                 val body = zip.readBytes().decodeToString()
                 if (name == "report.json" || name == "summary.txt") assertTrue("BLOCKED" in body && "PENDING" in body)
+                if (name == "manifest.json") {
+                    assertTrue(body.contains("BLOCKED") && body.contains("missing"))
+                    assertFalse(body.contains("PASS_LISTED_STEPS"))
+                }
                 if (name == "telemetry.tsv") {
                     assertEquals(241, body.lines().size)
                     assertEquals(LabSample.header, body.lines().first())

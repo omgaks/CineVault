@@ -107,7 +107,27 @@ internal data class LabPlan(val id: String, val steps: List<String>,
 }
 
 internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>, verdict: String, commit: String = "unknown",
-    plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap(), trace: List<LabSample> = emptyList()) {
+    plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap(), trace: List<LabSample> = emptyList(),
+    build: String = "unknown", startedAt: Long = 0, restoration: String = "not observed") {
+    val overall = when {
+        verdict == "FAIL" || results.values.any { it.startsWith("FAIL") } -> "FAIL"
+        results.values.any { it.startsWith("CANCELLED") } -> "CANCELLED"
+        results.values.any { it.startsWith("BLOCKED") } -> "BLOCKED"
+        plan.steps.dropLast(1).any { results[it]?.startsWith("PASS") != true } -> "INCOMPLETE"
+        verdict != "PASS" -> "MANUAL_PENDING"
+        else -> "PASS_LISTED_STEPS"
+    }
+    val manifest = com.google.gson.JsonObject().apply {
+        addProperty("build", build)
+        addProperty("commit", commit)
+        addProperty("run", run)
+        addProperty("startedUtcMs", startedAt)
+        addProperty("planVersion", if (plan.reference == null) 1 else 2)
+        addProperty("result", overall)
+        addProperty("positionRestoration", restoration)
+        addProperty("source", "player observations")
+        addProperty("missing", "immutable frame comparison, packed/eye stills, recording, optical measurements")
+    }
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
     val json = com.google.gson.JsonObject().apply {
         addProperty("schemaVersion", 2)
@@ -117,6 +137,7 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         add("elapsedMs", com.google.gson.JsonObject().apply {
             offsets.forEach { (step, offset) -> addProperty(step, offset) }
         })
+        addProperty("overall", overall)
         addProperty("human", verdict)
         add("machine", com.google.gson.JsonObject().apply {
             results.forEach { (step, result) -> addProperty(step, result) }
@@ -125,7 +146,8 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
     val samples = trace.take(240).joinToString("\n", prefix = LabSample.header + "\n") { it.row() }
     for ((name, body) in listOf("plan.cvtest" to plan.copy(id = "anonymous").json(),
         "telemetry.tsv" to samples, "steps.tsv" to offsets.entries.joinToString("\n") { "${it.value}\t${it.key}" }, "report.json" to json.toString(), "summary.txt" to
-        "CineVault Test Lab · $run\n$rows\nHuman · $verdict\nDecoder output does not prove optical alignment or sync.")) {
+        "CineVault Test Lab · $run · $overall\n$rows\nHuman · $verdict\nDecoder output does not prove optical alignment or sync.",
+        "manifest.json" to manifest.toString())) {
         putNextEntry(ZipEntry(name))
         write(body.toByteArray())
         closeEntry()
