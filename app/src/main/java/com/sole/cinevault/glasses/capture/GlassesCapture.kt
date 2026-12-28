@@ -439,13 +439,17 @@ internal object GlassesCapture {
         val temp = File(dir, "$name.part")
         val videoOnly = File(dir, "$name.video.part")
         val recording = kind == CaptureKind.Clip
+        val tap = if (recording) com.sole.cinevault.glasses.audio.RoutedOutput.captureOutput(target.player) else null
+        val movie = target.player.currentMediaItem
         fun playable(): Boolean {
             val audio = target.player.audioFormat ?: return false
             return target.filmEligible() && target.player.isPlaying && target.player.playbackParameters.speed == 1f &&
-                audio.drmInitData == null && audio.sampleMimeType == "audio/mp4a-latm" && audio.channelCount in 1..2
+                audio.drmInitData == null && target.player.currentMediaItem === movie &&
+                (if (tap != null) com.sole.cinevault.glasses.audio.RoutedOutput.captureOutput(target.player) === tap
+                else audio.sampleMimeType == "audio/mp4a-latm" && audio.channelCount in 1..2)
         }
         if (recording && !playable()) {
-            status = "Video needs playing, unprotected local SDR at 1× with AAC mono or stereo audio."
+            status = "Video needs playing, unprotected local SDR at 1× with decoded PCM16 or a single AAC mono/stereo track."
             return
         }
         active = kind
@@ -456,6 +460,7 @@ internal object GlassesCapture {
         status = "Preparing"
         scope.launch {
             var sound: MovieSound? = null
+            var processed: ProcessedSound? = null
             var started = false
             var saved = false
             var journalOk = true
@@ -503,12 +508,27 @@ internal object GlassesCapture {
                         try {
                             if (kind == CaptureKind.Clip) withContext(worker) {
                                 check(Build.VERSION.SDK_INT >= 29 && size in supportedSizes(checkNotNull(original)))
-                                val selected = MovieSound(target.path)
-                                sound = selected
-                                selected.prepare()
+                                if (tap == null) {
+                                    val selected = MovieSound(target.path)
+                                    sound = selected
+                                    selected.prepare()
+                                } else {
+                                    val selected = ProcessedSound(tap, File(dir, "$name.audio.part"))
+                                    processed = selected
+                                    selected.start()
+                                }
                                 val encoder = Clip()
                                 clip = encoder
                                 encoder.begin(videoOnly, checkNotNull(size))
+                            }
+                            if (processed != null) {
+                                kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                                    while (!checkNotNull(processed).ready()) {
+                                        check(current() && playable())
+                                        delay(10)
+                                    }
+                                    true
+                                } ?: error("Audio clock unavailable")
                             }
                             started = true
                             if (kind != CaptureKind.Frame) log(kind, CaptureResult.STARTED)
@@ -524,6 +544,10 @@ internal object GlassesCapture {
                                 if (paused != held) {
                                     newSpan = true
                                     held = paused
+                                    if (held && count > 0) {
+                                        val position = target.player.currentPosition
+                                        processed?.let { withContext(worker) { it.frame(clock.elapsed, position, false) } }
+                                    }
                                     withContext(worker) { clip?.pause(held) }
                                     if (trace) GlassesTrace.pauseRecording(held)
                                 }
@@ -534,7 +558,9 @@ internal object GlassesCapture {
                                 if (!current()) break
                                 if (recording) {
                                     check(playable())
-                                    checkNotNull(sound).frame(clock.elapsed, target.player.currentPosition, newSpan)
+                                    val position = target.player.currentPosition
+                                    sound?.frame(clock.elapsed, position, newSpan)
+                                    processed?.let { withContext(worker) { it.frame(clock.elapsed, position, newSpan) } }
                                     newSpan = false
                                 }
                                 val result = if (compositor != null && Build.VERSION.SDK_INT >= 26) {
@@ -594,8 +620,10 @@ internal object GlassesCapture {
                 if (recording) {
                     check(!interrupted && target === source && target.filmEligible() && target.allowed(app) &&
                         profile == ProfileStore.activeProfileId() && privacyRevision == secretVisibilityRevision.get())
-                    status = "Saving video with original audio…"
-                    withContext(Dispatchers.IO) { checkNotNull(sound).finish(videoOnly, temp) }
+                    status = if (processed != null) "Saving video with decoded sound…" else "Saving video with original AAC…"
+                    withContext(Dispatchers.IO) {
+                        processed?.finish(videoOnly, temp) ?: checkNotNull(sound).finish(videoOnly, temp)
+                    }
                 }
                 run {
                     check(count > 0 && target.allowed(app) && !ParentalPolicy.isKids &&
@@ -640,13 +668,14 @@ internal object GlassesCapture {
             } catch (failure: Exception) {
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
                 GlassesTrace.event("capture failed ${failure.javaClass.simpleName}")
-                status = if (recording) "Video not saved. Use one AAC mono/stereo track at 1× without seeking. Check storage."
+                status = if (recording) "Video not saved. Check storage and audio output. Use 1× without seeking or switching tracks."
                     else "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) {
                     temp.delete()
                     videoOnly.delete()
                     sound?.close()
+                    processed?.close()
                 }
                 if (!saved) log(kind, CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"

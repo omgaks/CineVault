@@ -10,6 +10,51 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class MovieSoundDeviceTest {
+    @Test fun encodeDecodedSurroundAndMuxWithRealFrames() = runBlocking {
+        val test = InstrumentationRegistry.getInstrumentation()
+        val dir = test.targetContext.cacheDir
+        val src = File(dir, "source-clock.mp4")
+        val dst = File(dir, "pcm-clock.mp4")
+        val audio = File(dir, "sample.audio.part")
+        try {
+            test.context.assets.open("av-clock.mp4").use { input -> src.outputStream().use { input.copyTo(it) } }
+            val ring = com.sole.cinevault.glasses.capture.RecordingPcm(48000, 6)
+            com.sole.cinevault.glasses.capture.CaptureAac(audio, 48000).use { encoder ->
+                encoder.start()
+                repeat(200) { block ->
+                    val bytes = ByteBuffer.allocate(960 * 12).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    repeat(960) { i -> bytes.putShort(i * 12 + 4, (if (i % 48 < 24) 8000 else -8000).toShort()) }
+                    ring.accept(bytes, block * 960L)
+                    encoder.feed(ring.stereo(block * 960L, 960))
+                }
+                encoder.feed(null)
+            }
+            MovieSound(audio.path).use {
+                it.prepare()
+                it.frame(0, 0, true)
+                it.frame(3967, 3967, false)
+                it.finish(src, dst)
+            }
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(dst.path)
+                check(extractor.trackCount == 2)
+                val format = extractor.getTrackFormat(1)
+                check(format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 2)
+                check(format.getInteger(MediaFormat.KEY_SAMPLE_RATE) == 48000)
+                extractor.selectTrack(1)
+                var last = -1L
+                while (extractor.sampleTime >= 0) {
+                    check(extractor.sampleTime - last in 1..50000L)
+                    last = extractor.sampleTime
+                    extractor.advance()
+                }
+                check(last in 3900000L..4000000L)
+            } finally { extractor.release() }
+        } finally { src.delete(); dst.delete(); audio.delete() }
+        Unit
+    }
+
     @Test fun pausedClockCopiesRealAacWithContinuousVideo() = runBlocking {
         val test = InstrumentationRegistry.getInstrumentation()
         val src = File(test.targetContext.cacheDir, "av-clock.mp4")

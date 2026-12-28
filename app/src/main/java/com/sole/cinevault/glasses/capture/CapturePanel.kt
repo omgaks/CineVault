@@ -262,7 +262,7 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
 /** B12-15 copy audit: matches the source (both kinds use the Full Experience compositor). */
 internal const val CAPTURE_HELP = "Full Experience screenshots and video include controls, Studios, Halo, subtitles and notices " +
     "exactly as CineVault sends them to the glasses (the digital frame, not what the optics show). Clean Movie keeps the " +
-    "film surface only. Video requires unprotected SDR, 1× and one mono or stereo AAC track. Uses original audio before Studio effects, up to 90 seconds at up to 30 fps, and stops on " +
+    "film surface only. Video requires unprotected SDR, 1× and decoded PCM16 including software effects, or one original mono or stereo AAC track. Hardware effects are excluded. Records up to 90 seconds at up to 30 fps, and stops on " +
     "display loss or backgrounding. A trace can start before playback, includes the events just before Start, keeps running " +
     "through minimize and reconnect until Stop (up to 20 minutes) and runs alongside screenshots and video; each capture is " +
     "noted in it by file name. A screenshot cannot be taken while video records. Closing Capture Studio stops nothing."
