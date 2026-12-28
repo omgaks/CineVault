@@ -1,6 +1,7 @@
 package com.sole.cinevault.glasses.capture
 
 import android.media.*
+import com.sole.cinevault.glasses.GlassesTrace
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -76,6 +77,7 @@ internal class MovieSound(private val path: String) : AutoCloseable {
                     copy(frames, v, pts)
                     videoEnd = pts
                 }
+                GlassesTrace.event("mux videoUs=$videoEnd clockUs=$last spans=${spans.size}")
                 check(kotlin.math.abs(videoEnd - last) <= 120_000)
                 var previous = -1L
                 for ((i, span) in spans.withIndex()) {
@@ -95,11 +97,28 @@ internal class MovieSound(private val path: String) : AutoCloseable {
                         previous = pts
                     }
                 }
+                GlassesTrace.event("mux audioUs=$previous videoUs=$videoEnd")
                 check(previous > 0 && videoEnd - previous <= 60_000)
                 check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
                 mux.stop()
             } finally { mux.release() }
         } finally { frames.release() }
+        // Reopen after finalization, before History or MediaStore can see this file.
+        val result = MediaExtractor()
+        try {
+            result.setDataSource(output.path)
+            check(result.trackCount == 2)
+            val types = (0..1).map { idx ->
+                val format = result.getTrackFormat(idx)
+                result.selectTrack(idx)
+                result.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                check(result.sampleTime >= 0 && result.sampleTrackIndex == idx)
+                result.unselectTrack(idx)
+                format.getString(MediaFormat.KEY_MIME)
+            }
+            check(MediaFormat.MIMETYPE_VIDEO_AVC in types && MediaFormat.MIMETYPE_AUDIO_AAC in types)
+            GlassesTrace.event("mux verified AVC + AAC")
+        } finally { result.release() }
     }
 
     override fun close() = input.release()

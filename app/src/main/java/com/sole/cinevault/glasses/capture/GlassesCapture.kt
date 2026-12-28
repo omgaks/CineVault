@@ -465,6 +465,7 @@ internal object GlassesCapture {
         scope.launch {
             var sound: MovieSound? = null
             var processed: ProcessedSound? = null
+            var stage = "prepare"
             var started = false
             var saved = false
             var journalOk = true
@@ -560,6 +561,8 @@ internal object GlassesCapture {
                                     continue
                                 }
                                 if (!current()) break
+                                val captureNs = System.nanoTime()
+                                stage = "audio-clock"
                                 if (recording) {
                                     check(playable())
                                     val position = target.player.currentPosition
@@ -567,6 +570,7 @@ internal object GlassesCapture {
                                     processed?.let { withContext(worker) { it.frame(clock.elapsed, position, newSpan) } }
                                     newSpan = false
                                 }
+                                stage = "pixel-copy"
                                 val result = if (compositor != null && Build.VERSION.SDK_INT >= 26) {
                                     val glassesWindow = window ?: break
                                     val layout = compositor.layout(glassesWindow, target.view)
@@ -580,6 +584,7 @@ internal object GlassesCapture {
                                     if (count > 0) break
                                     error("No external frame available")
                                 }
+                                stage = "encode"
                                 val written = withContext(worker) {
                                     if (count % 30 == 0) {
                                         if (dir.usableSpace < 16_000_000) return@withContext false
@@ -589,7 +594,7 @@ internal object GlassesCapture {
                                     }
                                     if (kind == CaptureKind.Frame) {
                                         temp.outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                                    } else checkNotNull(clip).draw(frame)
+                                    } else checkNotNull(clip).draw(frame, captureNs)
                                     true
                                 }
                                 if (!written) {
@@ -624,6 +629,7 @@ internal object GlassesCapture {
                 if (recording) {
                     check(!interrupted && target === source && target.filmEligible() && target.allowed(app) &&
                         profile == ProfileStore.activeProfileId() && privacyRevision == secretVisibilityRevision.get())
+                    stage = "sound-finalize"
                     status = if (processed != null) "Saving video with decoded sound…" else "Saving video with original AAC…"
                     withContext(Dispatchers.IO) {
                         processed?.finish(videoOnly, temp) ?: checkNotNull(sound).finish(videoOnly, temp)
@@ -672,7 +678,7 @@ internal object GlassesCapture {
             } catch (failure: Exception) {
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
                 val origin = failure.stackTrace.firstOrNull { it.className.contains(".glasses.capture.") }
-                GlassesTrace.event("capture failed ${failure.javaClass.simpleName} stage=${origin?.fileName}:${origin?.lineNumber} decoded=${processed != null} seconds=$seconds")
+                GlassesTrace.event("capture failed ${failure.javaClass.simpleName} stage=$stage site=${origin?.fileName}:${origin?.lineNumber} decoded=${processed != null} seconds=$seconds")
                 status = if (recording) "Video not saved. Check storage and audio output. Use 1× without seeking or switching tracks."
                     else "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
             } finally {

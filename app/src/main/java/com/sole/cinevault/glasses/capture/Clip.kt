@@ -96,12 +96,15 @@ internal class Clip : AutoCloseable {
         started = true
     }
 
-    fun draw(bitmap: Bitmap) {
+    fun draw(bitmap: Bitmap, captureNs: Long = System.nanoTime()) {
         check(!failed)
         if (first) GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0)
         else GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, bitmap)
         first = false
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+        // Timestamp the acquisition, not the end of a variable-duration composite.
+        // MediaRecorder owns pause removal. Unsupported EGL drivers keep automatic timestamps.
+        android.opengl.EGLExt.eglPresentationTimeANDROID(display, window, captureNs)
         check(glGetError() == GL_NO_ERROR && eglSwapBuffers(display, window))
     }
 
