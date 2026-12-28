@@ -1,5 +1,6 @@
 package com.sole.cinevault.picture.stereo
 
+import com.sole.cinevault.glasses.stereo.PackingChoice
 import com.sole.cinevault.picture.PictureAdaptivePerformancePolicy.Load
 import com.sole.cinevault.picture.PictureContent
 import com.sole.cinevault.picture.PictureEyeRequest
@@ -12,10 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StereoRebuildTest {
-    private val film = StereoRebuildSource(1920, 1080, frameRate = 24f, verifiedSdr = true, eyeAspect = 16f / 9f)
+    private val film = StereoRebuildSource(1920, 1080, frameRate = 24f, verifiedSdr = true, confirmed = PackingChoice.HALF_SBS)
     private val fast = StereoGpu(true, 4f, null)
     private fun plan(source: StereoRebuildSource? = film, requested: Boolean = true, sbs: Boolean = true, gpu: StereoGpu? = fast,
-                     pressure: Boolean = false, stopped: String? = null) = StereoRebuildPolicy.plan(requested, sbs, source, gpu, pressure, stopped)
+                     pressure: Boolean = false, stopped: String? = null, hot: Boolean = false) =
+        StereoRebuildPolicy.plan(requested, sbs, source, gpu, pressure, stopped, hot)
     private val hd = PictureFusionPlanner.Source(1920, 1080, verifiedSdr = true, eyeSafe = true)
     private fun chain(rebuild: StereoRebuildPlan?, eye: PictureEyeRequest = PictureEyeRequest.SIDE_BY_SIDE, source: PictureFusionPlanner.Source = hd) =
         PictureFusionPlanner.plan(PictureFusionPlanner.Input(false, PictureContent.FILM, false, source, 3840, 1080, eye, Load.NORMAL, false, rebuild = rebuild))
@@ -28,29 +30,31 @@ class StereoRebuildTest {
     @Test fun halfFilmsRunAndNothingElseDoes() {
         assertTrue(plan().runs)
         assertTrue("Avatar", plan(film.copy(width = 1916, height = 1078)).runs)
-        assertTrue("2.40 film", plan(film.copy(height = 800, eyeAspect = 2.4f)).runs)
-        assertTrue("2.40 film, eye shape not known", plan(film.copy(height = 800, eyeAspect = 0f)).runs)
+        assertTrue("2.40 film", plan(film.copy(height = 800)).runs)
         refused(plan(requested = false), plan(sbs = false), plan(null), plan(film.copy(verifiedSdr = false)), plan(film.copy(protectedFilm = true)),
-            plan(film.copy(rotation = 90)), plan(film.copy(width = 3840)), plan(film.copy(width = 1921)), plan(film.copy(width = 1000, height = 1080)),
-            plan(pressure = true), plan(stopped = "the device is hot"))
+            plan(film.copy(rotation = 90)), plan(film.copy(confirmed = PackingChoice.FULL_SBS)), plan(film.copy(width = 1921)),
+            plan(film.copy(confirmed = null)), plan(film.copy(confirmed = PackingChoice.MONO)), plan(film.copy(width = 3840)),
+            plan(pressure = true), plan(hot = true), plan(stopped = "too many dropped frames"))
         assertFalse("too wide", plan(film.copy(width = 3840, height = 2160)).runs)
     }
 
-    @Test fun halfAndFullAreToldApart() {
-        fun packing(w: Int, h: Int, par: Float = 1f, eye: Float = 0f) = StereoRebuildPolicy.packing(StereoRebuildSource(w, h, par, eyeAspect = eye))
-        assertEquals(StereoPacking.HALF, packing(1920, 1080))
-        assertEquals(StereoPacking.FULL, packing(3840, 1080))
-        assertEquals("2.40 film in Full", StereoPacking.FULL, packing(1920, 400))
-        assertEquals("small Full film", StereoPacking.FULL, packing(1920, 540))
-        assertEquals("square pixels not assumed", StereoPacking.HALF, packing(1440, 1080, 4f / 3f))
-        // 2.70 packed: a very wide film in Half or an old narrow one in Full. Only a clear eye shape decides.
-        assertEquals(StereoPacking.HALF, packing(1836, 680, eye = 2.7f))
-        assertEquals(StereoPacking.FULL, packing(1836, 680, eye = 1.35f))
-        assertEquals(StereoPacking.UNSURE, packing(1836, 680))
-        assertEquals("halfway", StereoPacking.UNSURE, packing(1836, 680, eye = 1.9f))
-        assertEquals("top and bottom, mislabelled", StereoPacking.UNSURE, packing(1080, 1080))
-        for ((w, h, par) in listOf(Triple(0, 0, 1f), Triple(1920, 0, 1f))) assertEquals(StereoPacking.UNSURE, packing(w, h, par))
-        assertEquals("broken pixel shape is ignored", StereoPacking.HALF, packing(1920, 1080, Float.NaN))
+    @Test fun onlyYourHalfChoiceForThisFileCounts() {
+        fun layout(confirmed: PackingChoice?, w: Int = 1920, h: Int = 1080, par: Float = 1f, local: Boolean = true) =
+            StereoRebuildPolicy.layout(StereoRebuildSource(w, h, par, confirmed = confirmed, local = local))
+        // A shape that can only be Half is still a guess without your word.
+        for (none in listOf(null, PackingChoice.AUTO)) assertEquals(StereoLayoutProof.PENDING, layout(none))
+        assertEquals(StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS))
+        assertEquals("your word settles 2.70, which could be either", StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS, 1836, 680))
+        assertEquals("square pixels not assumed", StereoLayoutProof.CONFIRMED_HALF, layout(PackingChoice.HALF_SBS, 1440, 1080, 4f / 3f))
+        assertEquals("but not against the shape", StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, 1920, 540))
+        assertEquals(StereoLayoutProof.MISMATCH, layout(PackingChoice.HALF_SBS, 1000, 1080))
+        assertEquals(StereoLayoutProof.FULL, layout(PackingChoice.FULL_SBS))
+        for (c in listOf(PackingChoice.MONO, PackingChoice.HALF_TB, PackingChoice.FULL_TB)) assertEquals(StereoLayoutProof.OTHER, layout(c))
+        assertEquals("no format yet", StereoLayoutProof.WAITING, layout(PackingChoice.HALF_SBS, 0, 0))
+        assertEquals("another file's choice", StereoLayoutProof.NOT_LOCAL, layout(PackingChoice.HALF_SBS, local = false))
+        assertEquals(StereoRebuildPolicy.CONFIRM, plan(film.copy(confirmed = null)).reason)
+        assertTrue("the reason says what to do", "3D Cinema" in StereoRebuildPolicy.CONFIRM)
+        refused(plan(film.copy(confirmed = null)), plan(film.copy(local = false)), plan(film.copy(height = 540)), plan(film.copy(confirmed = PackingChoice.FULL_SBS)))
     }
 
     @Test fun theGpuMustProveItselfAndBeFastEnough() {
@@ -113,13 +117,35 @@ class StereoRebuildTest {
         assertTrue("the test picture exercises the filters", a.toSet().size > 200)
     }
 
+    private val running = StereoRebuildState(true, true, "running", null, StereoLayoutProof.CONFIRMED_HALF, StereoDeviceCheck.PASSED, "LIGHT",
+        3, StereoBenchmark(5f, 4.5f, 12.5f), StereoPlayback(100, 4_000_000, 7), emptyList(), 3840, 1080)
+
     @Test fun theTestLabPassesOnlyWhenFramesWereReallyDrawn() {
-        val s = StereoRebuildState(true, true, "running", null, 3, 100, 4_000_000, 5f, emptyList(), 3840, 1080)
-        assertEquals("PASS · +24 frames rebuilt", s.copy(frames = 124).labResult(s))
+        val s = running
+        val later = s.copy(playback = s.playback.copy(framesRebuilt = 124))
+        assertEquals("PASS · +24 frames rebuilt", later.labResult(s))
         assertEquals("FAIL · no new frames", s.labResult(s))
+        assertEquals("a dropped frame is no rebuilt frame", "FAIL · no new frames", s.copy(playback = s.playback.copy(droppedFrames = 99)).labResult(s))
         assertEquals("BLOCKED · the film isn't proven SDR", s.copy(effective = false, reason = "the film isn't proven SDR").labResult(s))
-        assertEquals("SKIP · interrupted", s.copy(generation = 4, frames = 500).labResult(s))
-        assertEquals("SKIP · off", s.copy(requested = false, frames = 124).labResult(s))
+        assertEquals("SKIP · interrupted", later.copy(generation = 4).labResult(s))
+        assertEquals("SKIP · off", later.copy(requested = false).labResult(s))
+    }
+
+    @Test fun theReportKeepsTheIsolatedTestApartFromPlayback() {
+        val r = running.report()
+        assertEquals("5.0", r["isolatedBenchmark.gpuMs"])
+        assertEquals("12.5", r["isolatedBenchmark.filmLimitMs"])
+        assertEquals("100", r["playback.framesRebuilt"])
+        assertEquals("7", r["playback.droppedFramesAnyCause"])
+        assertEquals("the isolated time never stands in for playback", "not measured", r["playback.gpuMs"])
+        assertEquals("LIGHT", r["thermal"]); assertEquals("CONFIRMED_HALF", r["layout"]); assertEquals("PASSED", r["deviceCheck"]); assertEquals("no", r["stopped"])
+        val bare = running.copy(requested = true, effective = false, reason = StereoRebuildPolicy.CONFIRM, stopped = "the device is hot",
+            deviceCheck = StereoDeviceCheck.NOT_CHECKED, thermal = null, benchmark = null).report()
+        assertEquals("missing values keep their key", r.keys, bare.keys)
+        assertEquals("true", bare["requested"]); assertEquals("false", bare["effective"]); assertEquals("the device is hot", bare["stopped"])
+        for (k in listOf("thermal", "isolatedBenchmark.gpuMs", "isolatedBenchmark.scaledToFilmMs")) assertEquals("not measured", bare[k])
+        assertEquals("every device fault has a word", StereoGpu.Fault.entries.map { it.name }, StereoDeviceCheck.entries.map { it.name }.drop(3))
+        assertEquals(listOf("NONE", "SEVERE", "SHUTDOWN", "UNKNOWN"), listOf(0, 3, 6, 99).map { StereoRebuildState.thermalName(it) })
     }
 
     @Test fun theTableIsWholeAndSmall() {

@@ -222,7 +222,7 @@ internal fun TestLab() {
                                 player.currentPosition, player.playbackState, player.isPlaying, epoch,
                                 counters?.renderedOutputBufferCount, counters?.droppedBufferCount, thermal,
                                 size.width, size.height, ctl?.isActive, rebuild?.requested, rebuild?.effective,
-                                rebuild?.generation, rebuild?.frames, rebuild?.lastFrameTimeUs, rebuild?.gpuFrameMs))
+                                rebuild?.generation, rebuild?.frames, rebuild?.playback?.lastFrameTimeUs, rebuild?.gpuFrameMs))
                             delay(500)
                         }
                     }
@@ -302,7 +302,7 @@ internal fun TestLab() {
                                             after.effective && (paused || !player.isPlaying) -> "SKIP · playback interrupted"
                                             else -> after.labResult(before)
                                         }
-                                        "$result · GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"} · ${controller.rebuildMetrics()}"
+                                        "$result · Isolated synthetic GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"} · ${controller.rebuildMetrics()}"
                                     } finally {
                                         controller.endRebuildTrial(token)
                                     }

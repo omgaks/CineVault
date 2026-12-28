@@ -213,7 +213,7 @@ class PictureEnhanceController(
     /** StereoVision Advanced, experimental and off by default. */
     private val rebuild: com.sole.cinevault.picture.stereo.StereoRebuildSession =
         com.sole.cinevault.picture.stereo.StereoRebuildSession(context, player,
-        chainLive = { pipelineInstalled && nativeSbsInstalled }) {
+        saved = { savedLayout() }, chainLive = { pipelineInstalled && nativeSbsInstalled }, next = { fusionInput().rebuild }) {
         if (!released && pipelineInstalled && nativeSbsInstalled) installPipeline(restart = true)
     }
     private var pipelineInstalled = false
@@ -1043,18 +1043,24 @@ class PictureEnhanceController(
     /** For the Test Lab: what was asked for, what really runs, and why. */
     internal fun startRebuildTrial(token: Any) {
         if (!released && confirmedLocalHalf() && pipelineInstalled && nativeSbsInstalled)
-            rebuild.startTrial(token) { fusionInput().rebuild }
+            rebuild.startTrial(token)
     }
     internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
     internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
-    internal fun setRebuild(on: Boolean) = rebuild.set(on) { fusionInput().rebuild }
+    internal fun setRebuild(on: Boolean) = rebuild.set(on)
 
-    private fun confirmedLocalHalf(): Boolean {
-        val item = player.currentMediaItem?.localConfiguration ?: return false
-        return com.sole.cinevault.picture.stereo.confirmedRebuildSource(
-            currentPath, item.uri.scheme, item.uri.path, item.drmConfiguration != null,
-            com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmsHalfSbs(currentPath))
+    private fun confirmedLocalHalf(): Boolean =
+        savedLayout() == true to com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
+
+    /** Whether the playing film is the bound local file, and the layout you saved for it. Half counts only when bound to it. */
+    private fun savedLayout(): Pair<Boolean, com.sole.cinevault.glasses.stereo.PackingChoice?> {
+        val half = com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
+        val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
+        val item = player.currentMediaItem?.localConfiguration ?: return false to null
+        val local = com.sole.cinevault.picture.stereo.confirmedRebuildSource(
+            currentPath, item.uri.scheme, item.uri.path, item.drmConfiguration != null, confirmedHalf = true)
+        return local to if (prefs.confirmsHalfSbs(currentPath)) half else prefs.packing.takeIf { it != half }
     }
 
     private fun fusionInput() = PictureFusionPlanner.Input(
@@ -1068,8 +1074,7 @@ class PictureEnhanceController(
             else -> PictureEyeRequest.COPY
         },
         load = performancePlan.load, droppingFrames = badDropWindows > 0, params = live.current,
-        rebuild = rebuild.plan(monoEyeRequested && nativeSbsRequested && confirmedLocalHalf(), fusionSource()?.verifiedSdr == true,
-            com.sole.cinevault.glasses.display.ExternalViewportSessionState.eyeAspect,
+        rebuild = rebuild.plan(monoEyeRequested && nativeSbsRequested, fusionSource()?.verifiedSdr == true,
             performancePlan.load == PictureAdaptivePerformancePolicy.Load.CRITICAL),
     )
 

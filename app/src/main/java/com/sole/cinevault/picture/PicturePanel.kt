@@ -411,7 +411,7 @@ private fun PictureLabSection(controller: PictureEnhanceController) {
         androidx.compose.runtime.LaunchedEffect(lab) { com.sole.cinevault.picture.stereo.StereoRebuildFlag.load(lab) }
         val rebuild = com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested
         Chip("Test: rebuild 3D detail" + if (rebuild) " · On" else " · Off", rebuild, true, Modifier.fillMaxWidth()) { controller.setRebuild(!rebuild) }
-        Text("For Half side-by-side 3D films. It doesn't change depth. The film pauses for a moment when you switch.",
+        Text("For films you confirmed as Half SBS in Cinema Void › 3D Cinema. It doesn't change depth. Pause the film before the first switch-on, so its speed test is fair.",
             color = TextMuted, fontSize = 11.sp)
         report.facts.forEach { (label, value) ->
             Row(Modifier.fillMaxWidth()) {
