@@ -257,6 +257,13 @@ fun PlaybackInfoPanel(
         )
         }
 
+        val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+        if (capture.source?.localScreen == true && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            androidx.compose.material3.TextButton(onClick = {
+                onDismiss()
+                capture.open = true
+            }) { Text("Capture Studio · Test Lab", color = DiagnosticsAmber) }
+        }
         Text(
             text = "COMPATIBILITY REPORT  ›",
             modifier = Modifier

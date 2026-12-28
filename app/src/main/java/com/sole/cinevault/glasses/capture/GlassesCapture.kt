@@ -30,7 +30,8 @@ internal data class CaptureAccess(
     val sdr: Boolean,
     val kids: Boolean,
 ) {
-    val eligible get() = external && !secure && !drm && local && sdr && !kids
+    fun allowedFor(verifiedHostSurface: Boolean) = (external || verifiedHostSurface) && !secure && !drm && local && sdr && !kids
+    val eligible get() = allowedFor(false)
 }
 
 /** Photo and video stop at 90 s; a manual trace runs until Stop, bounded at 20 minutes. */
@@ -52,11 +53,11 @@ internal class CaptureClock(private val limitMs: Long = 90_000, private val wall
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: String, val host: Window) {
+internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: String, val host: Window, val localScreen: Boolean = false) {
     val size get() = FrameSize(view.width, view.height)
     /** Clean Movie: the film alone, and only in a layout where it owns the whole frame. */
     fun valid(): Boolean {
-        if (GlassesDisplay3d.active && !ExternalPlayerHudState.fullFrame3d) return false
+        if (!localScreen && GlassesDisplay3d.active && !ExternalPlayerHudState.fullFrame3d) return false
         return filmEligible()
     }
 
@@ -65,6 +66,7 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
      * broken ones being diagnosed. Secure windows and Kids profiles are never captured.
      */
     fun fullValid(): Boolean {
+        if (localScreen) return false
         val window = GlassesCapture.window ?: return false
         val display = window.decorView.display ?: return false
         val secure = WindowManager.LayoutParams.FLAG_SECURE
@@ -73,15 +75,16 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
             window.decorView.isShown
     }
 
-    /** The film's own pixels may be copied: external, not secure, not DRM, local, SDR, not Kids. */
+    /** The film's own pixels may be copied: owned movie surface, not secure, not DRM, local, SDR, not Kids. */
     fun filmEligible(): Boolean {
-        val window = GlassesCapture.window ?: return false
+        val window = if (localScreen) host else GlassesCapture.window ?: return false
         val display = view.display ?: return false
         val secure = WindowManager.LayoutParams.FLAG_SECURE
         if (!view.isShown || view.rootView !== window.decorView || !view.holder.surface.isValid ||
             !display.isValid || view.width < 16 || view.height < 16) return false
         val item = player.currentMediaItem?.localConfiguration ?: return false
         val format = player.videoFormat ?: return false
+        if (localScreen != (display.displayId == Display.DEFAULT_DISPLAY)) return false
         return CaptureAccess(
             external = display.displayId != Display.DEFAULT_DISPLAY,
             secure = (host.attributes.flags or window.attributes.flags) and secure != 0,
@@ -91,7 +94,7 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
             // Same rule as the glasses copy: only a real HDR signal excludes a film, not a missing label.
             sdr = PictureHdrRouting.eyeCopySafe(format),
             kids = ParentalPolicy.isKids,
-        ).eligible
+        ).allowedFor(localScreen && GlassesCapture.window == null && GlassesCapture.source === this)
     }
 
     suspend fun allowed(context: Context): Boolean = access(context) == FilmAccess.ALLOWED
@@ -138,11 +141,11 @@ internal class Source(val view: SurfaceView, val player: ExoPlayer, val path: St
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host: Window?) {
+internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host: Window?, localScreen: Boolean = false) {
     val view = pv?.videoSurfaceView as? SurfaceView ?: return
     if (host == null) return
-    DisposableEffect(view, player, path, host) {
-        val source = Source(view, player, path, host)
+    DisposableEffect(view, player, path, host, localScreen) {
+        val source = Source(view, player, path, host, localScreen)
         GlassesCapture.source = source
         onDispose {
             if (GlassesCapture.source === source) {
@@ -165,7 +168,7 @@ internal object GlassesCapture {
             if (value) opening++
             // B12-15: each new opening starts in Full Experience when idle; an active recording
             // keeps the mode it started with.
-            if (value && !showing && active == null && Build.VERSION.SDK_INT >= 26) view = CaptureView.FULL
+            if (value && !showing && active == null && Build.VERSION.SDK_INT >= 26) view = if (source?.localScreen == true) CaptureView.CLEAN else CaptureView.FULL
             showing = value
         }
     var active by mutableStateOf<CaptureKind?>(null)
@@ -406,8 +409,8 @@ internal object GlassesCapture {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
         if (kind == CaptureKind.Trace) return startTrace(context)
-        if (active != null || window == null || ParentalPolicy.isKids) return
-        val full = view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+        if (active != null || (window == null && source?.localScreen != true) || ParentalPolicy.isKids) return
+        val full = source?.localScreen != true && view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
         val chosenEye = eye
         val target = source?.takeIf { if (full) it.fullValid() else it.valid() } ?: return
         val compositor = if (full && Build.VERSION.SDK_INT >= 26) FullFrameCompositor() else null
@@ -485,7 +488,7 @@ internal object GlassesCapture {
                 fun current() = !stopping && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
                     ((full && window != null && target === source &&
                         secretVisibilityRevision.get() == privacyRevision && target.fullValid()) ||
-                    (!full && window != null && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
+                    (!full && target === source && secretVisibilityRevision.get() == privacyRevision && target.valid() &&
                     target.size == original && mode == GlassesDisplay3d.active && sourceMode == ExternalPlayerHudState.sourceMode &&
                     swapRevision == StereoModePrefs.swapRevision && swap == swapping()))
                 if (!current()) {

@@ -1376,10 +1376,20 @@ fun VideoPlayerScreen(
             },
         )
 
+        com.sole.cinevault.glasses.capture.BindCapture(localPlayerView, exoPlayer, currentVideo.path,
+            activity?.window, localScreen = !glasses.isActive)
+        if (!glasses.isActive) {
+            val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+            if (!capture.open && (capture.active != null || capture.tracing)) {
+                androidx.compose.material3.TextButton(onClick = { capture.open = true }) {
+                    androidx.compose.material3.Text(capture.indicator, color = Color.Red)
+                }
+            }
+        }
         if (glasses.isActive) {
             // Nested menu BackHandlers registered later get first refusal.
             BackHandler { latestOnBack() }
-            com.sole.cinevault.glasses.capture.BindCapture(localPlayerView, exoPlayer, currentVideo.path, activity?.window)
+
             com.sole.cinevault.glasses.BindFilmPad(audioManager, chromeUi.showControls) {
                 chromeUi.isDraggingSeekbar = false
                 gestureUi.showSeekPreview = false

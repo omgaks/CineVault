@@ -8,6 +8,10 @@ class CapturePolicyTest {
         val allowed = CaptureAccess(true, false, false, true, true, false)
         assertTrue(allowed.eligible)
         assertFalse(allowed.copy(external = false).eligible)
+        val host = allowed.copy(external = false)
+        assertTrue(host.allowedFor(verifiedHostSurface = true))
+        for (blocked in listOf(host.copy(secure = true), host.copy(drm = true), host.copy(local = false),
+            host.copy(sdr = false), host.copy(kids = true))) assertFalse(blocked.allowedFor(true))
         assertFalse(allowed.copy(secure = true).eligible)
         assertFalse(allowed.copy(drm = true).eligible)
         assertFalse(allowed.copy(local = false).eligible)

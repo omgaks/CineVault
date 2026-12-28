@@ -195,7 +195,7 @@ internal fun TestLab() {
                     fun current() = valid() && player === CineVaultPlayerHolder.currentPlayer &&
                         player.currentMediaItem === item && CineVaultPlayerHolder.transport?.remote != true
                     check(current())
-                    val external = GlassesCapture.source?.takeIf { it.player === player && it.path == path }
+                    val external = GlassesCapture.source?.takeIf { !it.localScreen && it.player === player && it.path == path }
                     if (plan.reference != null) {
                         val dual = com.sole.cinevault.glasses.display.GlassesDisplay3d.active
                         check(if (plan.setup == "local") external == null else

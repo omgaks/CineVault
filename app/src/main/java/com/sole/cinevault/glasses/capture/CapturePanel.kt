@@ -44,6 +44,7 @@ internal fun CapturePanel(connected: Boolean) {
     if (!state.open || ParentalPolicy.isKids) return
     val context = LocalContext.current
     val source = state.source
+    val local = !connected && source?.localScreen == true
     var logs by remember { mutableStateOf(false) }
     var sizes by remember(source) { mutableStateOf(emptyList<FrameSize>()) }
     var selected by remember(source) { mutableStateOf<FrameSize?>(null) }
@@ -52,13 +53,13 @@ internal fun CapturePanel(connected: Boolean) {
     var limit by remember(source) { mutableStateOf(PictureLimit.NONE) }
     LaunchedEffect(source, connected, state.active, state.view, state.eye) {
         ready = false
-        if (state.active != null || !connected || source == null) return@LaunchedEffect
+        if (state.active != null || (!connected && !local) || source == null) return@LaunchedEffect
         try {
             access = source.access(context.applicationContext)
             if (access != FilmAccess.ALLOWED) return@LaunchedEffect
             var last: FrameSize? = null
             while (isActive) {
-                val full = state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+                val full = !local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
                 limit = source.pictureLimit()
                 ready = source === state.source && (if (full) source.fullValid() else source.valid())
                 val window = state.window
@@ -96,7 +97,7 @@ internal fun CapturePanel(connected: Boolean) {
                     TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp)) {
                         Text(if (section == "Capture Studio") "Close" else "Back", color = Color.White)
                     }
-                    Text(if (!connected) "Disconnected" else if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+                    Text(if (local) "On device · movie surface" else if (!connected) "Disconnected" else if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
                         "Glasses · 3D" else "Glasses · 2D")
                     if (state.active != null || state.tracing) Text(state.indicator, color = Color(0xFFFF8080))
                 }
@@ -113,7 +114,7 @@ internal fun CapturePanel(connected: Boolean) {
                             "History" -> History(directory)
                             "Settings" -> CaptureSettings(state, directory, connected, ready, sizes, selected, { selected = it }, logs, { logs = it })
                             else -> {
-                                Text(captureModeLine(state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26, state.eye,
+                                Text(captureModeLine(!local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26, state.eye,
                                     com.sole.cinevault.glasses.display.GlassesDisplay3d.active), color = Color.LightGray)
                                 val free = state.active == null
                                 // B12-15: three fixed tiles; recording controls live inside their own tile.
@@ -142,7 +143,7 @@ internal fun CapturePanel(connected: Boolean) {
                                     CaptureAction("Settings", false) { section = "Settings" }
                                 }
                                 CaptureAction("Test Lab", false) { section = "Test Lab" }
-                                Text(captureNote(connected, source != null, access, state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26,
+                                Text(captureNote(connected || local, source != null, access, !local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26,
                                     limit, ready).takeIf { free } ?: " ", color = Color.LightGray)
                             }
                         }
@@ -214,7 +215,7 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
                             logs: Boolean, onLogs: (Boolean) -> Unit) {
     val context = LocalContext.current
     val idle = state.active == null
-    if (Build.VERSION.SDK_INT >= 26) {
+    if (connected && Build.VERSION.SDK_INT >= 26) {
         Text("Capture mode" + if (!idle) " · locked while recording" else "")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CaptureAction("Full Experience", state.view == CaptureView.FULL) { if (idle) state.view = CaptureView.FULL }

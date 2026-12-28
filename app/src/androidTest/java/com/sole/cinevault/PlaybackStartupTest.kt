@@ -68,6 +68,9 @@ class PlaybackStartupTest {
                     assertNotSame(previous, controller)
                     previous = controller
                     assertTrue(controller.ownsPlayer(checkNotNull(CineVaultPlayerHolder.currentPlayer)))
+                    val capture = checkNotNull(com.sole.cinevault.glasses.capture.GlassesCapture.source)
+                    assertTrue(capture.localScreen && capture.player === CineVaultPlayerHolder.currentPlayer)
+                    assertFalse(capture.fullValid())
                     assertEquals(PicturePreset.valueOf(preset ?: "OFF"), controller.settings.preset)
                     if (stereo) {
                         val owner = Any()
@@ -86,6 +89,7 @@ class PlaybackStartupTest {
                 compose.runOnIdle {
                     assertNull(PictureEnhanceRegistry.current)
                     assertNull(CineVaultPlayerHolder.currentPlayer)
+                    assertNull(com.sole.cinevault.glasses.capture.GlassesCapture.source)
                 }
                 prefs.edit().remove(key).apply()
                 file.delete()
