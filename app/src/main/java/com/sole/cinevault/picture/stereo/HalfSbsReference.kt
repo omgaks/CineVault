@@ -1,71 +1,103 @@
 package com.sole.cinevault.picture.stereo
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /**
  * The rebuild in plain Kotlin, for small pictures only: the answer a GPU has to give before it is trusted
  * with a film ([StereoRebuildCheck]), and the truth for the tests. Pixels are 0xRRGGBB, rows top to bottom.
  */
 internal object HalfSbsReference {
-    /** [bytes] is the decoded table. Returns a picture twice as wide. */
-    fun rebuild(film: IntArray, width: Int, height: Int, bytes: ByteArray): IntArray {
+    private val NUMBER = Regex("-?\\d+\\.\\d+")
+    private fun numbers(text: String) = NUMBER.findAll(text).map { it.value.toFloat() }.toList()
+
+    /** [map] is the decoded [HalfSbsTable.BASE64]. Returns a picture twice as wide. */
+    fun rebuild(film: IntArray, width: Int, height: Int, tier: StereoTier, map: ByteArray): IntArray =
+        if (tier == StereoTier.LITE) lite(film, width, height) else balanced(film, width, height, map)
+
+    /** Calls [pixel] with the film's column offsets (far to near) and row offsets for every output pixel. */
+    private inline fun each(film: IntArray, width: Int, height: Int, pixel: (at: (Int, Int) -> Int) -> Int): IntArray {
         val eye = width / 2
-        val out = IntArray(width * 2 * height)
-        val p = Array(5) { FloatArray(4) }
-        for (y in 0 until height) for (x in 0 until width * 2) {
-            val column = x / 2
+        return IntArray(width * 2 * height) { n ->
+            val x = n % (width * 2)
+            val y = n / (width * 2)
             val first = if (x < width) 0 else eye
             val way = if (x % 2 == 0) 1 else -1
-            fun at(i: Int, j: Int) = film[(y + j).coerceIn(0, height - 1) * width + (column + way * i).coerceIn(first, first + eye - 1)]
-            for (j in 0..4) for (i in 0..3) p[j][i] = floor(luma(at(i - 2, j - 2)) * 255f + .5f) / 255f
-            val plain = -.0234375f * p[2][0] + .2265625f * p[2][1] + .8671875f * p[2][2] - .0703125f * p[2][3]
+            pixel { i, j -> film[(y + j).coerceIn(0, height - 1) * width + (x / 2 + way * i).coerceIn(first, first + eye - 1)] }
+        }
+    }
+
+    private fun lite(film: IntArray, width: Int, height: Int): IntArray {
+        val w = numbers(HalfSbsTable.LITE).filterIndexed { i, _ -> i !in listOf(0, 6) }   // without the -3.0 and 2.0 of film(...)
+        return each(film, width, height) { at ->
+            var out = 0
+            for (shift in intArrayOf(16, 8, 0)) {
+                val p = FloatArray(6) { (at(it - 3, 0) shr shift and 255) / 255f }
+                val low = min(p[2], p[3])
+                val high = max(p[2], p[3])
+                val spare = .15f * (max(high, max(p[1], p[4])) - min(low, min(p[1], p[4])))
+                var v = 0f
+                for (i in 0..5) v += p[i] * w[i]
+                out = out or (level(v.coerceIn(low - spare, high + spare)) shl shift)
+            }
+            out
+        }
+    }
+
+    private fun balanced(film: IntArray, width: Int, height: Int, map: ByteArray): IntArray {
+        // Per filter: four columns of the row above, four of the row below, six of the row itself.
+        val filters = numbers(HalfSbsTable.FILTERS).chunked(14)
+        val scale = numbers(HalfSbsTable.SCALE)
+        val steps = listOf(HalfSbsTable.STEP0, HalfSbsTable.STEP1, HalfSbsTable.STEP2, HalfSbsTable.STEP3).map { it.toFloat() }
+        return each(film, width, height) { at ->
+            val p = Array(3) { j -> FloatArray(6) { i -> (luma(at(i - 3, j - 1)) * 255f + .5f).toInt() / 255f } }
+            val m = p[1]
+            val plain = -.0234375f * m[1] + .2265625f * m[2] + .8671875f * m[3] - .0703125f * m[4]
             var xx = 0f
             var yy = 0f
             var xy = 0f
-            for (j in 1..3) for (i in 1..2) {
-                val gx = (p[j][i + 1] - p[j][i - 1]) * .25f
-                val gy = (p[j + 1][i] - p[j - 1][i]) * .5f
-                val w = (if (j == 2) 2f else 1f) * i / 16f
-                xx += w * gx * gx
-                yy += w * gy * gy
-                xy += w * gx * gy
+            for (i in 2..3) {
+                val across = (m[i + 1] - m[i - 1]) * 4f
+                val down = (p[2][i] - p[0][i]) * 8f
+                val share = (i - 1) / 3f
+                xx += share * across * across
+                yy += share * down * down
+                xy += share * across * down
             }
-            val gap = sqrt((xx - yy) * (xx - yy) + 4 * xy * xy)
-            val l1 = sqrt((xx + yy + gap) / 2)
+            val energy = xx + yy
             var v = plain
-            if (l1 >= .0025f) {
-                val l2 = sqrt(max((xx + yy - gap) / 2, 0f))
-                val turn = if (gap > 0f) .5f * atan2(2 * xy, xx - yy) / PI.toFloat() else 0f
-                val nudged = turn * 12f + .01f
-                val angle = min((nudged - 12f * floor(nudged / 12f)).toInt(), 11)
-                val clear = (l1 - l2) / (l1 + l2 + 1e-6f)
-                val strength = 1 + (if (l1 >= .008f) 1 else 0) + (if (l1 >= .025f) 1 else 0)
-                val place = angle * 12 + 3 * strength + (if (clear >= .25f) 1 else 0) + (if (clear >= .5f) 1 else 0)
-                for (j in 0..4) for (i in 0..3)
-                    v += ((bytes[place * HalfSbsTable.WEIGHTS + j * 4 + i].toInt() and 255) - 128) * (p[j][i] - plain) * HalfSbsTable.SCALE / 127f
+            if (energy >= steps[0]) {
+                val slice = steps.drop(1).count { energy >= it }
+                val u = (xx - yy) / energy * 2f + 2f
+                val t = 2f * xy / energy * 2f + 2f
+                val a = min(u.toInt(), 3)
+                val b = min(t.toInt(), 3)
+                for (k in 0..2) {
+                    fun node(i: Int, j: Int) = (map[((slice * 5 + b + j) * 5 + a + i) * 4 + k].toInt() and 255) - 128
+                    val need = (node(0, 0) * (1 - u + a) + node(1, 0) * (u - a)) * (1 - t + b) + (node(0, 1) * (1 - u + a) + node(1, 1) * (u - a)) * (t - b)
+                    var sum = 0f
+                    for (i in 0..3) sum += filters[k][i] * (p[0][i + 1] - plain) + filters[k][4 + i] * (p[2][i + 1] - plain)
+                    for (i in 0..5) sum += filters[k][8 + i] * (m[i] - plain)
+                    v += need * scale[k] * sum
+                }
             }
             var least = 1f
             var most = 0f
-            for (j in 1..3) for (i in 1..2) { least = min(least, p[j][i]); most = max(most, p[j][i]) }
+            for (j in 0..2) for (i in 2..3) { least = min(least, p[j][i]); most = max(most, p[j][i]) }
             val spare = .15f * (most - least)
             v = v.coerceIn(least - spare, most + spare)
-            val b = at(-1, 0)
-            val c = at(0, 0)
-            val fb = .25f / (abs(p[2][1] - v) + .02f)
-            val fc = .75f / (abs(p[2][2] - v) + .02f)
-            fun mix(shift: Int) = ((b shr shift and 255) * fb + (c shr shift and 255) * fc) / (fb + fc) / 255f
+            val far = at(-1, 0)
+            val near = at(0, 0)
+            val f = .25f / (abs(m[2] - v) + .02f)
+            val n = .75f / (abs(m[3] - v) + .02f)
+            fun mix(shift: Int) = ((far shr shift and 255) * f + (near shr shift and 255) * n) / (f + n) / 255f
             val lift = v - (.2126f * mix(16) + .7152f * mix(8) + .0722f * mix(0))
-            fun level(shift: Int) = ((mix(shift) + lift).coerceIn(0f, 1f) * 255f + .5f).toInt()
-            out[y * width * 2 + x] = (level(16) shl 16) or (level(8) shl 8) or level(0)
+            (level(mix(16) + lift) shl 16) or (level(mix(8) + lift) shl 8) or level(mix(0) + lift)
         }
-        return out
     }
+
+    private fun level(v: Float) = (v.coerceIn(0f, 1f) * 255f + .5f).toInt()
 
     private fun luma(c: Int) = (.2126f * (c shr 16 and 255) + .7152f * (c shr 8 and 255) + .0722f * (c and 255)) / 255f
 
