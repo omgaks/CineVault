@@ -446,7 +446,8 @@ internal object GlassesCapture {
         val movie = target.player.currentMediaItem
         fun playable(): Boolean {
             val audio = target.player.audioFormat ?: return false
-            return target.filmEligible() && target.player.isPlaying && target.player.playbackParameters.speed == 1f &&
+            return com.sole.cinevault.glasses.audio.RoutedOutput.allowsRecording(target.player) &&
+                target.filmEligible() && target.player.isPlaying && target.player.playbackParameters.speed == 1f &&
                 audio.drmInitData == null && target.player.currentMediaItem === movie &&
                 (if (tap != null) com.sole.cinevault.glasses.audio.RoutedOutput.captureOutput(target.player) === tap
                 else audio.sampleMimeType == "audio/mp4a-latm" && audio.channelCount in 1..2)
@@ -677,8 +678,12 @@ internal object GlassesCapture {
                 withContext(NonCancellable + Dispatchers.IO) {
                     temp.delete()
                     videoOnly.delete()
-                    sound?.close()
-                    processed?.close()
+                    try {
+                        sound?.close()
+                        processed?.close()
+                    } catch (failure: RuntimeException) {
+                        GlassesTrace.event("capture audio release failed ${failure.javaClass.simpleName}")
+                    }
                 }
                 if (!saved) log(kind, CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"

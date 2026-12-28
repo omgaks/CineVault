@@ -27,6 +27,12 @@ internal object RoutedOutput {
     private val main = Handler(Looper.getMainLooper())
     private var tap: RecordingOutput? = null
     fun captureOutput(active: Any): RecordingOutput? = if (player.get() === active) tap else null
+    fun allowsRecording(active: Any): Boolean {
+        val track = current ?: return false
+        return player.get() === active && android.os.Build.VERSION.SDK_INT >= 29 &&
+            track.state == AudioTrack.STATE_INITIALIZED &&
+            track.audioAttributes.allowedCapturePolicy == android.media.AudioAttributes.ALLOW_CAPTURE_BY_ALL
+    }
     private var current: AudioTrack? = null
 
     private var listener: AudioRouting.OnRoutingChangedListener? = null
