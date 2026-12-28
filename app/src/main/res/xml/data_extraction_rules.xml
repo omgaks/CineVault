@@ -16,6 +16,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="captures/" />
+        <exclude domain="sharedpref" path="private_lab_refs.xml" />
         <exclude domain="file" path="whisper-tiny-int8/" />
         <exclude domain="file" path="whisper-base-int8/" />
         <exclude domain="file" path="whisper-small-int8/" />
@@ -32,6 +33,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="captures/" />
+        <exclude domain="sharedpref" path="private_lab_refs.xml" />
         <exclude domain="file" path="whisper-tiny-int8/" />
         <exclude domain="file" path="whisper-base-int8/" />
         <exclude domain="file" path="whisper-small-int8/" />

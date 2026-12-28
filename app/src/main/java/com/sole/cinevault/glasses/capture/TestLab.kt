@@ -41,6 +41,8 @@ internal fun TestLab() {
     var valid by remember { mutableStateOf({ false }) }
     val owner = ProfileStore.activeProfileId()
     val prefs = remember(owner) { context.getSharedPreferences("private_lab_refs", Context.MODE_PRIVATE) }
+    val historyKey = "runs:$owner:${plan.reference}"
+    var history by remember(historyKey) { mutableStateOf(prefs.getString(historyKey, "").orEmpty()) }
     var keys by remember(owner) { mutableStateOf(prefs.getStringSet(owner, emptySet()).orEmpty().toSet()) }
     val references = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -121,6 +123,18 @@ internal fun TestLab() {
         TextButton(onClick = { exportPlan.launch("CineVault.cvtest") }) { Text("Export plan") }
         plan.reference?.let { slot ->
             Text("$slot · ${plan.setup} · seek ${plan.positionMs} ms if playback.cycle is listed · minimum ${plan.minFrames} frames")
+            if (history.isNotEmpty()) {
+                Text("Recent checks for $slot · automatic results only")
+                history.lines().forEach { row ->
+                    val stamp = row.substringBefore(" ·").toLongOrNull()
+                    if (stamp != null) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(stamp)) +
+                        " · " + row.substringAfter(" · "))
+                }
+                TextButton(onClick = {
+                    prefs.edit().remove(historyKey).apply()
+                    history = ""
+                }) { Text("Clear $slot results") }
+            }
             TextButton(enabled = !binding, onClick = {
                 binding = true
                 ready = false
@@ -134,7 +148,12 @@ internal fun TestLab() {
                         val rev = checkNotNull(publicRevision(context, path))
                         check(owner == ProfileStore.activeProfileId() && !ParentalPolicy.isKids &&
                             player === CineVaultPlayerHolder.currentPlayer && player?.currentMediaItem === item)
-                        prefs.edit().putString("ref:$owner:$slot", revisionHint(path, rev)).apply()
+                        val key = "ref:$owner:$slot"
+                        val hint = revisionHint(path, rev)
+                        if (prefs.getString(key, null) != hint) {
+                            prefs.edit().putString(key, hint).remove(historyKey).apply()
+                            history = ""
+                        }
                         status = "$slot linked to current revision"
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { status = "Open an eligible local film first" }
@@ -271,6 +290,13 @@ internal fun TestLab() {
                     }
                     while (paused) delay(100)
                     check(publicRevision(context, path) == revision && current())
+                    if (plan.reference != null) {
+                        check(prefs.getString("ref:$owner:${plan.reference}", null) == revisionHint(path, revision))
+                        val dimensions = player.videoSize
+                        history = labHistory(history, System.currentTimeMillis(), plan.fingerprint(),
+                            dimensions.width, dimensions.height, results.values)
+                        prefs.edit().putString(historyKey, history).apply()
+                    }
                     status = "Confirm eye alignment and audio sync separately from decoder results."
                 } catch (e: CancellationException) {
                     status = "Cancelled"

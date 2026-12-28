@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LabPlanTest {
+    @Test fun historyIsBoundedAndDoesNotRetainResponseText() {
+        var rows = ""
+        repeat(12) { rows = labHistory(rows, it.toLong(), LabPlan.quick.fingerprint(), 1920, 1080,
+            listOf("PASS · private detail", "SKIP", "BLOCKED", "FAIL")) }
+        assertEquals(10, rows.lines().size)
+        assertTrue(rows.startsWith("11 · 1920×1080 · 1/4 PASS"))
+        assertFalse(rows.contains("private"))
+    }
     private val valid = """{"schemaVersion":1,"planId":"owner","steps":[{"action":"session.preflight"},{"action":"video.frames"},{"action":"checkpoint.manual"}]}"""
     @Test fun passivePlanRejectsUnregisteredAndExecutableInputs() {
         assertEquals(3, LabPlan.read(valid.byteInputStream()).steps.size)

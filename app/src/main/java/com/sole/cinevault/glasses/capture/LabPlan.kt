@@ -130,3 +130,12 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         closeEntry()
     }
 }
+
+/** Local summary only. Never persist filenames, diagnostic text or imported labels. */
+internal fun labHistory(previous: String, timeMs: Long, fingerprint: String,
+    width: Int, height: Int, results: Collection<String>): String {
+    require(fingerprint.matches(Regex("[a-f0-9]{64}")))
+    val passed = results.count { it.substringBefore(" ") == "PASS" }
+    val row = "$timeMs · ${width}×$height · $passed/${results.size} PASS · ${fingerprint.take(12)}"
+    return (listOf(row) + previous.lineSequence().filter { it.isNotEmpty() }.take(9)).joinToString("\n")
+}
