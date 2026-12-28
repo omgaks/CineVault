@@ -78,7 +78,7 @@ internal fun resolveStyle(e: PictureEvidence, record: com.sole.cinevault.mediain
     if (hasKeywords && !direct.conservative && direct.source in setOf(PictureEvidenceSource.LIBRARY, PictureEvidenceSource.COMBINED)) return direct
     val saved = record.styleMemo?.takeIf { it.schema == 1 &&
         (e.tmdbId == null || e.tmdbId == it.tmdb) && (e.type.isBlank() || e.type == it.kind) }
-    if (saved != null && !hasKeywords && e.language.isNullOrBlank()) {
+    if (saved != null && direct.conservative) {
         val style = PictureContent.entries.firstOrNull { it.name == saved.content && it != PictureContent.AUTO }
         val confidence = PictureConfidence.entries.firstOrNull { it.name == saved.confidence }
         if (style != null && confidence != null && saved.source in setOf("LIBRARY", "COMBINED"))

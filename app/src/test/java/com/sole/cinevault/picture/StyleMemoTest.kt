@@ -15,6 +15,8 @@ class StyleMemoTest {
         val loaded = Gson().fromJson(Gson().toJson(updated), MediaInfoRecord::class.java)
         val partial = PictureEvidence("sample.mkv")
         assertEquals(PictureContent.ANIME, resolveStyle(partial, loaded).content)
+        assertEquals(PictureContent.ANIME, resolveStyle(partial.copy(language = "ja", keywords = listOf("journey")), loaded).content)
+        assertEquals(PictureConfidence.LOW, resolveStyle(partial, loaded.copy(localRevision = null)).confidence)
         assertNull(rememberStyleEvidence("/different", row, record).styleMemo)
         assertEquals(PictureConfidence.LOW, resolveStyle(partial, record).confidence)
         assertEquals(PictureConfidence.LOW, resolveStyle(partial.copy(tmdbId = 123), loaded).confidence)

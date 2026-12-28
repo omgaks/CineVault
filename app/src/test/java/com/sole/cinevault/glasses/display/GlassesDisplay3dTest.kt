@@ -9,6 +9,7 @@ import org.junit.Test
 class GlassesDisplay3dTest {
     @Test fun timingBeforeLayoutAndReconnection() {
         assertTrue(outputLooksStereo(3840, 1080, 1920, 1080, false))
+        assertFalse(outputLooksStereo(1920, 1080, 3840, 1080, true))
         assertTrue(outputLooksStereo(0, 0, 0, 0, true))
         assertFalse(outputLooksStereo(1920, 1080, 0, 0, true))
         assertFalse(outputLooksStereo(1920, 1080, 1920, 1080, true))

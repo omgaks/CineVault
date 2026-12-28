@@ -78,7 +78,7 @@ internal fun shouldShowReturnTo2dNote(display3dActive: Boolean, filmShown: Boole
  * Neither signal proves a manufacturer's internal optical state. */
 internal fun outputLooksStereo(modeWidth: Int, modeHeight: Int, windowWidth: Int, windowHeight: Int,
                                previous: Boolean): Boolean {
-    if (looksLikeDualEyeDisplay(modeWidth, modeHeight)) return true
+    if (modeWidth > 0 && modeHeight > 0) return looksLikeDualEyeDisplay(modeWidth, modeHeight)
     if (windowWidth > 0 && windowHeight > 0) return looksLikeDualEyeDisplay(windowWidth, windowHeight)
     return resolveDualEyeDisplay(modeWidth, modeHeight, previous)
 }
