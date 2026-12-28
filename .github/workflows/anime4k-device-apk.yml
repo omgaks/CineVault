@@ -8,9 +8,9 @@ on:
         required: true
         type: choice
         default: arm64
-        options: [arm64, arm32, universal, services-only, private-b15]
+        options: [arm64, arm32, universal, services-only, private-b16]
       candidate:
-        description: Exact approved development SHA required for private-b15
+        description: Exact approved development SHA required for private-b16
         required: false
         type: string
 
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   private-service-check:
-    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b15' && inputs.candidate == github.sha))
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b16' && inputs.candidate == github.sha))
     environment: private-device
     permissions: {}
     runs-on: ubuntu-latest
@@ -89,9 +89,9 @@ jobs:
           failed |= result != 'verified' or not compatible
           raise SystemExit(int(failed))
           PY
-  private-b15:
+  private-b16:
     needs: private-service-check
-    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b15' && inputs.candidate == github.sha
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b16' && inputs.candidate == github.sha
     environment: private-device
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -108,7 +108,7 @@ jobs:
           java-version: '17'
       - name: Build Universal private variant and encrypt before transfer
         env:
-          CINEVAULT_BUILD_NUMBER: '15'
+          CINEVAULT_BUILD_NUMBER: '16'
           CINEVAULT_PRIVATE_TEST: 'true'
           TMDB_TOKEN: ${{ secrets.TEST_TMDB_TOKEN }}
           OMDB_API_KEY: ${{ secrets.TEST_OMDB_API_KEY }}
@@ -172,13 +172,13 @@ jobs:
           CERT
           openssl x509 -in "$RUNNER_TEMP/recipient.pem" -checkend 3600 -noout
           mkdir protected
-          for file in app/build/outputs/apk/release/CineVault-2.5-b15-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
+          for file in app/build/outputs/apk/release/CineVault-2.5-b16-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
             test -s "$file"
             openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$file" -out "protected/$(basename "$file").cms" "$RUNNER_TEMP/recipient.pem"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: private-b15-encrypted
+          name: private-b16-encrypted
           path: protected/*.cms
           if-no-files-found: error
           retention-days: 1
