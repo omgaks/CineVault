@@ -73,11 +73,23 @@ void main(){ eyeInit(); vec2 p = vTexSamplingCoord/uTexel; vec3 b = at(p-vec2(0,
  nz = clamp(abs(nz)/max(max(max(bl, dl), max(el, max(fl, hl))) - min(min(bl, dl), min(el, min(fl, hl))), 1e-4), 0.0, 1.0); lobe *= 1.0 - 0.5*nz;
  gl_FragColor = vec4(clamp((lobe*(b + d + f + h) + e)/(4.0*lobe + 1.0), 0.0, 1.0), 1.0); }'''
 
-def rebuild(w=1920, h=1080):
-    """The app's own two passes for a packed w x h film, and the table, read from the app source: what is measured is what the app would run."""
-    import base64, numpy as np
-    f, t = 'stereo/HalfSbsRebuildEffect.kt', 'stereo/HalfSbsTable.kt'; code = lambda n: grab(f, r'const val ' + n + r' = """(.*?)"""').replace('vAt', 'vTexSamplingCoord')
-    b = base64.b64decode(''.join(re.findall(r'"(.*?)"', grab(t, r'const val BASE64 =(.*?)\n}'))))
-    # glrun.py's names: uTexSampler is the pass before, uOrig the film.
-    pack = code('PACK').replace('uFilm', 'uTexSampler'); full = code('REBUILD').replace('uTexel', 'uOrigTexel').replace('uFilm', 'uOrig').replace('uLuma', 'uTexSampler')
-    return [(pack, w + 2, h, {}), (full, w * 2, h, dict(uScale=float(grab(t, r'SCALE = ([\d.]+)f'))))], np.frombuffer(b, np.uint8).reshape(144, 5, 4)
+# Catmull-Rom without a limiter: the textbook bicubic.
+BICUBIC = HEAD + '''
+void main(){ eyeInit(); vec2 p = vTexSamplingCoord/uTexel; float b = floor(p.x - 0.5) + 0.5, f = p.x - b; vec3 A = at(vec2(b - 1.0, p.y)), B = at(vec2(b, p.y)), C = at(vec2(b + 1.0, p.y)), D = at(vec2(b + 2.0, p.y));
+ gl_FragColor = vec4(B + 0.5*f*(C - A + f*(2.0*A - 5.0*B + 4.0*C - D + f*(3.0*(B - C) + D - A))), 1.0); }'''
+
+EFFECT, NUMBERS = 'stereo/HalfSbsRebuildEffect.kt', 'stereo/HalfSbsTable.kt'
+def _code(text, name): return re.search(r'const val ' + name + r' = """(.*?)"""', text, re.S).group(1).replace('vAt', 'vTexSamplingCoord')
+def _harness(t): return t.replace('uTexel', 'uOrigTexel').replace('uFilm', 'uOrig').replace('uLuma', 'uTexSampler')     # glrun.py's names
+def _bytes(text, *shape): import base64, numpy as np; return np.frombuffer(base64.b64decode(''.join(re.findall(r'"(.*?)"', re.search(r'const val BASE64 =(.*?)\n}', text, re.S).group(1)))), np.uint8).reshape(shape)
+def rebuild(tier='BALANCED', w=1920, h=1080):
+    """The app's own passes for a packed w x h film, read from the app source: what is measured is what the app would run."""
+    t, n = (PIC / EFFECT).read_text(), (PIC / NUMBERS).read_text(); const = lambda k: ''.join(re.findall(r'"(.*?)"', re.search(r'const val ' + k + r' =(.*?)(?=\n    (?:const|/\*\*))', n, re.S).group(1)))
+    f = re.sub(r'\$\{HalfSbsTable\.(\w+)\}', lambda m: const(m.group(1)), _harness(_code(t, tier)))
+    return ([(_harness(_code(t, 'PACK')), w + 6, h, dict(exact=1))] if tier == 'BALANCED' else []) + [(f, w * 2, h, dict(exact=1))]
+def milestone2(w=1920, h=1080):
+    """The version b15 carries, from Git, kept as the quality reference."""
+    import subprocess
+    old = lambda f: subprocess.run(['git', 'show', '08ce7e52:app/src/main/java/com/sole/cinevault/picture/' + f], capture_output=True, text=True, check=True, cwd=PIC).stdout; t, n = old(EFFECT), old(NUMBERS)
+    return [(_code(t, 'PACK').replace('uFilm', 'uTexSampler'), w + 2, h, dict(exact=1)), (_harness(_code(t, 'REBUILD')), w * 2, h, dict(exact=1, uScale=float(re.search(r'SCALE = ([\d.]+)f', n).group(1))))], _bytes(n, 144, 5, 4)
+def extra(): return {'uMap': _bytes((PIC / NUMBERS).read_text(), 20, 5, 4), 'uTable': milestone2()[1]}      # uMap is read blended, uTable exactly

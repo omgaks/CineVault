@@ -20,29 +20,46 @@ import java.nio.ByteBuffer
  *
  * It turns the packed frame from Half into Full side by side (twice as wide, same rows), so every later
  * step, the glasses' fit, Eye Swap, screen size and subtitles, stays exactly as it was. Neither depth nor
- * position changes. SDR only. [onFrame] is told the time of each frame really drawn.
+ * position changes. SDR only. [onFrame] is told the time of each frame really drawn. [tier] is asked before every
+ * frame, on the GPU thread, so a lighter tier takes over between two frames without restarting the film.
  */
 @OptIn(UnstableApi::class)
-internal class HalfSbsRebuildEffect(private val onFrame: (Long) -> Unit = {}) : GlEffect {
+internal class HalfSbsRebuildEffect(
+    private val tier: () -> StereoTier = { StereoTier.BALANCED }, private val onFrame: (Long) -> Unit = {},
+) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         if (useHdr) throw VideoFrameProcessingException("3D detail rebuild needs SDR")
-        return RebuildProgram(onFrame)
+        return RebuildProgram(tier, onFrame)
     }
 }
 
 @OptIn(UnstableApi::class)
-private class RebuildProgram(private val onFrame: (Long) -> Unit) : BaseGlShaderProgram(false, 1) {
-    private val gl = try { HalfSbsGl() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+private class RebuildProgram(private val tier: () -> StereoTier, private val onFrame: (Long) -> Unit) : BaseGlShaderProgram(false, 1) {
+    private var now = tier()
+    private var gl = try { HalfSbsGl(now) } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+    private var width = 0
+    private var height = 0
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth < 4 || inputWidth % 2 != 0 || inputHeight <= 0) throw VideoFrameProcessingException("Invalid packed frame")
+        width = inputWidth
+        height = inputHeight
         try { gl.resize(inputWidth, inputHeight) } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
-        com.sole.cinevault.glasses.GlassesTrace.event("3d detail rebuild input=${inputWidth}x$inputHeight output=${inputWidth * 2}x$inputHeight")
+        com.sole.cinevault.glasses.GlassesTrace.event("3d detail rebuild tier=${now.name.lowercase()} input=${inputWidth}x$inputHeight output=${inputWidth * 2}x$inputHeight")
         return Size(inputWidth * 2, inputHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        try { gl.draw(inputTexId) } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e, presentationTimeUs) }
+        try {
+            val wanted = tier()
+            if (wanted != now) {
+                val next = HalfSbsGl(wanted).apply { resize(width, height) }
+                gl.release()
+                gl = next
+                now = wanted
+            }
+            gl.draw(inputTexId)
+        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e, presentationTimeUs) }
         onFrame(presentationTimeUs)
     }
 
@@ -53,75 +70,84 @@ private class RebuildProgram(private val onFrame: (Long) -> Unit) : BaseGlShader
 }
 
 /**
- * The two GPU passes. The film, the device check and the device tests all run this same class.
+ * The GPU passes. The film, the device check and the device tests all run this same class.
  *
- * 1. Brightness, four neighbouring columns per texel, one texel more per eye than it has columns, so that a
- *    window at the edge of one eye never holds a column of the other.
- * 2. The picture: five windows, five table texels (none where the picture is flat) and two colours.
+ * LITE is one pass: six neighbouring columns of the film with fixed weights, no table, no extra target.
  *
- * Reading the brightness packed gives the same picture as twenty single reads (tools/stereovision/passes.py).
+ * BALANCED is two. First the brightness of four neighbouring columns is packed into each texel, with spare
+ * windows at the edges so that none ever holds a column of the other eye. Then the picture: four windows (the row
+ * itself six columns wide, the rows above and below four), one blended read of a 5 x 20 map that says how much of
+ * three fixed filters this kind of edge needs, and two colours. No angle, root or branch per filter is needed.
  */
 @OptIn(UnstableApi::class)
-internal class HalfSbsGl {
-    private val pack = GlProgram(VERTEX, PACK)
-    private val rebuild = GlProgram(VERTEX, REBUILD)
-    private var table = 0
+internal class HalfSbsGl(private val tier: StereoTier) {
+    private val pack = if (tier == StereoTier.BALANCED) GlProgram(VERTEX, PACK) else null
+    private val rebuild = GlProgram(VERTEX, if (tier == StereoTier.BALANCED) BALANCED else LITE)
+    private var map = 0
     private var luma = 0
     private var target = 0
     private var width = 0
     private var height = 0
 
     init {
-        for (p in listOf(pack, rebuild))
+        for (p in listOfNotNull(pack, rebuild))
             p.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
-        val bytes = Base64.decode(HalfSbsTable.BASE64, Base64.DEFAULT)
-        table = texture(HalfSbsTable.WEIGHTS / 4, HalfSbsTable.PLACES, ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() })
+        if (pack != null) {
+            val bytes = Base64.decode(HalfSbsTable.BASE64, Base64.DEFAULT)
+            map = texture(HalfSbsTable.GRID, HalfSbsTable.GRID * HalfSbsTable.SLICES, ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() })
+        }
     }
 
     /** [w] x [h] is the packed film frame. The output is 2[w] x [h]. */
     fun resize(w: Int, h: Int) {
-        if (w == width && h == height && luma != 0) return
+        if (w == width && h == height) return
         dropTarget()
         width = w
         height = h
-        luma = texture(w + 2, h, null)
-        target = GlUtil.createFboForTexture(luma)
+        if (pack != null) {
+            luma = texture(w + SPARE, h, null)
+            target = GlUtil.createFboForTexture(luma)
+        }
     }
 
     /** Draws into the framebuffer and viewport that are bound now, and leaves both bound. */
     fun draw(film: Int) {
-        val bound = IntArray(1)
-        val port = IntArray(4)
-        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, bound, 0)
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, port, 0)
         val texel = floatArrayOf(1f / width, 1f / height)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
-        GLES20.glViewport(0, 0, width + 2, height)
-        // The old content isn't needed: this saves a tile-based GPU from loading it.
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        pack.use()
-        pack.setSamplerTexIdUniform("uFilm", film, 0)
-        pack.setFloatsUniform("uTexel", texel)
-        pack.bindAttributesAndUniforms()
-        readExactly(1)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bound[0])
-        GLES20.glViewport(port[0], port[1], port[2], port[3])
+        if (pack != null) {
+            val bound = IntArray(1)
+            val port = IntArray(4)
+            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, bound, 0)
+            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, port, 0)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
+            GLES20.glViewport(0, 0, width + SPARE, height)
+            // The old content isn't needed: this saves a tile-based GPU from loading it.
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            pack.use()
+            pack.setSamplerTexIdUniform("uFilm", film, 0)
+            pack.setFloatsUniform("uTexel", texel)
+            pack.bindAttributesAndUniforms()
+            readExactly(1)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bound[0])
+            GLES20.glViewport(port[0], port[1], port[2], port[3])
+        }
         rebuild.use()
         rebuild.setSamplerTexIdUniform("uFilm", film, 0)
-        rebuild.setSamplerTexIdUniform("uLuma", luma, 1)
-        rebuild.setSamplerTexIdUniform("uTable", table, 2)
+        if (pack != null) {
+            rebuild.setSamplerTexIdUniform("uLuma", luma, 1)
+            rebuild.setSamplerTexIdUniform("uMap", map, 2)
+        }
         rebuild.setFloatsUniform("uTexel", texel)
-        rebuild.setFloatUniform("uScale", HalfSbsTable.SCALE)
         rebuild.bindAttributesAndUniforms()
-        readExactly(3)
+        // The film and its brightness exactly; the map (unit 2) stays blended, that is its point.
+        readExactly(if (pack != null) 2 else 1)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GlUtil.checkGlError()
     }
 
     /**
-     * Media3 sets every texture it binds to blended reading. A brightness or a filter number that is off by one
-     * step at a hard edge can pick another filter, so the bound textures are set back before each draw.
+     * Media3 sets every texture it binds to blended reading. Blending on a pixel's centre can be off by a hair,
+     * differently in each half of the frame, and equal eyes must come out equal.
      */
     private fun readExactly(units: Int) {
         for (unit in 0 until units) {
@@ -134,9 +160,9 @@ internal class HalfSbsGl {
 
     fun release() {
         dropTarget()
-        if (table != 0) GlUtil.deleteTexture(table)
-        table = 0
-        pack.delete()
+        if (map != 0) GlUtil.deleteTexture(map)
+        map = 0
+        pack?.delete()
         rebuild.delete()
     }
 
@@ -152,7 +178,7 @@ internal class HalfSbsGl {
         GLES20.glGenTextures(1, ids, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
         for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER))
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T))
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, data)
@@ -161,6 +187,9 @@ internal class HalfSbsGl {
     }
 
     internal companion object {
+        /** Extra windows, three per eye: one before its first column and two after its last. */
+        const val SPARE = 6
+
         const val VERTEX = """
             attribute vec4 aFramePosition;
             varying highp vec2 vAt;
@@ -170,96 +199,98 @@ internal class HalfSbsGl {
             }
         """
 
+        // Positions need full precision. Brightness and colour don't: half precision is where phone GPUs are fast,
+        // and the device check compares the result with the reference before any film is trusted to it.
         const val PACK = """
-            precision highp float;
+            precision mediump float;
             uniform sampler2D uFilm;
-            uniform vec2 uTexel;
+            uniform highp vec2 uTexel;
             varying highp vec2 vAt;
-            float columns, first;
-            float luma(float column) {
-                vec3 c = texture2D(uFilm, vec2((clamp(column, first, first + columns - 1.0) + 0.5) * uTexel.x, vAt.y)).rgb;
-                // Back to the film's own 8-bit step: reading exactly on a pixel can be off by a hair, differently
-                // in each half of the frame, and equal eyes must come out equal.
-                return dot(floor(c * 255.0 + 0.5) / 255.0, vec3(0.2126, 0.7152, 0.0722));
+            highp float columns, first;
+            float luma(highp float column) {
+                return dot(texture2D(uFilm, vec2((clamp(column, first, first + columns - 1.0) + 0.5) * uTexel.x, vAt.y)).rgb, vec3(0.2126, 0.7152, 0.0722));
             }
             void main() {
                 columns = floor(0.5 / uTexel.x + 0.5);
-                float x = floor(vAt.x * (2.0 * columns + 2.0));
-                float right = step(columns + 1.0, x);
+                highp float x = floor(vAt.x * (2.0 * columns + 6.0));
+                highp float right = step(columns + 3.0, x);
                 first = right * columns;
-                float c = first + x - right * (columns + 1.0);
+                highp float c = first + x - right * (columns + 3.0) - 1.0;
                 gl_FragColor = vec4(luma(c - 2.0), luma(c - 1.0), luma(c), luma(c + 1.0));
             }
         """
 
-        // The same steps as tools/stereovision/fit.py (patch, kind_of_place, rebuild) and HalfSbsReference.kt.
-        const val REBUILD = """
-            precision highp float;
+        // The same steps as tools/stereovision/fit.py and HalfSbsReference.kt. Columns are counted from the far side
+        // (-3) to the near side (2) of the pixel, so the two pixels of a film column are mirror images.
+        const val BALANCED = """
+            precision mediump float;
             uniform sampler2D uFilm;
             uniform sampler2D uLuma;
-            uniform sampler2D uTable;
-            uniform vec2 uTexel;
-            uniform float uScale;
+            uniform sampler2D uMap;
+            uniform highp vec2 uTexel;
             varying highp vec2 vAt;
-            float window, way, first, columns;
-            vec2 centre;
-            // Brightness of columns -2 (far) .. 1 (near side) around the pixel, j rows away.
-            vec4 row(float j) {
-                vec4 v = texture2D(uLuma, vec2(window, clamp((centre.y + j) * uTexel.y, 0.5 * uTexel.y, 1.0 - 0.5 * uTexel.y)));
-                // Stored numbers are rounded back to their 8-bit step.
-                v = floor(v * 255.0 + 0.5) / 255.0;
+            highp float columns, first, way, column, line;
+            vec4 window(highp float k, highp float j) {
+                vec4 v = texture2D(uLuma, vec2((k + 0.5) / (2.0 * columns + 6.0), clamp((line + j) * uTexel.y, 0.5 * uTexel.y, 1.0 - 0.5 * uTexel.y)));
                 return way > 0.0 ? v : v.wzyx;
             }
-            vec3 film(float i) {
-                float x = clamp(centre.x + way * i, first + 0.5, first + columns - 0.5);
-                return floor(texture2D(uFilm, vec2(x, centre.y) * uTexel).rgb * 255.0 + 0.5) / 255.0;
-            }
-            vec4 weights(float place, float n) {
-                return floor(texture2D(uTable, vec2((n + 0.5) / 5.0, (place + 0.5) / 144.0)) * 255.0 + 0.5) - 128.0;
+            vec3 film(highp float i) {
+                return texture2D(uFilm, vec2(clamp(column + way * i, first, first + columns - 1.0) + 0.5, line) * uTexel).rgb;
             }
             void main() {
                 columns = floor(0.5 / uTexel.x + 0.5);
-                float right = vAt.x < 0.5 ? 0.0 : 1.0;
+                highp float right = vAt.x < 0.5 ? 0.0 : 1.0;
                 first = right * columns;
-                vec2 at = vAt / uTexel;
-                centre = floor(at) + 0.5;
-                way = at.x < centre.x ? 1.0 : -1.0;
-                window = (floor(at.x) + right + (way > 0.0 ? 0.0 : 1.0) + 0.5) / (2.0 * columns + 2.0);
-                vec4 r0 = row(-2.0), r1 = row(-1.0), r2 = row(0.0), r3 = row(1.0), r4 = row(2.0);
+                highp vec2 at = vAt / uTexel;
+                column = floor(at.x);
+                line = floor(at.y) + 0.5;
+                way = at.x < column + 0.5 ? 1.0 : -1.0;
+                highp float k = column + 3.0 * right + (way > 0.0 ? 1.0 : 2.0);
+                vec4 far = window(k - way, 0.0), near = window(k + way, 0.0), above = window(k, -1.0), below = window(k, 1.0);
                 // Catmull-Rom three quarters of the way to this pixel: what the film gets without this pass.
-                float plain = dot(r2, vec4(-0.0234375, 0.2265625, 0.8671875, -0.0703125));
-                // Direction, strength and clearness of the edge here. A file column is two picture pixels wide.
-                vec2 gx1 = (r1.zw - r1.xy) * 0.25, gy1 = (r2.yz - r0.yz) * 0.5;
-                vec2 gx2 = (r2.zw - r2.xy) * 0.25, gy2 = (r3.yz - r1.yz) * 0.5;
-                vec2 gx3 = (r3.zw - r3.xy) * 0.25, gy3 = (r4.yz - r2.yz) * 0.5;
-                vec2 w = vec2(1.0, 2.0) / 16.0;
-                float xx = dot(w, gx1 * gx1 + 2.0 * gx2 * gx2 + gx3 * gx3);
-                float yy = dot(w, gy1 * gy1 + 2.0 * gy2 * gy2 + gy3 * gy3);
-                float xy = dot(w, gx1 * gy1 + 2.0 * gx2 * gy2 + gx3 * gy3);
-                float gap = sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy);
-                float l1 = sqrt((xx + yy + gap) * 0.5);
+                float plain = dot(vec4(far.yzw, near.z), vec4(-0.0234375, 0.2265625, 0.8671875, -0.0703125));
+                // How the brightness changes here, times 16 to stay clear of half precision's small end.
+                vec2 across = (near.yz - far.yz) * 4.0, down = (below.yz - above.yz) * 8.0, share = vec2(0.33333333, 0.66666667);
+                float xx = dot(share, across * across), yy = dot(share, down * down), xy = dot(share, across * down), energy = xx + yy;
                 float y = plain;
-                if (l1 >= 0.0025) {
-                    float l2 = sqrt(max((xx + yy - gap) * 0.5, 0.0));
-                    // Never exactly zero: some drivers answer atan(0, -x) with 0 instead of half a turn, and a level
-                    // edge would get the filter for an upright one.
-                    float slant = abs(2.0 * xy) < 0.00001 * gap ? 0.00001 * gap : 2.0 * xy;
-                    float angle = gap > 0.0 ? 0.5 * atan(slant, xx - yy) / 3.14159265 : 0.0;
-                    // Level and upright edges lie exactly between two groups. The nudge gives every GPU the same one.
-                    angle = min(floor(mod(angle * 12.0 + 0.01, 12.0)), 11.0);
-                    float clear = (l1 - l2) / (l1 + l2 + 0.000001);
-                    float place = angle * 12.0 + 3.0 + 3.0 * (step(0.008, l1) + step(0.025, l1)) + step(0.25, clear) + step(0.5, clear);
-                    y += (dot(weights(place, 0.0), r0 - plain) + dot(weights(place, 1.0), r1 - plain) + dot(weights(place, 2.0), r2 - plain)
-                        + dot(weights(place, 3.0), r3 - plain) + dot(weights(place, 4.0), r4 - plain)) * uScale / 127.0;
+                if (energy >= ${HalfSbsTable.STEP0}) {
+                    float slice = step(${HalfSbsTable.STEP1}, energy) + step(${HalfSbsTable.STEP2}, energy) + step(${HalfSbsTable.STEP3}, energy);
+                    highp vec2 place = vec2(xx - yy, 2.0 * xy) / energy * 2.0 + 2.5;
+                    vec3 need = (texture2D(uMap, vec2(place.x / 5.0, (slice * 5.0 + place.y) / 20.0)).rgb * 255.0 - 128.0) * ${HalfSbsTable.SCALE};
+                    vec4 a = above - plain, b = below - plain, f = far - plain;
+                    vec2 n = near.zw - plain;
+                    y += dot(need, vec3(${HalfSbsTable.FILTERS}));
                 }
                 // It may pass the six nearest pixels by a little, where lost contrast lives, never far: no halo.
-                vec2 low = min(min(r1.yz, r2.yz), r3.yz), high = max(max(r1.yz, r2.yz), r3.yz);
+                vec2 low = min(min(above.yz, below.yz), far.zw), high = max(max(above.yz, below.yz), far.zw);
                 float least = min(low.x, low.y), most = max(high.x, high.y), spare = 0.15 * (most - least);
                 y = clamp(y, least - spare, most + spare);
                 // Colour from the two nearest pixels, more from the one whose brightness fits: it stays inside its edge.
-                vec2 fit = vec2(0.25, 0.75) / (abs(r2.yz - y) + 0.02);
-                vec3 colour = (film(-1.0) * fit.x + film(0.0) * fit.y) / (fit.x + fit.y);
-                gl_FragColor = vec4(clamp(colour + y - dot(colour, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0), 1.0);
+                vec2 fit = vec2(0.25, 0.75) / (abs(far.zw - y) + 0.02);
+                vec3 colour = mix(film(-1.0), film(0.0), fit.y / (fit.x + fit.y));
+                gl_FragColor = vec4(colour + y - dot(colour, vec3(0.2126, 0.7152, 0.0722)), 1.0);
+            }
+        """
+
+        const val LITE = """
+            precision mediump float;
+            uniform sampler2D uFilm;
+            uniform highp vec2 uTexel;
+            varying highp vec2 vAt;
+            highp float columns, first, way, column;
+            vec3 film(highp float i) {
+                return texture2D(uFilm, vec2((clamp(column + way * i, first, first + columns - 1.0) + 0.5) * uTexel.x, vAt.y)).rgb;
+            }
+            void main() {
+                columns = floor(0.5 / uTexel.x + 0.5);
+                first = vAt.x < 0.5 ? 0.0 : columns;
+                highp float x = vAt.x / uTexel.x;
+                column = floor(x);
+                way = x < column + 0.5 ? 1.0 : -1.0;
+                vec3 a = film(-2.0), b = film(-1.0), c = film(0.0), d = film(1.0);
+                vec3 v = ${HalfSbsTable.LITE};
+                vec3 low = min(b, c), high = max(b, c), spare = 0.15 * (max(high, max(a, d)) - min(low, min(a, d)));
+                gl_FragColor = vec4(clamp(v, low - spare, high + spare), 1.0);
             }
         """
     }

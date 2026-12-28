@@ -3,9 +3,10 @@ import sys, cv2, numpy as np
 import fixtures as fx, shaders as sh
 from glrun import Gl
 OW, OH = 3840, 1080
-FULL, TABLE = sh.rebuild()          # Half -> Full side by side, then the app's own pass
+BAL, LITE, M2, EXTRA = sh.rebuild(), sh.rebuild('LITE'), sh.milestone2()[0], sh.extra()          # Half -> Full side by side, then the app's own pass
 CHAINS = {
-    'plain fit (linear)': [(sh.LINEAR, OW, OH, {})],
+    'bilinear': [(sh.LINEAR, OW, OH, {})],
+    'bicubic': [(sh.BICUBIC, OW, OH, {})],
     'b14, Picture off': [(sh.B14, OW, OH, sh.B14_OFF)],
     'b14 Auto (63%)': [(sh.B14, OW, OH, sh.B14_AUTO)],
     'b14 Natural': [(sh.B14, OW, OH, sh.B14_FILM)],
@@ -14,10 +15,18 @@ CHAINS = {
     'Lanczos': [(sh.LANCZOS, OW, OH, {})],
     'EASU': [(sh.easu(), OW, OH, {})],
     'Lanczos + RCAS': [(sh.LANCZOS, OW, OH, {}), (sh.RCAS, OW, OH, dict(uSharp=.6))],
-    'REBUILD, Picture off': [*FULL, (sh.B14, OW, OH, sh.B14_OFF)],
-    'REBUILD + Natural': [*FULL, (sh.B14, OW, OH, sh.B14_FILM)],
-    'REBUILD + Crystal': [*FULL, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
-    'REBUILD + Anime': [*FULL, (sh.B14, OW, OH, sh.B14_ANIME)],
+    'M2, Picture off': [*M2, (sh.B14, OW, OH, sh.B14_OFF)],
+    'LITE, Picture off': [*LITE, (sh.B14, OW, OH, sh.B14_OFF)],
+    'BALANCED, Picture off': [*BAL, (sh.B14, OW, OH, sh.B14_OFF)],
+    'M2 + Natural': [*M2, (sh.B14, OW, OH, sh.B14_FILM)],
+    'LITE + Natural': [*LITE, (sh.B14, OW, OH, sh.B14_FILM)],
+    'BALANCED + Natural': [*BAL, (sh.B14, OW, OH, sh.B14_FILM)],
+    'M2 + Crystal': [*M2, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
+    'LITE + Crystal': [*LITE, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
+    'BALANCED + Crystal': [*BAL, (sh.B14, OW, OH, sh.B14_CRYSTAL)],
+    'M2 + Anime': [*M2, (sh.B14, OW, OH, sh.B14_ANIME)],
+    'LITE + Anime': [*LITE, (sh.B14, OW, OH, sh.B14_ANIME)],
+    'BALANCED + Anime': [*BAL, (sh.B14, OW, OH, sh.B14_ANIME)],
 }
 OLD = {   # the first round, kept for the record: `python3 bench.py rejected film`
     'slant search': [(sh.SLANT, OW, OH, dict(uSlantCost=.02))],
@@ -45,5 +54,5 @@ if __name__ == '__main__':
                 src, rate = (packed, 0) if args is None else fx.encode_decode(packed, args)
                 print(f'\n{kind} | {label} (real {rate:.1f} Mbps)      dB    SSIM   detail  junk  halo')
                 for name, ch in chains.items():
-                    r = np.mean([score(e, fx.to8(ref)) for t in pick for e, ref in zip(eyes(gl.run(src[t], ch, {'uTable': TABLE})), fr[t][:2])], 0)
+                    r = np.mean([score(e, fx.to8(ref)) for t in pick for e, ref in zip(eyes(gl.run(src[t], ch, EXTRA)), fr[t][:2])], 0)
                     print(f'  {name:26}{r[0]:7.2f} {r[1]:7.4f} {r[2]:7.3f} {r[3]:6.3f} {r[4]:5.2f}', flush=True)

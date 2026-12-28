@@ -1041,14 +1041,16 @@ class PictureEnhanceController(
     ).let { it.copy(facts = it.facts + rebuild.facts()) }
 
     /** For the Test Lab: what was asked for, what really runs, and why. */
-    internal fun startRebuildTrial(token: Any) {
+    internal fun startRebuildTrial(token: Any, tier: com.sole.cinevault.picture.stereo.StereoTier? = null) {
         if (!released && confirmedLocalHalf() && pipelineInstalled && nativeSbsInstalled)
-            rebuild.startTrial(token)
+            rebuild.startTrial(token, tier)
     }
     internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
     internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
     internal fun setRebuild(on: Boolean) = rebuild.set(on)
+    /** Tests this device again at the next pause. */
+    internal fun measureRebuild() = rebuild.measureAgain()
 
     private fun confirmedLocalHalf(): Boolean =
         savedLayout() == true to com.sole.cinevault.glasses.stereo.PackingChoice.HALF_SBS
