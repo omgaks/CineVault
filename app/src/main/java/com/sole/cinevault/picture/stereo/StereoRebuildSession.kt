@@ -99,6 +99,10 @@ internal class StereoRebuildSession(
     }
 
     /** What the next chain should do. Null while the switch is off: the planner then behaves as if this didn't exist. */
+    private fun ceiling() = maxOf(guard.ceiling, only ?: StereoTier.BALANCED,
+        if (Build.VERSION.SDK_INT >= 29 && thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+            StereoTier.LITE else StereoTier.BALANCED)
+
     fun plan(sideBySide: Boolean, verifiedSdr: Boolean, underPressure: Boolean): StereoRebuildPlan? {
         if (!requested) return null
         if (Build.VERSION.SDK_INT >= 29 && thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)
@@ -106,7 +110,7 @@ internal class StereoRebuildSession(
         val source = source(verifiedSdr)
         // Pressure keeps it from starting. Once it runs, dropped frames and heat decide, so it can't flap.
         fun decide() = StereoRebuildPolicy.plan(true, sideBySide, source, gpu, underPressure && !inChain, guard.stopped,
-            ceiling = only ?: guard.ceiling, checking = checking).let { p -> if (only != null && p.runs && p.tier != only) StereoRebuildPlan(false, "this device is too slow for the tier asked for") else p }
+            ceiling = ceiling(), checking = checking).let { p -> if (only != null && p.runs && p.tier != only) StereoRebuildPlan(false, "this device is too slow for the tier asked for") else p }
         var plan = decide()
         // The device is asked only for a film that would really use it.
         if (gpu == null && !plan.runs && StereoRebuildPolicy.plan(true, sideBySide, source, ANY_GPU, false, null).runs) {
@@ -178,17 +182,21 @@ internal class StereoRebuildSession(
 
     /** One Test Lab run, without touching the saved switch; with [tier], only that one. */
     fun startTrial(token: Any, tier: StereoTier? = null) {
-        if (released || requested || guard.stopped != null) return
+        if (released || trial != null || guard.stopped != null) return
         trial = token
         only = tier
-        if (next()?.runs == true && !inChain) reinstall()
+        val desired = next()
+        if (desired?.runs == true && (!inChain || desired.tier != this.tier)) reinstall()
     }
 
     fun endTrial(token: Any) {
         if (trial !== token) return
         trial = null
         only = null
-        if (!released && inChain) reinstall()
+        if (!released) {
+            val restored = next()
+            if ((restored?.runs == true) != inChain || (inChain && restored?.tier != tier)) reinstall()
+        }
     }
 
     fun metrics() = "drops=$dropsSeen thermal=$thermalStatus"
@@ -226,7 +234,12 @@ internal class StereoRebuildSession(
                 StereoBenchmark(ms.slowMs, source?.let { StereoRebuildPolicy.cost(it, a, shown) }, source?.let { StereoRebuildPolicy.limit(it) }, a.timings)
             },
             playback = StereoPlayback(frames.get(), lastFrame.get().takeIf { it != C.TIME_UNSET }, dropsSeen),
-            tier = tier.takeIf { inChain }, ceiling = only ?: guard.ceiling,
+            tier = tier.takeIf { inChain }, ceiling = ceiling(),
+            temporary = trial != null, requestedTier = only,
+            benchmarkTier = if (known && answer?.works == true && source != null)
+                StereoTier.entries.firstOrNull {
+                    (StereoRebuildPolicy.cost(source, answer, it) ?: Float.MAX_VALUE) <= StereoRebuildPolicy.limit(source)
+                } else null,
             eyes = if (known) listOf(listOf(0, 0, w / 2, h), listOf(w / 2, 0, w, h)) else emptyList(),
             outputWidth = (w * 2).takeIf { inChain && known }, outputHeight = h.takeIf { inChain && known },
         )
@@ -237,6 +250,8 @@ internal class StereoRebuildSession(
         if (!requested) return emptyList()
         val s = state()
         return listOf(
+            "Request" to (if (s.temporary) "Test Lab" else "Saved") + " · " + (s.requestedTier?.label ?: "Adaptive"),
+            "Speed test choice" to (s.benchmarkTier?.label ?: "None"),
             "3D detail rebuild" to if (s.effective) "On · ${s.tier?.label} · ${s.frames} frames rebuilt, ${s.playback.droppedFrames} dropped (any cause)" else "Requested, not running · ${s.reason}",
             "3D layout" to s.layout.label,
             "Graphics check" to when (s.deviceCheck) {

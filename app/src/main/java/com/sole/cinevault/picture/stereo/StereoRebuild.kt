@@ -236,6 +236,7 @@ data class StereoRebuildState(
     val tier: StereoTier?, val ceiling: StereoTier,
     /** Packed film pixels: left, top, right, bottom of each eye. Empty while no film format is known. */
     val eyes: List<List<Int>>, val outputWidth: Int?, val outputHeight: Int?,
+    val temporary: Boolean = false, val requestedTier: StereoTier? = null, val benchmarkTier: StereoTier? = null,
 ) {
     // Short names the Test Lab reads.
     val frames get() = playback.framesRebuilt
@@ -260,6 +261,8 @@ data class StereoRebuildState(
             "contract" to "$CONTRACT",
             "requested" to "$requested", "effective" to "$effective", "reason" to reason, "stopped" to (stopped ?: "no"),
             "layout" to layout.name, "deviceCheck" to deviceCheck.name, "thermal" to (thermal ?: NOT_MEASURED),
+            "temporary" to "$temporary", "requestedTier" to (requestedTier?.name ?: if (requested) "adaptive" else "off"),
+            "benchmarkTier" to (benchmarkTier?.name ?: "none"),
             "generation" to "$generation", "tier" to (tier?.name ?: "none"), "ceiling" to ceiling.name,
             "isolatedBenchmark.gpuMs" to ms(benchmark?.isolatedGpuMs),
             "isolatedBenchmark.scaledToFilmMs" to ms(benchmark?.scaledToFilmMs),
