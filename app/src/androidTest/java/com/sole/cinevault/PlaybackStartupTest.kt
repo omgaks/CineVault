@@ -79,6 +79,20 @@ class PlaybackStartupTest {
                         controller.unproject(owner)
                     }
                 }
+                if (index == 0) kotlinx.coroutines.runBlocking {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        val player = checkNotNull(CineVaultPlayerHolder.currentPlayer)
+                        val owner = checkNotNull(player.currentMediaItem)
+                        val start = player.currentPosition
+                        val result = com.sole.cinevault.glasses.capture.playbackCycle(
+                            player, com.sole.cinevault.glasses.capture.LabPlan.quick.copy(
+                                positionMs = 10000, timeoutMs = 10000)
+                        ) { player === CineVaultPlayerHolder.currentPlayer && player.currentMediaItem === owner }
+                        assertTrue(result, result.startsWith("PASS"))
+                        assertTrue(player.playWhenReady)
+                        assertTrue(kotlin.math.abs(player.currentPosition - start) < 1000)
+                    }
+                }
             } catch (e: Throwable) {
                 com.sole.cinevault.glasses.GlassesTrace.currentText().lines().takeLast(32).forEach {
                     android.util.Log.i("CineStartupTest", it)

@@ -362,7 +362,7 @@ internal fun revisionHint(path: String, revision: String) =
 
 /** No remote transport, playlist changes or unbounded waits. Do not resume after a user pause. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private suspend fun playbackCycle(
+internal suspend fun playbackCycle(
     player: androidx.media3.exoplayer.ExoPlayer, plan: LabPlan, current: () -> Boolean,
 ): String {
     val start = player.currentPosition
