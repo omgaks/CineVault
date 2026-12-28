@@ -26,10 +26,13 @@ import com.sole.cinevault.picture.PictureEnhanceController
 import com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect
 import com.sole.cinevault.picture.stereo.HalfSbsReference
 import com.sole.cinevault.picture.stereo.StereoDeviceCheck
+import com.sole.cinevault.picture.stereo.StereoGpu
 import com.sole.cinevault.picture.stereo.StereoLayoutProof
 import com.sole.cinevault.picture.stereo.StereoRebuildCheck
 import com.sole.cinevault.picture.stereo.StereoRebuildPolicy
 import com.sole.cinevault.picture.stereo.StereoRebuildState
+import com.sole.cinevault.picture.stereo.StereoTier
+import com.sole.cinevault.picture.stereo.StereoTiming
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,54 +50,79 @@ import java.util.concurrent.atomic.AtomicReference
 /** The real passes on this device's real GL driver. No film, glasses, network or permission is needed. */
 @RunWith(AndroidJUnit4::class)
 class StereoRebuildDeviceTest {
-    private fun draw(film: IntArray, w: Int, h: Int) = StereoRebuildCheck.onGpu { StereoRebuildCheck.draw(film, w, h) }
+    private fun draw(film: IntArray, w: Int, h: Int, tier: StereoTier = StereoTier.BALANCED) = StereoRebuildCheck.onGpu { StereoRebuildCheck.draw(film, w, h, tier) }
     private fun both(eye: IntArray, w: Int, h: Int) = IntArray(w * 2 * h) { eye[it / (w * 2) * w + it % (w * 2) % w] }
     private fun eye(out: IntArray, w: Int, h: Int, right: Boolean) = IntArray(w * h) { out[it / w * w * 2 + it % w + if (right) w else 0] }
 
     @Test fun theGpuDrawsWhatTheReferenceSays() {
-        for ((w, h) in listOf(64 to 48, 128 to 72, 62 to 45)) {
-            val (worst, all) = StereoRebuildCheck.onGpu { StereoRebuildCheck.worstError(w, h) to StereoRebuildCheck.errors(w, h) }
+        for (tier in StereoTier.entries) for ((w, h) in listOf(64 to 48, 128 to 72, 62 to 45)) {
+            val (worst, all) = StereoRebuildCheck.onGpu { StereoRebuildCheck.worstError(w, h, tier) to StereoRebuildCheck.errors(w, h, tier) }
             val bad = all.indices.filter { all[it] > StereoRebuildCheck.MAX_ERROR }
-            assertTrue("$w x $h differs by $worst steps; ${bad.size} of ${all.size} pixels, first " +
+            assertTrue("$tier $w x $h differs by $worst steps; ${bad.size} of ${all.size} pixels, first " +
                 bad.take(12).joinToString { "${it % (w * 2)},${it / (w * 2)}:${all[it]}" }, worst <= StereoRebuildCheck.MAX_ERROR)
         }
     }
 
     @Test fun noLightCrossesFromOneEyeToTheOther() {
         val w = 64; val h = 32
-        val out = draw(IntArray(w * h) { if (it % w < w / 2) 0x000000 else 0xFFFFFF }, w, h)
-        assertTrue("left eye stays black", eye(out, w, h, false).all { it == 0x000000 })
-        assertTrue("right eye stays white", eye(out, w, h, true).all { it == 0xFFFFFF })
+        for (tier in StereoTier.entries) {
+            val out = draw(IntArray(w * h) { if (it % w < w / 2) 0x000000 else 0xFFFFFF }, w, h, tier)
+            assertTrue("$tier left eye stays black", eye(out, w, h, false).all { it == 0x000000 })
+            assertTrue("$tier right eye stays white", eye(out, w, h, true).all { it == 0xFFFFFF })
+        }
     }
 
     @Test fun equalEyesStayEqualAndSwappedEyesStaySwapped() {
         val w = 96; val h = 54; val half = w / 2
         val picture = HalfSbsReference.testPicture(w, h)
         val one = IntArray(half * h) { picture[it / half * w + it % half] }
-        val same = draw(both(one, half, h), w, h)
-        assertArrayEquals(eye(same, w, h, false), eye(same, w, h, true))
         val swapped = IntArray(w * h) { picture[it / w * w + (it % w + half) % w] }
-        val a = draw(picture, w, h)
-        val b = draw(swapped, w, h)
-        assertArrayEquals(eye(a, w, h, false), eye(b, w, h, true))
-        assertArrayEquals(eye(a, w, h, true), eye(b, w, h, false))
+        for (tier in StereoTier.entries) {
+            val same = draw(both(one, half, h), w, h, tier)
+            assertArrayEquals(eye(same, w, h, false), eye(same, w, h, true))
+            val a = draw(picture, w, h, tier)
+            val b = draw(swapped, w, h, tier)
+            assertArrayEquals(eye(a, w, h, false), eye(b, w, h, true))
+            assertArrayEquals(eye(a, w, h, true), eye(b, w, h, false))
+        }
     }
 
     /** What the player's GPU thread relies on: its framebuffer and viewport survive, and a new film size works. */
     @Test fun thePassLeavesTheCallersTargetBoundAndCanChangeSize() = StereoRebuildCheck.onGpu {
-        for ((w, h) in listOf(64 to 36, 128 to 72, 64 to 36)) StereoRebuildCheck.draw(HalfSbsReference.testPicture(w, h), w, h)
+        for ((w, h) in listOf(64 to 36, 128 to 72, 64 to 36)) for (tier in StereoTier.entries) StereoRebuildCheck.draw(HalfSbsReference.testPicture(w, h), w, h, tier)
         assertEquals(GLES20.GL_NO_ERROR, GLES20.glGetError())
     }
 
-    @Test fun theDeviceCheckGivesAnAnswerWithARealTime() {
+    @Test fun theDeviceCheckTimesEveryTierAndKeepsOneTimeWorkApart() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val gpu = StereoRebuildCheck.run(context)
-        assertTrue("fault=${gpu.fault}", gpu.works)
-        assertNull(gpu.fault)
-        assertNotNull(gpu.frameMs)
-        assertTrue(gpu.frameMs!! > 0f)
-        // A software GL driver: this shows that the measurement works, not how fast a phone is.
-        android.util.Log.i("StereoRebuildTest", "pass alone 1920x1080 ms=${gpu.frameMs}")
+        val gpu = measured { StereoRebuildCheck.run(context) }
+        assertEquals(StereoTier.entries, gpu.timings.map { it.tier })
+        for (t in gpu.timings) {
+            assertTrue("$t", t.typicalMs > 0f && t.slowMs >= t.typicalMs && t.setupMs > 0f && t.firstMs > 0f && t.samples >= StereoTiming.MIN_SAMPLES)
+            assertTrue("handing over is part of the whole: $t", t.submitMs <= t.slowMs * 1.5f)
+            // A software GL driver: this shows that the measurement works, not how fast a phone is.
+            android.util.Log.i("StereoRebuildTest", "isolated $t")
+        }
+        assertEquals("a good answer is remembered", gpu, StereoRebuildCheck.stored(context))
+        StereoRebuildCheck.forget(context)
+        assertNull(StereoRebuildCheck.stored(context))
+    }
+
+    @Test fun theDeviceCheckMakesWayWhenAFilmStarts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        StereoRebuildCheck.forget(context)
+        var asked = 0
+        assertNull("no answer, neither pass nor fail", StereoRebuildCheck.run(context) { ++asked < 5 })
+        assertNull("and nothing is remembered", StereoRebuildCheck.stored(context))
+        assertTrue("it stopped at once", asked <= 5)
+    }
+
+    /** A shared build machine can be busy, which the check rightly calls unsteady: it may be asked again. */
+    private fun measured(ask: () -> StereoGpu?): StereoGpu {
+        var g: StereoGpu? = null
+        repeat(4) { if (g?.works != true) g = ask() }
+        assertTrue("fault=${g?.fault} ${g?.timings}", g?.works == true)
+        return g!!
     }
 
     /** Decoder, Media3's own effect chain and this pass together: frames are shown, the pass really drew them, and a seek does not break it. */
@@ -106,6 +134,7 @@ class StereoRebuildDeviceTest {
         instrumentation.context.assets.open("startup-HSBS.mp4").use { src -> file.outputStream().use { src.copyTo(it) } }
         val drawn = AtomicLong()
         val lastTime = AtomicLong(C.TIME_UNSET)
+        var tier = StereoTier.BALANCED
         val fault = AtomicReference<PlaybackException?>()
         val shown = CountDownLatch(1)
         val texture = SurfaceTexture(false).apply { setDefaultBufferSize(1920, 540) }
@@ -118,7 +147,7 @@ class StereoRebuildDeviceTest {
                         override fun onPlayerError(error: PlaybackException) { fault.set(error); shown.countDown() }
                         override fun onRenderedFirstFrame() { shown.countDown() }
                     })
-                    setVideoEffects(listOf(HalfSbsRebuildEffect { time -> drawn.incrementAndGet(); lastTime.set(time) }))
+                    setVideoEffects(listOf(HalfSbsRebuildEffect({ tier }) { time -> drawn.incrementAndGet(); lastTime.set(time) }))
                     setVideoSurface(surface)
                     // A bare surface has no size the player could know, and without one effects never draw.
                     for (i in 0 until rendererCount) if (getRendererType(i) == C.TRACK_TYPE_VIDEO)
@@ -137,6 +166,13 @@ class StereoRebuildDeviceTest {
             while (drawn.get() < 30 && fault.get() == null && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(50)
             assertNull("${fault.get()?.errorCodeName}", fault.get())
             assertTrue("frames drawn: ${drawn.get()}", drawn.get() >= 30)
+            // A lighter tier takes over between two frames: the film goes on, without a restart or a fault.
+            val before = drawn.get()
+            tier = StereoTier.LITE
+            val later = android.os.SystemClock.elapsedRealtime() + 20_000L
+            while (drawn.get() < before + 20 && fault.get() == null && android.os.SystemClock.elapsedRealtime() < later) Thread.sleep(50)
+            assertNull("${fault.get()?.errorCodeName}", fault.get())
+            assertTrue("frames after the change: ${drawn.get() - before}", drawn.get() >= before + 20)
             assertTrue(lastTime.get() != C.TIME_UNSET)
             android.util.Log.i("StereoRebuildTest", "player frames=${drawn.get()}")
         } finally {
@@ -156,7 +192,7 @@ class StereoRebuildDeviceTest {
             val h = 180
             val film = HalfSbsReference.testPicture(w, h)
             val frozen = film.copyOf()
-            val rebuilt = StereoRebuildCheck.draw(film, w, h)
+            val rebuilt = StereoRebuildCheck.draw(film, w, h, StereoTier.BALANCED)
             val off = PictureShaderParams.OFF
             val natural = PictureShaderParams(.9f, .5f, .5f, .15f, 0f)
             fun render(input: IntArray, params: PictureShaderParams): ByteArray {
@@ -276,6 +312,20 @@ class StereoRebuildDeviceTest {
             assertTrue("$what: ${s.report()}", ok(s))
             return s
         }
+        fun play(on: Boolean) = instrumentation.runOnMainSync { player!!.playWhenReady = on }
+        fun playing(): Boolean { var on = false; instrumentation.runOnMainSync { on = player!!.playWhenReady }; return on }
+        fun again() = instrumentation.runOnMainSync { picture!!.measureRebuild() }
+        /** What the owner does the first time: pause for a moment. The test must not start or continue the film itself. */
+        fun pauseToMeasure() {
+            play(false)
+            repeat(4) {
+                val s = until("the device is measured", 60) { it.effective || it.deviceCheck !in setOf(StereoDeviceCheck.NOT_CHECKED, StereoDeviceCheck.CHECKING) }
+                if (s.deviceCheck == StereoDeviceCheck.UNSTEADY) again()
+            }
+            until("ready while still paused", 30) { it.effective }
+            assertFalse("the film stays paused", playing())
+            play(true)
+        }
         fun error() = player!!.playerErrorOnMain(instrumentation)
         fun close() {
             instrumentation.runOnMainSync {
@@ -294,6 +344,7 @@ class StereoRebuildDeviceTest {
 
     /** From start to end: an unconfirmed film is refused, confirmed as Half it is really rebuilt, marked Full it stops. */
     @Test fun onlyAConfirmedHalfFilmIsRebuiltByTheRealController() {
+        StereoRebuildCheck.forget(InstrumentationRegistry.getInstrumentation().targetContext)
         val film = Film(PackingChoice.AUTO, switchedOn = false)
         try {
             film.until("the film's format", 30) { it.eyes.isNotEmpty() }
@@ -303,10 +354,13 @@ class StereoRebuildDeviceTest {
             assertEquals("the GPU isn't asked for a film that can't use it", 0L, refused.playback.framesRebuilt)
 
             film.choose(PackingChoice.HALF_SBS)
+            film.until("not tested while the film plays", 15) { it.reason == StereoRebuildPolicy.PAUSE && it.deviceCheck == StereoDeviceCheck.NOT_CHECKED }
+            film.pauseToMeasure()
             val on = film.until("rebuilt after confirming", 60) { it.effective && it.playback.framesRebuilt > 0 && it.outputWidth != null }
             assertEquals(StereoLayoutProof.CONFIRMED_HALF, on.layout)
             assertEquals(StereoDeviceCheck.PASSED, on.deviceCheck)
             assertNotNull(on.benchmark)
+            assertNotNull(on.tier)
             assertEquals(on.eyes[0][2] * 4, on.outputWidth)
             android.util.Log.i("StereoRebuildTest", "controller ${on.report()}")
 
@@ -318,11 +372,12 @@ class StereoRebuildDeviceTest {
         } finally { film.close() }
     }
 
-    /** The everyday case: the switch is on and the film confirmed long before play is pressed. */
+    /** The everyday case: the device was measured once before, the switch is on and the film confirmed. */
     @Test fun aConfirmedFilmStartsRebuiltWhenTheSwitchWasAlreadyOn() {
+        measured { StereoRebuildCheck.run(InstrumentationRegistry.getInstrumentation().targetContext) }
         val film = Film(PackingChoice.HALF_SBS, switchedOn = true)
         try {
-            film.until("rebuilt from the start", 60) { it.effective && it.playback.framesRebuilt > 0 }
+            film.until("rebuilt from the start, without a pause", 60) { it.effective && it.playback.framesRebuilt > 0 }
             assertNull(film.error())
         } finally { film.close() }
     }
