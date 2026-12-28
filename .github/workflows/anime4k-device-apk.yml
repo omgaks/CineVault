@@ -45,6 +45,8 @@ jobs:
               token = os.getenv(name, '').strip()
               if not token:
                   return 'missing'
+              if not re.fullmatch(r'[A-Za-z0-9_./+=:-]+', token):
+                  return 'invalid packaging format'
               conn = http.client.HTTPSConnection(host, timeout=12)
               try:
                   headers = {'User-Agent':'CineVault v1.0', 'Accept':'application/json'}
@@ -73,14 +75,14 @@ jobs:
           for spec in checks:
               result = probe(*spec)
               print(spec[0], result)
-              failed |= spec[0] != 'FANART' and result != 'verified'
+              failed |= result != 'verified' and not (spec[0] == 'FANART' and result == 'missing')
           # Same constraints as app/build.gradle.kts. Never follow a configured redirect.
-          if re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', os.getenv('TRAKT', '')):
+          if re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', os.getenv('TRAKT', '').strip()):
               result = probe('TRAKT', 'api.trakt.tv', '/movies/tt0133093',
                              lambda x: x['ids']['imdb'] == 'tt0133093', 'trakt-api-key')
           else:
               result = 'missing or incompatible'
-          redirect = os.getenv('TRAKT_REDIRECT', '')
+          redirect = os.getenv('TRAKT_REDIRECT', '').strip()
           compatible = bool(re.fullmatch(r'https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]*', redirect))
           print('TRAKT', result)
           print('Trakt refresh redirect', 'compatible syntax' if compatible else 'missing or incompatible')
@@ -132,9 +134,9 @@ jobs:
           p.write_text(s.replace(old, 'applicationId = "com.sole.cinevault.test"'))
           with open("local.properties", "x") as f:
               for key in ["TMDB_TOKEN","OMDB_API_KEY","OPENSUB_API_KEY","SUBDL_API_KEY","FANART_API_KEY","TRAKT_CLIENT_ID","TRAKT_REDIRECT"]:
-                  value = os.environ.get(key,"")
-                  if not value and key in ("FANART_API_KEY","TRAKT_CLIENT_ID","TRAKT_REDIRECT"): continue
-                  if not re.fullmatch(r"[A-Za-z0-9_./+=:-]+",value): raise SystemExit("Invalid private configuration")
+                  value = os.environ.get(key,"").strip()
+                  if not value and key == "FANART_API_KEY": continue
+                  if not re.fullmatch(r"[A-Za-z0-9_./+=:-]+",value): raise SystemExit("Invalid private configuration for " + key)
                   f.write(key+"="+value+"\n")
           PY
           unset TMDB_TOKEN OMDB_API_KEY OPENSUB_API_KEY SUBDL_API_KEY FANART_API_KEY TRAKT_CLIENT_ID TRAKT_REDIRECT
