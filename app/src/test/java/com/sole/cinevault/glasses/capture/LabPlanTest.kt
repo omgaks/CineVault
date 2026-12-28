@@ -28,12 +28,21 @@ class LabPlanTest {
     }
     @Test fun exportKeepsManualVerdictSeparateAndOmitsOwnerPlanId() {
         val bytes = ByteArrayOutputStream()
-        ZipOutputStream(bytes).use { it.labReport("run", mapOf("video.frames" to "BLOCKED"), "PENDING") }
+        val sample = LabSample(512, 348, 3, true, 1, 9, 2, null, 1920, 1080, false, true, false, 1, 0, null, null)
+        ZipOutputStream(bytes).use {
+            it.labReport("run", mapOf("video.frames" to "BLOCKED"), "PENDING",
+                plan = LabPlan.read(valid.byteInputStream()), trace = List(241) { sample })
+        }
         ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
-            for (name in listOf("plan.cvtest", "steps.tsv", "report.json", "summary.txt")) {
+            for (name in listOf("plan.cvtest", "telemetry.tsv", "steps.tsv", "report.json", "summary.txt")) {
                 assertEquals(name, zip.nextEntry.name)
                 val body = zip.readBytes().decodeToString()
                 if (name == "report.json" || name == "summary.txt") assertTrue("BLOCKED" in body && "PENDING" in body)
+                if (name == "telemetry.tsv") {
+                    assertEquals(241, body.lines().size)
+                    assertEquals(LabSample.header, body.lines().first())
+                    assertTrue(body.lines().last().contains("9\t2\t\t1920"))
+                }
                 assertFalse("owner" in body)
             }
             assertNull(zip.nextEntry)

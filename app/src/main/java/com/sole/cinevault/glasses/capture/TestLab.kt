@@ -37,6 +37,7 @@ internal fun TestLab() {
     var active by remember { mutableStateOf<Job?>(null) }
     var verdict by remember { mutableStateOf("PENDING") }
     val results = remember { mutableStateMapOf<String, String>() }
+    val telemetry = remember { mutableListOf<LabSample>() }
     val offsets = remember { mutableMapOf<String, Long>() }
     var valid by remember { mutableStateOf({ false }) }
     val owner = ProfileStore.activeProfileId()
@@ -86,6 +87,7 @@ internal fun TestLab() {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null && run.isNotEmpty() && valid()) {
             val snapshot = results.toMap()
+            val samples = telemetry.toList()
             val times = offsets.toMap()
             val chosen = plan
             val answer = verdict
@@ -94,7 +96,7 @@ internal fun TestLab() {
                 try {
                     withContext(Dispatchers.IO) {
                         ZipOutputStream(checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))).use {
-                            it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times)
+                            it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples)
                         }
                     }
                     status = "Report saved"
@@ -103,7 +105,7 @@ internal fun TestLab() {
             }
         }
     }
-    Text("Local · ${plan.id} · current local library film · bounded checks plus manual review · report under 16 KB")
+    Text("Local · ${plan.id} · current local library film · bounded checks plus manual review · bounded numeric trace included")
     Text("Start while playing. No recording or automatic sharing. Closing the panel stops checks. A temporary rebuild trial may briefly rebuffer playback.")
     for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
     Text(status)
@@ -168,6 +170,7 @@ internal fun TestLab() {
         Button(enabled = !binding && (plan.reference == null || ready), onClick = {
             ready = false
             offsets.clear()
+            telemetry.clear()
             val started = android.os.SystemClock.elapsedRealtime()
             val authorizedTrial = trial
             trial = false
@@ -179,6 +182,7 @@ internal fun TestLab() {
                 visibility == secretVisibilityRevision.get() }
             run = UUID.randomUUID().toString()
             active = scope.launch(start = CoroutineStart.LAZY) {
+                var monitor: Job? = null
                 try {
                     val player = checkNotNull(CineVaultPlayerHolder.currentPlayer)
                     val item = checkNotNull(player.currentMediaItem)
@@ -200,6 +204,27 @@ internal fun TestLab() {
                         val dual = com.sole.cinevault.glasses.display.GlassesDisplay3d.active
                         check(if (plan.setup == "local") external == null else
                             external?.view?.display?.isValid == true && dual == (plan.setup == "external3d"))
+                    }
+                    monitor = launch {
+                        val power = context.getSystemService(android.os.PowerManager::class.java)
+                        var epoch = 0
+                        var previous: Any? = null
+                        while (current() && telemetry.size < 240) {
+                            val counters = player.videoDecoderCounters
+                            if (previous !== counters) epoch++
+                            previous = counters
+                            counters?.ensureUpdated()
+                            val ctl = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
+                            val rebuild = ctl?.rebuildState()
+                            val size = player.videoSize
+                            val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) power?.currentThermalStatus else null
+                            telemetry.add(LabSample(android.os.SystemClock.elapsedRealtime() - started,
+                                player.currentPosition, player.playbackState, player.isPlaying, epoch,
+                                counters?.renderedOutputBufferCount, counters?.droppedBufferCount, thermal,
+                                size.width, size.height, ctl?.isActive, rebuild?.requested, rebuild?.effective,
+                                rebuild?.generation, rebuild?.frames, rebuild?.lastFrameTimeUs, rebuild?.gpuFrameMs))
+                            delay(500)
+                        }
                     }
                     offsets["session.preflight"] = android.os.SystemClock.elapsedRealtime() - started
                     results["session.preflight"] = "PASS · authorized local playback"
@@ -302,10 +327,12 @@ internal fun TestLab() {
                     status = "Cancelled"
                     throw e
                 } catch (_: Exception) {
+                    telemetry.clear()
                     offsets.clear()
                     results.clear()
                     status = "Blocked. Check film revision, setup, playback owner and profile."
                 } finally {
+                    monitor?.cancel()
                     for (step in plan.steps.dropLast(1)) if (step !in results)
                         results[step] = if (isActive) "BLOCKED" else "CANCELLED"
                     active = null

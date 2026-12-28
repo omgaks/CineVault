@@ -107,7 +107,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
 }
 
 internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>, verdict: String, commit: String = "unknown",
-    plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap()) {
+    plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap(), trace: List<LabSample> = emptyList()) {
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
     val json = com.google.gson.JsonObject().apply {
         addProperty("schemaVersion", 2)
@@ -122,8 +122,9 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
             results.forEach { (step, result) -> addProperty(step, result) }
         })
     }
+    val samples = trace.take(240).joinToString("\n", prefix = LabSample.header + "\n") { it.row() }
     for ((name, body) in listOf("plan.cvtest" to plan.copy(id = "anonymous").json(),
-        "steps.tsv" to offsets.entries.joinToString("\n") { "${it.value}\t${it.key}" }, "report.json" to json.toString(), "summary.txt" to
+        "telemetry.tsv" to samples, "steps.tsv" to offsets.entries.joinToString("\n") { "${it.value}\t${it.key}" }, "report.json" to json.toString(), "summary.txt" to
         "CineVault Test Lab · $run\n$rows\nHuman · $verdict\nDecoder output does not prove optical alignment or sync.")) {
         putNextEntry(ZipEntry(name))
         write(body.toByteArray())
@@ -138,4 +139,19 @@ internal fun labHistory(previous: String, timeMs: Long, fingerprint: String,
     val passed = results.count { it.substringBefore(" ") == "PASS" }
     val row = "$timeMs · ${width}×$height · $passed/${results.size} PASS · ${fingerprint.take(12)}"
     return (listOf(row) + previous.lineSequence().filter { it.isNotEmpty() }.take(9)).joinToString("\n")
+}
+
+/** Allowlisted numerical fields only. Decoder totals belong to the indicated generation. */
+internal data class LabSample(
+    val elapsed: Long, val position: Long, val state: Int, val playing: Boolean,
+    val decoder: Int, val rendered: Int?, val dropped: Int?, val thermal: Int?,
+    val width: Int, val height: Int, val picture: Boolean?, val requested: Boolean?,
+    val effective: Boolean?, val generation: Int?, val reconstructed: Long?, val ptsUs: Long?,
+    val gpuMs: Float?,
+) {
+    fun row() = listOf(elapsed, position, state, playing, decoder, rendered, dropped, thermal, width,
+        height, picture, requested, effective, generation, reconstructed, ptsUs, gpuMs).joinToString("\t") { it?.toString() ?: "" }
+    companion object {
+        const val header = "elapsedMs\tpositionMs\tstate\tplaying\tdecoderEpoch\trendered\tdropped\tthermalStatus\twidth\theight\tpictureControllerActive\trebuildRequested\trebuildEffective\trebuildEpoch\treconstructed\tlastRebuiltPtsUs\tgpuProbeMs"
+    }
 }
