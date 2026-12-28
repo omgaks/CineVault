@@ -1769,6 +1769,10 @@ fun VideoPlayerScreen(
         // Slice 59: visibility policy, top chrome, transient status pills,
         // and the transport/seek host are now one cohesive player-chrome surface.
         PlayerMainControlsChrome(
+            cueView = if (com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY)
+                com.sole.cinevault.glasses.display.ExternalPlayerViewRegistry.playerView?.subtitleView
+            else studioUi.playerView?.subtitleView,
             onDlnaSeek = if (dlnaPhase == com.sole.cinevault.network.DlnaSessionOwner.Phase.PLAYING) {
                 { target ->
                     val accepted = dlnaOwner.seek(target) { success ->

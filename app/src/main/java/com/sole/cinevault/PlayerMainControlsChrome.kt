@@ -26,6 +26,7 @@ import com.sole.cinevault.segments.SmartSegmentResult
  */
 @Composable
 internal fun BoxScope.PlayerMainControlsChrome(
+    cueView: android.view.View?,
     context: Context,
     activity: Activity?,
     player: ExoPlayer,
@@ -166,6 +167,20 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 showSubtitleSearch = subtitleSearchVisible,
                 isInPipMode = CineVaultPlayerHolder.isInPipMode,
             )
+
+    // Reserve the same transport footprint for both eyes. Leave cue timing, styling,
+    // and saved vertical positioning alone and release the inset with this HUD.
+    val transportInset = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (bottomDockPadding + playButton * 1.08f + Dp(14f * scale + 8f)).roundToPx()
+    }
+    if (mainControlsVisible && !showSeekPreview && !isDraggingSeekbar && cueView != null) {
+        androidx.compose.runtime.DisposableEffect(cueView, transportInset) {
+            val bottom = cueView.paddingBottom
+            fun reserve(px: Int) = cueView.setPadding(cueView.paddingLeft, cueView.paddingTop, cueView.paddingRight, px)
+            reserve(maxOf(bottom, transportInset))
+            onDispose { reserve(bottom) }
+        }
+    }
 
     val nativeStereoControls =
         com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
