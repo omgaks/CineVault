@@ -160,6 +160,68 @@ class MovieSoundDeviceTest {
         Unit
     }
 
+    // Exercise actual MediaRecorder + EGL timestamps, including the first upload.
+    // An emulator's software AVC encoder is acceptable here only, never in the production admission gate.
+    @Test fun liveEncoderAndDecodedPcmShareOneClock() = runBlocking {
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "live-mux")
+        check(dir.mkdirs() || dir.isDirectory)
+        val video = File(dir, "video.part")
+        val sound = File(dir, "audio.part")
+        val out = File(dir, "joined.mp4")
+        val frame = android.graphics.Bitmap.createBitmap(640, 180, android.graphics.Bitmap.Config.ARGB_8888)
+        frame.eraseColor(android.graphics.Color.GREEN)
+        var phase = "start"
+        var elapsed = 0L
+        try {
+            com.sole.cinevault.glasses.capture.CaptureAac(sound, 48000).use { aac ->
+                aac.start()
+                com.sole.cinevault.glasses.capture.Clip().use { clip ->
+                    clip.begin(video, com.sole.cinevault.glasses.capture.FrameSize(640, 180))
+                    val start = System.nanoTime()
+                    while (elapsed < 3000) {
+                        val acquired = System.nanoTime()
+                        val now = (acquired - start) / 1000000
+                        val frames = ((now - elapsed) * 48).toInt()
+                        if (frames > 0) {
+                            val pcm = ByteBuffer.allocate(frames * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            repeat(frames) { n ->
+                                val v = (if (n % 48 < 24) 6000 else -6000).toShort()
+                                pcm.putShort(v).putShort(v)
+                            }
+                            pcm.flip()
+                            aac.feed(pcm)
+                        }
+                        clip.draw(frame, acquired)
+                        elapsed = now
+                        Thread.sleep(40)
+                    }
+                }
+                aac.feed(null) { phase = it }
+            }
+            MovieSound(sound.path) { phase = it }.use {
+                it.prepare()
+                it.frame(0, 0, true)
+                it.frame(elapsed, elapsed, false)
+                it.finish(video, out)
+            }
+            requireNonSilentDecode(out)
+            val decoder = android.media.MediaMetadataRetriever()
+            try {
+                decoder.setDataSource(out.path)
+                val image = checkNotNull(decoder.getFrameAtTime(0))
+                try { check(android.graphics.Color.green(image.getPixel(100, 100)) > 180) }
+                finally { image.recycle() }
+            } finally { decoder.release() }
+        } catch (e: Exception) {
+            throw AssertionError("live capture stage=$phase elapsed=$elapsed", e)
+        } finally {
+            frame.recycle()
+            video.delete()
+            sound.delete()
+            out.delete()
+        }
+    }
+
     private fun verifyEyes(movie: File) {
         val dir = checkNotNull(movie.parentFile)
         val image = File(dir, "eyes.png")

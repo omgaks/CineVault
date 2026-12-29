@@ -492,7 +492,10 @@ internal object GlassesCapture {
             try {
                 withContext(Dispatchers.IO) {
                     dir.mkdirs()
-                    dir.listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() }
+                    // A concurrent manual trace may be committing its .trace.part now.
+                    val staleBefore = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+                    dir.listFiles()?.filter { it.extension == "part" && it.lastModified() in 1L..staleBefore }
+                        ?.forEach { it.delete() }
                     check(dir.usableSpace > 32_000_000)
                 }
                 if (!target.allowed(app)) {
