@@ -117,7 +117,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
                 require(fields.size == 3 && steps.all { it in actions })
                 return LabPlan(id, steps)
             }
-            require(version == "2" && steps.all { it in actions } && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
+            require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
             require(setup in setOf("local", "external2d", "external3d"))
             require(position in 0..43_200_000L && timeout in 1500..10000L && frames in 1L..120L)
             return LabPlan(id, steps, reference, setup, position, timeout, frames.toInt())

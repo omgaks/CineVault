@@ -27,7 +27,8 @@ class CaptureStudioCopyTest {
     fun helpNoLongerContradictsFullExperienceVideo() {
         // b11 said "Video excludes Halo and menus" while Full Experience video uses the same compositor.
         assertFalse(CAPTURE_HELP.contains("excludes Halo"))
-        assertTrue(CAPTURE_HELP.contains("screenshot cannot be taken while video records"))
+        assertFalse(CAPTURE_HELP.contains("screenshot cannot be taken while video records"))
+        assertTrue(CAPTURE_HELP.contains("screenshots use the next video frame"))
         assertTrue(CAPTURE_HELP.contains("Closing Capture Studio stops nothing"))
     }
 }
