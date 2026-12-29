@@ -35,6 +35,8 @@ internal fun TestLab() {
     if (ParentalPolicy.isKids) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var probing by remember { mutableStateOf(false) }
     var trialTier by remember { mutableStateOf<com.sole.cinevault.picture.stereo.StereoTier?>(null) }
     var trial by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf(LabPlan.presets.first().second) }
@@ -156,7 +158,7 @@ internal fun TestLab() {
     }
     val monitor: @Composable () -> Unit = {
         Text(plan.id + " · " + status, color = Color(0xff9adfff))
-        LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size }, modifier = Modifier.fillMaxWidth())
+        if (!probing) LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size }, modifier = Modifier.fillMaxWidth())
         sampleNow?.let { live ->
             Text("${live.width}×${live.height} · ${live.position} ms · drops ${live.dropped ?: "?"}")
             Text("Rebuilt ${live.reconstructed ?: "?"} · ${live.tier ?: "off"} · thermal ${live.thermal ?: "?"}")
@@ -185,7 +187,7 @@ internal fun TestLab() {
                 trialTier = tiers.getOrNull((trialTier?.ordinal ?: -1) + 1)
             }) { Text("Trial tier · ${trialTier?.label ?: "Adaptive"} · change") }
             TextButton(onClick = { trial = !trial }) {
-                Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Observe only · allow temporary Half SBS rebuild")
+                Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Allow temporary Half SBS trial · pauses briefly for first GPU check")
             }
         }
         TextButton(onClick = { advanced = !advanced }) { Text("Advanced Engineering") }
@@ -301,6 +303,7 @@ internal fun TestLab() {
                         var epoch = 0
                         var previous: Any? = null
                         while (current() && telemetry.size < 240) {
+                            if (probing) { delay(250); continue }
                             val counters = player.videoDecoderCounters
                             if (previous !== counters) epoch++
                             previous = counters
@@ -388,6 +391,32 @@ internal fun TestLab() {
                                     try {
                                         if (authorizedTrial && player.isPlaying) {
                                             controller.startRebuildTrial(token, requestedTier)
+                                            val admission = controller.rebuildState()
+                                            if (admission.temporary && admission.stopped == null &&
+                                                admission.reason == com.sole.cinevault.picture.stereo.StereoRebuildPolicy.PAUSE) {
+                                                if (GlassesCapture.active == null) {
+                                                    status = "Testing graphics with movie paused"
+                                                    probing = true
+                                                    try {
+                                                        withLabPause(player, {
+                                                            current() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                                                                controller === PictureEnhanceRegistry.current
+                                                        }) {
+                                                            withTimeoutOrNull(15_000) {
+                                                                while (controller.rebuildState().let { state ->
+                                                                    state.temporary && state.stopped == null && !state.effective &&
+                                                                        state.deviceCheck in setOf(
+                                                                            com.sole.cinevault.picture.stereo.StereoDeviceCheck.NOT_CHECKED,
+                                                                            com.sole.cinevault.picture.stereo.StereoDeviceCheck.CHECKING)
+                                                                } && !paused && !player.playWhenReady && current()) delay(150)
+                                                            }
+                                                        }
+                                                    } finally {
+                                                        probing = false
+                                                        status = step
+                                                    }
+                                                }
+                                            }
                                             val deadline = android.os.SystemClock.elapsedRealtime() + 8000
                                             while (android.os.SystemClock.elapsedRealtime() < deadline && !paused) {
                                                 check(current() && controller === PictureEnhanceRegistry.current)
@@ -410,6 +439,8 @@ internal fun TestLab() {
                                         snapshotPicture("trial")
                                         val after = controller.rebuildState()
                                         val result = when {
+                                            authorizedTrial && !after.effective && after.reason == com.sole.cinevault.picture.stereo.StereoRebuildPolicy.PAUSE &&
+                                                GlassesCapture.active != null -> "BLOCKED · finish recording before GPU test"
                                             authorizedTrial && (!after.temporary || (requestedTier != null && after.tier != requestedTier)) ->
                                                 "BLOCKED · requested trial not installed · ${after.reason}"
                                             authorizedTrial && !after.requested -> "BLOCKED · requires playing local confirmed Half SBS"
@@ -526,5 +557,31 @@ internal suspend fun playbackCycle(
             player.seekTo(start)
             if (pausedByLab && player.playbackSuppressionReason == 0 && player.playerError == null) player.play()
         }
+    }
+}
+
+/** Own only the transition we make. A later play/pause sequence transfers intent to the user. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal suspend fun withLabPause(player: androidx.media3.exoplayer.ExoPlayer,
+                                  current: () -> Boolean, measure: suspend () -> Unit) {
+    if (!current() || !player.isPlaying || player.isPlayingAd) return
+    val item = player.currentMediaItem ?: return
+    player.pause()
+    if (player.playWhenReady) return
+    var changed = false
+    val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { changed = true }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) changed = true
+        }
+    }
+    player.addListener(listener)
+    try {
+        if (current() && item === player.currentMediaItem) measure()
+    } finally {
+        player.removeListener(listener)
+        if (!changed && current() && item === player.currentMediaItem && !player.playWhenReady &&
+            player.playerError == null && player.playbackSuppressionReason == 0 &&
+            player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING)) player.play()
     }
 }

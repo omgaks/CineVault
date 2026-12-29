@@ -83,6 +83,19 @@ class PlaybackStartupTest {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         val player = checkNotNull(CineVaultPlayerHolder.currentPlayer)
                         val owner = checkNotNull(player.currentMediaItem)
+                        fun owns() = player === CineVaultPlayerHolder.currentPlayer && player.currentMediaItem === owner
+                        com.sole.cinevault.glasses.capture.withLabPause(player, ::owns) {
+                            assertFalse(player.playWhenReady)
+                        }
+                        assertTrue(player.playWhenReady)
+                        com.sole.cinevault.glasses.capture.withLabPause(player, ::owns) {
+                            player.play()
+                            player.pause()
+                        }
+                        assertFalse(player.playWhenReady)
+                        com.sole.cinevault.glasses.capture.withLabPause(player, ::owns) { fail("Already paused") }
+                        assertFalse(player.playWhenReady)
+                        player.play()
                         val start = player.currentPosition
                         val result = com.sole.cinevault.glasses.capture.playbackCycle(
                             player, com.sole.cinevault.glasses.capture.LabPlan.quick.copy(
