@@ -268,7 +268,11 @@ class StereoRebuildDeviceTest {
             val eye = PictureEyeSource(960, 1080, PictureEyeSource.Squeeze.COLUMNS, PictureSourceQuality.HIGH)
             val film = StereoRebuildCheck.draw(HalfSbsReference.testPicture(w, h), w, h, StereoTier.BALANCED)
             val same = both(HalfSbsReference.testPicture(w, h), w, h)
-            fun apart(a: ByteArray, b: ByteArray) = a.indices.filter { it % 4 != 3 }.sumOf { kotlin.math.abs((a[it].toInt() and 255) - (b[it].toInt() and 255)) }.toDouble() / a.size
+            fun apart(a: ByteArray, b: ByteArray): Double {
+                var sum = 0L
+                for (i in a.indices) sum += kotlin.math.abs((a[i].toInt() and 255) - (b[i].toInt() and 255))
+                return sum * 4.0 / 3 / a.size      // alpha is equal and adds nothing
+            }
             fun look(p: PicturePreset, input: IntArray = film) = render(input, recipe(p, eye))
             val looks = listOf(PicturePreset.ADAPTIVE, PicturePreset.NATURAL, PicturePreset.CINEMA, PicturePreset.SHARP, PicturePreset.COMFORT)
             val drawn = looks.associateWith { look(it) }
@@ -279,10 +283,13 @@ class StereoRebuildDeviceTest {
             for (a in looks) for (b in looks) if (a < b) assertTrue("$a and $b", apart(drawn.getValue(a), drawn.getValue(b)) > .5)
             for (p in looks) {
                 val o = look(p, same); val row = o.size / h; val half = row / 2
-                val worst = o.indices.filter { it % row < half }.maxOf { kotlin.math.abs((o[it].toInt() and 255) - (o[it + half].toInt() and 255)) }
+                var worst = 0
+                for (i in o.indices) if (i % row < half) worst = maxOf(worst, kotlin.math.abs((o[i].toInt() and 255) - (o[i + half].toInt() and 255)))
                 assertTrue("$p: equal eyes differ by $worst", worst <= 1)
                 val edge = look(p, IntArray(w * 2 * h) { if (it % (w * 2) < w) 0 else 0xFFFFFF })
-                assertEquals("$p: light crosses into the black eye", 0, edge.indices.filter { it % 4 != 3 && it % row < half }.maxOf { edge[it].toInt() and 255 })
+                var light = 0
+                for (i in edge.indices) if (i % 4 != 3 && i % row < half) light = maxOf(light, edge[i].toInt() and 255)
+                assertEquals("$p: light crosses into the black eye", 0, light)
             }
         }
     }
