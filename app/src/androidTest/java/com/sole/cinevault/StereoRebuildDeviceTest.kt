@@ -282,7 +282,9 @@ class StereoRebuildDeviceTest {
             assertTrue("Crystal against Natural: $before -> $now", now > before * 1.5)
             for (a in looks) for (b in looks) if (a < b) assertTrue("$a and $b", apart(drawn.getValue(a), drawn.getValue(b)) > .5)
             for (p in looks) {
-                val o = look(p, same); val row = o.size / h; val half = row / 2
+                val o = look(p, same)
+                val row = 3840 * 4; val half = row / 2      // the pass draws at least 1080 rows, whatever the film's size
+                assertEquals(row * 1080, o.size)
                 var worst = 0
                 for (i in o.indices) if (i % row < half) worst = maxOf(worst, kotlin.math.abs((o[i].toInt() and 255) - (o[i + half].toInt() and 255)))
                 assertTrue("$p: equal eyes differ by $worst", worst <= 1)
