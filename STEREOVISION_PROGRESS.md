@@ -1,11 +1,166 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`, draft PR #181, not #179. It started from b14 `d93b35e6`. Milestone 3 is in Codex's b16 `aa2313c8`, and this branch continues from there. His branch was not changed.
-**Off by default. No merge into `main`, no public release, no APK from this branch.** Milestone 4 continues from b16 `aa2313c8`, which contains milestone 3 (`c2c9cdf8`).
+Branch `research/stereovision-advanced`, draft PR #181, not #179. It started from b14 `d93b35e6`. Milestone 4 is in Codex's b17 `6399e901`, and this branch continues from there. His branch was not changed.
+**Off by default. No merge into `main`, no public release, no APK from this branch.** Milestone 5 continues from b17 `6399e901`, which contains milestone 4 (`feca0b1a`).
+
+## Milestone 5: evidence and a fair comparison (29 Dec 2026, on b17 `6399e901`)
+
+No shader, look, tier or limit was changed. Everything new is measuring, labelling or testing.
+
+### M5.1 What b17 showed on the Xiaomi Pad 7
+
+All twelve exports and both traces were read. Checksums match.
+
+| Run | Film | Look | Bitrate for 3D | Rebuilt in the 60 s step | Total counter, start to end of the export | Drops, heat |
+|---|---|---|---|---|---|---|
+| 5f8479a3 | 1920 x 1080 | 3D Auto | medium | 1,441 | 843 to 2,520 | 0, none |
+| bd6d24e0 | 1916 x 1078 | Crystal | low | 1,442 | 1,807 to 3,475 | 0, none |
+| 9279d9f1 | 1920 x 800 | Crystal | low | 1,443 | 3,174 to 4,841 | 0, none |
+
+- About 24 frames a second, as many as the film has. **First proof that Balanced and a 3D look run together for a minute.** It is not proof for 30 minutes.
+- The counter counts from the moment the chain was set up. Only the difference belongs to the step.
+- The five refusals were right: four flat films, one film not confirmed as Half SBS. A flat film can't be rebuilt; the general suite should say "not applicable", not "blocked".
+- The look values in the exports are exactly the recipes of M4.2, for low, medium and high. Flat films got the flat values and no part of a 3D look. `StereoEvidenceTest` holds these numbers.
+- "Avatar and Blade Runner looked better" is a valued observation, not a controlled one.
+
+### M5.2 Why the limit is 10.0 ms for some films and 12.5 ms for others
+
+The rebuild may take 30% of one frame. At 24 frames a second that is 12.5 ms. **Some files don't state their frame rate.** They count as 30, which gives 10.0 ms. That guess is the careful one and stays. The other 70% is for the decoder, PRISM and the screen.
+
+| | Balanced | Lite |
+|---|---|---|
+| Deciding (slow) time at 1920 x 1080, film paused | 6.37 ms | 2.57 ms |
+| Typical time | 6.1 | 2.1 |
+| The chip's own clock in that test | 4.5 | 1.4 |
+| 24 per second (12.5), unknown (10.0) | allowed | allowed |
+| 60 per second (5.0) | refused | allowed |
+
+- `film.frameRate` in the report now says "not stated, counted as 30" where that applies.
+- **Fixed, my mistake:** a refused film showed Lite's 2.57 ms next to "Balanced". It now shows the tier that would be chosen.
+- These are times of a test picture on a paused film, remembered from the first check. They are not playback.
+
+### M5.3 The graphics chip's time during playback
+
+`LiveGpuTiming.start()`, play, `LiveGpuTiming.report()`, `stop()`. One frame in twelve is timed by the driver's own clock, for the rebuild and for PRISM apart. Nothing waits, and while nobody measures not one graphics call is added. If the driver has no such clock, the report says so.
+- The two numbers are not a frame time and must not be added up as one. The decoder and the screen are missing.
+- On a tile-based chip like the Pad's the driver decides what belongs to a pass. Use it to compare, not as an exact cost.
+- Not measured on a real device yet.
+
+### M5.4 The fair comparison
+
+Five pictures from one frozen film frame, drawn by the player's own passes away from the player:
+
+| Arm | Columns rebuilt | Look |
+|---|---|---|
+| 1 `ORIGINAL` | no | none |
+| 2 `ENHANCED` | no | full |
+| 3 `REBUILT` | yes | none |
+| 4 `COMBINED` | yes | full, sharpening not reduced |
+| 5 `PLAYER` | yes | as the player sends it, sharpening halved for films |
+
+Earlier lists said "original, PRISM, reconstruction, combined, reduced sharpening" (B17_INTEGRATION.md) and "original, enhancement, StereoVision, combined, combined PRISM path" (Milestone 5). They are the same five. Arm 5 is the real PRISM path.
+
+Generated scenes and free photos, Crystal, Balanced, left eye. The right eye differs by at most 0.38 dB:
+
+| | Visible change | dB, low bitrate | dB, high bitrate | Detail (high) | False detail (high) |
+|---|---|---|---|---|---|
+| Photos: original | 0 | 33.77 | 37.05 | .840 | .280 |
+| look only | 68 to 78 | 32.56 | 34.04 | 1.020 | .400 |
+| **StereoVision only** | 18 to 19 | **34.05** | **37.72** | .929 | **.256** |
+| both, full sharpening | 70 to 81 | 32.44 | 33.71 | 1.107 | .401 |
+| both, as the player | 69 to 80 | 32.54 | 33.87 | 1.092 | .389 |
+| Drawn: original | 0 | 26.67 | 28.39 | .742 | .336 |
+| look only | 114 to 119 | 26.64 | 27.84 | .943 | .448 |
+| **StereoVision only** | 23 to 24 | **27.24** | **29.19** | .822 | **.334** |
+| both | 114 to 119 | 27.02 | 28.36 | .979 | .410 |
+
+- **StereoVision is the only step that brings the picture closer to the true one**, in all eight scene and bitrate pairs. It is a small step.
+- **The look makes most of what one sees**, and that is taste: more contrast and colour than the true picture.
+- Halving the sharpening is a little closer to the truth in every film scene and can't be seen. It stays.
+- For drawn films arms 4 and 5 are the same picture, and the record says so.
+- Flat films: film, anime and off are bit for bit the same as b16 in this renderer.
+
+`python3 tools/stereovision/immutable.py OUTDIR` writes the pictures and `manifest.json` with the commit, shader hashes, frame hashes, every value and every metric. The frames are encoded by ffmpeg with several threads, so another machine may give other frame hashes.
+
+**Missing:** the same five from a real film on the Pad. The app can draw them now; the Test Lab has to call it (M5.7).
+
+### M5.5 Looks and long runs
+
+- The five looks against b16 at the same scene and the same tier: M4.2. The shaders haven't changed since.
+- **30-minute protocol for the owner,** one film at a time, confirmed as Half SBS, kind of film chosen, tablet cool and at least 50% charged:
+  1. Rebuild on, pause until the Lab shows both tiers, play. Lab: "On · Balanced".
+  2. Export a short Test Lab run at the start. Note the clock and the battery.
+  3. Watch 30 minutes without seeking or pausing. Either one restarts nothing, but it breaks the count.
+  4. Export again. Frames rebuilt, end minus start, divided by the seconds between must be 23.9 to 24.
+  5. Note drops, heat, "On · Lite" or "stopped", stutter, sound against lips, tired eyes, battery.
+  6. Order: Crystal with Balanced, 3D Auto with Balanced, Crystal with Lite, then Crystal without the rebuild as the control.
+  - Pass: no stop, at most 0.5% of frames lost, no heat above "light", no complaint. A change to Lite is not a failure; note when it came and whether it was visible. These numbers are my proposal.
+- The Test Lab keeps 240 rows, one every half second: two minutes. A long run needs one row every 10 seconds.
+
+### M5.6 Decisions
+
+| Idea | Status |
+|---|---|
+| Fair comparison in the app and on the workbench | IMPLEMENTED; workbench done, real film awaiting the Test Lab |
+| Live graphics time | IMPLEMENTED, awaiting physical test |
+| Correct tier next to the test time, frame rate in the report | IMPLEMENTED |
+| Lite inside the PRISM pass | **DEFERRED.** The Pad chooses Balanced, Lite costs 2.6 ms there, and the fusion would tie the rebuild to PRISM's shader. Revisit if Lite plus PRISM proves too slow on a device |
+| Measuring the real frame rate of files that don't state it | FUTURE: would raise their limit from 10.0 to 12.5. Not needed on the Pad |
+| Higher limit, heavier tier, more sharpening | NOT DONE, no evidence for them |
+
+No new dependency, permission, download or model.
+
+### M5.7 Contract for Codex (contract 4)
+
+| File | Change |
+|---|---|
+| `picture/LiveGpuTiming.kt`, `picture/LiveGpuClock.kt` | new, M5.3 |
+| `picture/stereo/StereoArm.kt`, `picture/stereo/StereoComparison.kt` | new, M5.4 |
+| `HalfSbsRebuildEffect.kt`, `PictureShader.kt` | clock around the draw call; shader text unchanged |
+| `StereoRebuild.kt`, `StereoRebuildSession.kt`, `StereoRebuildCheck.kt` | tier label, `film.frameRate`, contract 4 |
+| `PictureController.kt` | `comparisonLook()`, reads only |
+
+**Five-way step of the Test Lab,** off the main thread:
+```kotlin
+val look = withContext(Main) { picture.comparisonLook() }      // once, before the first picture
+val record = StereoComparison.run(StereoComparison.Frame(pixels, width, height, timeUs), look, StereoTier.BALANCED) { p ->
+    // write p.rgba (top row first) as PNG "${p.arm.name}.png", then drop it
+}
+// store `record` as comparison.json; if record["valid"] != "true", mark the step BLOCKED
+```
+- Get the frame once from the film file at full size, for example with `MediaMetadataRetriever` and `OPTION_CLOSEST`, at the current position. Android converts it to RGB itself, so its colours can differ slightly from the player's. All five share that, so the comparison stays fair.
+- Only for confirmed Half SBS, SDR, unprotected local films, with the owner's consent: the export holds pictures from his film.
+- It needs about 40 MB for a moment and 17 MB for each picture. Stop live timing first. It never touches the player.
+- `picture.compare` in b17 only proves that a switch moved. Please don't show it as a comparison.
+
+**Live time:** `start()` when the 60-second step begins, `report()` into the export, `stop()` at the end, also when cancelled.
+
+**Rollback:** `git revert -m 1 <merge commit>`. Nothing is stored, so nothing stays behind.
+
+### M5.8 Review of the 3D format plan (B18-3D-01 and 02)
+
+Read in b17: `StereoModePrefs.kt`, `EyePresentation.kt`, `PictureController.savedLayout()`.
+
+1. **Choosing Auto doesn't take the confirmation back.** `selectPacking(AUTO)` leaves `packing` at Half SBS, in memory and on disk. `confirmsHalfSbs()` reads only that, so StereoVision keeps running on a film the owner has just set to Auto. After the fix, Auto must give `PENDING` and stop the rebuild in the same session.
+2. **A confirmation belongs to a path, not to a file.** `swapPreferenceKey` hashes the path. Another film saved under the same name inherits it. Size and date of the file must be part of the key.
+3. **`confirmedLookup` ignores Auto too,** so the 3D library can list a film as confirmed that shows Auto.
+4. A global "Side-by-side" is presentation. It must never count as a confirmation; today it doesn't (`savedLayout()` reads only the film's own choice). Keep it so.
+5. Migration: `packing_*` with `auto_* = true` says two things at once. Treat it as Auto and ask again. Without `auto_*` it was chosen by hand: keep it.
+6. What the picture engine needs to stay: a synchronous answer "confirmed Half for this file" on the main thread, and `confirmedRevision` rising with every change, Auto and Forget included. `PlayerVideoSurface` sets the chain up again on it.
+7. `startTrial` writes no preference. The Test Lab must not call `selectPacking` either.
+8. The intermittent "2D film shown as 3D" fits point 1 or an old global choice, but no trace of it exists. It is not proven.
+
+**Cases the tests should hold:** confirm Half, choose Auto, rebuild stops and stays off after reopening; replace the file at the same path, not confirmed; film A confirmed, film B opened, B not confirmed at any moment; global Side-by-side with Auto, not confirmed; trial ended, stored values identical.
+
+### M5.9 Look at the recording failure (for Codex, no code)
+
+From the source and the traces, without the R8 mapping:
+1. **Video and sound disagree by a constant.** 275 and 277 ms in both `clock-match` failures. `clockUs` runs from the first to the last frame handed over; `videoUs` is what the file contains. About eight frames at 34 ms are missing. A likely place is the end: `MediaRecorder.stop()` doesn't promise to write frames that are still in the encoder. The start is possible as well. **To tell them apart,** log the first and last time handed over and the number of frames, next to the count in the file. If it is the end, `MediaCodec` with `signalEndOfInputStream()` drains everything, and no tolerance has to be raised.
+2. **`video-copy` has four different checks and one stage name**: encrypted flag, sample size from 1 byte, rising time, and the muxer's own refusal. Log which one, with size, time and the time before. An empty last sample would fail the size check; frames stored out of order would fail the time check. All five failures name the same code position (`a94.a:263`), so it is probably one and the same check; the b17 mapping tells which. In two of the four clips at 1280 x 360 this stage passed, so it isn't a fixed property of the encoder.
 
 ## Milestone 4: what the eye can see (29 Dec 2026, on b16 `aa2313c8`)
 
-**Status of the evidence.** The two b16 Test Lab reports (6.37 ms, Balanced, no drops, thermal 0) are quoted from the owner's assignment; the ZIP files did not arrive, so they were not checked here. b15 measured 13.8 ms with another method and another version: how much each contributed is not known.
+**Status of the evidence.** The b16 exports arrived later and were checked: 6.37 ms is Balanced, 2.57 ms Lite. In the b16 trace the switch was moved while the rebuild wasn't installed, so that comparison showed nothing. b15's 13.8 ms came from another method and another version.
 
 ### Result in short
 
@@ -367,7 +522,7 @@ These tests found three faults the browser harness could not show, all fixed:
 - On perfectly level edges the shader asked for `atan(0, negative)`. The emulator's driver evidently answers 0 instead of half a turn, so those edges got the filter for upright ones. The shader no longer passes an exact zero. Such edges also lie exactly between two filter groups; a small fixed nudge now settles that in the shader, the reference and the fitting.
 - The rebuild could be considered while the player had no film format yet, and nothing asked again when it arrived. With the Lab closed, a film could then play without the rebuild although the switch was on. It is now asked again as soon as the format is known.
 
-## For Codex: integration instructions (contract 3)
+## For Codex: integration instructions (contract 3, extended by M5.7)
 
 | Shared file | Change |
 |---|---|
