@@ -142,6 +142,23 @@ internal fun TestLab() {
         if (it != null) exportReport(it)
     }
     val selecting = active == null && run.isEmpty()
+    val sourceNow = GlassesCapture.source
+    val itemNow = sourceNow?.player?.currentMediaItem
+    val visibleRevision = secretVisibilityRevision.get()
+    val title by key(sourceNow, itemNow, owner, visibleRevision) {
+        produceState<String?>(null) {
+            if (sourceNow == null || itemNow == null || itemNow.localConfiguration?.uri?.path != sourceNow.path)
+                return@produceState
+            val verified = try {
+                publicRevision(context, sourceNow.path) != null
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { false } // No label if the profile index is unavailable.
+            if (verified && sourceNow.player === CineVaultPlayerHolder.currentPlayer &&
+                sourceNow.player.currentMediaItem === itemNow && ProfileStore.activeProfileId() == owner &&
+                visibleRevision == secretVisibilityRevision.get() && !ParentalPolicy.isKids)
+                value = itemNow.mediaMetadata.title?.toString()
+        }
+    }
     val cards: @Composable () -> Unit = {
         val icons = listOf(Icons.Rounded.PlayArrow, Icons.Rounded.Image, Icons.Rounded.VolumeUp,
             Icons.Rounded.Subtitles, Icons.Rounded.CameraAlt, Icons.Rounded.Science)
@@ -157,7 +174,24 @@ internal fun TestLab() {
         }
     }
     val monitor: @Composable () -> Unit = {
-        Text(plan.id + " · " + status, color = Color(0xff9adfff))
+        title?.takeIf { owner == ProfileStore.activeProfileId() && visibleRevision == secretVisibilityRevision.get() }?.let {
+            Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (selecting && sourceNow != null) {
+            val stereo = !sourceNow.localScreen && com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+            val mode = when { sourceNow.localScreen -> "On device"; stereo -> "Glasses 3D"; else -> "Glasses 2D" }
+            val suggested = when {
+                stereo -> "Picture Quality"
+                !sourceNow.localScreen -> "Playback & Glasses"
+                sourceNow.filmEligible() -> "Capture Studio"
+                else -> "Audio Studio"
+            }
+            Text("$mode · Suggested: $suggested")
+        }
+        val label = LabPlan.presets.firstOrNull { it.second == plan }?.first ?: plan.reference ?: "Imported plan"
+        Text("$label · $status", color = Color(0xff9adfff))
+        if (!probing && active != null && valid() && "audio.route" in plan.steps && sourceNow != null &&
+            "picture.rebuild" !in plan.steps) LabWave(sourceNow)
         if (!probing) LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size }, modifier = Modifier.fillMaxWidth())
         sampleNow?.let { live ->
             Text("${live.width}×${live.height} · ${live.position} ms · drops ${live.dropped ?: "?"}")
@@ -583,5 +617,32 @@ internal suspend fun withLabPause(player: androidx.media3.exoplayer.ExoPlayer,
         if (!changed && current() && item === player.currentMediaItem && !player.playWhenReady &&
             player.playerError == null && player.playbackSuppressionReason == 0 &&
             player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING)) player.play()
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun LabWave(source: Source) {
+    val samples by produceState<ByteArray?>(null, source) {
+        while (isActive && source === GlassesCapture.source && source.player === CineVaultPlayerHolder.currentPlayer) {
+            value = com.sole.cinevault.glasses.LabMeter.read?.invoke(source.player)
+            delay(125)
+        }
+        value = null
+    }
+    val wave = samples
+    if (wave == null) {
+        Text("No live PCM reading")
+        return
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(36.dp)) {
+        val count = minOf(120, wave.size)
+        for (i in 0 until count) {
+            val level = (wave[i * wave.size / count].toInt() and 255) - 128
+            val x = size.width * (i + .5f) / count
+            val middle = size.height / 2
+            drawLine(Color(0xff82cfff), androidx.compose.ui.geometry.Offset(x, middle),
+                androidx.compose.ui.geometry.Offset(x, middle - level * middle / 128f), 1.5f)
+        }
     }
 }

@@ -159,6 +159,12 @@ internal class AudioFxController(private val context: Context) {
     internal var attachedSessionId by mutableStateOf(0)
         private set
     private var lastPcmMs = 0L
+
+    // Read the existing visualizer without enabling effects or claiming another PCM listener.
+    internal fun liveLabWave(session: Int): ByteArray? =
+        if (session > 0 && attachedSessionId == session && enabled && lastPcmMs > 0 &&
+            android.os.SystemClock.elapsedRealtime() - lastPcmMs in 0L..250L) waveform.takeIf { it.isNotEmpty() }
+        else null
     private var tap: ((ByteArray, ByteArray, Int) -> Unit)? = null
 
     internal fun pathStatus(): String {
