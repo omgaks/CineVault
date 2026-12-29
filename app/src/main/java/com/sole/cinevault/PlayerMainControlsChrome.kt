@@ -302,10 +302,14 @@ internal fun BoxScope.PlayerMainControlsChrome(
 
         PlayerTransportAndSmartControls(
             onDockTop = { top ->
-                if (nativeStereoControls && cueView != null && cueView.isAttachedToWindow) {
+                if (cueView != null && cueView.isAttachedToWindow) {
                     val xy = IntArray(2)
                     cueView.getLocationInWindow(xy)
-                    measuredInset.intValue = (xy[1] + cueView.height - top + 8).coerceIn(0, cueView.height / 2)
+                    // Use the actual window coordinates even on flat external output.
+                    // Preserve room for multiline cues on short displays.
+                    val gap = (8 * cueView.resources.displayMetrics.density).toInt()
+                    measuredInset.intValue = (xy[1] + cueView.height - top + gap)
+                        .coerceIn(0, cueView.height * 2 / 3)
                 }
             },
             context = context,

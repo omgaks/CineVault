@@ -1,5 +1,8 @@
 package com.sole.cinevault.glasses.audio
 
+import com.sole.cinevault.LumenSky
+import com.sole.cinevault.LumenShape
+import com.sole.cinevault.lumenFrame
 import android.media.MediaRouter2
 import android.media.MediaRoute2Info
 import androidx.compose.material.icons.rounded.*
@@ -33,46 +36,46 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
     val receiver = controller?.receiver
     val system = reportedOutput(receiver)
     LaunchedEffect(Unit) { com.sole.cinevault.glasses.GlassesTrace.event("audio selector shown local=${receiver == null}") }
-    com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = close, containerColor = Color(0xff0c1420),
-        title = { Text("Audio Output", color = Color(0xff89ceff)) },
-        confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
-        text = {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                // ProjectedAlertDialog already scrolls its body and measures children unbounded.
-                val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
-                    com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
-                val body = if (projected) Modifier else Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
-                Column(body, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (receiver != null) {
-                        Text(receiver)
-                        Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
-                    } else {
-                        val asked = controller?.requested?.let { outputDisplayName(it.name, it.kind.outputType(), "Connected device") }
-                        val routed = RoutedOutput.device?.let { outputDisplayName(it.productName?.toString().orEmpty(), actualOutputType(it.type), "Connected device") }
-                        // Never compared by name: the same device can carry two names.
-                        val same = RoutedOutput.device?.id == controller?.requested?.id
-                        Text(if (controller == null) "Android's output: " + system.name else routeStatus(if (same) routed else asked, routed))
-                        if (controller != null) {
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text("Automatic", Modifier.weight(1f))
-                                RadioButton(controller.manual == null, onClick = { controller.choose(null) })
+    com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = close) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.widthIn(max = 290.dp).heightIn(max = 440.dp).lumenFrame(LumenSky)
+                .verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.VolumeUp, null, tint = LumenSky)
+                    Text("Audio Output", Modifier.weight(1f).padding(start = 6.dp), color = LumenSky)
+                    TextButton(onClick = close) { Text("Done", color = Color.White) }
+                }
+                if (receiver != null) {
+                    Text(receiver)
+                    Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
+                } else {
+                    val asked = controller?.requested?.let { outputDisplayName(it.name, it.kind.outputType(), "Connected device") }
+                    val routed = RoutedOutput.device?.let { outputDisplayName(it.productName?.toString().orEmpty(), actualOutputType(it.type), "Connected device") }
+                    // Never compared by name: the same device can carry two names.
+                    val same = RoutedOutput.device?.id == controller?.requested?.id
+                    Text(if (controller == null) "Android's output: " + system.name else routeStatus(if (same) routed else asked, routed))
+                    if (controller != null) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("Automatic", Modifier.weight(1f))
+                            RadioButton(controller.manual == null, onClick = { controller.choose(null) })
+                        }
+                        controller.outputs.forEach { device ->
+                            val chosen = controller.manual == device
+                            OutlinedButton(onClick = { controller.choose(device) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                shape = LumenShape, colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color(0xff164571) else Color(0xff101e2c))) {
+                                Icon(iconFor(device.kind.outputType()), null, tint = Color(0xff89ceff))
+                                Spacer(Modifier.width(10.dp))
+                                Text((if (device.id == RoutedOutput.device?.id) "Connected · " else if (chosen) "Requested · " else "") + device.kind.name + " · " +
+                                    outputDisplayName(device.name, device.kind.outputType(), "Connected device"), color = Color.White)
                             }
-                            controller.outputs.forEach { device ->
-                                val chosen = controller.manual == device
-                                OutlinedButton(onClick = { controller.choose(device) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color(0xff164571) else Color(0xff101e2c))) {
-                                    Icon(iconFor(device.kind.outputType()), null, tint = Color(0xff89ceff))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text((if (device.id == RoutedOutput.device?.id) "Connected · " else if (chosen) "Requested · " else "") + device.kind.name + " · " +
-                                        outputDisplayName(device.name, device.kind.outputType(), "Connected device"), color = Color.White)
-                                }
-                            }
-                            if (controller.feedback.isNotBlank()) Text(controller.feedback)
-                        } else Text("Start local playback to choose a device.")
-                    }
+                        }
+                        if (controller.feedback.isNotBlank()) Text(controller.feedback)
+                    } else Text("Start local playback to choose a device.")
                 }
             }
-        })
+        }
+    }
 }
 
 internal data class OutputLabel(val name: String, val icon: ImageVector)
