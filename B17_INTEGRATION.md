@@ -6,16 +6,20 @@ Hold signing and delivery. Preserve b16 for comparison. Draft #179 is the integr
 
 ## Research register
 
-Claude's #181 c2c9cdf889f656ba82dbf96e04d9dd34e2d755bc is an ancestor of b16 via 1ae0ce39. No approved Milestone 4 delta available at review. Recheck the SHA and STEREOVISION_PROGRESS.md before integration.
+Claude's #181 c2c9cdf889f656ba82dbf96e04d9dd34e2d755bc is an ancestor of b16 via 1ae0ce39. Milestone 4 arrived at feca0b1a621d0acc97f870388f9fab827562addf. Research CI passed six checks. Integrated unchanged history in f2692f680a7080d660ca40858cd0b4448afb92ee on top of 78332ac4, then added app bindings. The separate research PR stays open. See STEREOVISION_PROGRESS.md M4.5–M4.7.
 
 |Item|Runtime evidence and safeguard|Open gate|
 |---|---|---|
 |Half-SBS reconstruction|StereoRebuildPolicy and StereoRebuildSession admit explicit compatible sources only. HalfSbsRebuildEffect reconstructs per eye. Opt-in only.|Check refusal for ordinary video, unconfirmed layout, HDR, DV and protected content. Verify Off restores unmodified path.|
 |Adaptive, Balanced and Lite|Synthetic probe and film cost are distinct. Preserve existing 30% frame budget (12.5 ms at 24 fps), thermal capping and drop stop.|Trace benchmark choice, actual installed tier, frame deltas and fallback during playback. No safety override.|
 |PRISM and Auto|Existing picture controller and classification remain authoritative. Controller-enabled and comparison-state observations cannot prove pixel changes.|Capture same source PTS for original, PRISM, reconstruction, combined and reduced sharpening. Immutable five-way replay remains outstanding.|
-|M4 research, settings, processing and guards|No reviewed diff or explicit allowlist yet. No inferred functionality.|Before packaging, enumerate each approved item, credited commit, control, runtime parameter, measured effect, failure and rollback test. Escalate omissions to owner.|
+|M4 eye quality (Claude 7fec03b9)|project → readSourceQuality → PictureEyeSource → tuneAuto. Squeeze estimates inform quality, never authorize reconstruction.|Confirm 960 and 958 input columns, Full SBS and top/bottom.|
+|3D Auto, Natural, Cinema, Crystal, Comfort (7fec03b9, 20c1a118)|selectPreset → recipe, retain base when custom → refreshLive → toShaderParams → drawFrame. uClarity, uLight, uHue. Actual parameters exported at start, trial before teardown and end in report.json by 5cf05b3d.|Verify each look, intensity and fine tune under both Adaptive and fixed content.|
+|Clarity and texture (7fec03b9)|Shared neighbour reads, single-pass medium detail, reduced on weak sources. 3D movie-detail recovery bypassed. Sharpen halved only for rebuilt film; animation unchanged.|Check Crystal shimmer, skin tones and grain. Clean film Crystal with rebuild expects sharpen 0.25 and clarity 1.50 before strength scaling.|
+|GPU verification (d4a818a8 through feca0b1a)|Controller-to-shader and equal-eye tests compare against b16 on same driver. See M4.5 limits. No relaxation of the standalone reconstruction test.|Check sustained Crystal, dropped frames and comfort. Probe is for rebuild alone.|
+|Research tools (0faf36cb)|Offline cost, source, visible-limit and look comparisons only. No FLIP in app. No rejected global sharpening or heavier reconstruction.|Future joint admission benchmark, flat clarity and fused Lite remain research only.|
 
-Integrate only the approved research revision on development with ancestry intact. Record merge and parent SHAs. Re-run combined gates. Roll back an isolated research merge by reverting it against the development parent, then revert dependent UI bindings and repeat verification. No force push.
+Rollback in reverse dependency order: revert 20c1a118 and 5cf05b3d, then git revert -m 1 f2692f68. Re-run gates. A 16-field custom look saved with M4 may open Off under b16. Preserve the preference rather than deleting it. Never force push.
 
 Owner b16 summary only: Balanced probe 6.366068 ms, rebuilt deltas 86 and 84, widths 960→1920 and 958→1916, reported zero drops and thermal status 0. Third trial blocked without confirmation. Raw files unavailable for independent review. These are short observations, not sustained quality measurements.
 
