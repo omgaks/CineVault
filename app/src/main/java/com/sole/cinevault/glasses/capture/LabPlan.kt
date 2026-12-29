@@ -96,7 +96,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
                             reader.beginObject()
                             require(reader.nextName() == "action" && reader.peek() == JsonToken.STRING)
                             val action = reader.nextString()
-                            require(action in (actions + checks) && action !in steps)
+                            require(action in (actions + checks + "stereo.format") && action !in steps)
                             steps += action
                             reader.endObject()
                         }
@@ -114,9 +114,10 @@ internal data class LabPlan(val id: String, val steps: List<String>,
                 return LabPlan(id, steps)
             }
             if (version == "1") {
-                require(fields.size == 3 && steps.all { it in actions })
+                require(fields.size == 3 && steps.all { it in actions || it == "stereo.format" })
                 return LabPlan(id, steps)
             }
+            require("stereo.format" !in steps)
             require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
             require(setup in setOf("local", "external2d", "external3d"))
             require(position in 0..43_200_000L && timeout in 1500..10000L && frames in 1L..120L)
@@ -147,9 +148,12 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         addProperty("positionRestoration", restoration)
         addProperty("source", "player observations")
         addProperty("recorded", recorded)
-        addProperty("missing", if (recorded && packed) "immutable frame comparison, optical measurements"
-            else if (recorded) "immutable frame comparison, packed/eye stills, optical measurements"
-            else "immutable frame comparison, packed/eye stills, recording, optical measurements")
+        addProperty("missing", buildList {
+            if (picture["comparison"]?.get("valid") != "true") add("immutable frame comparison")
+            if (!packed) add("packed/eye stills")
+            if (!recorded) add("recording")
+            add("optical measurements")
+        }.joinToString(", "))
     }
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
     val json = com.google.gson.JsonObject().apply {
@@ -208,5 +212,23 @@ internal data class LabSample(
         height, picture, requested, effective, generation, reconstructed, ptsUs, gpuMs, tier, benchmark, temporary, selected, fallback).joinToString("\t") { it?.toString() ?: "" }
     companion object {
         const val header = "elapsedMs\tpositionMs\tstate\tplaying\tdecoderEpoch\trendered\tdropped\tthermalStatus\twidth\theight\tpictureControllerActive\trebuildRequested\trebuildEffective\trebuildEpoch\treconstructed\tlastRebuiltPtsUs\tgpuProbeMs\teffectiveTier\tbenchmarkTier\ttemporary\trequestedTier\trebuildReason"
+    }
+}
+
+internal val labObservations = linkedMapOf(
+    "alignment" to "Eye alignment and natural depth",
+    "comfort" to "Comfort · no double image or flicker",
+    "motion" to "Stable motion",
+    "sync" to "Audible sound in sync",
+    "subtitles" to "Subtitles readable above controls",
+)
+
+internal fun humanVerdict(observations: Map<String, String>): String {
+    val values = labObservations.keys.map { observations[it] }
+    return when {
+        "FAIL" in values -> "FAIL"
+        values.any { it !in setOf("PASS", "SKIP") } -> "PENDING"
+        "SKIP" in values -> "SKIP"
+        else -> "PASS"
     }
 }

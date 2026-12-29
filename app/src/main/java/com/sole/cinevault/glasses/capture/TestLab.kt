@@ -57,6 +57,7 @@ internal fun TestLab() {
     var status by remember { mutableStateOf("Choose a plan, then start explicitly.") }
     var paused by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf<Job?>(null) }
+    val observations = remember { mutableStateMapOf<String, String>() }
     var verdict by remember { mutableStateOf("PENDING") }
     val results = remember { mutableStateMapOf<String, String>() }
     val picture = remember { linkedMapOf<String, Map<String, String>>() }
@@ -308,6 +309,7 @@ internal fun TestLab() {
             val authorizedTrial = trial
             trial = false
             paused = false
+            observations.clear()
             verdict = "PENDING"
             val profile = ProfileStore.activeProfileId()
             val visibility = secretVisibilityRevision.get()
@@ -381,6 +383,23 @@ internal fun TestLab() {
                         check(current())
                         val source = GlassesCapture.source?.takeIf { it.player === player && it.path == path }
                         results[step] = when (step) {
+                            "stereo.format" -> {
+                                val layout = com.sole.cinevault.glasses.stereo.StereoModePrefs
+                                val hud = com.sole.cinevault.glasses.display.ExternalPlayerHudState
+                                if (!layout.owns(path) || source == null || source.localScreen || layout.evidence == null)
+                                    "BLOCKED · wait for external movie layout"
+                                else {
+                                    picture["layout"] = mapOf(
+                                        "choice" to layout.packing.name, "global" to layout.choice.name,
+                                        "evidence" to layout.evidence?.kind.toString(),
+                                        "confirmedHalf" to layout.confirmsHalfSbs(path).toString(),
+                                        "generation" to layout.confirmedRevision.toString(),
+                                        "effective" to hud.sourceMode.toString(),
+                                        "hardwareStereo" to com.sole.cinevault.glasses.display.GlassesDisplay3d.active.toString(),
+                                        "reconfirm" to layout.needsReconfirmation.toString())
+                                    "OBSERVED · ${layout.packing.label} → ${hud.sourceMode} · inspect both eyes"
+                                }
+                            }
                             "playback.cycle" -> playbackCycle(player, plan, { restorePosition = it }, ::current)
                             "audio.route" -> com.sole.cinevault.glasses.audio.RoutedOutput.device?.let {
                                 "PASS · Android route type ${it.type}"
@@ -587,8 +606,19 @@ internal fun TestLab() {
     } else {
         if (valid()) {
             if (results["session.preflight"]?.startsWith("PASS") == true && "CANCELLED" !in results.values) {
-                for (answer in listOf("PASS", "FAIL", "SKIP")) {
-                    TextButton(onClick = { verdict = answer; results["checkpoint.manual"] = "Human · $answer" }) { Text("Human check · $answer") }
+                Text("Human review · skip only if unavailable or not applicable")
+                for ((id, prompt) in labObservations) {
+                    Text("$prompt · ${observations[id] ?: "PENDING"}")
+                    Row(Modifier.fillMaxWidth()) {
+                        for (answer in listOf("PASS", "FAIL", "SKIP")) {
+                            TextButton(modifier = Modifier.weight(1f), onClick = {
+                                observations[id] = answer
+                                verdict = humanVerdict(observations)
+                                results["checkpoint.manual"] = "Human · $verdict"
+                                picture["humanChecks"] = labObservations.keys.associateWith { observations[it] ?: "PENDING" }
+                            }) { Text(answer) }
+                        }
+                    }
                 }
             }
             Button(onClick = {

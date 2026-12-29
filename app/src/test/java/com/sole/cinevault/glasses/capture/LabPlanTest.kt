@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LabPlanTest {
+    @Test fun formatPlanIsPassiveAndHumanSkipsNeverBecomePasses() {
+        val plan = LabPlan("auto-migration", listOf("session.preflight","player.ready","video.frames",
+            "display.external","stereo.format","checkpoint.manual"))
+        assertEquals(plan, LabPlan.read(plan.json().byteInputStream()))
+        assertFalse("capture.eligible" in plan.steps)
+        val review = labObservations.keys.associateWith { "PASS" }
+        assertEquals("PENDING", humanVerdict(review - "sync"))
+        assertEquals("FAIL", humanVerdict(mapOf("comfort" to "FAIL")))
+        assertEquals("SKIP", humanVerdict(review + ("sync" to "SKIP")))
+        assertEquals("PASS", humanVerdict(review))
+    }
+
     @Test fun studioPresetsRoundTripWithoutGrantingTransportOrFileAccess() {
         for ((_, plan) in LabPlan.presets) {
             assertEquals(plan, LabPlan.read(plan.json().byteInputStream()))
