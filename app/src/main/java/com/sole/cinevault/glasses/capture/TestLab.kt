@@ -1,6 +1,12 @@
 package com.sole.cinevault.glasses.capture
 
 import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
@@ -31,7 +37,9 @@ internal fun TestLab() {
     val scope = rememberCoroutineScope()
     var trialTier by remember { mutableStateOf<com.sole.cinevault.picture.stereo.StereoTier?>(null) }
     var trial by remember { mutableStateOf(false) }
-    var plan by remember { mutableStateOf(LabPlan.quick) }
+    var plan by remember { mutableStateOf(LabPlan.presets.first().second) }
+    var advanced by remember { mutableStateOf(false) }
+    var sampleNow by remember { mutableStateOf<LabSample?>(null) }
     var runTime by remember { mutableStateOf(0L) }
     var restoration by remember { mutableStateOf("not requested") }
     var run by remember { mutableStateOf("") }
@@ -84,11 +92,11 @@ internal fun TestLab() {
                 }
                 status = "Review the plan before starting."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Plan rejected. Unsupported or invalid v1/v2 inputs. Previous plan retained." }
+            catch (_: Exception) { status = "Plan rejected. Unsupported or invalid plan inputs. Previous plan retained." }
         }
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null && run.isNotEmpty() && valid()) {
+    fun exportReport(uri: android.net.Uri?) {
+        if (run.isNotEmpty() && valid()) {
             val snapshot = results.toMap()
             val samples = telemetry.toList()
             val times = offsets.toMap()
@@ -99,10 +107,19 @@ internal fun TestLab() {
             val restored = restoration
             scope.launch {
                 try {
-                    withContext(Dispatchers.IO) {
-                        ZipOutputStream(checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))).use {
+                    val write: (java.io.OutputStream) -> Unit = { output ->
+                        ZipOutputStream(output).use {
                             it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples,
                                 com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored)
+                        }
+                    }
+                    withContext(Dispatchers.IO) {
+                        check(valid())
+                        if (uri != null) checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use(write)
+                        else if (android.os.Build.VERSION.SDK_INT >= 29) writePendingDownload(context,
+                            "CineVault-Lab-$id.zip", "application/zip", "Download/CineVault/TestLab") {
+                            write(it)
+                            check(valid())
                         }
                     }
                     status = "Report saved"
@@ -111,11 +128,41 @@ internal fun TestLab() {
             }
         }
     }
-    Text("Local · ${plan.id} · current local library film · bounded checks plus manual review · bounded numeric trace included")
-    Text("Start while playing. No recording or automatic sharing. Closing the panel stops checks. A temporary rebuild trial may briefly rebuffer playback.")
-    for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
-    Text(status)
-    if (active == null && run.isEmpty()) {
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+        if (it != null) exportReport(it)
+    }
+    val selecting = active == null && run.isEmpty()
+    val cards: @Composable () -> Unit = {
+        val icons = listOf(Icons.Rounded.PlayArrow, Icons.Rounded.Image, Icons.Rounded.VolumeUp,
+            Icons.Rounded.Subtitles, Icons.Rounded.CameraAlt, Icons.Rounded.Science)
+        LabPlan.presets.forEachIndexed { index, (label, preset) ->
+            OutlinedButton(onClick = { plan = preset; trial = false; trialTier = null }, enabled = selecting && !binding,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor =
+                    if (plan == preset) Color(0xff18446a) else Color(0xff14171e), contentColor = Color.White)) {
+                Icon(icons[index], null)
+                Spacer(Modifier.width(8.dp))
+                Text(label)
+            }
+        }
+    }
+    val monitor: @Composable () -> Unit = {
+        Text(plan.id + " · " + status, color = Color(0xff9adfff))
+        LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size }, modifier = Modifier.fillMaxWidth())
+        sampleNow?.let { live ->
+            Text("${live.width}×${live.height} · ${live.position} ms · drops ${live.dropped ?: "?"}")
+            Text("Rebuilt ${live.reconstructed ?: "?"} · ${live.tier ?: "off"} · thermal ${live.thermal ?: "?"}")
+        }
+        for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 620.dp && selecting) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(.42f)) { cards() }
+            Column(Modifier.weight(.58f)) { monitor() }
+        } else Column { if (selecting) cards(); monitor() }
+    }
+    if (selecting) {
+        Text("Start while playing. Checks report device state, not audible quality or saved recordings. Temporary rebuild may rebuffer.")
         if ("picture.rebuild" in plan.steps) {
             if (trial) TextButton(onClick = {
                 val tiers = com.sole.cinevault.picture.stereo.StereoTier.entries
@@ -125,6 +172,9 @@ internal fun TestLab() {
                 Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Observe only · allow temporary Half SBS rebuild")
             }
         }
+        TextButton(onClick = { advanced = !advanced }) { Text("Advanced Engineering") }
+        if (advanced) {
+        Button(onClick = { load.launch(arrayOf("*/*")) }) { Text("Import .cvtest") }
         Button(onClick = { references.launch(arrayOf("*/*")) }) {
             Text("Replace reference hints · ${keys.size} · JSON")
         }
@@ -133,6 +183,7 @@ internal fun TestLab() {
             keys = emptySet()
         }) { Text("Forget hints and allow any eligible local film") }
         TextButton(onClick = { exportPlan.launch("CineVault.cvtest") }) { Text("Export plan") }
+        }
         plan.reference?.let { slot ->
             Text("$slot · ${plan.setup} · seek ${plan.positionMs} ms if playback.cycle is listed · minimum ${plan.minFrames} frames")
             if (history.isNotEmpty()) {
@@ -176,11 +227,11 @@ internal fun TestLab() {
                 Text(if (ready) "Setup confirmed · undo" else "Confirm setup and allow listed playback changes")
             }
         }
-        Button(onClick = { load.launch(arrayOf("*/*")) }) { Text("Import .cvtest") }
         Button(enabled = !binding && (plan.reference == null || ready), onClick = {
             ready = false
             offsets.clear()
             telemetry.clear()
+            sampleNow = null
             val started = android.os.SystemClock.elapsedRealtime()
             val requestedTier = trialTier
             trialTier = null
@@ -241,6 +292,7 @@ internal fun TestLab() {
                                 rebuild?.tier?.name, rebuild?.benchmarkTier?.name, rebuild?.temporary,
                                 rebuild?.let { it.requestedTier?.name ?: if (it.requested) "adaptive" else "off" },
                                 rebuild?.let { it.stopped ?: it.reason }))
+                            sampleNow = telemetry.last()
                             delay(500)
                         }
                     }
@@ -364,7 +416,7 @@ internal fun TestLab() {
                 }
             }
             active?.start()
-        }) { Text("Start checks on this film") }
+        }) { Text("Start Test") }
     } else if (active != null) {
         Button(onClick = { paused = !paused }) { Text(if (paused) "Resume" else "Pause after step") }
         Button(onClick = { active?.cancel() }) { Text("Stop") }
@@ -375,7 +427,10 @@ internal fun TestLab() {
                     TextButton(onClick = { verdict = answer; results["checkpoint.manual"] = "Human · $answer" }) { Text("Human check · $answer") }
                 }
             }
-            Button(onClick = { save.launch("CineVault-Lab-$run.zip") }) { Text("Export anonymous results ZIP") }
+            Button(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 29) exportReport(null)
+                else save.launch("CineVault-Lab-$run.zip")
+            }) { Text("Export results ZIP to Downloads") }
         }
         TextButton(onClick = { results.clear(); run = "" }) { Text("Discard run") }
     }

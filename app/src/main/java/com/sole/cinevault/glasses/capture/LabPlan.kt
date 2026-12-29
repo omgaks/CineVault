@@ -10,8 +10,13 @@ internal data class LabPlan(val id: String, val steps: List<String>,
     val reference: String? = null, val setup: String = "local", val positionMs: Long = 0,
     val timeoutMs: Long = 5000, val minFrames: Int = 1,
 ) {
+    val version get() = when {
+        reference != null -> 2
+        steps.any { it in checks } -> 3
+        else -> 1
+    }
     fun json(): String = com.google.gson.JsonObject().apply {
-        addProperty("schemaVersion", if (reference == null) 1 else 2)
+        addProperty("schemaVersion", version)
         addProperty("planId", id)
         reference?.let {
             addProperty("reference", it)
@@ -33,6 +38,16 @@ internal data class LabPlan(val id: String, val steps: List<String>,
             "display.external", "picture.active", "picture.rebuild", "capture.eligible", "checkpoint.manual")
         val checks = listOf("playback.cycle", "audio.route", "subtitle.tracks", "picture.compare")
         val quick = LabPlan("local", actions)
+        val presets = linkedMapOf(
+            "Playback & Glasses" to listOf("player.advance", "video.frames", "display.external"),
+            "Picture Quality" to listOf("video.frames", "picture.active", "picture.compare", "picture.rebuild"),
+            "Audio Studio" to listOf("player.advance", "audio.route"),
+            "Subtitle Studio" to listOf("player.advance", "subtitle.tracks"),
+            "Capture Studio" to listOf("video.frames", "capture.eligible"),
+            "Complete System" to (actions.drop(2).dropLast(1) + checks.filterNot { it == "playback.cycle" }),
+        ).entries.mapIndexed { index, entry ->
+            entry.key to LabPlan("preset-$index", listOf("session.preflight", "player.ready") + entry.value + "checkpoint.manual")
+        }
 
         // V1 passive subset. No user-provided code, nested payload, path, free text or external action.
         fun read(stream: InputStream): LabPlan {
@@ -94,6 +109,10 @@ internal data class LabPlan(val id: String, val steps: List<String>,
             require(reader.peek() == JsonToken.END_DOCUMENT &&
                 steps.firstOrNull() == actions.first() && steps.last() == actions.last())
             require(id.isNotEmpty())
+            if (version == "3") {
+                require(fields.size == 3 && steps == presets.firstOrNull { it.second.steps == steps }?.second?.steps)
+                return LabPlan(id, steps)
+            }
             if (version == "1") {
                 require(fields.size == 3 && steps.all { it in actions })
                 return LabPlan(id, steps)
@@ -122,7 +141,7 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         addProperty("commit", commit)
         addProperty("run", run)
         addProperty("startedUtcMs", startedAt)
-        addProperty("planVersion", if (plan.reference == null) 1 else 2)
+        addProperty("planVersion", plan.version)
         addProperty("result", overall)
         addProperty("positionRestoration", restoration)
         addProperty("source", "player observations")

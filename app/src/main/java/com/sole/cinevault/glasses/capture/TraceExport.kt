@@ -46,11 +46,16 @@ internal fun traceDownloadsEnabled(context: Context): Boolean {
  * permission is involved; the file stays pending (invisible) until it is complete.
  */
 @RequiresApi(29)
-internal fun exportTraceToDownloads(context: Context, name: String, text: String): TraceSaved {
+internal fun exportTraceToDownloads(context: Context, name: String, text: String): TraceSaved =
+    writePendingDownload(context, name, "text/plain", TRACE_DOWNLOADS_FOLDER) { it.write(text.toByteArray(Charsets.UTF_8)) }
+
+@RequiresApi(29)
+internal fun writePendingDownload(context: Context, name: String, mime: String, folder: String,
+    write: (java.io.OutputStream) -> Unit): TraceSaved {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, TRACE_DOWNLOADS_FOLDER)
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val resolver = context.contentResolver
@@ -58,8 +63,7 @@ internal fun exportTraceToDownloads(context: Context, name: String, text: String
         ?: throw IOException("Downloads unavailable")
     var done = false
     try {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("Downloads unavailable")
+        resolver.openOutputStream(uri)?.use(write) ?: throw IOException("Downloads unavailable")
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         done = resolver.update(uri, values, null, null) == 1

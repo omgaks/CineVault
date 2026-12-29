@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LabPlanTest {
+    @Test fun studioPresetsRoundTripWithoutGrantingTransportOrFileAccess() {
+        for ((_, plan) in LabPlan.presets) {
+            assertEquals(plan, LabPlan.read(plan.json().byteInputStream()))
+            assertFalse("playback.cycle" in plan.steps)
+            assertTrue(runCatching { LabPlan.read(plan.json().replace("player.ready", "playback.cycle").byteInputStream()) }.isFailure)
+        }
+    }
     @Test fun historyIsBoundedAndDoesNotRetainResponseText() {
         var rows = ""
         repeat(12) { rows = labHistory(rows, it.toLong(), LabPlan.quick.fingerprint(), 1920, 1080,
