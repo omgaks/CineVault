@@ -21,81 +21,120 @@ internal object StereoModePrefs {
     var swapEyesSelected by mutableStateOf(false)
         private set
 
-    var packing by mutableStateOf(PackingChoice.AUTO)
-        private set
-
-    var autoSelected by mutableStateOf(true)
-        private set
-
-    // Auto consumes the confirmation for this file. Forget is a distinct reversible action.
-    fun forgetPacking(context: Context) {
-        packing = PackingChoice.AUTO
-        autoSelected = true
-        val key = titleKey ?: return
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            remove("packing_$key")
-            remove("auto_$key")
-            remove("asked_$key")
-        }
-        confirmedRevision++
-    }
-
-    fun selectPacking(context: Context, selection: PackingChoice) {
-        autoSelected = selection == PackingChoice.AUTO
-        if (!autoSelected) packing = selection
-        val key = titleKey ?: return
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putBoolean("auto_$key", autoSelected)
-            if (!autoSelected) putString("packing_$key", selection.name)
-        }
-        confirmedRevision++
-    }
-
-    /** Bumped when a file's confirmed layout changes, so 3D Cinema and the version list follow. */
+    private data class Binding(val path: String, val key: String?, val revision: String?,
+                               val choice: PackingChoice, val epoch: Long, val edited: Boolean = false)
+    private var current by mutableStateOf<Binding?>(null)
+    private val titleKey get() = current?.key
+    private var serial = 0L
+    val packing get() = current?.choice ?: PackingChoice.AUTO
+    val autoSelected get() = packing == PackingChoice.AUTO
+    fun packingFor(path: String?) = current?.takeIf { it.path == path }?.choice ?: PackingChoice.AUTO
+    fun owns(path: String?) = path != null && current?.path == path
     var confirmedRevision by mutableStateOf(0)
         private set
+    var evidence by mutableStateOf<StereoEvidence?>(null)
+    var needsReconfirmation by mutableStateOf(false)
+        private set
 
-    /** The user's confirmed layouts for any files, read once: path -> choice (null = none). */
-    fun confirmedLookup(context: Context): (String) -> PackingChoice? {
-        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
-            .filterKeys { it.startsWith("packing_") }
-        if (saved.isEmpty()) return { null }
-        return { path ->
-            swapPreferenceKey(path)?.let { key ->
-                PackingChoice.entries.firstOrNull { it.name == saved["packing_$key"] }
-            }?.takeIf { it != PackingChoice.AUTO }
+    private fun revision(path: String) = com.sole.cinevault.mediainfo.MediaInspector.revision(path)
+    private fun read(raw: String?, rev: String?): PackingChoice {
+        if (raw == null || rev == null || raw.substringBefore('|') != rev) return PackingChoice.AUTO
+        return PackingChoice.entries.firstOrNull { it.name == raw.substringAfter('|') } ?: PackingChoice.AUTO
+    }
+
+    // Old rows have no file revision. Preserve them privately, never promote an ambiguous
+    // path-only confirmation. A v2 Auto tombstone prevents resurrection on later opens.
+    fun selectPacking(context: Context, selection: PackingChoice) {
+        val owner = current ?: return
+        val key = owner.key
+        if (key != null && owner.revision != null) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                putString("layout2_$key", "${owner.revision}|${selection.name}")
+                putBoolean("asked2_$key", true)
+            }
+        }
+        current = owner.copy(choice = selection, edited = true)
+        needsReconfirmation = false
+        evidence = null
+        confirmedRevision++
+    }
+
+    fun forgetPacking(context: Context) {
+        selectPacking(context, PackingChoice.AUTO)
+        titleKey?.let { key ->
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove("asked2_$key") }
         }
     }
 
-    private var titleKey: String? = null
+    fun confirmedLookup(context: Context): (String) -> PackingChoice? {
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+            .filterKeys { it.startsWith("layout2_") }
+        if (saved.isEmpty()) return { null }
+        return lookup@{ path ->
+            val raw = saved["layout2_${swapPreferenceKey(path) ?: return@lookup null}"] as? String ?: return@lookup null
+            read(raw, revision(path)).takeUnless { it == PackingChoice.AUTO }
+        }
+    }
 
-    /** B12-16: the current film's canonical evidence, shown in the 3D Cinema panel. */
-    var evidence by mutableStateOf<StereoEvidence?>(null)
-
-    /** B12-16: whether CineVault already asked this file's layout once (asked, not answered). */
     fun layoutAsked(context: Context): Boolean {
-        val key = titleKey ?: return true
-        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("asked_$key", false)
+        val owner = current ?: return true
+        val key = owner.key ?: return true
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean("asked2_$key", false) && owner.revision != null &&
+            prefs.getString("layout2_$key", null)?.substringBefore('|') == owner.revision
     }
 
     fun markLayoutAsked(context: Context) {
-        val key = titleKey ?: return
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("asked_$key", true) }
+        if (!autoSelected) return
+        val owner = current ?: return
+        val key = owner.key ?: return
+        val rev = owner.revision ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("asked2_$key", true)
+            putString("layout2_$key", "$rev|AUTO")
+        }
     }
 
-    fun confirmsHalfSbs(path: String): Boolean = packing == PackingChoice.HALF_SBS &&
-        titleKey != null && titleKey == swapPreferenceKey(path)
+    fun confirmsHalfSbs(path: String): Boolean = packingFor(path) == PackingChoice.HALF_SBS &&
+        current?.revision != null && choice != StereoModeChoice.OFF
 
-    fun bindTitle(context: Context, path: String?) {
+    fun bindTitle(context: Context, path: String?, rev: String? = path?.let(::revision)): Long {
         load(context)
-        titleKey = swapPreferenceKey(path)
+        val key = swapPreferenceKey(path)
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = titleKey?.let { prefs.getString("packing_$it", null) }
-        packing = PackingChoice.entries.firstOrNull { it.name == saved } ?: PackingChoice.AUTO
-        autoSelected = packing == PackingChoice.AUTO || titleKey?.let { prefs.getBoolean("auto_$it", false) } == true
+        val raw = key?.let { prefs.getString("layout2_$it", null) }
+        val selected = read(raw, rev)
+        val epoch = ++serial
+        current = path?.let { Binding(it, key, rev, selected, epoch) }
+        evidence = null
+        needsReconfirmation = key != null && selected == PackingChoice.AUTO &&
+            (if (raw == null) prefs.contains("packing_$key") && !prefs.getBoolean("auto_$key", false)
+             else raw.substringBefore('|') != rev && !raw.endsWith("|AUTO"))
         val default = prefs.getBoolean(SWAP_KEY, false)
-        swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
+        swapTopBottomEyes = key?.let { prefs.getBoolean(it, default) } ?: default
         swapEyesSelected = swapTopBottomEyes
+        confirmedRevision++
+        return epoch
+    }
+
+    suspend fun resolveRevision(context: Context, path: String, epoch: Long) {
+        val rev = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { revision(path) } ?: return
+        val owner = current?.takeIf { it.path == path && it.epoch == epoch } ?: return
+        val key = owner.key ?: return
+        current = owner.copy(revision = rev)
+        if (owner.edited) {
+            selectPacking(context, owner.choice)
+            return
+        }
+        val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("layout2_$key", null)
+        current = owner.copy(revision = rev, choice = read(raw, rev))
+        if (raw != null) needsReconfirmation = raw.substringBefore('|') != rev && !raw.endsWith("|AUTO")
+        confirmedRevision++
+    }
+
+    fun unbind(context: Context, epoch: Long) {
+        if (current?.epoch == epoch) bindTitle(context, null)
     }
 
     fun setSwapEyes(context: Context, enabled: Boolean) {
@@ -116,9 +155,9 @@ internal object StereoModePrefs {
         swapTopBottomEyes = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(SWAP_KEY, false)
         swapEyesSelected = swapTopBottomEyes
-        choice = StereoModeChoice.fromStored(
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        )
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = StereoModeChoice.fromStored(prefs.getString(KEY, null))
+        choice = if (old == StereoModeChoice.OFF) old else StereoModeChoice.AUTO
     }
 
     fun set(context: Context, value: StereoModeChoice) {

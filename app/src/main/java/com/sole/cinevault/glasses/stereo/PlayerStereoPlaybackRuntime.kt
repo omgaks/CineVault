@@ -18,6 +18,7 @@ internal data class StereoPlaybackRuntimeSnapshot(
     val decision: StereoPlaybackDecision,
     val sourcePath: String,
     val media: TechnicalMedia,
+    val packing: PackingChoice,
 )
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -32,27 +33,30 @@ internal fun rememberStereoPlaybackRuntime(
     val media = rememberTechnicalMedia(player)
     val uri = player.currentMediaItem?.localConfiguration?.uri
     StereoModePrefs.load(androidx.compose.ui.platform.LocalContext.current)
-    val decision = media.decision(StereoModePrefs.packing.mode ?: StereoModePrefs.choice.toOverride(), externalDisplayDestination)
-    LaunchedEffect(media, decision, externalDisplayDestination) {
+    val path = if (uri?.scheme == null || uri.scheme == "file") uri?.path else uri.toString()
+    val packing = StereoModePrefs.packingFor(path)
+    val generation = StereoModePrefs.confirmedRevision
+    val decision = media.resolved(packing, StereoModePrefs.choice, externalDisplayDestination)
+    LaunchedEffect(media, decision, externalDisplayDestination, generation) {
         if (externalDisplayDestination) com.sole.cinevault.glasses.GlassesTrace.event(
-            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} title=${StereoModePrefs.packing} effective=${decision.mode} reason=${decision.reason}")
+            "source=${media.width}x${media.height} par=${media.pixelRatio} mime=${media.codec} transfer=${media.transfer} declared=${media.declared} global=${StereoModePrefs.choice} generation=$generation origin=${media.evidence(packing).kind} packing=$packing effective=${decision.mode} reason=${decision.reason}")
     }
     // B12-16: an uncertain 3D file keeps playing as it was; CineVault asks once, in hardware 3D,
     // and the answer is remembered for this file only. Fixed words in the trace, no names.
     val context = androidx.compose.ui.platform.LocalContext.current
-    val evidence = media.evidence(StereoModePrefs.packing)
-    LaunchedEffect(evidence.kind, externalDisplayDestination, com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
-        if (!externalDisplayDestination) return@LaunchedEffect
+    val evidence = media.evidence(packing)
+    LaunchedEffect(path, generation, evidence, externalDisplayDestination, com.sole.cinevault.glasses.display.GlassesDisplay3d.active) {
+        if (!externalDisplayDestination || !StereoModePrefs.owns(path) || generation != StereoModePrefs.confirmedRevision) return@LaunchedEffect
         StereoModePrefs.evidence = evidence
         com.sole.cinevault.glasses.GlassesTrace.event("stereo evidence=${evidence.kind} suggested=${evidence.suggested}")
-        if (evidence.kind.needsConfirmation && StereoModePrefs.packing == PackingChoice.AUTO &&
+        if (evidence.kind.needsConfirmation && packing == PackingChoice.AUTO &&
             com.sole.cinevault.glasses.display.GlassesDisplay3d.active && !StereoModePrefs.layoutAsked(context)) {
             StereoModePrefs.markLayoutAsked(context)
             com.sole.cinevault.glasses.display.ExternalPlayerHudState.showGesture(
                 evidence.kind.label, "Choose its layout once in Cinema Void › 3D Cinema", null)
         }
     }
-        return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media)
+        return StereoPlaybackRuntimeSnapshot(decision, uri?.toString().orEmpty(), media, packing)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -72,7 +76,6 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
     // Re-read one current snapshot. Never restore an earlier URI from a delayed effect.
     val item = player.currentMediaItem
     val uri = item?.localConfiguration?.uri
-    val size = player.videoSize
     val format = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat
     val localPath = uri?.takeIf { it.scheme == null || it.scheme == "file" }?.path
     val cached = localPath?.let { com.sole.cinevault.mediainfo.MediaInfoStore.records[it] }
@@ -92,9 +95,9 @@ internal fun rememberTechnicalMedia(player: Player): TechnicalMedia {
         else -> if (verified) com.sole.cinevault.mediainfo.signalledLayout(
             cached?.video, format?.width ?: 0, format?.height ?: 0) else null
     }
-    val media = remember(revision, item, format, size, declared) {
+    val media = remember(revision, item, format, declared) {
         val source = SourceGeometry(format?.width ?: 0, format?.height ?: 0, format?.pixelWidthHeightRatio ?: 1f)
-            .oriented(format?.rotationDegrees ?: 0, SourceGeometry(size.width, size.height, size.pixelWidthHeightRatio))
+            .oriented(format?.rotationDegrees ?: 0, SourceGeometry(0, 0, 1f))
         TechnicalMedia(source.width, source.height, source.par,
             format?.sampleMimeType, format?.colorInfo?.colorTransfer, declared,
             listOfNotNull(uri?.lastPathSegment?.substringAfterLast('/'), item?.mediaMetadata?.title).joinToString(" "),

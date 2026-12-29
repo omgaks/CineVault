@@ -91,7 +91,7 @@ internal fun PlayerVideoSurface(
     val topBottomRequested = request.vertical
     val nativeSbsRequested = request.native
     val monoEyeRequested = request.dual
-    val computedAspect = stereoRuntime.media.eyeAspect(request.mode, com.sole.cinevault.glasses.stereo.StereoModePrefs.packing)
+    val computedAspect = stereoRuntime.media.eyeAspect(request.mode, stereoRuntime.packing)
     // Hold the last valid eye shape through the brief 0x0 a pipeline restart reports, so the
     // eyes never jump to a 16:9 default and back (b8 trace 004627, 00:44:30.087).
     // A plain holder, not Compose state: it only remembers, it never triggers recomposition.

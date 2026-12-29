@@ -558,7 +558,7 @@ fun SettingsScreen(
             Text(text = "3D video on glasses", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Auto detects 3D from the file name. Choose Side-by-side or Top/bottom to override detection, or Off to disable it. Top/bottom conversion requires hardware 3D and supported SDR playback.",
+                text = "Auto checks the source. Choose a layout per film in 3D Cinema. Earlier global stereo overrides no longer force all movies into 3D. Off keeps output flat.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
@@ -568,7 +568,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StereoModeChoice.entries.forEach { option ->
+                listOf(StereoModeChoice.AUTO, StereoModeChoice.OFF).forEach { option ->
                     CineChip(
                         text = option.label,
                         selected = StereoModePrefs.choice == option,

@@ -138,6 +138,8 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 // B12-14: two panels. Every b11 control is still here; see the roadmap inventory.
                 if (formats) {
                     if (externalFilmPlaying) {
+                        if (StereoModePrefs.needsReconfirmation) Text("Earlier choice has no matching revision. Confirm this file again.", color = AmberCore)
+                        Text("Auto clears this film’s manual layout. Suggestions are never saved as confirmations.", color = androidx.compose.ui.graphics.Color.White)
                         StereoModePrefs.evidence?.let { found ->
                             // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
                             Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",

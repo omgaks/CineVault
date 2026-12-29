@@ -1082,7 +1082,7 @@ class PictureEnhanceController(
         val item = player.currentMediaItem?.localConfiguration ?: return false to null
         val local = com.sole.cinevault.picture.stereo.confirmedRebuildSource(
             currentPath, item.uri.scheme, item.uri.path, item.drmConfiguration != null, confirmedHalf = true)
-        return local to if (prefs.confirmsHalfSbs(currentPath)) half else prefs.packing.takeIf { it != half }
+        return local to if (prefs.confirmsHalfSbs(currentPath)) half else prefs.packingFor(currentPath).takeIf { it != half }
     }
 
     private fun fusionInput() = PictureFusionPlanner.Input(

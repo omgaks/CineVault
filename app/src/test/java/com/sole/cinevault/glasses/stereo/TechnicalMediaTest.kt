@@ -6,6 +6,16 @@ class TechnicalMediaTest {
     private val sbs = StereoPlaybackMode.SIDE_BY_SIDE
     private val mono = StereoPlaybackMode.NORMAL_2D
     private val movie = TechnicalMedia(1920,1080,1f,null,null,null,"sample.hsbs.mkv")
+    @Test fun autoIgnoresLegacyForceAndConflictingMarkersButRespectsTrackAndManualEvidence() {
+        val flat = movie.copy(name = "ordinary.mkv")
+        assertEquals(mono, flat.resolved(PackingChoice.AUTO, StereoModeChoice.SIDE_BY_SIDE, true).mode)
+        assertEquals(mono, flat.copy(name = "film.hsbs.htab.mkv").resolved(PackingChoice.AUTO, StereoModeChoice.AUTO, true).mode)
+        val signalled = flat.copy(declared = sbs)
+        assertEquals(sbs, signalled.resolved(PackingChoice.AUTO, StereoModeChoice.AUTO, true).mode)
+        assertEquals(mono, signalled.resolved(PackingChoice.MONO, StereoModeChoice.AUTO, true).mode)
+        assertEquals(mono, signalled.resolved(PackingChoice.HALF_SBS, StereoModeChoice.AUTO, false).mode)
+    }
+
     @Test fun formatEvidenceAndExplicitOverrides() {
         assertEquals(sbs, movie.decision(null,true).mode)
         assertEquals(mono, movie.decision(null,false).mode)

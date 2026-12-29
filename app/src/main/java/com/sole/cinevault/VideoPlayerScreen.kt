@@ -449,11 +449,14 @@ fun VideoPlayerScreen(
     // after the user first turns it on, so normal playback is untouched until then.
     DisposableEffect(currentVideo.path) {
         val prefs = com.sole.cinevault.glasses.stereo.StereoModePrefs
-        prefs.bindTitle(context, currentVideo.path)
+        val path = currentVideo.path
+        val epoch = prefs.bindTitle(context, path, null)
+        val lookup = scope.launch { prefs.resolveRevision(context, path, epoch) }
         com.sole.cinevault.glasses.display.ExternalViewportSessionState.beginMovie()
         onDispose {
             com.sole.cinevault.glasses.display.ExternalViewportSessionState.endMovie()
-            prefs.bindTitle(context, null)
+            lookup.cancel()
+            prefs.unbind(context, epoch)
         }
     }
     val pictureController = remember(exoPlayer) { PictureEnhanceController(context, exoPlayer, currentVideo.path) }
@@ -1176,7 +1179,7 @@ fun VideoPlayerScreen(
     val pictureMeta = cachedPicture?.takeIf { it.video.path == picturePath &&
         (livePictureMeta?.tmdbId == null || livePictureMeta.tmdbId == it.tmdbId) } ?: livePictureMeta
     val mediaRecord = com.sole.cinevault.mediainfo.MediaInfoStore.records[picturePath]
-    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta, mediaRecord) {
+    LaunchedEffect(pictureController, currentVideo.path, currentVideo.name, pictureMeta, mediaRecord, com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision) {
         val verifiedRecord = mediaRecord?.takeIf { row ->
             !isStreamMedia && row.localRevision != null && withContext(Dispatchers.IO) {
                 row.localRevision == com.sole.cinevault.mediainfo.MediaInspector.revision(picturePath)
@@ -1185,7 +1188,7 @@ fun VideoPlayerScreen(
         val evidence = com.sole.cinevault.picture.contentSnapshot(
             currentVideo.path, currentVideo.name, pictureMeta,
             verifiedRecord,
-            com.sole.cinevault.glasses.stereo.StereoModePrefs.packing,
+            com.sole.cinevault.glasses.stereo.StereoModePrefs.packingFor(picturePath),
         )
         val classification = evidence.editorial
         // Privacy-safe: counts and decision only, no file names, titles or paths.

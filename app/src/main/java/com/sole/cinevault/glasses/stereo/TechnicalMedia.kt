@@ -20,6 +20,18 @@ internal data class TechnicalMedia(
     fun evidence(confirmed: PackingChoice?): StereoEvidence =
         StereoPlaybackDetector.classify(name, parent, width, height, declared, confirmed)
 
+    fun resolved(packing: PackingChoice, global: StereoModeChoice, external: Boolean): StereoPlaybackDecision {
+        val auto = evidence(packing)
+        val mode = when {
+            global == StereoModeChoice.OFF -> StereoPlaybackMode.NORMAL_2D
+            else -> packing.mode
+        }
+        val detected = if (auto.kind == StereoEvidenceKind.DETECTED && auto.suggested != null)
+            StereoPlaybackDecision(auto.suggested, StereoDetectionConfidence.STRONG, auto.reason)
+        else StereoPlaybackDecision(StereoPlaybackMode.NORMAL_2D, StereoDetectionConfidence.NONE, auto.reason)
+        return StereoPlaybackPolicy.resolve(detected, external, mode)
+    }
+
     fun decision(override: StereoPlaybackMode?, external: Boolean): StereoPlaybackDecision {
         val evidence = declared?.let {
             StereoPlaybackDecision(it, StereoDetectionConfidence.STRONG, "selected track")

@@ -11,11 +11,40 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import com.sole.cinevault.glasses.stereo.*
 
 /** A real local movie, Compose player, Media3 and per-title preferences on a disposable device. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackStartupTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun layoutBelongsToOneRevisionAndAutoReallyClearsConfirmation() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("layout", ".mp4", ctx.cacheDir)
+        val path = file.absolutePath
+        val prefs = StereoModePrefs
+        try {
+            file.writeText("first")
+            val old = prefs.bindTitle(ctx, path)
+            prefs.selectPacking(ctx, PackingChoice.HALF_SBS)
+            prefs.bindTitle(ctx, path)
+            prefs.unbind(ctx, old)
+            assertTrue(prefs.confirmsHalfSbs(path))
+            assertFalse(prefs.confirmsHalfSbs("$path.other"))
+            prefs.selectPacking(ctx, PackingChoice.AUTO)
+            prefs.bindTitle(ctx, path)
+            assertEquals(PackingChoice.AUTO, prefs.packing)
+            assertFalse(prefs.confirmsHalfSbs(path))
+            prefs.selectPacking(ctx, PackingChoice.HALF_SBS)
+            file.appendText("changed")
+            prefs.bindTitle(ctx, path)
+            assertTrue(prefs.needsReconfirmation)
+            assertFalse(prefs.confirmsHalfSbs(path))
+        } finally {
+            prefs.bindTitle(ctx, null)
+            file.delete()
+        }
+    }
 
     @Test fun openDisposeAndReopenMovies() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
