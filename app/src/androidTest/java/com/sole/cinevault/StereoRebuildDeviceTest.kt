@@ -281,16 +281,27 @@ class StereoRebuildDeviceTest {
             android.util.Log.i("StereoRebuildTest", "Crystal against Natural: b16 $before, now $now")
             assertTrue("Crystal against Natural: $before -> $now", now > before * 1.5)
             for (a in looks) for (b in looks) if (a < b) assertTrue("$a and $b", apart(drawn.getValue(a), drawn.getValue(b)) > .5)
-            for (p in looks) {
-                val o = look(p, same)
+            /** How far two equal eyes end up apart: the largest step, and the share of values more than one step apart. */
+            fun eyesApart(o: ByteArray): Pair<Int, Double> {
                 val row = 3840 * 4; val half = row / 2      // the pass draws at least 1080 rows, whatever the film's size
                 assertEquals(row * 1080, o.size)
-                var worst = 0
-                for (i in o.indices) if (i % row < half) worst = maxOf(worst, kotlin.math.abs((o[i].toInt() and 255) - (o[i + half].toInt() and 255)))
-                assertTrue("$p: equal eyes differ by $worst", worst <= 1)
+                var worst = 0; var over = 0
+                for (i in o.indices) if (i % row < half) {
+                    val d = kotlin.math.abs((o[i].toInt() and 255) - (o[i + half].toInt() and 255))
+                    worst = maxOf(worst, d); if (d > 1) over++
+                }
+                return worst to over * 100.0 / (o.size / 2)
+            }
+            // At a real film's size, as after the rebuild: 1920 columns and 1080 rows for each eye.
+            val real = both(HalfSbsReference.testPicture(1920, 1080), 1920, 1080)
+            val apartNow = looks.associateWith { eyesApart(render(real, recipe(it, eye), 1080)) }
+            val apartBefore = listOf(PicturePreset.NATURAL, PicturePreset.SHARP).associateWith { eyesApart(render(real, recipe(it, null), 1080)) }
+            android.util.Log.i("StereoRebuildTest", "equal eyes, steps and % over one: now $apartNow, b16 looks $apartBefore, small film ${looks.map { eyesApart(look(it, same)) }}")
+            for (p in looks) {
+                assertTrue("$p: equal eyes: now $apartNow, b16 looks $apartBefore", apartNow.getValue(p).first <= 1)
                 val edge = look(p, IntArray(w * 2 * h) { if (it % (w * 2) < w) 0 else 0xFFFFFF })
                 var light = 0
-                for (i in edge.indices) if (i % 4 != 3 && i % row < half) light = maxOf(light, edge[i].toInt() and 255)
+                for (i in edge.indices) if (i % 4 != 3 && i % (3840 * 4) < 1920 * 4) light = maxOf(light, edge[i].toInt() and 255)
                 assertEquals("$p: light crosses into the black eye", 0, light)
             }
         }
