@@ -85,6 +85,7 @@ Paid for by: the four neighbours are read once instead of three times (same pixe
 
 21 of 21 each for Balanced alone, Balanced with Crystal, and Lite with Cinema: depth, eye isolation, Eye Swap, odd sizes, black bars, eyes agree, shimmer.
 - **Changed for looks only:** "equal eyes" and "swap" allow 1 step of 255. PRISM in b16 already rounds about 0.2% of pixels that way. The rebuild alone stays exact.
+- **Android GPU test:** on CI's emulator one value of 8.3 million differs by 2 or 3 steps between equal eyes, in b16's looks as well as in the new ones. The test therefore asks for no more than b16's looks show on the same driver, and at most 0.001% beyond one step.
 - Looks are held against b16's Crystal, not against no enhancement. Crystal shimmers up to 7% more than b16's Crystal on drawings (10.17 against 9.52), still under plain b14 (11.84). Difference between the eyes at the same scene point: up to 4% more, limit 5%.
 
 ### M4.6 Decisions
