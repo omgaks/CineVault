@@ -57,7 +57,10 @@ class PlaybackStartupTest {
                 check(tile.boundsInRoot.height / density >= 47f)
                 val image = root.captureToImage().asAndroidBitmap()
                 val name = "fixture-${viewport.first}x${viewport.second}"
-                File(ctx.cacheDir, "$name.png").outputStream().use {
+                val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+                    ?.let { File(it) } ?: ctx.cacheDir
+                output.mkdirs()
+                File(output, "$name.png").outputStream().use {
                     check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }
                 android.util.Log.i("CineStartupTest", "$name px=${image.width}x${image.height} tileHeightDp=${tile.boundsInRoot.height / density}")
