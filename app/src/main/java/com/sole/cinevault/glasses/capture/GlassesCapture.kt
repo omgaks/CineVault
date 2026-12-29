@@ -173,6 +173,8 @@ internal object GlassesCapture {
         }
     var active by mutableStateOf<CaptureKind?>(null)
         private set
+    var labOwner: LabEvidence? = null
+        private set
     var snapshotBusy by mutableStateOf(false)
         private set
     private var snapshotPending = false
@@ -418,11 +420,11 @@ internal object GlassesCapture {
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false) {
+    fun start(context: Context, kind: CaptureKind, selection: FrameSize? = null, logs: Boolean = false, lab: LabEvidence? = null) {
         if (kind == CaptureKind.Trace) return startTrace(context)
         if (active != null || (window == null && source?.localScreen != true) || ParentalPolicy.isKids) return
-        val full = source?.localScreen != true && view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
-        val chosenEye = eye
+        val full = lab == null && source?.localScreen != true && view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+        val chosenEye = if (lab != null) StereoView.PACKED else eye
         val target = source?.takeIf { if (full) it.fullValid() else it.valid() } ?: return
         val compositor = if (full && Build.VERSION.SDK_INT >= 26) FullFrameCompositor() else null
         val startLayout = if (compositor != null && Build.VERSION.SDK_INT >= 26) window?.let { compositor.layout(it, target.view) } else null
@@ -430,7 +432,7 @@ internal object GlassesCapture {
         val privacyRevision = secretVisibilityRevision.get()
         val app = context.applicationContext
         val dir = directory(app)
-        val autoPublish = Build.VERSION.SDK_INT >= 29 &&
+        val autoPublish = lab == null && Build.VERSION.SDK_INT >= 29 &&
             gallerySettings(app).getBoolean("auto", true)
         val original = if (startLayout != null) {
             val region = fullCaptureRegion(startLayout.windowWidth, startLayout.windowHeight, GlassesDisplay3d.active, chosenEye)
@@ -467,6 +469,8 @@ internal object GlassesCapture {
             status = "Video needs playing, unprotected local SDR at 1× with decoded PCM16 or a single AAC mono/stereo track."
             return
         }
+        labOwner = lab
+        lab?.packed = mode && !target.localScreen
         active = kind
         stopping = false
         interrupted = false
@@ -509,7 +513,7 @@ internal object GlassesCapture {
                     status = "Output changed before capture"
                     return@launch
                 }
-                if (trace) GlassesTrace.startRecording()
+                if (trace) GlassesTrace.startAttached()
                 val start = SystemClock.elapsedRealtime()
                 val clock = if (recording && gallerySettings(app).getBoolean("extended", false))
                     CaptureClock(180_000, 360_000) else CaptureClock.forKind(kind)
@@ -567,7 +571,7 @@ internal object GlassesCapture {
                                         processed?.let { withContext(worker) { it.frame(clock.elapsed, position, false) } }
                                     }
                                     withContext(worker) { clip?.pause(held) }
-                                    if (trace) GlassesTrace.pauseRecording(held)
+                                    if (trace) GlassesTrace.pauseAttached(held)
                                 }
                                 if (held || frame == null) {
                                     delay(100)
@@ -636,6 +640,7 @@ internal object GlassesCapture {
                                             }
                                             check(authorized() && target === source && target.allowed(app) &&
                                                 target.filmEligible() && target.player.currentMediaItem === movie && pending.renameTo(still))
+                                            lab?.still = still
                                             log(CaptureKind.Frame, CaptureResult.SAVED, stamp)
                                             GlassesTrace.event("video screenshot saved frame=$stamp")
                                             status = "Screenshot saved privately"
@@ -671,7 +676,7 @@ internal object GlassesCapture {
                     val end = if (interrupted || (!stopping && !current())) CaptureResult.INTERRUPTED else CaptureResult.STOPPED
                     if (started && kind == CaptureKind.Clip) log(kind, end)
                     if (trace) {
-                        val data = GlassesTrace.finishRecording()
+                        val data = GlassesTrace.finishAttached()
                         log(CaptureKind.Trace, end)
                         withContext(NonCancellable + Dispatchers.IO) {
                             val pending = File(dir, "$name.trace.part")
@@ -696,6 +701,7 @@ internal object GlassesCapture {
                     withContext(Dispatchers.IO) { check(temp.length() > 0 && temp.renameTo(file)) }
                 }
                 saved = true
+                lab?.video = file
                 run {
                     log(kind, CaptureResult.SAVED, file.name)
                     preview = file
@@ -758,6 +764,7 @@ internal object GlassesCapture {
                 snapshotBusy = false
                 if (!saved) log(kind, CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"
+                labOwner = null
                 active = null
                 paused = false
             }

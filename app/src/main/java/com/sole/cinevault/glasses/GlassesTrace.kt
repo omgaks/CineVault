@@ -101,14 +101,35 @@ internal object GlassesTrace {
     }
 
     @Volatile private var paused = false
-    val collecting get() = recording != null && !paused
+    private class Attached(val start: Long, val lines: DiagnosticBuffer, @Volatile var held: Boolean = false)
+    @Volatile private var attached: Attached? = null
+    fun startAttached() {
+        check(attached == null)
+        attached = Attached(android.os.SystemClock.elapsedRealtime(), DiagnosticBuffer(TRACE_LINES).also { trace ->
+            preRoll(buffer.tail(PRE_ROLL_LINES)).forEach(trace::append)
+        })
+        event("attached trace started")
+    }
+    fun pauseAttached(value: Boolean) { attached?.held = value }
+    fun finishAttached(): String {
+        val session = attached
+        attached = null
+        return session?.let { recordingText(it.lines) } ?: "$build\n"
+    }
+    private fun appendAttached(line: String) {
+        val session = attached ?: return
+        if (!session.held) session.lines.append("+${android.os.SystemClock.elapsedRealtime() - session.start}ms $line")
+    }
+    val collecting get() = (recording != null && !paused) || attached?.held == false
     private var lastPoint = 0L
     fun pointer(x: Float, y: Float, pressed: Boolean, move: Boolean) {
-        if (recording == null || paused) return
+        if (!collecting) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (pressed && now - lastPoint < 150) return
         lastPoint = now
-        recording?.append("+${now-started}ms halo x=${(x*1000).toInt()} y=${(y*1000).toInt()} pressed=$pressed move=$move")
+        val point = "halo x=${(x*1000).toInt()} y=${(y*1000).toInt()} pressed=$pressed move=$move"
+        appendAttached(point)
+        if (!paused) recording?.append("+${now-started}ms $point")
     }
     fun pauseRecording(value: Boolean) {
         if (value) event("capture paused")
@@ -145,6 +166,7 @@ internal object GlassesTrace {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT).format(Date())
         val line = "$stamp player=$playback window=$presentation $message"
         buffer.append(line)
+        appendAttached(line)
         if (!paused) recording?.append("+${android.os.SystemClock.elapsedRealtime() - started}ms $line")
         directory?.let { updates.trySend(it) }
     }

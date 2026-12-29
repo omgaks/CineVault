@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 3,
+  "planId": "preset-5",
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "display.external"
+    },
+    {
+      "action": "picture.active"
+    },
+    {
+      "action": "picture.rebuild"
+    },
+    {
+      "action": "capture.eligible"
+    },
+    {
+      "action": "audio.route"
+    },
+    {
+      "action": "subtitle.tracks"
+    },
+    {
+      "action": "picture.compare"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

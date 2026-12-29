@@ -151,12 +151,39 @@ class MovieSoundDeviceTest {
                         checkNotNull(reader.getFrameAtTime(0)).recycle()
                     } finally { reader.release() }
                     requireNonSilentDecode(output)
+                    if (seconds == 3) verifyEyes(output)
                 } catch (failure: Exception) {
                     throw AssertionError("seconds=$seconds phase=$stage", failure)
                 }
             }
         } finally { dir.deleteRecursively() }
         Unit
+    }
+
+    private fun verifyEyes(movie: File) {
+        val dir = checkNotNull(movie.parentFile)
+        val image = File(dir, "eyes.png")
+        val archive = File(dir, "eyes.zip")
+        val frame = android.graphics.Bitmap.createBitmap(32, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val colors = listOf(android.graphics.Color.RED, android.graphics.Color.BLUE)
+            for (x in 0..31) for (y in 0..15) frame.setPixel(x, y, colors[x / 16])
+            image.outputStream().use { check(frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            val files = com.sole.cinevault.glasses.capture.LabEvidence().apply {
+                packed = true
+                still = image
+                video = movie
+            }
+            java.util.zip.ZipOutputStream(archive.outputStream()).use { files.append(it, dir) { true } }
+            java.util.zip.ZipFile(archive).use { zip ->
+                for ((index, side) in listOf("left", "right").withIndex()) {
+                    val entry = checkNotNull(zip.getEntry("stereo/$side.png"))
+                    val eye = zip.getInputStream(entry).use { checkNotNull(android.graphics.BitmapFactory.decodeStream(it)) }
+                    try { check(eye.width == 16 && eye.getPixel(8, 8) == colors[index]) }
+                    finally { eye.recycle() }
+                }
+            }
+        } finally { image.delete(); archive.delete(); frame.recycle() }
     }
 
     private fun requireNonSilentDecode(file: File) {

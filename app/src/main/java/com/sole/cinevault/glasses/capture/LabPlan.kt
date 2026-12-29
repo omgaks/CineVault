@@ -117,7 +117,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
                 require(fields.size == 3 && steps.all { it in actions })
                 return LabPlan(id, steps)
             }
-            require(version == "2" && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
+            require(version == "2" && steps.all { it in actions } && fields.size == 8 && reference.matches(Regex("R(0[1-9]|1[0-4])")))
             require(setup in setOf("local", "external2d", "external3d"))
             require(position in 0..43_200_000L && timeout in 1500..10000L && frames in 1L..120L)
             return LabPlan(id, steps, reference, setup, position, timeout, frames.toInt())
@@ -127,7 +127,7 @@ internal data class LabPlan(val id: String, val steps: List<String>,
 
 internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>, verdict: String, commit: String = "unknown",
     plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap(), trace: List<LabSample> = emptyList(),
-    build: String = "unknown", startedAt: Long = 0, restoration: String = "not observed") {
+    build: String = "unknown", startedAt: Long = 0, restoration: String = "not observed", recorded: Boolean = false) {
     val overall = when {
         verdict == "FAIL" || results.values.any { it.startsWith("FAIL") } -> "FAIL"
         results.values.any { it.startsWith("CANCELLED") } -> "CANCELLED"
@@ -145,7 +145,9 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         addProperty("result", overall)
         addProperty("positionRestoration", restoration)
         addProperty("source", "player observations")
-        addProperty("missing", "immutable frame comparison, packed/eye stills, recording, optical measurements")
+        addProperty("recorded", recorded)
+        addProperty("missing", if (recorded) "immutable frame comparison, optical measurements"
+            else "immutable frame comparison, packed/eye stills, recording, optical measurements")
     }
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
     val json = com.google.gson.JsonObject().apply {

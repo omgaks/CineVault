@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "planId": "preset-3",
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "subtitle.tracks"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

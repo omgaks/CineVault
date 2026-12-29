@@ -38,6 +38,9 @@ internal fun TestLab() {
     var trialTier by remember { mutableStateOf<com.sole.cinevault.picture.stereo.StereoTier?>(null) }
     var trial by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf(LabPlan.presets.first().second) }
+    var consent by remember(plan) { mutableStateOf(false) }
+    var evidence by remember { mutableStateOf<LabEvidence?>(null) }
+    var sustained by remember { mutableStateOf(false) }
     var advanced by remember { mutableStateOf(false) }
     var sampleNow by remember { mutableStateOf<LabSample?>(null) }
     var runTime by remember { mutableStateOf(0L) }
@@ -105,21 +108,24 @@ internal fun TestLab() {
             val id = run
             val time = runTime
             val restored = restoration
+            val files = evidence
+            val authorized = valid
             scope.launch {
                 try {
                     val write: (java.io.OutputStream) -> Unit = { output ->
                         ZipOutputStream(output).use {
                             it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples,
-                                com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored)
+                                com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored, files != null)
+                            files?.append(it, GlassesCapture.directory(context), authorized)
                         }
                     }
                     withContext(Dispatchers.IO) {
-                        check(valid())
+                        check(authorized())
                         if (uri != null) checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use(write)
                         else if (android.os.Build.VERSION.SDK_INT >= 29) writePendingDownload(context,
                             "CineVault-Lab-$id.zip", "application/zip", "Download/CineVault/TestLab") {
                             write(it)
-                            check(valid())
+                            check(authorized())
                         }
                     }
                     status = "Report saved"
@@ -162,8 +168,16 @@ internal fun TestLab() {
         } else Column { if (selecting) cards(); monitor() }
     }
     if (selecting) {
-        Text("Start while playing. Checks report device state, not audible quality or saved recordings. Temporary rebuild may rebuffer.")
+        Text("Start while playing. Route and track checks do not measure audible quality. Rebuild may rebuffer.")
+        if ("capture.eligible" in plan.steps && android.os.Build.VERSION.SDK_INT >= 29) {
+            TextButton(onClick = { consent = !consent }) {
+                Text(if (consent) "Recording authorized · tap to cancel" else "Allow 5 s video with audio + screenshot in private Gallery and exported ZIP")
+            }
+        }
         if ("picture.rebuild" in plan.steps) {
+            TextButton(onClick = { sustained = !sustained }) {
+                Text(if (sustained) "60 s observation · switch to short" else "Short observation · extend to 60 s")
+            }
             if (trial) TextButton(onClick = {
                 val tiers = com.sole.cinevault.picture.stereo.StereoTier.entries
                 trialTier = tiers.getOrNull((trialTier?.ordinal ?: -1) + 1)
@@ -235,6 +249,9 @@ internal fun TestLab() {
             val started = android.os.SystemClock.elapsedRealtime()
             val requestedTier = trialTier
             trialTier = null
+            val recordNow = consent && "capture.eligible" in plan.steps
+            evidence = null
+            consent = false
             val authorizedTrial = trial
             trial = false
             paused = false
@@ -346,7 +363,16 @@ internal fun TestLab() {
                             }
                             "display.external" -> if (source != null && source.view.display?.isValid == true &&
                                 (source.view.display?.displayId ?: 0) != 0 && source.view.holder.surface.isValid) "PASS · external surface" else "BLOCKED · external surface unavailable"
-                            "capture.eligible" -> if (source?.filmEligible() == true) "PASS · film capture eligible" else "BLOCKED · no eligible film surface"
+                            "capture.eligible" -> when {
+                                source?.filmEligible() != true -> "BLOCKED · no eligible film surface"
+                                !recordNow -> "SKIP · eligible only, recording not authorized"
+                                else -> {
+                                    val owned = LabEvidence()
+                                    val outcome = recordEvidence(context, source, owned, ::current)
+                                    if (outcome.startsWith("PASS")) evidence = owned
+                                    outcome
+                                }
+                            }
                             "picture.rebuild" -> {
                                 val controller = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
                                 if (controller == null) "BLOCKED · no matching picture owner" else {
@@ -364,7 +390,14 @@ internal fun TestLab() {
                                             }
                                         }
                                         val before = controller.rebuildState()
-                                        if (before.effective && player.isPlaying) delay(1200)
+                                        if (before.effective && player.isPlaying) {
+                                            val until = android.os.SystemClock.elapsedRealtime() + if (sustained) 60_000L else 1200L
+                                            while (android.os.SystemClock.elapsedRealtime() < until && !paused && player.isPlaying) {
+                                                check(current() && controller === PictureEnhanceRegistry.current)
+                                                if (!controller.rebuildState().effective) break
+                                                delay(200)
+                                            }
+                                        }
                                         check(current() && controller === PictureEnhanceRegistry.current)
                                         val after = controller.rebuildState()
                                         val result = when {
@@ -380,7 +413,7 @@ internal fun TestLab() {
                                     }
                                 }
                             }
-                            "picture.active" -> if (PictureEnhanceRegistry.current?.let { it.ownsPlayer(player) && it.isActive } == true) "PASS · controller enabled only" else "SKIP · inactive"
+                            "picture.active" -> if (PictureEnhanceRegistry.current?.let { it.ownsPlayer(player) && it.isActive } == true) "OBSERVED · enabled, GPU processing unverified" else "SKIP · inactive"
                             else -> error("Unsupported step")
                         }
                         offsets[step] = android.os.SystemClock.elapsedRealtime() - started
@@ -430,7 +463,7 @@ internal fun TestLab() {
             Button(onClick = {
                 if (android.os.Build.VERSION.SDK_INT >= 29) exportReport(null)
                 else save.launch("CineVault-Lab-$run.zip")
-            }) { Text("Export results ZIP to Downloads") }
+            }) { Text(if (evidence == null) "Export results ZIP to Downloads" else "Export ZIP including movie and audio to Downloads") }
         }
         TextButton(onClick = { results.clear(); run = "" }) { Text("Discard run") }
     }
