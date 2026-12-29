@@ -86,7 +86,8 @@ internal class PictureShaderProgram(private val live: PictureLiveParams) :
             glProgram.setFloatUniform("uColour",p.colour)
             glProgram.setFloatUniform("uGrain",p.grain)
             glProgram.setFloatUniform("uDenoise",p.denoise * performanceScale)
-            val tone = p.tone
+            glProgram.setFloatUniform("uClarity", p.clarity * performanceScale)
+            val tone = p.light
             glProgram.setFloatUniform("uToneOn", if (tone.neutral) 0f else 1f)
             glProgram.setFloatsUniform("uLight", floatArrayOf(tone.brightness, tone.contrast, tone.shadows, tone.highlights))
             glProgram.setFloatsUniform("uHue", floatArrayOf(tone.saturation, tone.warmth, tone.tint))
@@ -107,7 +108,7 @@ internal class PictureShaderProgram(private val live: PictureLiveParams) :
 
             val movie=PictureMovieEnginePolicy.forState(p.content,p.amount,sourceHeight)
             glProgram.setFloatUniform("uMovieEnabled",movie.enabled)
-            glProgram.setFloatUniform("uMovieDetail",movie.detailRecovery * performanceScale)
+            glProgram.setFloatUniform("uMovieDetail",if (p.movieDetail) movie.detailRecovery * performanceScale else 0f)
             glProgram.setFloatUniform("uMovieTexture",movie.textureProtection)
             glProgram.setFloatUniform("uMovieGrainProtect",movie.grainProtection)
             glProgram.setFloatUniform("uMovieSkinProtect",movie.skinProtection)
@@ -141,7 +142,7 @@ uniform vec2 uTexel;
 uniform float uLayout,uSwap;
 uniform vec4 uViewport;
 uniform float uAmount,uSharpen,uDeband,uColour,uGrain,uSplit,uFrame;
-uniform float uDenoise,uToneOn;
+uniform float uDenoise,uToneOn,uClarity;
 uniform vec4 uLight;
 uniform vec3 uHue;
 uniform float uRepairScale,uChromaScale,uSharpenGuard;
@@ -181,6 +182,13 @@ vec3 cubicX(vec2 uv){
  vec3 d=eyeSample(vec2(c+uTexel.x,uv.y)).rgb,e=eyeSample(vec2(c+2.0*uTexel.x,uv.y)).rgb;
  return clamp(b+0.5*f*(d-a+f*(2.0*a-5.0*b+4.0*d-e+f*(3.0*(b-d)+e-a))),min(b,d),max(b,d));
 }
+// Two opposite soft reads for clarity: brightness times weight, and weight. The step is worked out from
+// fixed numbers only and ends on pixel corners, so one read averages four pixels and both eyes match exactly.
+vec2 around(vec2 uv,float y0,vec2 o,vec2 row){
+ vec2 s=sign(o)*(floor(abs(o)*row+0.01)+0.5)*uTexel;
+ vec2 q=vec2(luma709(eyeSample(uv+s).rgb),luma709(eyeSample(uv-s).rgb)),t=(q-y0)*10.0,g=1.0/(1.0+t*t);
+ return vec2(dot(q,g),g.x+g.y);
+}
 void main(){
  eyeSize = uLayout<0.5 ? vec2(1.0) : (uLayout<1.5 ? vec2(0.5,1.0) : vec2(1.0,0.5));
  vec2 eyeUv=fract(vTexSamplingCoord/eyeSize);
@@ -216,6 +224,10 @@ void main(){
   e=sum/n;
  }
 
+ // The four neighbours, read once for every stage below.
+ vec3 nL=eyeSample(uv-vec2(uTexel.x,0.0)).rgb,nR=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
+ vec3 nT=eyeSample(uv-vec2(0.0,uTexel.y)).rgb,nB=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
+
  // P3 edge-aware gradient repair.
  if(uDeband>0.01){
   float radiusPx=1.5+3.2*uDeband+0.8*(noise-0.5);
@@ -239,14 +251,10 @@ void main(){
 
  // P3 chroma reconstruction.
  if(uDeband>0.01){
-  vec3 cl=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 cr=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 ct=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 cb=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
   float yc=luma709(e);
-  float yl=luma709(cl),yr=luma709(cr),yt=luma709(ct),yb=luma709(cb);
+  float yl=luma709(nL),yr=luma709(nR),yt=luma709(nT),yb=luma709(nB);
   float lumaEdge=max(abs(yr-yl),abs(yb-yt));
-  vec2 cc=chromaRG(e),cL=chromaRG(cl),cR=chromaRG(cr),cT=chromaRG(ct),cB=chromaRG(cb);
+  vec2 cc=chromaRG(e),cL=chromaRG(nL),cR=chromaRG(nR),cT=chromaRG(nT),cB=chromaRG(nB);
   float chromaEdge=max(length(cR-cL),length(cB-cT));
   float smoothLuma=1.0-smoothstep(0.012,0.040,lumaEdge);
   float safeChroma=1.0-smoothstep(0.025,0.075,chromaEdge);
@@ -258,17 +266,13 @@ void main(){
 
  // P4/P5 Anime + Animation line/reconstruction engine.
  if(uAnimeEnabled>0.5){
-  vec3 aL=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 aR=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 aT=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 aB=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
   vec3 aTL=eyeSample(uv-vec2(uTexel.x,uTexel.y)).rgb;
   vec3 aTR=eyeSample(uv+vec2(uTexel.x,-uTexel.y)).rgb;
   vec3 aBL=eyeSample(uv+vec2(-uTexel.x,uTexel.y)).rgb;
   vec3 aBR=eyeSample(uv+vec2(uTexel.x,uTexel.y)).rgb;
 
   float ac=luma709(e);
-  float al=luma709(aL),ar=luma709(aR),at=luma709(aT),ab=luma709(aB);
+  float al=luma709(nL),ar=luma709(nR),at=luma709(nT),ab=luma709(nB);
   float atl=luma709(aTL),atr=luma709(aTR),abl=luma709(aBL),abr=luma709(aBR);
   float axisEdge=max(abs(ar-al),abs(ab-at));
   float diagEdge=max(abs(abr-atl),abs(abl-atr));
@@ -298,7 +302,7 @@ void main(){
   float diagY=mix((atl+abr)*0.5,(atr+abl)*0.5,step(d2Diff,d1Diff));
   float reconstructedY=(axisY*axisWeight+diagY*diagWeight)/max(norm,0.0001);
 
-  vec2 cL=chromaRG(aL),cR=chromaRG(aR),cT=chromaRG(aT),cB=chromaRG(aB);
+  vec2 cL=chromaRG(nL),cR=chromaRG(nR),cT=chromaRG(nT),cB=chromaRG(nB);
   float colourBoundary=max(length(cR-cL),length(cB-cT));
   float colourSafe=1.0-smoothstep(0.020,uAnimeChromaGuard*0.10,colourBoundary);
   float reconstructionMask=lineMask*(1.0-flatMask*uAnimeFlat)*hardEdgeGuard*colourSafe;
@@ -310,19 +314,15 @@ void main(){
  // P6-S2 Movie Engine. Conservative live-action detail recovery in the same GPU pass.
  // Texture/grain, skin, chroma boundaries and already-hard edges suppress recovery.
  if(uMovieEnabled>0.5 && uMovieDetail>0.001){
-  vec3 mL=eyeSample(uv-vec2(uTexel.x,0.0)).rgb;
-  vec3 mR=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
-  vec3 mT=eyeSample(uv-vec2(0.0,uTexel.y)).rgb;
-  vec3 mB=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
-  float mc=luma709(e),ml=luma709(mL),mr=luma709(mR),mt=luma709(mT),mb=luma709(mB);
+  float mc=luma709(e),ml=luma709(nL),mr=luma709(nR),mt=luma709(nT),mb=luma709(nB);
   float localMin=min(mc,min(min(ml,mr),min(mt,mb)));
   float localMax=max(mc,max(max(ml,mr),max(mt,mb)));
   float span=localMax-localMin;
   float lap=abs(mc-(ml+mr+mt+mb)*0.25);
 
   vec2 cc=chromaRG(e);
-  float chromaEdge=max(length(chromaRG(mR)-chromaRG(mL)),
-                       length(chromaRG(mB)-chromaRG(mT)));
+  float chromaEdge=max(length(chromaRG(nR)-chromaRG(nL)),
+                       length(chromaRG(nB)-chromaRG(nT)));
   // S3 structure/texture discriminator: recover coherent detail, not flat fields or grain.
   float structure=smoothstep(uMovieStructureFloor,uMovieStructureFloor*2.4,span);
   float textureLimit=max(uMovieStructureFloor*2.6,uMovieTextureCeiling*uMovieTexture);
@@ -341,11 +341,7 @@ void main(){
  }
 
  // CAS-style adaptive sharpen. Film keeps protection, but the ceiling preserves a meaningful user-visible range.
- vec3 sb=eyeSample(uv+vec2(0.0,-uTexel.y)).rgb;
- vec3 sd=eyeSample(uv+vec2(-uTexel.x,0.0)).rgb;
- vec3 sf=eyeSample(uv+vec2(uTexel.x,0.0)).rgb;
- vec3 sh=eyeSample(uv+vec2(0.0,uTexel.y)).rgb;
- vec3 mn=min(min(min(sd,e),min(sf,sb)),sh),mx=max(max(max(sd,e),max(sf,sb)),sh);
+ vec3 mn=min(min(min(nL,e),min(nR,nT)),nB),mx=max(max(max(nL,e),max(nR,nT)),nB);
  vec3 amp=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(0.0001)),0.0,1.0));
  float localSpan=max(max(mx.r-mn.r,mx.g-mn.g),mx.b-mn.b);
  float edgeGuard=1.0-smoothstep(uSharpenGuard,1.0,localSpan);
@@ -355,11 +351,28 @@ void main(){
  // at full Sharpness turned them black. Unchanged up to 80%, then a gentler climb to 4.8.
  float sharp=effectiveSharpen*edgeGuard;
  float peak=-1.0/max(9.0-5.0*sharp,5.8-sharp); vec3 w=amp*peak;
- vec3 col=clamp((sb*w+sd*w+sf*w+sh*w+e)/(1.0+4.0*w),0.0,1.0);
+ vec3 col=clamp((nT*w+nL*w+nR*w+nB*w+e)/(1.0+4.0*w),0.0,1.0);
  // PRISM-05: Film keeps CAS inside the local range, so edges gain contrast without a halo and
  // grain is amplified about half as much (harness: overshoot 0.067 -> 0, grain gain 2.41 -> 1.13).
  // Anime and Animation keep the unbounded form, which deepens one-pixel lines.
  if(uMovieEnabled>0.5) col=clamp(col,mn,mx);
+
+ // PRISM-10 clarity: contrast of medium-sized detail (about 3 to 10 screen rows), where the eye is
+ // most sensitive on the glasses. Sharpening works on single pixels, which are near the limit of sight.
+ // The surroundings are averaged from twelve soft reads that leave out what lies across a strong
+ // edge, so an edge gets no halo. Noise-sized differences, faces, black and white are held back.
+ if(uClarity>0.001){
+  // One screen row, in this pass's own pixels.
+  vec2 row=eyeSize*vec2(0.5625,1.0)/(1080.0*max(uViewport.xy,vec2(0.1))*uTexel);
+  float y0=luma709(e0); vec2 sum=vec2(y0,1.0);
+  sum+=around(uv,y0,vec2(3.0,0.0),row)+around(uv,y0,vec2(1.5,2.6),row)+around(uv,y0,vec2(1.5,-2.6),row);
+  sum+=0.6*(around(uv,y0,vec2(0.0,7.0),row)+around(uv,y0,vec2(6.1,3.5),row)+around(uv,y0,vec2(6.1,-3.5),row));
+  float d=y0-sum.x/sum.y,s=abs(d),y=luma709(col);
+  float keep=smoothstep(0.002,0.010,s)/(1.0+s*s*150.0);
+  float room=smoothstep(0.02,0.12,y)*(1.0-smoothstep(0.80,0.98,y));
+  float up=clamp(d*uClarity*keep*room*(1.0-0.6*skinMask(e0)),-0.10,0.10);
+  col=clamp(col*(1.0+up/max(y,0.05)),0.0,1.0);
+ }
 
  float lum=luma709(col),mxc=max(col.r,max(col.g,col.b)),mnc=min(col.r,min(col.g,col.b));
  float chroma=mxc-mnc,skin=skinMask(col);
