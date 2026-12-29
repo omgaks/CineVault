@@ -235,7 +235,7 @@ internal object StereoRebuildCheck {
         }
     }
 
-    private fun upload(film: IntArray, w: Int, h: Int): Int {
+    internal fun upload(film: IntArray, w: Int, h: Int): Int {
         val b = ByteBuffer.allocateDirect(w * h * 4)
         for (c in film) b.put((c shr 16).toByte()).put((c shr 8).toByte()).put(c.toByte()).put(-1)
         b.rewind()

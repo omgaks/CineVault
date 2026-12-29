@@ -40,6 +40,7 @@ internal class PictureShaderProgram(private val live: PictureLiveParams) :
     private val viewport = FloatArray(4)
     private var texel = floatArrayOf(1f/1280f,1f/720f)
     private var sourceHeight = 720
+    private val clock = LiveGpuClock(LiveGpuTiming.Part.PICTURE)
 
     init {
         glProgram.setBufferAttribute("aFramePosition",GlUtil.getNormalizedCoordinateBounds(),
@@ -121,12 +122,14 @@ internal class PictureShaderProgram(private val live: PictureLiveParams) :
 
             glProgram.setFloatUniform("uFrame",PictureNoise.frameIndex(presentationTimeUs))
             glProgram.bindAttributesAndUniforms()
+            clock.begin()
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
+            clock.end()
             live.frames++
         } catch(e:GlUtil.GlException){throw VideoFrameProcessingException(e,presentationTimeUs)}
     }
 
-    override fun release(){super.release();try{glProgram.delete()}catch(e:GlUtil.GlException){
+    override fun release(){super.release();clock.release();try{glProgram.delete()}catch(e:GlUtil.GlException){
         throw VideoFrameProcessingException(e)
     }}
 
