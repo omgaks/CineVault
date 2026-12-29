@@ -17,6 +17,57 @@ import java.io.File
 class PlaybackStartupTest {
     @get:Rule val compose = createComposeRule()
 
+    /** Does the film start fail, or the test's own effect dispatcher? Records which thread an effect goes on with. */
+    @Test fun filmStartKeepsToThePlayersThread() {
+        fun log(text: String) { android.util.Log.i("CineStartupTest", text) }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val round = mutableStateOf(-1)
+        val movie = mutableStateOf<VideoFile?>(null)
+        val resumed = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        val waits = listOf(0L, 1L, 5L, 40L)
+        compose.setContent {
+            val item = movie.value
+            if (item != null) VideoPlayerScreen(item, emptyList(), onBack = {}, onPlayNext = {})
+            val n = round.value
+            androidx.compose.runtime.LaunchedEffect(n) {
+                if (n < 0) return@LaunchedEffect
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(waits[n % waits.size]) }
+                resumed[n] = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else "other"
+            }
+        }
+        repeat(80) { n ->
+            compose.runOnIdle { round.value = n }
+            compose.waitUntil(5_000) { resumed.containsKey(n) }
+        }
+        for ((i, wait) in waits.withIndex())
+            log("effect resumed after ${wait}ms " + resumed.filterKeys { it % waits.size == i }.values.groupingBy { it }.eachCount())
+        compose.runOnIdle { round.value = -1 }
+        var stuck = 0
+        repeat(30) { n ->
+            val file = File(context.filesDir, "start-$n.mp4")
+            InstrumentationRegistry.getInstrumentation().context.assets.open("startup-mono.mp4").use { src -> file.outputStream().use { src.copyTo(it) } }
+            compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.filesDir.path) }
+            val until = android.os.SystemClock.elapsedRealtime() + 8_000
+            var items = 0
+            while (items == 0 && android.os.SystemClock.elapsedRealtime() < until) {
+                compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(10)
+                items = compose.runOnUiThread { CineVaultPlayerHolder.currentPlayer?.mediaItemCount ?: 0 }
+            }
+            if (items == 0) {
+                stuck++
+                val texts = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") {
+                    androidx.compose.ui.semantics.SemanticsProperties.Text in it.config
+                }).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }.map { it.text }
+                log("start $n never loaded, screen says: " + texts.filter { it.length > 20 }.joinToString(" | ").take(600))
+            }
+            compose.runOnIdle { movie.value = null }
+            compose.waitForIdle()
+            file.delete()
+        }
+        log("starts=30 neverLoaded=$stuck")
+    }
+
     @Test fun openDisposeAndReopenMovies() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
