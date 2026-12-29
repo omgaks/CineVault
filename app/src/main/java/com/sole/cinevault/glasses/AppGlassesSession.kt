@@ -78,6 +78,7 @@ internal class AppGlassesSession(
     var showTutorial by mutableStateOf(false)
     var finishTutorial: () -> Unit = {}
     var intro by mutableStateOf(true)
+    var interacting by mutableStateOf(false)
     var pad by mutableStateOf(false)
     var playback by mutableStateOf(false)
     var nodEnabled by mutableStateOf(host?.getSharedPreferences("cinema_input", 0)?.getBoolean("double_nod", false) == true)
@@ -149,10 +150,12 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         if (acquired) window?.addFlags(flag)
         onDispose { if (acquired) window?.clearFlags(flag) }
     }
-    DisposableEffect(window, awake && session.pad && shared.active) {
+    val level = rememberPadLevel()
+    val interactive = session.interacting || session.audioOpen || com.sole.cinevault.glasses.capture.GlassesCapture.open
+    DisposableEffect(window, awake && session.pad && shared.active, interactive, level.value) {
         val original = window?.attributes?.screenBrightness
         val dim = awake && session.pad && shared.active && window != null
-        if (dim) window?.attributes = window?.attributes?.apply { screenBrightness = 0.02f }
+        if (dim) window?.attributes = window?.attributes?.apply { screenBrightness = if (interactive) level.value else 0.02f }
         onDispose {
             if (dim && original != null) window?.attributes = window?.attributes?.apply { screenBrightness = original }
         }
@@ -163,4 +166,27 @@ internal fun ProvideAppGlassesSession(content: @Composable () -> Unit) {
         val ticket = session.panelRevision
         com.sole.cinevault.glasses.audio.OutputPanel(session.output) { session.closeOutput(ticket) }
     }
+}
+
+private val panelLevel = mutableStateOf(0.7f)
+
+@Composable
+internal fun rememberPadLevel(): androidx.compose.runtime.MutableState<Float> {
+    val app = LocalContext.current.applicationContext
+    LaunchedEffect(app) {
+        panelLevel.value = app.getSharedPreferences("cinevault_glasses_pad", 0)
+            .getFloat("interactive", .7f).coerceIn(.1f, 1f)
+    }
+    return panelLevel
+}
+
+@Composable
+internal fun PadBrightnessSetting() {
+    val app = LocalContext.current.applicationContext
+    val level = rememberPadLevel()
+    androidx.compose.material3.Text("Tablet panels · ${(level.value * 100).toInt()}%")
+    androidx.compose.material3.Slider(value = level.value, onValueChange = { level.value = it },
+        valueRange = .1f..1f, onValueChangeFinished = {
+            app.getSharedPreferences("cinevault_glasses_pad", 0).edit().putFloat("interactive", level.value).apply()
+        })
 }

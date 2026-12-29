@@ -90,6 +90,16 @@ internal fun CapturePanel(connected: Boolean) {
     val back: () -> Unit = { if (section == "Capture Studio") close() else section = "Capture Studio" }
     androidx.compose.ui.window.Dialog(onDismissRequest = back,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        if (connected) {
+            val host = androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
+            val level = com.sole.cinevault.glasses.rememberPadLevel()
+            DisposableEffect(host, level.value) {
+                val w = host?.window
+                val saved = w?.attributes?.screenBrightness
+                if (w != null) w.attributes = w.attributes.apply { screenBrightness = level.value }
+                onDispose { if (w != null && saved != null) w.attributes = w.attributes.apply { screenBrightness = saved } }
+            }
+        }
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Column(Modifier.safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -231,6 +241,7 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
             }
         }
     }
+    if (connected) com.sole.cinevault.glasses.PadBrightnessSetting()
     val options = remember(directory) { gallerySettings(context) }
     var extended by remember(directory) { mutableStateOf(options.getBoolean("extended", false)) }
     CaptureAction("Extended recording · 180 s (default 90 s)", extended) {

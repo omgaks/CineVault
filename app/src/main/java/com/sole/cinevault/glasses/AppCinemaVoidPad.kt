@@ -96,6 +96,10 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
     }
     if (!session.active || (filmPlaying && !externalFilmPlaying)) return
 
+    androidx.compose.runtime.DisposableEffect(session, padOn, formats, adjust) {
+        session.interacting = padOn && (formats || adjust)
+        onDispose { session.interacting = false }
+    }
     if (padOn) {
         Box(modifier = Modifier.fillMaxSize()) {
             val film = com.sole.cinevault.CineVaultPlayerHolder.currentPlayer
