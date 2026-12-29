@@ -159,7 +159,7 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
                 onResetAll = { controller.resetAll() },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = com.sole.cinevault.lumenRailEndInset(), bottom = railBottomInset)
+                    .padding(end = com.sole.cinevault.lumenRailEndInset().coerceAtMost((maxWidth - 300.dp).coerceAtLeast(0.dp)), bottom = railBottomInset)
                     .offset { IntOffset(panelOffset.x.roundToInt(), panelOffset.y.roundToInt()) }
                     .onSizeChanged { panelSize = it }
                     .graphicsLayer(alpha = panelAlpha),
@@ -310,7 +310,7 @@ private fun MainPage(
     onResetAll: () -> Unit,
 ) {
     val unavailable = controller.availability as? PictureAvailability.Unavailable
-    Row(
+    if (page != PicturePage.MAIN) Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
@@ -330,7 +330,7 @@ private fun MainPage(
         )
     }
 
-    Text(
+    if (page == PicturePage.INFO) Text(
         controller.enlargeStatus,
         color = if (controller.statusLive) AmberCore else TextMuted,
         fontSize = 10.sp,
@@ -348,7 +348,7 @@ private fun MainPage(
     }
 
     Spacer(Modifier.height(10.dp))
-    PictureMasterPill(on, available) { controller.setEnabled(it) }
+    if (page == PicturePage.MAIN) PictureMasterPill(on, available, controller.statusLine) { controller.setEnabled(it) }
 
     if (page == PicturePage.INFO) {
         controller.labReport().facts.forEach { (label, value) ->
@@ -400,35 +400,24 @@ private fun MainPage(
     }
     if (page == PicturePage.LOOKS) {
     SectionLabel("LOOK")
-    if (controller.stereoLooks) controller.offeredLooks.forEach { look ->
-        val (icon, note) = when (look.preset) {
-            PicturePreset.ADAPTIVE -> Icons.Rounded.AutoAwesome to "Adapt detail to each eye’s source quality"
-            PicturePreset.NATURAL -> Icons.Rounded.Visibility to "Subtle colour and detail"
-            PicturePreset.CINEMA -> Icons.Rounded.Movie to "Shape contrast and open shadows"
-            PicturePreset.SHARP -> Icons.Rounded.Diamond to "Lift medium detail on cleaner sources"
-            PicturePreset.COMFORT -> Icons.Rounded.NightsStay to "Soften highlights and contrast"
-            else -> Icons.Rounded.Tune to "Saved choice"
-        }
+    PictureGrid(controller.offeredLooks) { look, cell ->
         val selected = settings.preset == look.preset
-        val shape = RoundedCornerShape(14.dp)
-        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp).heightIn(min = 56.dp).clip(shape)
-            .background(if (selected) AmberGlow.copy(alpha = .22f) else Color.White.copy(alpha = .04f))
-            .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .18f), shape)
-            .clickable(enabled = available) { controller.selectPreset(look.preset) }.padding(9.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(26.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(look.label, fontSize = 15.sp, color = if (selected) AmberCore else TextBright)
-                Text(note, fontSize = 12.sp, color = TextMuted)
-            }
-            if (selected) Icon(Icons.Rounded.Check, "Selected", tint = AmberCore)
+        val icon = when (look.preset) {
+            PicturePreset.ADAPTIVE -> Icons.Rounded.AutoAwesome
+            PicturePreset.NATURAL -> Icons.Rounded.Visibility
+            PicturePreset.CINEMA -> Icons.Rounded.Movie
+            PicturePreset.SHARP -> Icons.Rounded.Diamond
+            PicturePreset.COMFORT -> Icons.Rounded.NightsStay
+            PicturePreset.RESTORE -> Icons.Rounded.Restore
+            else -> Icons.Rounded.Tune
         }
-    } else controller.offeredLooks.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-            row.forEach { look ->
-                Chip(look.label, settings.preset == look.preset, available, Modifier.weight(1f)) { controller.selectPreset(look.preset) }
-            }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        val shape = RoundedCornerShape(14.dp)
+        Column(cell.heightIn(min = 58.dp).clip(shape)
+            .background(if (selected) AmberGlow.copy(alpha = .14f) else Color.Transparent)
+            .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .13f), shape)
+            .clickable(enabled = available) { controller.selectPreset(look.preset) }.padding(9.dp)) {
+            Icon(icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(22.dp))
+            Text(look.label, color = if (selected) AmberCore else TextBright, fontSize = 14.sp)
         }
     }
     controller.appliedLine?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
@@ -444,7 +433,7 @@ private fun MainPage(
         if (!controller.stereoLooks) Chip("Split", controller.splitView, available && on, Modifier.fillMaxWidth(), onToggleSplit)
         HoldToCompareButton(available && on, controller)
     }
-    if (page == PicturePage.MAIN) Chip("Reset", false, available, Modifier.fillMaxWidth(), onResetAll)
+    if (page == PicturePage.MAIN) Chip("Reset", false, available, Modifier.width(96.dp), onResetAll)
 }
 
 @Composable
@@ -651,8 +640,8 @@ private fun Chip(
 }
 
 @Composable
-private fun PictureMasterPill(enabled: Boolean, usable: Boolean, onToggle: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(50)
+private fun PictureMasterPill(enabled: Boolean, usable: Boolean, status: String, onToggle: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
     val dark = Color(0xFF1A1206)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -663,11 +652,11 @@ private fun PictureMasterPill(enabled: Boolean, usable: Boolean, onToggle: (Bool
             .clickable(enabled = usable) { onToggle(!enabled) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = if (enabled) AmberCore else TextMuted)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text("Picture Enhance", color = if (enabled) AmberCore else TextMuted,
                 fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(if (enabled) "Processing live" else "Original picture",
-                color = TextMuted, fontSize = 8.sp)
+            Text(if (enabled) status else "Off · original picture", color = TextMuted, fontSize = 12.sp)
         }
         Box(
             Modifier.width(42.dp).height(24.dp).clip(shape)

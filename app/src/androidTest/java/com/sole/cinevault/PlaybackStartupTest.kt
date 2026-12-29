@@ -1,6 +1,16 @@
 package com.sole.cinevault
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.media3.common.Player
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +27,46 @@ import com.sole.cinevault.glasses.stereo.*
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackStartupTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun syntheticPictureWindowSizes() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val player = compose.runOnUiThread { androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build() }
+        val controller = compose.runOnUiThread { PictureEnhanceController(ctx, player).also { it.togglePanel() } }
+        val cases = listOf(1200 to 800, 800 to 1200, 360 to 740, 640 to 360)
+        val size = mutableStateOf(cases.first())
+        val visible = mutableStateOf(true)
+        try {
+            compose.setContent {
+                if (visible.value) BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val (w, h) = size.value
+                    val scale = minOf(constraints.maxWidth.toFloat() / w, constraints.maxHeight.toFloat() / h)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(scale, if (w == 360) 1.3f else 1f)) {
+                        Box(Modifier.size(w.dp, h.dp).testTag("fixture").background(Color(0xff323946))) {
+                            PicturePanelHost(controller, 72.dp)
+                        }
+                    }
+                }
+            }
+            for (viewport in cases) {
+                compose.runOnIdle { size.value = viewport }
+                compose.waitForIdle()
+                val tile = compose.onNodeWithText("Looks", substring = false).fetchSemanticsNode()
+                val root = compose.onNodeWithTag("fixture")
+                val bounds = root.fetchSemanticsNode().boundsInRoot
+                val density = bounds.width / viewport.first
+                check(tile.boundsInRoot.height / density >= 47f)
+                val image = root.captureToImage().asAndroidBitmap()
+                val name = "fixture-${viewport.first}x${viewport.second}"
+                File(ctx.cacheDir, "$name.png").outputStream().use {
+                    check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                android.util.Log.i("CineStartupTest", "$name px=${image.width}x${image.height} tileHeightDp=${tile.boundsInRoot.height / density}")
+            }
+        } finally {
+            compose.runOnIdle { visible.value = false }
+            compose.runOnIdle { controller.release(); player.release() }
+        }
+    }
 
     @Test fun layoutBelongsToOneRevisionAndAutoReallyClearsConfirmation() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
