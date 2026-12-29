@@ -72,7 +72,7 @@ internal fun CapturePanel(connected: Boolean) {
                     last = size
                     sizes = if (size != null && Build.VERSION.SDK_INT >= 29)
                         withContext(Dispatchers.Default) { supportedSizes(size) } else emptyList()
-                    selected = sizes.firstOrNull()
+                    selected = selected?.takeIf { it in sizes } ?: sizes.firstOrNull()
                 }
                 delay(750)
             }

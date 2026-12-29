@@ -114,19 +114,22 @@ internal class CaptureAac(private val file: File, private val rate: Int) : AutoC
         encoder.start()
     }
 
-    suspend fun feed(samples: ByteBuffer?) {
+    suspend fun feed(samples: ByteBuffer?, phase: ((String) -> Unit)? = null) {
         val encoder = checkNotNull(codec)
         val writer = checkNotNull(mux)
         var eos = false
         val limit = android.os.SystemClock.elapsedRealtime() + 3000
         while (true) {
             currentCoroutineContext().ensureActive()
+            phase?.invoke("aac-deadline")
             check(android.os.SystemClock.elapsedRealtime() <= limit)
             if (!eos && samples?.hasRemaining() != false) {
+                phase?.invoke("aac-input")
                 val index = encoder.dequeueInputBuffer(5000)
                 if (index >= 0) {
                     val pts = submitted * 1000000 / rate
                     if (samples == null) {
+                        phase?.invoke("aac-signal-eos")
                         encoder.queueInputBuffer(index, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         eos = true
                     } else {
@@ -140,20 +143,25 @@ internal class CaptureAac(private val file: File, private val rate: Int) : AutoC
                     }
                 }
             }
+            phase?.invoke("aac-drain")
             when (val index = encoder.dequeueOutputBuffer(info, if (eos) 5000L else 0L)) {
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    phase?.invoke("aac-add-track")
                     track = writer.addTrack(encoder.outputFormat)
+                    phase?.invoke("aac-start")
                     writer.start()
                 }
                 MediaCodec.INFO_TRY_AGAIN_LATER -> if (samples?.hasRemaining() == false) return
                 else -> if (index >= 0) {
                     try {
                         if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                            phase?.invoke("aac-sample")
                             writer.writeSampleData(track, checkNotNull(encoder.getOutputBuffer(index)), info)
                         }
                     } finally { encoder.releaseOutputBuffer(index, false) }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                         check(eos)
+                        phase?.invoke("aac-stop")
                         writer.stop()
                         return
                     }
@@ -212,7 +220,7 @@ internal class ProcessedSound(private val output: RecordingOutput, private val f
         check(pcm.valid)
         output.recording = null
         phase("aac-eos")
-        encoder.feed(null)
+        encoder.feed(null, phase)
         phase("aac-release")
         encoder.close()
         phase("aac-reopen")

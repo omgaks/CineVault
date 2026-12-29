@@ -162,7 +162,7 @@ internal fun TestLab() {
         for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 620.dp && selecting) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (maxWidth >= 620.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(.42f)) { cards() }
             Column(Modifier.weight(.58f)) { monitor() }
         } else Column { if (selecting) cards(); monitor() }
@@ -241,7 +241,7 @@ internal fun TestLab() {
                 Text(if (ready) "Setup confirmed · undo" else "Confirm setup and allow listed playback changes")
             }
         }
-        Button(enabled = !binding && (plan.reference == null || ready), onClick = {
+        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !binding && (plan.reference == null || ready), onClick = {
             ready = false
             offsets.clear()
             telemetry.clear()
@@ -465,7 +465,7 @@ internal fun TestLab() {
                 else save.launch("CineVault-Lab-$run.zip")
             }) { Text(if (evidence == null) "Export results ZIP to Downloads" else "Export ZIP including movie and audio to Downloads") }
         }
-        TextButton(onClick = { results.clear(); run = "" }) { Text("Discard run") }
+        TextButton(onClick = { results.clear(); run = ""; evidence = null; sampleNow = null; consent = false }) { Text("Discard run") }
     }
 }
 
