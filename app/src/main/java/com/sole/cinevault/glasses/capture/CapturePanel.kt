@@ -119,9 +119,10 @@ internal fun CapturePanel(connected: Boolean) {
                                 val free = state.active == null
                                 // B12-15: three fixed tiles; recording controls live inside their own tile.
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), free && ready,
-                                        note = if (state.active == CaptureKind.Clip) "Unavailable while video records" else null) {
-                                        state.start(context, CaptureKind.Frame, logs = logs)
+                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), (free && ready) || (state.active == CaptureKind.Clip && !state.paused && !state.snapshotBusy),
+                                        note = if (state.active == CaptureKind.Clip) "At recording resolution" else null) {
+                                        if (state.active == CaptureKind.Clip) state.requestVideoFrame()
+                                        else state.start(context, CaptureKind.Frame, logs = logs)
                                     }
                                     val clip = state.active == CaptureKind.Clip
                                     StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366),
@@ -230,6 +231,14 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
             }
         }
     }
+    val options = remember(directory) { gallerySettings(context) }
+    var extended by remember(directory) { mutableStateOf(options.getBoolean("extended", false)) }
+    CaptureAction("Extended recording · 180 s (default 90 s)", extended) {
+        if (idle) {
+            extended = !extended
+            options.edit().putBoolean("extended", extended).apply()
+        }
+    }
     Text("Private Gallery and History · always saved")
     if (Build.VERSION.SDK_INT >= 29 && !ParentalPolicy.isKids) {
         val settings = remember(directory) { gallerySettings(context) }
@@ -263,10 +272,10 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
 /** B12-15 copy audit: matches the source (both kinds use the Full Experience compositor). */
 internal const val CAPTURE_HELP = "Full Experience screenshots and video include controls, Studios, Halo, subtitles and notices " +
     "exactly as CineVault sends them to the glasses (the digital frame, not what the optics show). Clean Movie keeps the " +
-    "film surface only. Video requires unprotected SDR, 1× and decoded PCM16 including software effects, or one original mono or stereo AAC track. Hardware effects are excluded. Records up to 90 seconds at up to 30 fps, and stops on " +
+    "film surface only. Video requires unprotected SDR, 1× and decoded PCM16 including software effects, or one original mono or stereo AAC track. Hardware effects are excluded. Records up to 90 seconds (180 when extended) at up to 30 fps, and stops on " +
     "display loss or backgrounding. A trace can start before playback, includes the events just before Start, keeps running " +
     "through minimize and reconnect until Stop (up to 20 minutes) and runs alongside screenshots and video; each capture is " +
-    "noted in it by file name. A screenshot cannot be taken while video records. Closing Capture Studio stops nothing."
+    "noted in it by file name. During recording, screenshots use the next video frame. Closing Capture Studio stops nothing."
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

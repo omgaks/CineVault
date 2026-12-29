@@ -173,6 +173,17 @@ internal object GlassesCapture {
         }
     var active by mutableStateOf<CaptureKind?>(null)
         private set
+    var snapshotBusy by mutableStateOf(false)
+        private set
+    private var snapshotPending = false
+
+    fun requestVideoFrame() {
+        if (active != CaptureKind.Clip || stopping || paused || snapshotBusy || ParentalPolicy.isKids) return
+        snapshotPending = true
+        snapshotBusy = true
+        status = "Saving next recorded frame…"
+    }
+
     var paused by mutableStateOf(false)
     var seconds by mutableIntStateOf(0)
     var preview by mutableStateOf<File?>(null)
@@ -465,6 +476,7 @@ internal object GlassesCapture {
         scope.launch {
             var sound: MovieSound? = null
             var processed: ProcessedSound? = null
+            var snapshotJob: Job? = null
             var stage = "prepare"
             var started = false
             var saved = false
@@ -499,7 +511,8 @@ internal object GlassesCapture {
                 }
                 if (trace) GlassesTrace.startRecording()
                 val start = SystemClock.elapsedRealtime()
-                val clock = CaptureClock.forKind(kind)
+                val clock = if (recording && gallerySettings(app).getBoolean("extended", false))
+                    CaptureClock(180_000, 360_000) else CaptureClock.forKind(kind)
                 var allocated: Bitmap? = null
                 var count = 0
                 val power = app.getSystemService(PowerManager::class.java)
@@ -514,7 +527,7 @@ internal object GlassesCapture {
                             if (kind == CaptureKind.Clip) withContext(worker) {
                                 check(Build.VERSION.SDK_INT >= 29 && size in supportedSizes(checkNotNull(original)))
                                 if (tap == null) {
-                                    val selected = MovieSound(target.path)
+                                    val selected = MovieSound(target.path) { stage = it }
                                     sound = selected
                                     selected.prepare()
                                 } else {
@@ -601,6 +614,48 @@ internal object GlassesCapture {
                                     stop("storage or thermal limit")
                                     break
                                 }
+                                if (snapshotPending && recording && current()) {
+                                    snapshotPending = false
+                                    val stamp = "${name}_${count}.png"
+                                    val still = File(dir, stamp)
+                                    val pending = File(dir, "$stamp.part")
+                                    val image = try {
+                                        withContext(worker) { frame.copy(Bitmap.Config.ARGB_8888, false) }
+                                    } catch (_: OutOfMemoryError) { null }
+                                    if (image == null) {
+                                        snapshotBusy = false
+                                        status = "Insufficient memory for screenshot"
+                                    } else snapshotJob = scope.launch {
+                                        fun authorized() = !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
+                                            privacyRevision == secretVisibilityRevision.get()
+                                        try {
+                                            check(authorized() && current() && target.allowed(app))
+                                            withContext(Dispatchers.IO) {
+                                                check(dir.usableSpace > 32_000_000)
+                                                pending.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                                            }
+                                            check(authorized() && target === source && target.allowed(app) &&
+                                                target.filmEligible() && target.player.currentMediaItem === movie && pending.renameTo(still))
+                                            log(CaptureKind.Frame, CaptureResult.SAVED, stamp)
+                                            GlassesTrace.event("video screenshot saved frame=$stamp")
+                                            status = "Screenshot saved privately"
+                                            if (autoPublish && Build.VERSION.SDK_INT >= 29 && authorized()) {
+                                                withContext(Dispatchers.IO) {
+                                                    publishCapture(app, still) { authorized() && gallerySettings(app).getBoolean("auto", true) }
+                                                }
+                                                status = "Screenshot saved to both Galleries"
+                                            }
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (failure: Exception) {
+                                            GlassesTrace.event("video screenshot failed ${captureFailureSite(failure)}")
+                                            status = if (still.exists()) "Screenshot saved privately only" else "Screenshot unavailable"
+                                        } finally {
+                                            image.recycle()
+                                            pending.delete()
+                                            snapshotBusy = false
+                                        }
+                                    }
+                                }
                                 if (count++ % 30 == 0) GlassesTrace.event("capture frame=$count elapsedMs=${clock.elapsed}")
                                 if (kind == CaptureKind.Frame) break
                                 delay((34 - (SystemClock.elapsedRealtime() - now)).coerceAtLeast(1))
@@ -632,7 +687,7 @@ internal object GlassesCapture {
                     stage = "sound-finalize"
                     status = if (processed != null) "Saving video with decoded sound…" else "Saving video with original AAC…"
                     withContext(Dispatchers.IO) {
-                        processed?.finish(videoOnly, temp) ?: checkNotNull(sound).finish(videoOnly, temp)
+                        processed?.finish(videoOnly, temp) { stage = it } ?: checkNotNull(sound).finish(videoOnly, temp)
                     }
                 }
                 run {
@@ -677,10 +732,16 @@ internal object GlassesCapture {
                 throw failure
             } catch (failure: Exception) {
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
-                val origin = failure.stackTrace.firstOrNull { it.className.contains(".glasses.capture.") }
-                GlassesTrace.event("capture failed ${failure.javaClass.simpleName} stage=$stage site=${origin?.fileName}:${origin?.lineNumber} decoded=${processed != null} seconds=$seconds")
-                status = if (recording) "Video not saved. Check storage and audio output. Use 1× without seeking or switching tracks."
-                    else "Capture failed · ${failure.javaClass.simpleName}. Check output and free space."
+                GlassesTrace.event("capture failed stage=$stage decoded=${processed != null} seconds=$seconds ${captureFailureSite(failure)}")
+                status = when {
+                    !recording -> "Screenshot failed during $stage."
+                    stage.startsWith("aac") || stage.startsWith("audio") || stage.startsWith("pcm") ->
+                        "Audio stopped at $stage. Keep the same track and output at 1×. Video was not saved."
+                    stage == "clock-match" -> "Audio and video clocks diverged. Recording discarded to avoid incorrect sync."
+                    stage == "video-copy" || stage.startsWith("mux") || stage == "verify-container" ->
+                        "MP4 finalization failed at $stage. Try a lower capture resolution."
+                    else -> "Video not saved · $stage (${failure.javaClass.simpleName})"
+                }
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) {
                     temp.delete()
@@ -692,6 +753,9 @@ internal object GlassesCapture {
                         GlassesTrace.event("capture audio release failed ${failure.javaClass.simpleName}")
                     }
                 }
+                withContext(NonCancellable) { snapshotJob?.join() }
+                snapshotPending = false
+                snapshotBusy = false
                 if (!saved) log(kind, CaptureResult.FAILED)
                 if (!journalOk) status += " · History unavailable"
                 active = null
@@ -711,3 +775,11 @@ internal fun captureIndicator(active: CaptureKind?, paused: Boolean, seconds: In
     }
     return if (parts.isEmpty()) "Capture" else parts.joinToString(" · ")
 }
+
+// R8 changes package names. Keep retraceable coordinates but never exception messages or paths.
+internal fun captureFailureSite(error: Throwable): String =
+    generateSequence(error) { it.cause }.take(3).joinToString(" <- ") { cause ->
+        cause.javaClass.simpleName + ":" + cause.stackTrace.take(5).joinToString(",") {
+            "${it.className.substringAfterLast('.') }.${it.methodName}:${it.lineNumber}"
+        }
+    }.take(500)

@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CapturePolicyTest {
+    @org.junit.Test fun diagnosticSurvivesObfuscationWithoutMessages() {
+        val failure = IllegalStateException("private path", java.io.IOException("secret"))
+        failure.stackTrace = arrayOf(StackTraceElement("a", "b", null, 19))
+        val report = captureFailureSite(failure)
+        check("a.b:19" in report && "IOException" in report && "secret" !in report && "private path" !in report)
+    }
     @Test fun captureRejectsHostProtectedRemoteAndUnknownOutput() {
         val allowed = CaptureAccess(true, false, false, true, true, false)
         assertTrue(allowed.eligible)

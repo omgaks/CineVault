@@ -8,7 +8,7 @@ import java.io.File
 import java.nio.ByteBuffer
 
 /** Source AAC, before Studio and hardware effects. No recording permission or additional decoder. */
-internal class MovieSound(private val path: String) : AutoCloseable {
+internal class MovieSound(private val path: String, private val phase: (String) -> Unit = {}) : AutoCloseable {
     private val revision = checkNotNull(com.sole.cinevault.mediainfo.MediaInspector.revision(path))
     private val input = MediaExtractor()
     private val spans = mutableListOf<Pair<Long, Long>>() // recorded clock -> movie clock, microseconds
@@ -17,6 +17,7 @@ internal class MovieSound(private val path: String) : AutoCloseable {
     private var last = -1L
 
     fun prepare() {
+        phase("audio-open")
         input.setDataSource(path)
         check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
         val index = (0 until input.trackCount).filter {
@@ -42,9 +43,11 @@ internal class MovieSound(private val path: String) : AutoCloseable {
     }
 
     suspend fun finish(video: File, output: File) {
-        check(last in 200_000L..90_000_000L)
+        phase("duration")
+        check(last in 200_000L..180_000_000L)
         val frames = MediaExtractor()
         try {
+            phase("video-open")
             frames.setDataSource(video.path)
             val videoIndex = (0 until frames.trackCount).single {
                 frames.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
@@ -52,8 +55,11 @@ internal class MovieSound(private val path: String) : AutoCloseable {
             frames.selectTrack(videoIndex)
             val mux = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
+                phase("video-track")
                 val v = mux.addTrack(frames.getTrackFormat(videoIndex))
+                phase("audio-track")
                 val a = mux.addTrack(audio)
+                phase("mux-start")
                 mux.start()
                 val buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024)
                 val info = MediaCodec.BufferInfo()
@@ -69,16 +75,19 @@ internal class MovieSound(private val path: String) : AutoCloseable {
                     mux.writeSampleData(dst, buffer, info)
                     track.advance()
                 }
+                phase("video-copy")
                 val start = frames.sampleTime
                 var videoEnd = -1L
                 while (frames.sampleTime >= 0) {
                     val pts = frames.sampleTime - start
-                    check(pts > videoEnd && pts <= 91_000_000)
+                    check(pts > videoEnd && pts <= 181_000_000)
                     copy(frames, v, pts)
                     videoEnd = pts
                 }
                 GlassesTrace.event("mux videoUs=$videoEnd clockUs=$last spans=${spans.size}")
+                phase("clock-match")
                 check(kotlin.math.abs(videoEnd - last) <= 120_000)
+                phase("audio-copy")
                 var previous = -1L
                 for ((i, span) in spans.withIndex()) {
                     val end = spans.getOrNull(i + 1)?.first ?: videoEnd + 1
@@ -100,10 +109,12 @@ internal class MovieSound(private val path: String) : AutoCloseable {
                 GlassesTrace.event("mux audioUs=$previous videoUs=$videoEnd")
                 check(previous > 0 && videoEnd - previous <= 60_000)
                 check(revision == com.sole.cinevault.mediainfo.MediaInspector.revision(path))
+                phase("mux-stop")
                 mux.stop()
             } finally { mux.release() }
         } finally { frames.release() }
         // Reopen after finalization, before History or MediaStore can see this file.
+        phase("verify-container")
         val result = MediaExtractor()
         try {
             result.setDataSource(output.path)

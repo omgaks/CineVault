@@ -207,12 +207,16 @@ internal class ProcessedSound(private val output: RecordingOutput, private val f
         lastMs = elapsed
     }
 
-    suspend fun finish(video: File, dest: File) {
+    suspend fun finish(video: File, dest: File, phase: (String) -> Unit = {}) {
+        phase("pcm-detach")
         check(pcm.valid)
         output.recording = null
+        phase("aac-eos")
         encoder.feed(null)
+        phase("aac-release")
         encoder.close()
-        MovieSound(file.path).use {
+        phase("aac-reopen")
+        MovieSound(file.path, phase).use {
             it.prepare()
             it.frame(0, 0, true)
             it.frame(lastMs, lastMs, false)
