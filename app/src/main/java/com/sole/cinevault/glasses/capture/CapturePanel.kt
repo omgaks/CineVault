@@ -260,6 +260,14 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
         }
         Text(if (enabled) "Eligible photos and videos are also visible outside CineVault."
             else "Device Gallery off · traces stay private")
+        if (idle) {
+            CaptureAction("Keep failed video for diagnosis · next clip", GlassesCapture.diagnosticOwner == directory) {
+                if (GlassesCapture.diagnosticOwner == directory) GlassesCapture.diagnosticOwner = null
+                else GlassesCapture.diagnosticOwner = directory
+            }
+            Text("One silent intermediate in private cache only · up to 256 MB. Never shared.")
+            CaptureAction("Erase cached failure", false) { GlassesCapture.eraseDiagnostic(context, directory) }
+        }
         val traceSettings = remember(directory) { traceDownloadsSettings(context) }
         var traceAuto by remember(directory) { mutableStateOf(traceDownloadsEnabled(context)) }
         CaptureAction("Auto-save traces to Downloads", traceAuto) {

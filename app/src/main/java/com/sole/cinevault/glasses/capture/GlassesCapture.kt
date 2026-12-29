@@ -291,6 +291,10 @@ internal object GlassesCapture {
         scope.launch {
             val dir = directory(app)
             val store = TraceCheckpoints(dir)
+            withContext(Dispatchers.IO) {
+                val failed = failedVideo(app, dir)
+                if (System.currentTimeMillis() - failed.lastModified() > 3_600_000L) failed.delete()
+            }
             val names = withContext(Dispatchers.IO) { store.pending() }.filter { it != activeTraceName }
             for (name in names) {
                 val text = withContext(Dispatchers.IO) {
@@ -310,6 +314,14 @@ internal object GlassesCapture {
     }
     @Volatile private var activeTraceName: String? = null
     private var traceStatus: String? = null
+
+    // Opt in for the next clip only. A failed silent intermediate is never a Gallery item.
+    var diagnosticOwner by mutableStateOf<File?>(null)
+    private fun failedVideo(context: Context, dir: File) = File(context.cacheDir, "cv-failed-${dir.name}.part")
+    fun eraseDiagnostic(context: Context, dir: File) {
+        diagnosticOwner = null
+        failedVideo(context, dir).delete()
+    }
 
     fun directory(context: Context) = File(context.filesDir, "captures/" +
         android.net.Uri.encode(ProfileStore.activeProfileId()).replace(".", "_"))
@@ -455,6 +467,8 @@ internal object GlassesCapture {
         val temp = File(dir, "$name.part")
         val videoOnly = File(dir, "$name.video.part")
         val recording = kind == CaptureKind.Clip
+        val keepDiagnostic = recording && lab == null && diagnosticOwner == dir
+        if (keepDiagnostic) diagnosticOwner = null
         val tap = if (recording) com.sole.cinevault.glasses.audio.RoutedOutput.captureOutput(target.player) else null
         val movie = target.player.currentMediaItem
         fun playable(): Boolean {
@@ -744,6 +758,21 @@ internal object GlassesCapture {
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
+                if (keepDiagnostic && stage in setOf("video-copy", "clock-match", "verify-container") &&
+                    target === source && target.player.currentMediaItem === movie && target.filmEligible() &&
+                    target.allowed(app) && !ParentalPolicy.isKids && profile == ProfileStore.activeProfileId() &&
+                    secretVisibilityRevision.get() == privacyRevision) {
+                    val diagnostic = failedVideo(app, dir)
+                    val kept = withContext(Dispatchers.IO) {
+                        videoOnly.length() in 1..256_000_000L && videoOnly.renameTo(diagnostic)
+                    }
+                    if (kept) scope.launch(Dispatchers.IO) {
+                        val stamp = diagnostic.lastModified()
+                        delay(60 * 60 * 1000L)
+                        if (diagnostic.lastModified() == stamp) diagnostic.delete()
+                    }
+                    GlassesTrace.event("capture private diagnostic retained=$kept")
+                }
                 // Boundary for vendor codec, PixelCopy, database and filesystem errors.
                 GlassesTrace.event("capture failed stage=$stage decoded=${processed != null} seconds=$seconds ${captureFailureSite(failure)}")
                 status = when {
