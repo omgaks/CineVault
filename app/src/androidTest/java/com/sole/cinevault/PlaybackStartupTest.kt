@@ -1,7 +1,7 @@
 package com.sole.cinevault
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.media3.common.Player
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sole.cinevault.library.VideoFile
@@ -15,57 +15,48 @@ import java.io.File
 /** A real local movie, Compose player, Media3 and per-title preferences on a disposable device. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackStartupTest {
+    // The older rule goes on with an effect on whatever thread its background work ended on. The app never does that,
+    // and the player refuses it, so films failed to load here at random.
     @get:Rule val compose = createComposeRule()
 
-    /** Does the film start fail, or the test's own effect dispatcher? Records which thread an effect goes on with. */
-    @Test fun filmStartKeepsToThePlayersThread() {
-        fun log(text: String) { android.util.Log.i("CineStartupTest", text) }
+    /** Effects go on with the main thread, as in the app, and every film gets loaded. */
+    @Test fun everyFilmStartIsLoadedOnThePlayersThread() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val round = mutableStateOf(-1)
         val movie = mutableStateOf<VideoFile?>(null)
-        val resumed = java.util.concurrent.ConcurrentHashMap<Int, String>()
-        val waits = listOf(0L, 1L, 5L, 40L)
+        val resumed = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
         compose.setContent {
-            val item = movie.value
-            if (item != null) VideoPlayerScreen(item, emptyList(), onBack = {}, onPlayNext = {})
+            movie.value?.let { VideoPlayerScreen(it, emptyList(), onBack = {}, onPlayNext = {}) }
             val n = round.value
             androidx.compose.runtime.LaunchedEffect(n) {
                 if (n < 0) return@LaunchedEffect
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(waits[n % waits.size]) }
-                resumed[n] = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else "other"
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(n % 4 * 10L) }
+                resumed[n] = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
             }
         }
-        repeat(80) { n ->
+        repeat(20) { n ->
             compose.runOnIdle { round.value = n }
             compose.waitUntil(5_000) { resumed.containsKey(n) }
         }
-        for ((i, wait) in waits.withIndex())
-            log("effect resumed after ${wait}ms " + resumed.filterKeys { it % waits.size == i }.values.groupingBy { it }.eachCount())
-        compose.runOnIdle { round.value = -1 }
-        var stuck = 0
-        repeat(30) { n ->
+        val loaded = (0 until 20).count { n ->
             val file = File(context.filesDir, "start-$n.mp4")
             InstrumentationRegistry.getInstrumentation().context.assets.open("startup-mono.mp4").use { src -> file.outputStream().use { src.copyTo(it) } }
             compose.runOnIdle { movie.value = VideoFile(file.name, file.path, context.filesDir.path) }
-            val until = android.os.SystemClock.elapsedRealtime() + 8_000
+            val until = android.os.SystemClock.elapsedRealtime() + 15_000
             var items = 0
             while (items == 0 && android.os.SystemClock.elapsedRealtime() < until) {
                 compose.mainClock.advanceTimeByFrame()
                 Thread.sleep(10)
                 items = compose.runOnUiThread { CineVaultPlayerHolder.currentPlayer?.mediaItemCount ?: 0 }
             }
-            if (items == 0) {
-                stuck++
-                val texts = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("text") {
-                    androidx.compose.ui.semantics.SemanticsProperties.Text in it.config
-                }).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }.map { it.text }
-                log("start $n never loaded, screen says: " + texts.filter { it.length > 20 }.joinToString(" | ").take(600))
-            }
             compose.runOnIdle { movie.value = null }
             compose.waitForIdle()
             file.delete()
+            items > 0
         }
-        log("starts=30 neverLoaded=$stuck")
+        android.util.Log.i("CineStartupTest", "effects on main=${resumed.values.count { it }}/20 films loaded=$loaded/20")
+        assertTrue(resumed.values.all { it })
+        assertEquals(20, loaded)
     }
 
     @Test fun openDisposeAndReopenMovies() {
