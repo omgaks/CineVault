@@ -163,12 +163,18 @@ class MovieSoundDeviceTest {
     // Exercise actual MediaRecorder + EGL timestamps, including the first upload.
     // An emulator's software AVC encoder is acceptable here only, never in the production admission gate.
     @Test fun liveEncoderAndDecodedPcmShareOneClock() = runBlocking {
+        liveClip(640, 180, 3000)
+        liveClip(1280, 360, 5000)
+        liveClip(1280, 720, 5000)
+    }
+
+    private suspend fun liveClip(width: Int, height: Int, durationMs: Long) {
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "live-mux")
         check(dir.mkdirs() || dir.isDirectory)
         val video = File(dir, "video.part")
         val sound = File(dir, "audio.part")
         val out = File(dir, "joined.mp4")
-        val frame = android.graphics.Bitmap.createBitmap(640, 180, android.graphics.Bitmap.Config.ARGB_8888)
+        val frame = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
         frame.eraseColor(android.graphics.Color.GREEN)
         var phase = "start"
         var elapsed = 0L
@@ -176,11 +182,19 @@ class MovieSoundDeviceTest {
             com.sole.cinevault.glasses.capture.CaptureAac(sound, 48000).use { aac ->
                 aac.start()
                 com.sole.cinevault.glasses.capture.Clip().use { clip ->
-                    clip.begin(video, com.sole.cinevault.glasses.capture.FrameSize(640, 180), requireHardware = false)
+                    clip.begin(video, com.sole.cinevault.glasses.capture.FrameSize(width, height), requireHardware = false)
                     val start = System.nanoTime()
-                    while (elapsed < 3000) {
-                        val acquired = System.nanoTime()
-                        val now = (acquired - start) / 1000000
+                    val clock = com.sole.cinevault.glasses.capture.CaptureClock()
+                    var interrupted = false
+                    while (elapsed < durationMs) {
+                        if (width == 1280 && elapsed >= 1000 && !interrupted) {
+                            check(clock.tick((System.nanoTime() - start) / 1000000, true))
+                            Thread.sleep(350)
+                            interrupted = true
+                        }
+                        check(clock.tick((System.nanoTime() - start) / 1000000, false))
+                        val now = clock.elapsed
+                        val acquired = now * 1_000_000
                         val frames = ((now - elapsed) * 48).toInt()
                         if (frames > 0) {
                             val pcm = ByteBuffer.allocate(frames * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
@@ -208,12 +222,14 @@ class MovieSoundDeviceTest {
             val decoder = android.media.MediaMetadataRetriever()
             try {
                 decoder.setDataSource(out.path)
+                check(decoder.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) == width.toString())
+                check(decoder.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) == height.toString())
                 val image = checkNotNull(decoder.getFrameAtTime(0))
                 try { check(android.graphics.Color.green(image.getPixel(100, 100)) > 180) }
                 finally { image.recycle() }
             } finally { decoder.release() }
         } catch (e: Exception) {
-            throw AssertionError("live capture stage=$phase elapsed=$elapsed", e)
+            throw AssertionError("live capture ${width}x$height stage=$phase elapsed=$elapsed", e)
         } finally {
             frame.recycle()
             video.delete()
