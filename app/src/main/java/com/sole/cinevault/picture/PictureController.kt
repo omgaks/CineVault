@@ -51,6 +51,7 @@ class PictureEnhanceController(
 ) {
     var settings by mutableStateOf(PictureSettings())
         private set
+    var openStereoPage by mutableStateOf(false)
     var panelOpen by mutableStateOf(false)
     /** The Intelligence Lab, opened from the top of the panel or from its end. */
     var labOpen by mutableStateOf(false)
@@ -1068,6 +1069,7 @@ class PictureEnhanceController(
             conservative = effectiveClassification.conservative, stereo = stereoLooks, eye = eye, filmGrain = sourceQuality.grain, rebuilt = rebuilt)
         return com.sole.cinevault.picture.stereo.StereoComparison.Look(settings.preset, params(false), params(true), eye)
     }
+    internal fun preferTier(value: com.sole.cinevault.picture.stereo.StereoTier?) = rebuild.prefer(value)
     internal fun setRebuild(on: Boolean) = rebuild.set(on)
     /** Tests this device again at the next pause. */
     internal fun measureRebuild() = rebuild.measureAgain()

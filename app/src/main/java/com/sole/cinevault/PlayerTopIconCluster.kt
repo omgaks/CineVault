@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -291,7 +292,29 @@ internal fun TopIconCluster(
                 highlighted = pictureActive || picture.suggestionPending,
                 iconModifier = Modifier.graphicsLayer { translationX = drift.dp.toPx() },
                 bobPhaseMs = 1350,
-                onClick = onPictureClick,
+                onClick = { picture.openStereoPage = false; onPictureClick() },
+            )
+            var running by remember(picture) { mutableStateOf(false) }
+            LaunchedEffect(picture) {
+                var last = picture.rebuildState().frames
+                while (true) {
+                    kotlinx.coroutines.delay(500)
+                    val now = picture.rebuildState()
+                    running = now.effective && now.frames > last && now.stopped == null
+                    last = now.frames
+                }
+            }
+            val orbit by rememberLoop(motion && running, -6f, 6f, 1400)
+            NeonPill(
+                icon = Icons.Rounded.ViewInAr, label = "STEREOVISION",
+                accent = Color(0xFFFFB74D), compact = isLandscape, modifier = wide,
+                contentDescription = if (running) "StereoVision active" else "StereoVision settings",
+                highlighted = running,
+                iconModifier = Modifier.graphicsLayer { rotationZ = if (running) orbit else 0f },
+                onClick = {
+                    picture.openStereoPage = true
+                    if (!picture.panelOpen) onPictureClick()
+                },
             )
         }
 

@@ -16,12 +16,24 @@ internal object StereoRebuildFlag {
     private const val KEY = "half_sbs_rebuild"
     var requested by mutableStateOf(false)
         private set
+    var preferred by mutableStateOf<StereoTier?>(null)
+        private set
+
+    fun prefer(context: Context, tier: StereoTier?) {
+        load(context)
+        preferred = tier
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit { putString("preferred", tier?.name) }
+    }
+
     private var loaded = false
 
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        requested = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        preferred = StereoTier.entries.firstOrNull { it.name == prefs.getString("preferred", null) }
+        requested = prefs.getBoolean(KEY, false)
     }
 
     fun set(context: Context, on: Boolean) {

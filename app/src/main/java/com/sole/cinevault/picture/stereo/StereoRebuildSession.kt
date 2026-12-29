@@ -100,7 +100,17 @@ internal class StereoRebuildSession(
     }
 
     /** What the next chain should do. Null while the switch is off: the planner then behaves as if this didn't exist. */
-    private fun ceiling() = maxOf(guard.ceiling, only ?: StereoTier.BALANCED,
+    private val preference get() = if (trial != null) only else StereoRebuildFlag.preferred
+
+    fun prefer(value: StereoTier?) {
+        if (released || trial != null || StereoRebuildFlag.preferred == value) return
+        StereoRebuildFlag.prefer(context, value)
+        if (!requested) return
+        val desired = next()
+        if ((desired?.runs == true) != inChain || (inChain && desired?.tier != tier)) reinstall()
+    }
+
+    private fun ceiling() = maxOf(guard.ceiling, preference ?: StereoTier.BALANCED,
         if (Build.VERSION.SDK_INT >= 29 && thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
             StereoTier.LITE else StereoTier.BALANCED)
 
@@ -241,7 +251,7 @@ internal class StereoRebuildSession(
                 LiveGpuTiming.read(LiveGpuTiming.Part.REBUILD)?.typicalMs),
             tier = tier.takeIf { inChain }, ceiling = ceiling(),
             frameRate = f?.frameRate?.takeIf { it.isFinite() && it in 1f..240f },
-            temporary = trial != null, requestedTier = only,
+            temporary = trial != null, requestedTier = preference,
             benchmarkTier = choice,
             eyes = if (known) listOf(listOf(0, 0, w / 2, h), listOf(w / 2, 0, w, h)) else emptyList(),
             outputWidth = (w * 2).takeIf { inChain && known }, outputHeight = h.takeIf { inChain && known },

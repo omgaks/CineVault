@@ -23,6 +23,10 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.sole.cinevault.picture.stereo.StereoRebuildFlag
+import com.sole.cinevault.picture.stereo.StereoTier
+import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import com.sole.cinevault.glasses.stereo.PackingChoice
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -75,7 +79,13 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
     }
     if (!controller.panelOpen && !controller.splitView && !controller.comparing) return
 
-    var page by remember { mutableStateOf(PicturePage.MAIN) }
+    var page by remember(controller) { mutableStateOf(if (controller.openStereoPage) PicturePage.REBUILD else PicturePage.MAIN) }
+    LaunchedEffect(controller.openStereoPage) {
+        if (controller.openStereoPage) {
+            page = PicturePage.REBUILD
+            controller.openStereoPage = false
+        }
+    }
     var panelOffset by remember { mutableStateOf(Offset.Zero) }
     var panelSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -250,7 +260,7 @@ private fun PicturePanel(
     val available = controller.availability is PictureAvailability.Available
     val on = settings.preset != PicturePreset.OFF
 
-    BoxWithConstraints(modifier.widthIn(max = 550.dp).fillMaxWidth().heightIn(max = maxPanelHeight)
+    BoxWithConstraints(modifier.widthIn(max = 458.dp).fillMaxWidth().heightIn(max = maxPanelHeight)
         .lumenFrame(com.sole.cinevault.LumenRose).blockTaps().padding(8.dp)) {
         val compact = maxWidth < 420.dp || maxHeight < 270.dp
         val rail: @Composable () -> Unit = {
@@ -444,13 +454,51 @@ private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage:
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (rebuildPage) {
-        // StereoVision Advanced: the only switch for the experiment. Off by default.
-        val lab = androidx.compose.ui.platform.LocalContext.current
-        androidx.compose.runtime.LaunchedEffect(lab) { com.sole.cinevault.picture.stereo.StereoRebuildFlag.load(lab) }
-        val rebuild = com.sole.cinevault.picture.stereo.StereoRebuildFlag.requested
-        Chip("Test: rebuild 3D detail" + if (rebuild) " · On" else " · Off", rebuild, true, Modifier.fillMaxWidth()) { controller.setRebuild(!rebuild) }
-        Text("For films you confirmed as Half SBS in Cinema Void › 3D Cinema. It doesn't change depth. The first time, pause the film for a few seconds: this device's speed is tested then.",
-            color = TextMuted, fontSize = 11.sp)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val requested = StereoRebuildFlag.requested
+            val live = controller.rebuildState()
+            var details by remember { mutableStateOf(false) }
+            var confirm by remember(controller.titlePath) { mutableStateOf(false) }
+            val shape = RoundedCornerShape(10.dp)
+            Row(Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = .06f))
+                .border(1.dp, if (requested) AmberCore else TextMuted, shape)
+                .clickable(enabled = !live.temporary) { controller.setRebuild(!requested) }
+                .heightIn(min = 56.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ViewInAr, null, tint = if (requested) AmberCore else TextMuted)
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                    Text("StereoVision", color = TextBright, fontWeight = FontWeight.Bold)
+                    Text("Rebuild 3D details", color = TextMuted, fontSize = 12.sp)
+                }
+                Text(if (requested) "ON" else "OFF", color = if (requested) AmberCore else TextMuted)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(null, StereoTier.LITE, StereoTier.BALANCED).forEach { tier ->
+                    Chip(tier?.label ?: "Adaptive", tier == StereoRebuildFlag.preferred, !live.temporary,
+                        Modifier.weight(1f)) { controller.preferTier(tier) }
+                }
+            }
+            val mode = live.requestedTier?.label ?: "Adaptive"
+            val status = when {
+                !live.requested -> "Off"
+                live.stopped != null -> "Limited · ${live.stopped}"
+                live.effective && live.frames > 0 -> "${live.tier?.label} · ${live.frames} frames rebuilt"
+                else -> "Standby · ${live.reason}"
+            }
+            Text("$mode → $status", color = TextBright, fontSize = 13.sp)
+            val path = controller.titlePath
+            if (path != null && StereoModePrefs.owns(path) && !StereoModePrefs.confirmsHalfSbs(path)) {
+                if (confirm) Text("Confirm only if the source has two horizontally squeezed views side by side. Never select for 2D or Full SBS.", color = TextBright)
+                Chip(if (confirm) "Confirm Half SBS" else "Check source layout", false, true) {
+                    if (!confirm) confirm = true
+                    else if (controller.titlePath == path && StereoModePrefs.owns(path)) {
+                        StereoModePrefs.selectPacking(context, PackingChoice.HALF_SBS)
+                        confirm = false
+                    }
+                }
+            }
+            Chip("Details", details, true) { details = !details }
+            if (!details) return@Column
+            Text("Experimental · confirmed Half SBS only. Pause briefly for the isolated speed check. Quality Balanced is separate from reconstruction.", color = TextMuted, fontSize = 12.sp)
         }
         report.facts.forEach { (label, value) ->
             Row(Modifier.fillMaxWidth()) {
