@@ -22,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sole.cinevault.glasses.stereo.PackingChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import com.sole.cinevault.picture.PictureClassification
+import com.sole.cinevault.picture.LiveGpuTiming
 import com.sole.cinevault.picture.PictureContent
 import com.sole.cinevault.picture.PictureEyeSource
 import com.sole.cinevault.picture.PicturePreset
@@ -31,6 +32,8 @@ import com.sole.cinevault.picture.PictureSourceQuality
 import com.sole.cinevault.picture.PictureEnhanceController
 import com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect
 import com.sole.cinevault.picture.stereo.HalfSbsReference
+import com.sole.cinevault.picture.stereo.StereoArm
+import com.sole.cinevault.picture.stereo.StereoComparison
 import com.sole.cinevault.picture.stereo.StereoDeviceCheck
 import com.sole.cinevault.picture.stereo.StereoGpu
 import com.sole.cinevault.picture.stereo.StereoLayoutProof
@@ -309,6 +312,35 @@ class StereoRebuildDeviceTest {
         }
     }
 
+    /** The fair comparison: five pictures from one frozen frame, each what the player's own passes give. */
+    @Test fun oneFrozenFrameGivesFiveComparablePictures() {
+        val w = 640; val h = 360
+        val pixels = HalfSbsReference.testPicture(w, h)
+        val eye = PictureEyeSource(960, 1080, PictureEyeSource.Squeeze.COLUMNS, PictureSourceQuality.HIGH)
+        val look = StereoComparison.Look(PicturePreset.SHARP, recipe(PicturePreset.SHARP, eye, false), recipe(PicturePreset.SHARP, eye, true), eye)
+        val arms = mutableListOf<StereoArm>()
+        var player: ByteArray? = null
+        fun run() = StereoComparison.run(StereoComparison.Frame(pixels, w, h, 1_000_000L), look, StereoTier.BALANCED) { p ->
+            arms += p.arm
+            assertEquals(p.width * p.height * 4, p.rgba.remaining())
+            if (p.arm == StereoArm.PLAYER) player = ByteArray(p.rgba.remaining()).also { p.rgba.get(it) }
+        }
+        val record = run()
+        android.util.Log.i("StereoRebuildTest", "comparison $record")
+        assertEquals(StereoArm.entries.toList(), arms)
+        assertEquals("$record", "true", record["valid"])
+        val hashes = StereoArm.entries.map { record.getValue("${it.name.lowercase()}.sha256") }
+        assertEquals("five different pictures", 5, hashes.toSet().size)
+        assertEquals("one size for all", 1, StereoArm.entries.map { record.getValue("${it.name.lowercase()}.size") }.toSet().size)
+        assertEquals("0.50", record["combined.sharpen"]); assertEquals("0.25", record["player.sharpen"]); assertEquals("0.00", record["rebuilt.strength"])
+        assertEquals("repeatable to the last bit", hashes, run().let { r -> StereoArm.entries.map { r.getValue("${it.name.lowercase()}.sha256") } })
+        // The player's picture, made by hand from the same two passes.
+        StereoRebuildCheck.onGpu {
+            val full = StereoRebuildCheck.draw(pixels, w, h, StereoTier.BALANCED)
+            assertArrayEquals(render(full, look.together, h), player)
+        }
+    }
+
     private fun upload(film: IntArray, w: Int, h: Int): Int {
         val b = ByteBuffer.allocateDirect(w * h * 4)
         for (c in film) b.put((c shr 16).toByte()).put((c shr 8).toByte()).put(c.toByte()).put(-1)
@@ -444,6 +476,15 @@ class StereoRebuildDeviceTest {
             assertEquals("${look}", listOf("SHARP", "3D", "COLUMNS", "true"), listOf("look", "look.recipe", "eye.squeeze", "sharpen.halvedForRebuild").map { look[it] })
             assertTrue("$look", look.getValue("clarity").toFloat() > 0f)
             film.until("still rebuilt with a look on", 60) { it.effective && it.playback.framesRebuilt > 0 }
+            // Timing the film's own passes must not disturb it, and gives real times or says that it can't.
+            LiveGpuTiming.start()
+            val from = film.state().playback.framesRebuilt
+            film.until("rebuilt while it is timed", 90) { it.effective && it.playback.framesRebuilt >= from + 30 }
+            val times = LiveGpuTiming.report()
+            LiveGpuTiming.stop()
+            android.util.Log.i("StereoRebuildTest", "live gpu supported=${LiveGpuTiming.supported} $times")
+            assertTrue("$times", LiveGpuTiming.supported != null)
+            if (LiveGpuTiming.supported == false) assertEquals("no graphics clock on this device", times["live.rebuild.gpuTypicalMs"])
             assertNull(film.error())
         } finally { film.close() }
     }

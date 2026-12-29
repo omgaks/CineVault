@@ -1061,6 +1061,13 @@ class PictureEnhanceController(
     /** For the Test Lab: the look's values as the graphics chip gets them now. Fixed keys, never a name or path. */
     internal fun lookReport(): Map<String, String> = PictureStereoLooks.report(
         settings.preset, live.current, sourceQuality.eye, PicturePass.REBUILD_COLUMNS in installedPasses)
+    /** For [com.sole.cinevault.picture.stereo.StereoComparison]: this film's look now, without and with the rebuild. Changes nothing. */
+    internal fun comparisonLook(): com.sole.cinevault.picture.stereo.StereoComparison.Look {
+        val eye = sourceQuality.eye.takeIf { stereoLooks }
+        fun params(rebuilt: Boolean) = PictureProfiles.toShaderParams(settings, false, true, detectedContent = detected,
+            conservative = effectiveClassification.conservative, stereo = stereoLooks, eye = eye, filmGrain = sourceQuality.grain, rebuilt = rebuilt)
+        return com.sole.cinevault.picture.stereo.StereoComparison.Look(settings.preset, params(false), params(true), eye)
+    }
     internal fun setRebuild(on: Boolean) = rebuild.set(on)
     /** Tests this device again at the next pause. */
     internal fun measureRebuild() = rebuild.measureAgain()

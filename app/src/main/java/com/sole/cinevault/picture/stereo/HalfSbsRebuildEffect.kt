@@ -39,6 +39,7 @@ private class RebuildProgram(private val tier: () -> StereoTier, private val onF
     private var gl = try { HalfSbsGl(now) } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     private var width = 0
     private var height = 0
+    private val clock = com.sole.cinevault.picture.LiveGpuClock(com.sole.cinevault.picture.LiveGpuTiming.Part.REBUILD)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (inputWidth < 4 || inputWidth % 2 != 0 || inputHeight <= 0) throw VideoFrameProcessingException("Invalid packed frame")
@@ -58,13 +59,16 @@ private class RebuildProgram(private val tier: () -> StereoTier, private val onF
                 gl = next
                 now = wanted
             }
+            clock.begin()
             gl.draw(inputTexId)
+            clock.end()
         } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e, presentationTimeUs) }
         onFrame(presentationTimeUs)
     }
 
     override fun release() {
         super.release()
+        clock.release()
         try { gl.release() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }

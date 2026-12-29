@@ -83,6 +83,8 @@ internal object StereoRebuildPolicy {
     const val CONFIRM = "confirm this film as Half SBS in Cinema Void › 3D Cinema first"
     /** The pass may take this share of a frame. The rest is for the decoder, the picture pass and the screen. */
     private const val MAX_SHARE = 0.3f
+    /** For a file that doesn't state its frame rate. */
+    const val UNKNOWN_RATE = 30f
     /** Shapes one eye of a film can have. */
     private val EYE_SHAPES = 1.3f..2.8f
 
@@ -133,7 +135,7 @@ internal object StereoRebuildPolicy {
     fun limit(source: StereoRebuildSource): Float = MAX_SHARE * 1000f / rate(source)
 
     /** Unknown counts as 30: a wrong guess then costs quality, not smooth playback. */
-    private fun rate(s: StereoRebuildSource) = s.frameRate.takeIf { it.isFinite() && it in 1f..240f } ?: 30f
+    private fun rate(s: StereoRebuildSource) = s.frameRate.takeIf { it.isFinite() && it in 1f..240f } ?: UNKNOWN_RATE
 
     /**
      * A file name, a folder, a mark inside the file or the picture's shape is a hint, and a hint never starts the
@@ -216,10 +218,9 @@ data class StereoPlayback(
     val framesRebuilt: Long, val lastFrameTimeUs: Long?,
     /** Dropped frames as the player reports them, in batches and from any cause, not only this pass. */
     val droppedFrames: Long,
-) {
-    /** Media3 reports no GPU time for a frame during playback, so there is none to give. */
-    val gpuMsDuringPlayback: Float? get() = null
-}
+    /** The rebuild pass alone by the driver's clock, only while the Test Lab measures: see LiveGpuTiming. */
+    val gpuMsDuringPlayback: Float? = null,
+)
 
 /**
  * For the Test Lab and shared snapshots, contract version [CONTRACT]: requested and effective are separate,
@@ -237,6 +238,8 @@ data class StereoRebuildState(
     /** Packed film pixels: left, top, right, bottom of each eye. Empty while no film format is known. */
     val eyes: List<List<Int>>, val outputWidth: Int?, val outputHeight: Int?,
     val temporary: Boolean = false, val requestedTier: StereoTier? = null, val benchmarkTier: StereoTier? = null,
+    /** Frames a second as the file states them, or null. The limit then counts 30, the stricter guess. */
+    val frameRate: Float? = null,
 ) {
     // Short names the Test Lab reads.
     val frames get() = playback.framesRebuilt
@@ -267,6 +270,7 @@ data class StereoRebuildState(
             "isolatedBenchmark.gpuMs" to ms(benchmark?.isolatedGpuMs),
             "isolatedBenchmark.scaledToFilmMs" to ms(benchmark?.scaledToFilmMs),
             "isolatedBenchmark.filmLimitMs" to ms(benchmark?.filmLimitMs),
+            "film.frameRate" to (frameRate?.let { "%.3f".format(java.util.Locale.US, it) } ?: "not stated, counted as ${StereoRebuildPolicy.UNKNOWN_RATE.toInt()}"),
             *StereoTier.entries.flatMap { t ->
                 val m = benchmark?.timings?.firstOrNull { it.tier == t }
                 val k = "isolatedBenchmark.${t.name.lowercase()}"
@@ -282,7 +286,7 @@ data class StereoRebuildState(
     }
 
     companion object {
-        const val CONTRACT = 3
+        const val CONTRACT = 4
         const val NOT_MEASURED = "not measured"
 
         fun thermalName(status: Int): String = when (status) {

@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.sole.cinevault.CineVaultToast
 import com.sole.cinevault.glasses.GlassesTrace
+import com.sole.cinevault.picture.LiveGpuTiming
 import com.sole.cinevault.glasses.stereo.PackingChoice
 import java.util.concurrent.atomic.AtomicLong
 
@@ -216,6 +217,9 @@ internal class StereoRebuildSession(
         val known = w > 1 && h > 0
         val source = if (known) source(verifiedSdr = false) else null
         val answer = gpu ?: StereoRebuildCheck.stored(context)
+        val choice = if (known && answer?.works == true && source != null) StereoTier.entries.firstOrNull {
+            (StereoRebuildPolicy.cost(source, answer, it) ?: Float.MAX_VALUE) <= StereoRebuildPolicy.limit(source)
+        } else null
         return StereoRebuildState(
             requested = requested, effective = inChain,
             reason = if (!requested) "off" else (shown(last) ?: last).reason,
@@ -229,17 +233,16 @@ internal class StereoRebuildSession(
             },
             thermal = thermalStatus.takeIf { it >= 0 }?.let { StereoRebuildState.thermalName(it) }, generation = generation,
             benchmark = answer?.takeIf { it.timings.isNotEmpty() }?.let { a ->
-                val shown = if (inChain) tier else last.tier ?: a.timings.last().tier
+                val shown = if (inChain) tier else last.tier ?: choice ?: a.timings.last().tier
                 val ms = a.timings.firstOrNull { it.tier == shown } ?: a.timings.last()
                 StereoBenchmark(ms.slowMs, source?.let { StereoRebuildPolicy.cost(it, a, shown) }, source?.let { StereoRebuildPolicy.limit(it) }, a.timings)
             },
-            playback = StereoPlayback(frames.get(), lastFrame.get().takeIf { it != C.TIME_UNSET }, dropsSeen),
+            playback = StereoPlayback(frames.get(), lastFrame.get().takeIf { it != C.TIME_UNSET }, dropsSeen,
+                LiveGpuTiming.read(LiveGpuTiming.Part.REBUILD)?.typicalMs),
             tier = tier.takeIf { inChain }, ceiling = ceiling(),
+            frameRate = f?.frameRate?.takeIf { it.isFinite() && it in 1f..240f },
             temporary = trial != null, requestedTier = only,
-            benchmarkTier = if (known && answer?.works == true && source != null)
-                StereoTier.entries.firstOrNull {
-                    (StereoRebuildPolicy.cost(source, answer, it) ?: Float.MAX_VALUE) <= StereoRebuildPolicy.limit(source)
-                } else null,
+            benchmarkTier = choice,
             eyes = if (known) listOf(listOf(0, 0, w / 2, h), listOf(w / 2, 0, w, h)) else emptyList(),
             outputWidth = (w * 2).takeIf { inChain && known }, outputHeight = h.takeIf { inChain && known },
         )
