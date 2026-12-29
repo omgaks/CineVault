@@ -42,6 +42,12 @@ internal fun TestLab() {
     var plan by remember { mutableStateOf(LabPlan.presets.first().second) }
     var consent by remember(plan) { mutableStateOf(false) }
     var evidence by remember { mutableStateOf<LabEvidence?>(null) }
+    var allowComparison by remember(plan) { mutableStateOf(false) }
+    var comparison by remember { mutableStateOf<LabComparison?>(null) }
+    DisposableEffect(comparison) {
+        val owned = comparison
+        onDispose { owned?.discard() }
+    }
     var sustained by remember { mutableStateOf(false) }
     var advanced by remember { mutableStateOf(false) }
     var sampleNow by remember { mutableStateOf<LabSample?>(null) }
@@ -112,6 +118,7 @@ internal fun TestLab() {
             val id = run
             val time = runTime
             val restored = restoration
+            val frames = comparison
             val files = evidence
             val authorized = valid
             scope.launch {
@@ -120,6 +127,7 @@ internal fun TestLab() {
                         ZipOutputStream(output).use {
                             it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples,
                                 com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored, files != null, processing, files?.packed == true)
+                            frames?.append(it, authorized)
                             files?.append(it, GlassesCapture.directory(context), authorized)
                         }
                     }
@@ -198,6 +206,7 @@ internal fun TestLab() {
             Text("Rebuilt ${live.reconstructed ?: "?"} · ${live.tier ?: "off"} · thermal ${live.thermal ?: "?"}")
         }
         for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
+        results["comparison.images"]?.let { Text(it) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 620.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -213,6 +222,9 @@ internal fun TestLab() {
             }
         }
         if ("picture.rebuild" in plan.steps) {
+            TextButton(onClick = { allowComparison = !allowComparison }) {
+                Text(if (allowComparison) "Five movie frames authorized · cancel" else "Allow five same-frame PNGs in ZIP · Half SBS with Picture enabled")
+            }
             TextButton(onClick = { sustained = !sustained }) {
                 Text(if (sustained) "60 s observation · switch to short" else "Short observation · extend to 60 s")
             }
@@ -287,6 +299,9 @@ internal fun TestLab() {
             val started = android.os.SystemClock.elapsedRealtime()
             val requestedTier = trialTier
             trialTier = null
+            val compareNow = allowComparison && "picture.rebuild" in plan.steps
+            comparison = null
+            allowComparison = false
             val recordNow = consent && "capture.eligible" in plan.steps
             evidence = null
             consent = false
@@ -381,7 +396,7 @@ internal fun TestLab() {
                                     ctl.holdCompare(true)
                                     delay(500)
                                     check(current() && ctl === PictureEnhanceRegistry.current)
-                                    if (ctl.comparing) "PASS · controller comparison state only" else "FAIL · comparison inactive"
+                                    if (ctl.comparing) "OBSERVED · controller switch only, no image comparison" else "FAIL · comparison inactive"
                                 } finally {
                                     if (ctl === PictureEnhanceRegistry.current) ctl.holdCompare(false)
                                 }
@@ -414,13 +429,20 @@ internal fun TestLab() {
                                 else -> {
                                     val owned = LabEvidence()
                                     val outcome = recordEvidence(context, source, owned, ::current)
+                                    picture["capture"] = mapOf("eligible" to "true", "still" to (owned.still != null).toString(),
+                                        "finalized" to (owned.video != null).toString(), "decodedAV" to "not verified")
                                     if (outcome.startsWith("PASS")) evidence = owned
                                     outcome
                                 }
                             }
                             "picture.rebuild" -> {
                                 val controller = PictureEnhanceRegistry.current?.takeIf { it.ownsPlayer(player) }
-                                if (controller == null) "BLOCKED · no matching picture owner" else {
+                                val layout = com.sole.cinevault.glasses.stereo.StereoModePrefs
+                                val ordinary = layout.owns(path) && (layout.packing == com.sole.cinevault.glasses.stereo.PackingChoice.MONO ||
+                                    (layout.autoSelected && layout.evidence?.kind == com.sole.cinevault.glasses.stereo.StereoEvidenceKind.ORDINARY_2D))
+                                if (plan == LabPlan.presets.last().second && ordinary && !authorizedTrial && !compareNow)
+                                    "N/A · ordinary 2D source"
+                                else if (controller == null) "BLOCKED · no matching picture owner" else {
                                     val token = Any()
                                     try {
                                         if (authorizedTrial && player.isPlaying) {
@@ -463,10 +485,20 @@ internal fun TestLab() {
                                         val before = controller.rebuildState()
                                         if (before.effective && player.isPlaying) {
                                             val until = android.os.SystemClock.elapsedRealtime() + if (sustained) 60_000L else 1200L
-                                            while (android.os.SystemClock.elapsedRealtime() < until && !paused && player.isPlaying) {
-                                                check(current() && controller === PictureEnhanceRegistry.current)
-                                                if (!controller.rebuildState().effective) break
-                                                delay(200)
+                                            val clock = com.sole.cinevault.picture.LiveGpuTiming
+                                            val measure = sustained && !clock.wanted
+                                            if (measure) clock.start()
+                                            try {
+                                                while (android.os.SystemClock.elapsedRealtime() < until && !paused && player.isPlaying) {
+                                                    check(current() && controller === PictureEnhanceRegistry.current)
+                                                    if (!controller.rebuildState().effective) break
+                                                    delay(200)
+                                                }
+                                            } finally {
+                                                if (measure) {
+                                                    clock.stop()
+                                                    picture["gpu"] = clock.report()
+                                                }
                                             }
                                         }
                                         check(current() && controller === PictureEnhanceRegistry.current)
@@ -480,6 +512,30 @@ internal fun TestLab() {
                                             authorizedTrial && !after.requested -> "BLOCKED · requires playing local confirmed Half SBS"
                                             after.effective && (paused || !player.isPlaying) -> "SKIP · playback interrupted"
                                             else -> after.labResult(before)
+                                        }
+                                        if (compareNow) {
+                                            val images = LabComparison(context.cacheDir, run)
+                                            val tier = after.tier
+                                            val generation = com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision
+                                            suspend fun permitted(): Boolean {
+                                                if (source == null || !source.allowed(context) || publicRevision(context, path) != revision) return false
+                                                val state = controller.rebuildState()
+                                                return current() && controller === PictureEnhanceRegistry.current && controller.isActive &&
+                                                    source === GlassesCapture.source && source.valid() && source.filmEligible() &&
+                                                    GlassesCapture.active == null && state.effective && state.tier == tier && state.stopped == null &&
+                                                    com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmedRevision == generation &&
+                                                    com.sole.cinevault.glasses.stereo.StereoModePrefs.confirmsHalfSbs(path)
+                                            }
+                                            results["comparison.images"] = try {
+                                                check(tier != null && after.frames > before.frames && permitted())
+                                                val record = images.render(path, player.currentPosition * 1000L, controller.comparisonLook(), tier, ::permitted)
+                                                check(permitted())
+                                                picture["comparison"] = record
+                                                comparison = images
+                                                "OBSERVED · five PNGs from one RGB frame · visual review pending"
+                                            } catch (e: CancellationException) { throw e }
+                                            catch (_: Exception) { "BLOCKED · check active Half SBS, Picture, SDR, memory and free space" }
+                                            finally { if (comparison !== images) images.discard() }
                                         }
                                         "$result · Isolated synthetic GPU probe ms=${after.gpuFrameMs ?: "unavailable"} · guard=${after.stopped ?: "none"} · ${controller.rebuildMetrics()}"
                                     } finally {
@@ -538,9 +594,9 @@ internal fun TestLab() {
             Button(onClick = {
                 if (android.os.Build.VERSION.SDK_INT >= 29) exportReport(null)
                 else save.launch("CineVault-Lab-$run.zip")
-            }) { Text(if (evidence == null) "Export results ZIP to Downloads" else "Export ZIP including movie and audio to Downloads") }
+            }) { Text(if (comparison != null) "Export ZIP with movie images and authorized media" else if (evidence == null) "Export results ZIP to Downloads" else "Export ZIP including movie and audio to Downloads") }
         }
-        TextButton(onClick = { results.clear(); run = ""; evidence = null; sampleNow = null; consent = false }) { Text("Discard run") }
+        TextButton(onClick = { results.clear(); run = ""; comparison = null; evidence = null; sampleNow = null; consent = false }) { Text("Discard run") }
     }
 }
 
