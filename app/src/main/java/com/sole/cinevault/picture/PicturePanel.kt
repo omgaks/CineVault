@@ -390,7 +390,30 @@ private fun MainPage(
     }
     if (page == PicturePage.LOOKS) {
     SectionLabel("LOOK")
-    controller.offeredLooks.chunked(3).forEach { row ->
+    if (controller.stereoLooks) controller.offeredLooks.forEach { look ->
+        val (icon, note) = when (look.preset) {
+            PicturePreset.ADAPTIVE -> Icons.Rounded.AutoAwesome to "Adapt detail to each eye’s source quality"
+            PicturePreset.NATURAL -> Icons.Rounded.Visibility to "Subtle colour and detail"
+            PicturePreset.CINEMA -> Icons.Rounded.Movie to "Shape contrast and open shadows"
+            PicturePreset.SHARP -> Icons.Rounded.Diamond to "Lift medium detail on cleaner sources"
+            PicturePreset.COMFORT -> Icons.Rounded.NightsStay to "Soften highlights and contrast"
+            else -> Icons.Rounded.Tune to "Saved choice"
+        }
+        val selected = settings.preset == look.preset
+        val shape = RoundedCornerShape(14.dp)
+        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp).heightIn(min = 56.dp).clip(shape)
+            .background(if (selected) AmberGlow.copy(alpha = .22f) else Color.White.copy(alpha = .04f))
+            .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .18f), shape)
+            .clickable(enabled = available) { controller.selectPreset(look.preset) }.padding(9.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(26.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(look.label, fontSize = 15.sp, color = if (selected) AmberCore else TextBright)
+                Text(note, fontSize = 12.sp, color = TextMuted)
+            }
+            if (selected) Icon(Icons.Rounded.Check, "Selected", tint = AmberCore)
+        }
+    } else controller.offeredLooks.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             row.forEach { look ->
                 Chip(look.label, settings.preset == look.preset, available, Modifier.weight(1f)) { controller.selectPreset(look.preset) }
