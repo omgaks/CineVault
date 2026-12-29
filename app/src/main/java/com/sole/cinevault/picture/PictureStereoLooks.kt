@@ -90,7 +90,8 @@ object PictureStereoLooks {
             "look" to look.name, "look.recipe" to if (eye == null) "2D" else "3D", "content" to p.content.name, "strength" to n(p.amount),
             "eye.columns" to (eye?.columns?.toString() ?: "none"), "eye.rows" to (eye?.rows?.toString() ?: "none"),
             "eye.squeeze" to (eye?.squeeze?.name ?: "none"), "eye.quality" to (eye?.quality?.name ?: "none"),
-            "sharpen" to n(p.sharpen), "sharpen.halvedForRebuild" to "$rebuilt", "clarity" to n(p.clarity), "deband" to n(p.deband),
+            "sharpen" to n(p.sharpen), "sharpen.halvedForRebuild" to
+                (rebuilt && p != PictureShaderParams.OFF && (p.content == PictureContent.FILM || p.content == PictureContent.AUTO)).toString(), "clarity" to n(p.clarity), "deband" to n(p.deband),
             "denoise" to n(p.denoise), "colour" to n(p.colour), "brightness" to n(t.brightness), "contrast" to n(t.contrast), "shadows" to n(t.shadows),
             "highlights" to n(t.highlights), "saturation" to n(t.saturation), "warmth" to n(t.warmth), "tint" to n(t.tint))
     }

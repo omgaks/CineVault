@@ -51,6 +51,7 @@ internal fun TestLab() {
     var active by remember { mutableStateOf<Job?>(null) }
     var verdict by remember { mutableStateOf("PENDING") }
     val results = remember { mutableStateMapOf<String, String>() }
+    val picture = remember { linkedMapOf<String, Map<String, String>>() }
     val telemetry = remember { mutableListOf<LabSample>() }
     val offsets = remember { mutableMapOf<String, Long>() }
     var valid by remember { mutableStateOf({ false }) }
@@ -102,6 +103,7 @@ internal fun TestLab() {
         if (run.isNotEmpty() && valid()) {
             val snapshot = results.toMap()
             val samples = telemetry.toList()
+            val processing = picture.toMap()
             val times = offsets.toMap()
             val chosen = plan
             val answer = verdict
@@ -115,7 +117,7 @@ internal fun TestLab() {
                     val write: (java.io.OutputStream) -> Unit = { output ->
                         ZipOutputStream(output).use {
                             it.labReport(id, snapshot, answer, com.sole.cinevault.BuildConfig.BUILD_SHA, chosen, times, samples,
-                                com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored, files != null)
+                                com.sole.cinevault.glasses.GlassesTrace.build.substringBefore(" session="), time, restored, files != null, processing, files?.packed == true)
                             files?.append(it, GlassesCapture.directory(context), authorized)
                         }
                     }
@@ -244,7 +246,7 @@ internal fun TestLab() {
         Button(modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !binding && (plan.reference == null || ready), onClick = {
             ready = false
             offsets.clear()
-            telemetry.clear()
+            telemetry.clear(); picture.clear()
             sampleNow = null
             val started = android.os.SystemClock.elapsedRealtime()
             val requestedTier = trialTier
@@ -288,6 +290,12 @@ internal fun TestLab() {
                         check(if (plan.setup == "local") external == null else
                             external?.view?.display?.isValid == true && dual == (plan.setup == "external3d"))
                     }
+                    fun snapshotPicture(phase: String) {
+                        val ctl = PictureEnhanceRegistry.current?.takeIf { current() && it.ownsPlayer(player) } ?: return
+                        picture[phase] = ctl.lookReport() + ctl.rebuildState().report().mapKeys { "rebuild." + it.key } +
+                            mapOf("enabled" to ctl.isActive.toString(), "positionMs" to player.currentPosition.toString())
+                    }
+                    snapshotPicture("start")
                     monitor = launch {
                         val power = context.getSystemService(android.os.PowerManager::class.java)
                         var epoch = 0
@@ -399,6 +407,7 @@ internal fun TestLab() {
                                             }
                                         }
                                         check(current() && controller === PictureEnhanceRegistry.current)
+                                        snapshotPicture("trial")
                                         val after = controller.rebuildState()
                                         val result = when {
                                             authorizedTrial && (!after.temporary || (requestedTier != null && after.tier != requestedTier)) ->
@@ -420,6 +429,7 @@ internal fun TestLab() {
                     }
                     while (paused) delay(100)
                     check(publicRevision(context, path) == revision && current())
+                    snapshotPicture("end")
                     if (plan.reference != null) {
                         check(prefs.getString("ref:$owner:${plan.reference}", null) == revisionHint(path, revision))
                         val dimensions = player.videoSize
@@ -432,7 +442,7 @@ internal fun TestLab() {
                     status = "Cancelled"
                     throw e
                 } catch (_: Exception) {
-                    telemetry.clear()
+                    telemetry.clear(); picture.clear()
                     offsets.clear()
                     results.clear()
                     status = "Blocked. Check film revision, setup, playback owner and profile."

@@ -38,13 +38,19 @@ class LabPlanTest {
         val sample = LabSample(512, 348, 3, true, 1, 9, 2, null, 1920, 1080, false, true, false, 1, 0, null, null)
         ZipOutputStream(bytes).use {
             it.labReport("run", mapOf("video.frames" to "BLOCKED"), "PENDING",
-                plan = LabPlan.read(valid.byteInputStream()), trace = List(241) { sample })
+                plan = LabPlan.read(valid.byteInputStream()), trace = List(241) { sample },
+                picture = mapOf("trial" to mapOf("clarity" to "1.50", "rebuild.effective" to "false")))
         }
         ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
             for (name in listOf("plan.cvtest", "telemetry.tsv", "steps.tsv", "report.json", "summary.txt", "manifest.json")) {
                 assertEquals(name, zip.nextEntry.name)
                 val body = zip.readBytes().decodeToString()
                 if (name == "report.json" || name == "summary.txt") assertTrue("BLOCKED" in body && "PENDING" in body)
+                if (name == "report.json") {
+                    val trial = com.google.gson.JsonParser.parseString(body).asJsonObject["picture"].asJsonObject["trial"].asJsonObject
+                    assertEquals("1.50", trial["clarity"].asString)
+                    assertEquals("false", trial["rebuild.effective"].asString)
+                }
                 if (name == "manifest.json") {
                     assertTrue(body.contains("BLOCKED") && body.contains("missing"))
                     assertFalse(body.contains("PASS_LISTED_STEPS"))

@@ -127,7 +127,8 @@ internal data class LabPlan(val id: String, val steps: List<String>,
 
 internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>, verdict: String, commit: String = "unknown",
     plan: LabPlan = LabPlan.quick, offsets: Map<String, Long> = emptyMap(), trace: List<LabSample> = emptyList(),
-    build: String = "unknown", startedAt: Long = 0, restoration: String = "not observed", recorded: Boolean = false) {
+    build: String = "unknown", startedAt: Long = 0, restoration: String = "not observed", recorded: Boolean = false,
+    picture: Map<String, Map<String, String>> = emptyMap(), packed: Boolean = false) {
     val overall = when {
         verdict == "FAIL" || results.values.any { it.startsWith("FAIL") } -> "FAIL"
         results.values.any { it.startsWith("CANCELLED") } -> "CANCELLED"
@@ -146,7 +147,8 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         addProperty("positionRestoration", restoration)
         addProperty("source", "player observations")
         addProperty("recorded", recorded)
-        addProperty("missing", if (recorded) "immutable frame comparison, optical measurements"
+        addProperty("missing", if (recorded && packed) "immutable frame comparison, optical measurements"
+            else if (recorded) "immutable frame comparison, packed/eye stills, optical measurements"
             else "immutable frame comparison, packed/eye stills, recording, optical measurements")
     }
     val rows = results.entries.joinToString("\n") { "${it.key}  ${it.value}" }
@@ -160,6 +162,14 @@ internal fun ZipOutputStream.labReport(run: String, results: Map<String, String>
         })
         addProperty("overall", overall)
         addProperty("human", verdict)
+        // Trusted controller snapshots only. No imported fields, user strings or file paths.
+        add("picture", com.google.gson.JsonObject().apply {
+            picture.forEach { (phase, values) ->
+                add(phase, com.google.gson.JsonObject().apply {
+                    values.forEach { (key, value) -> addProperty(key, value) }
+                })
+            }
+        })
         add("machine", com.google.gson.JsonObject().apply {
             results.forEach { (step, result) -> addProperty(step, result) }
         })

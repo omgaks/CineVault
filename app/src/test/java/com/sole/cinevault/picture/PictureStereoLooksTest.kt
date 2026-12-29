@@ -108,6 +108,9 @@ class PictureStereoLooksTest {
         val r = PictureStereoLooks.report(PicturePreset.SHARP, params(look(PicturePreset.SHARP, eye()), eye(), true), eye(), true)
         assertEquals("SHARP", r["look"]); assertEquals("960", r["eye.columns"]); assertEquals("COLUMNS", r["eye.squeeze"]); assertEquals("1.50", r["clarity"])
         assertEquals("0.25", r["sharpen"]); assertEquals("true", r["sharpen.halvedForRebuild"])
+        val drawn = params(look(PicturePreset.SHARP, eye()).copy(content = PictureContent.ANIME), eye(), true)
+        assertEquals("false", PictureStereoLooks.report(PicturePreset.SHARP, drawn, eye(), true)["sharpen.halvedForRebuild"])
+        assertEquals("false", PictureStereoLooks.report(PicturePreset.OFF, PictureShaderParams.OFF, eye(), true)["sharpen.halvedForRebuild"])
         assertEquals("2D", PictureStereoLooks.report(PicturePreset.OFF, PictureShaderParams.OFF, null, false)["look.recipe"])
     }
 
