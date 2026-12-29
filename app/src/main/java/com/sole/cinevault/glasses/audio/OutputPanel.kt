@@ -33,8 +33,8 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
     val receiver = controller?.receiver
     val system = reportedOutput(receiver)
     LaunchedEffect(Unit) { com.sole.cinevault.glasses.GlassesTrace.event("audio selector shown local=${receiver == null}") }
-    com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = close, containerColor = Color(0xff161619),
-        title = { Text("Audio Output", color = Color.White) },
+    com.sole.cinevault.glasses.display.ProjectedAlertDialog(onDismissRequest = close, containerColor = Color(0xff0c1420),
+        title = { Text("Audio Output", color = Color(0xff89ceff)) },
         confirmButton = { TextButton(onClick = close) { Text("Done", color = Color.White) } },
         text = {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -60,8 +60,10 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                             controller.outputs.forEach { device ->
                                 val chosen = controller.manual == device
                                 OutlinedButton(onClick = { controller.choose(device) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color.DarkGray else Color.Transparent)) {
-                                    Text((if (chosen) "Requested · " else "") + device.kind.name + " · " +
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color(0xff164571) else Color(0xff101e2c))) {
+                                    Icon(iconFor(device.kind.outputType()), null, tint = Color(0xff89ceff))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text((if (device.id == RoutedOutput.device?.id) "Connected · " else if (chosen) "Requested · " else "") + device.kind.name + " · " +
                                         outputDisplayName(device.name, device.kind.outputType(), "Connected device"), color = Color.White)
                                 }
                             }

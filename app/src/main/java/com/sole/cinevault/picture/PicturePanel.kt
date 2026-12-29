@@ -19,7 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,7 +50,12 @@ import com.sole.cinevault.ui.theme.glassPanel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private enum class PicturePage { MAIN, FINE }
+private enum class PicturePage(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    MAIN("Auto", Icons.Rounded.AutoAwesome), LOOKS("Looks", Icons.Rounded.Palette),
+    QUALITY("Quality", Icons.Rounded.HighQuality), REBUILD("Rebuild", Icons.Rounded.ViewInAr),
+    FINE("Fine Tune", Icons.Rounded.Tune), COMPARE("Compare", Icons.Rounded.Compare),
+    INFO("Intelligence", Icons.Rounded.Info), LAB("Lab", Icons.Rounded.Science)
+}
 
 @Composable
 fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp = 120.dp) {
@@ -244,18 +250,41 @@ private fun PicturePanel(
     val available = controller.availability is PictureAvailability.Available
     val on = settings.preset != PicturePreset.OFF
 
-    Column(
-        modifier.widthIn(min = 280.dp, max = 340.dp).heightIn(max = maxPanelHeight)
-            .lumenFrame(com.sole.cinevault.LumenRose)
-            .blockTaps().verticalScroll(rememberScrollState()).padding(14.dp)
-    ) {
-        if (page == PicturePage.MAIN) {
-            MainPage(
-                controller, settings, available, on, dragHandle,
-                onClose, onToggleSplit, onResetAll
-            ) { onPage(PicturePage.FINE) }
-        } else {
-            FinePage(controller, settings, available && on, dragHandle) { onPage(PicturePage.MAIN) }
+    BoxWithConstraints(modifier.widthIn(max = 550.dp).fillMaxWidth().heightIn(max = maxPanelHeight)
+        .lumenFrame(com.sole.cinevault.LumenRose).blockTaps().padding(8.dp)) {
+        val compact = maxWidth < 420.dp || maxHeight < 270.dp
+        val rail: @Composable () -> Unit = {
+            PicturePage.entries.forEach { tab ->
+                val selected = page == tab
+                val shape = RoundedCornerShape(13.dp)
+                Column(Modifier.width(94.dp).heightIn(min = 58.dp).clip(shape)
+                    .background(if (selected) Color(0xff423442) else Color(0xff191b20))
+                    .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .2f), shape)
+                    .clickable { onPage(tab) }.padding(5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(tab.icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(24.dp))
+                    Text(tab.title, fontSize = 12.sp, color = TextBright)
+                }
+            }
+        }
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).then(dragHandle)) { PictureReferenceRow(controller, Modifier.fillMaxWidth()) }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = TextBright) }
+            }
+            if (compact) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) { rail() }
+            Row(Modifier.weight(1f, fill = false)) {
+                if (!compact) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) { rail() }
+                key(page) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(8.dp)) {
+                        when (page) {
+                            PicturePage.FINE -> FinePage(controller, settings, available && on, dragHandle) { onPage(PicturePage.MAIN) }
+                            PicturePage.LAB, PicturePage.REBUILD -> PictureLabSection(controller, page == PicturePage.REBUILD)
+                            else -> MainPage(controller, settings, available, on, page, onToggleSplit, onResetAll)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -266,27 +295,10 @@ private fun MainPage(
     settings: PictureSettings,
     available: Boolean,
     on: Boolean,
-    dragHandle: Modifier,
-    onClose: () -> Unit,
+    page: PicturePage,
     onToggleSplit: () -> Unit,
     onResetAll: () -> Unit,
-    onFine: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.weight(1f).then(dragHandle)) {
-            Text("PICTURE", color = AmberCore, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Text("ENHANCEMENT ENGINE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-        }
-        // B13-12: the Lab was only at the very end of this panel, and nobody found it.
-        Chip("Lab", controller.labOpen, true, Modifier.width(56.dp)) { controller.labOpen = !controller.labOpen }
-        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextMuted)
-        }
-    }
-    if (controller.labOpen) PictureLabSection(controller)
-
-    PictureReferenceRow(controller, Modifier.padding(top = 8.dp))
-
     val unavailable = controller.availability as? PictureAvailability.Unavailable
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -328,6 +340,13 @@ private fun MainPage(
     Spacer(Modifier.height(10.dp))
     PictureMasterPill(on, available) { controller.setEnabled(it) }
 
+    if (page == PicturePage.INFO) {
+        controller.labReport().facts.forEach { (label, value) ->
+            Text("$label · $value", color = TextBright, fontSize = 13.sp)
+        }
+        return
+    }
+    if (page == PicturePage.MAIN) {
     val selectedFamily = PictureExperienceBridge.selectedFamily(settings)
     val quality = controller.sourceQuality
     val sourceProfile = remember(controller.detected, quality) {
@@ -356,6 +375,8 @@ private fun MainPage(
     )
     PictureSeriesScopeRow(controller)
 
+    }
+    if (page == PicturePage.QUALITY) {
     SectionLabel("QUALITY")
     PictureQualityRail(
         choices = PictureQualityPresentation.choices(PictureExperienceBridge.qualityFor(settings)),
@@ -366,6 +387,8 @@ private fun MainPage(
         },
     )
 
+    }
+    if (page == PicturePage.LOOKS) {
     SectionLabel("LOOK")
     controller.offeredLooks.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -383,29 +406,21 @@ private fun MainPage(
         { controller.setIntensity(it) }, { controller.commit() }
     )
 
-    Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        Chip("Fine Tune  ›", false, available && on, Modifier.weight(1f), onFine)
-        Chip("Split", controller.splitView, available && on, Modifier.weight(1f), onToggleSplit)
-        Chip("Reset", false, available, Modifier.weight(1f), onResetAll)
     }
-
-    Spacer(Modifier.height(12.dp))
-    HoldToCompareButton(available && on, controller)
-    if (!controller.labOpen) PictureLabSection(controller)
+    if (page == PicturePage.COMPARE) {
+        if (!controller.stereoLooks) Chip("Split", controller.splitView, available && on, Modifier.fillMaxWidth(), onToggleSplit)
+        HoldToCompareButton(available && on, controller)
+    }
+    if (page == PicturePage.MAIN) Chip("Reset", false, available, Modifier.fillMaxWidth(), onResetAll)
 }
 
-/** PRISM-09: collapsed by default. While open it reads the engine once a second; closed it costs nothing. */
 @Composable
-private fun PictureLabSection(controller: PictureEnhanceController) {
-    val open = controller.labOpen
-    Spacer(Modifier.height(10.dp))
-    Chip(if (open) "Intelligence Lab  ⌃" else "Intelligence Lab  ⌄", open, true, Modifier.fillMaxWidth()) { controller.labOpen = !open }
-    if (!open) return
+private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage: Boolean) {
     val report by produceState(controller.labReport(), controller) {
         while (true) { value = controller.labReport(); delay(1_000) }
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (rebuildPage) {
         // StereoVision Advanced: the only switch for the experiment. Off by default.
         val lab = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.runtime.LaunchedEffect(lab) { com.sole.cinevault.picture.stereo.StereoRebuildFlag.load(lab) }
@@ -413,12 +428,14 @@ private fun PictureLabSection(controller: PictureEnhanceController) {
         Chip("Test: rebuild 3D detail" + if (rebuild) " · On" else " · Off", rebuild, true, Modifier.fillMaxWidth()) { controller.setRebuild(!rebuild) }
         Text("For films you confirmed as Half SBS in Cinema Void › 3D Cinema. It doesn't change depth. The first time, pause the film for a few seconds: this device's speed is tested then.",
             color = TextMuted, fontSize = 11.sp)
+        }
         report.facts.forEach { (label, value) ->
             Row(Modifier.fillMaxWidth()) {
                 Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(.42f))
                 Text(value, color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(.58f))
             }
         }
+        if (rebuildPage) return@Column
         Text("Planned steps", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         report.stages.forEach { stage ->
             Row(Modifier.fillMaxWidth()) {
