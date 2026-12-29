@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
@@ -285,13 +284,11 @@ private fun MediaIntelligenceGridScreen(
         } catch (_: Exception) { null }
     }
 
+    val deletion = com.sole.cinevault.glasses.display.rememberDeletionPrompt()
     fun deleteGridVideo(item: VideoWithMetadata) {
         if (com.sole.cinevault.profiles.ParentalPolicy.isKids) return
         val path = item.video.path
-        AlertDialog.Builder(gridContext)
-            .setTitle("Delete File")
-            .setMessage("Delete \"${item.title}\"?\n\nThis cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+        deletion(item.title) {
                 // FIX: same smb:// gap as the other two deleteVideoFile
                 // implementations (LocalVideoLibraryScreen.kt,
                 // TvShowDetailScreen.kt) — remote delete isn't implemented
@@ -362,8 +359,7 @@ private fun MediaIntelligenceGridScreen(
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+
     }
 
     val gridHiddenFolders = remember { loadSecretFolderPaths(gridContext) }

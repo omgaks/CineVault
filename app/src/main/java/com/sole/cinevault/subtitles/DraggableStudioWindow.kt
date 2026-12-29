@@ -53,10 +53,9 @@ fun DraggableStudioWindow(
     initialOffset: Offset,
     containerSize: IntSize,
     modifier: Modifier = Modifier,
-    // When true the window sits at the right edge, vertically centred in the available
-    // space, in any orientation, until the user drags it somewhere else.
-    anchorCenterEnd: Boolean = false,
-    anchorMarginPx: Float = 0f,
+    // B11-06: keep the window's top edge (and right edge) still while its content changes height,
+    // e.g. switching Sub Deck tabs; it moves only if the new size would leave the screen.
+    keepTopWhileResizing: Boolean = false,
     content: @Composable (dragHandleModifier: Modifier) -> Unit
 ) {
     var offset by remember(initialOffset) { mutableStateOf(initialOffset) }
@@ -81,15 +80,35 @@ fun DraggableStudioWindow(
     val topMarginPx = with(density) { 12.dp.toPx() }
     val measured = windowSize != IntSize.Zero
     val anchored = !userMoved && measured
+    // The top the window settled at while anchored; cleared by a drag, a reset or a new container.
+    var lockedTop by remember(containerSize) { mutableStateOf<Float?>(null) }
     val effective = if (anchored) {
-        Offset(
-            x = (containerSize.width - windowSize.width - railEndPx).coerceAtLeast(0f),
-            y = (containerSize.height - windowSize.height - railBottomPx).coerceAtLeast(topMarginPx),
+        anchoredWindowOffset(
+            containerWidth = containerSize.width.toFloat(), containerHeight = containerSize.height.toFloat(),
+            windowWidth = windowSize.width.toFloat(), windowHeight = windowSize.height.toFloat(),
+            railEndPx = railEndPx, railBottomPx = railBottomPx, topMarginPx = topMarginPx,
+            lockedTop = if (keepTopWhileResizing) lockedTop else null,
         )
     } else {
         offset
     }
+    if (keepTopWhileResizing) {
+        LaunchedEffect(anchored, effective.y) {
+            if (!anchored) lockedTop = null
+            else {
+                val top = lockedTop
+                // Only ever moves up (a taller tab needed room); a shorter tab never drops it back.
+                if (top == null || effective.y < top) {
+                    lockedTop = effective.y
+                    com.sole.cinevault.glasses.GlassesTrace.event(
+                        "studio window anchored top=${effective.y.toInt()} height=${windowSize.height} first=${top == null}")
+                }
+            }
+        }
+    }
 
+    // A move caused by the content changing size is a jump, never a replayed slide.
+    var slidingHome by remember { mutableStateOf(false) }
     // Fall back to the rail when the window is no longer fully on screen (rotation, split-screen,
     // a taller window opened after a drag): it slides home instead of hiding behind an edge.
     var dragging by remember { mutableStateOf(false) }
@@ -99,24 +118,33 @@ fun DraggableStudioWindow(
             val outside = off.x < 0f || off.y < 0f ||
                 off.x + windowSize.width > containerSize.width ||
                 off.y + windowSize.height > containerSize.height
-            if (outside) userMoved = false
+            if (outside) { slidingHome = true; userMoved = false }
         }
     }
+    val stereo = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+    // The first placement after measuring is a jump, not a slide: animating it made every window
+    // glide in from its provisional spot near the lower left (b8 Subtitle Master).
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(measured) { if (measured) settled = true }
+    LaunchedEffect(slidingHome) { if (slidingHome) { kotlinx.coroutines.delay(300); slidingHome = false } }
+    val instant = stereo || dragging || !settled || (keepTopWhileResizing && anchored && !slidingHome)
     val shownX by animateFloatAsState(
         targetValue = effective.x,
-        animationSpec = if (dragging || !measured) snap() else tween(250),
+        animationSpec = if (instant) snap() else tween(250),
         label = "windowSnapX",
     )
     val shownY by animateFloatAsState(
         targetValue = effective.y,
-        animationSpec = if (dragging || !measured) snap() else tween(250),
+        animationSpec = if (instant) snap() else tween(250),
         label = "windowSnapY",
     )
 
     val dragModifier = Modifier
         .pointerInput(Unit) {
             // Double-tap the header to send the window back to the rail.
-            detectTapGestures(onDoubleTap = { userMoved = false })
+            detectTapGestures(onDoubleTap = { slidingHome = true; userMoved = false })
         }
         .pointerInput(containerSize, windowSize, anchored) {
         detectDragGestures(
@@ -142,8 +170,27 @@ fun DraggableStudioWindow(
             // Stay invisible for the one frame before the window has been measured, so an
             // anchored window never flashes at the wrong spot.
             .graphicsLayer(alpha = if (!measured) 0f else 1f)
-            .offset { IntOffset(shownX.roundToInt(), shownY.roundToInt()) }
+            .offset {
+                if (stereo || !settled) IntOffset(effective.x.roundToInt(), effective.y.roundToInt())
+                else IntOffset(shownX.roundToInt(), shownY.roundToInt())
+            }
     ) {
         content(dragModifier)
     }
 }
+
+/**
+ * Where an anchored studio window sits: right edge against the rail, bottom above the seek bar.
+ * With [lockedTop] (the top it first settled at) the top stays put when the content grows or
+ * shrinks, and moves up only as far as needed to stay above the bottom inset.
+ */
+internal fun anchoredWindowOffset(
+    containerWidth: Float, containerHeight: Float, windowWidth: Float, windowHeight: Float,
+    railEndPx: Float, railBottomPx: Float, topMarginPx: Float, lockedTop: Float?,
+): Offset {
+    val x = (containerWidth - windowWidth - railEndPx).coerceAtLeast(0f)
+    val lowest = containerHeight - windowHeight - railBottomPx
+    val y = (lockedTop?.let { minOf(it, lowest) } ?: lowest).coerceAtLeast(topMarginPx)
+    return Offset(x, y)
+}
+

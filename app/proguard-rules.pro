@@ -219,3 +219,9 @@
 -keep class com.sole.cinevault.metadata.TmdbReleaseCertification { *; }
 -keep class com.sole.cinevault.metadata.TmdbContentRatingsResponse { *; }
 -keep class com.sole.cinevault.metadata.TmdbCountryRating { *; }
+
+# B12-18: media info records are stored and exported as JSON by field name.
+-keep class com.sole.cinevault.mediainfo.MediaInfoRecord { *; }
+-keep class com.sole.cinevault.mediainfo.MediaTrack { *; }
+-keep class com.sole.cinevault.mediainfo.InspectOutcome { *; }
+-keep class com.sole.cinevault.mediainfo.ExportEntry { *; }

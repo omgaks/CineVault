@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D2-14 — concrete adapter from HaloPlayerActionBridge to the canonical
+ * Concrete adapter from HaloPlayerActionBridge to the canonical
  * CineVault player callbacks.
  *
  * No player/UI state is duplicated here. The owner supplies the SAME callbacks

@@ -201,6 +201,9 @@ fun PlaybackInfoPanel(
             DiagnosticSection(label, value, emphasize)
         }
 
+        // B13-02: a trace can be started here with no glasses connected.
+        com.sole.cinevault.glasses.capture.TraceControls()
+
         val context = LocalContext.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -254,6 +257,13 @@ fun PlaybackInfoPanel(
         )
         }
 
+        val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+        if (capture.source?.localScreen == true && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            androidx.compose.material3.TextButton(onClick = {
+                onDismiss()
+                capture.open = true
+            }) { Text("Capture Studio · Test Lab", color = DiagnosticsAmber) }
+        }
         Text(
             text = "COMPATIBILITY REPORT  ›",
             modifier = Modifier

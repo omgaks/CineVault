@@ -1,0 +1,38 @@
+KeywordSpotter external fun delete(ptr: Long)
+KeywordSpotter external fun newFromAsset( assetManager: AssetManager, config: KeywordSpotterConfig, ): Long
+KeywordSpotter external fun newFromFile( config: KeywordSpotterConfig, ): Long
+KeywordSpotter external fun createStream(ptr: Long, keywords: String): Long
+KeywordSpotter external fun isReady(ptr: Long, streamPtr: Long): Boolean
+KeywordSpotter external fun decode(ptr: Long, streamPtr: Long)
+KeywordSpotter external fun reset(ptr: Long, streamPtr: Long)
+KeywordSpotter external fun getResult(ptr: Long, streamPtr: Long): KeywordSpotterResult
+OfflineRecognizer external fun delete(ptr: Long)
+OfflineRecognizer external fun createStream(ptr: Long): Long
+OfflineRecognizer external fun createStreamWithHotwords(ptr: Long, hotwords: String): Long
+OfflineRecognizer external fun setConfig(ptr: Long, config: OfflineRecognizerConfig)
+OfflineRecognizer external fun newFromAsset( assetManager: AssetManager, config: OfflineRecognizerConfig, ): Long
+OfflineRecognizer external fun newFromFile( config: OfflineRecognizerConfig, ): Long
+OfflineRecognizer external fun decode(ptr: Long, streamPtr: Long)
+OfflineRecognizer external fun getResult(streamPtr: Long): OfflineRecognizerResult
+OfflineRecognizer external fun prependAdspLibraryPath(newPath: String)
+OfflineStream external fun acceptWaveform(ptr: Long, samples: FloatArray, sampleRate: Int)
+OfflineStream external fun setOption(ptr: Long, key: String, value: String)
+OfflineStream external fun getOption(ptr: Long, key: String): String
+OfflineStream external fun delete(ptr: Long)
+OnlineStream external fun acceptWaveform(ptr: Long, samples: FloatArray, sampleRate: Int)
+OnlineStream external fun inputFinished(ptr: Long)
+OnlineStream external fun setOption(ptr: Long, key: String, value: String)
+OnlineStream external fun getOption(ptr: Long, key: String): String
+OnlineStream external fun delete(ptr: Long)
+Vad external fun delete(ptr: Long)
+Vad external fun newFromAsset( assetManager: AssetManager, config: VadModelConfig, ): Long
+Vad external fun newFromFile( config: VadModelConfig, ): Long
+Vad external fun acceptWaveform(ptr: Long, samples: FloatArray)
+Vad external fun compute(ptr: Long, samples: FloatArray): Float
+Vad external fun empty(ptr: Long): Boolean
+Vad external fun pop(ptr: Long)
+Vad external fun clear(ptr: Long)
+Vad external fun front(ptr: Long): SpeechSegment
+Vad external fun isSpeechDetected(ptr: Long): Boolean
+Vad external fun reset(ptr: Long)
+Vad external fun flush(ptr: Long)

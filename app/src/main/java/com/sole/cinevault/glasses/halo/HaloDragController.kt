@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.hypot
 
 /**
- * D2-6 — Halo drag / scroll ownership.
+ * Halo drag / scroll ownership.
  *
  * This controller decides when a one-touch Halo interaction stops being a
  * possible click and becomes a drag. It does NOT implement a second scrolling
@@ -24,6 +24,13 @@ class HaloDragController(
     private var start: HaloVector? = null
     private var previous: HaloVector? = null
     private var dragging = false
+
+    internal fun startStationaryHold(position: HaloVector): List<HaloDragEvent> {
+        start = position
+        previous = position
+        dragging = true
+        return listOf(HaloDragEvent(HaloDragEventType.DRAG_START, position, HaloVector(0f, 0f)))
+    }
 
     fun update(
         position: HaloVector,

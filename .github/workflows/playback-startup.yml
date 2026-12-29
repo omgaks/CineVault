@@ -1,0 +1,55 @@
+name: Playback startup gate
+on:
+  pull_request:
+    branches: [fix/glasses-rendering-playback-recovery, main]
+permissions:
+  contents: read
+jobs:
+  startup:
+    name: Open local movies on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Start disposable API 35 emulator
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "emulator" "$image" > /dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name smoke -k "$image" -d pixel_4 -p "$ANDROID_AVD_HOME/smoke.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -noaudio -gpu swiftshader_indirect -no-boot-anim -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/avd.log"; exit 1; }
+          adb shell getprop ro.product.cpu.abilist
+          adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Exercise production playback and retained settings
+        run: |
+          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.PlaybackStartupTest,com.sole.cinevault.OutputPanelStartupTest,com.sole.cinevault.MovieSoundDeviceTest --max-workers=2 --no-daemon
+      - name: Record observed controller and player transitions
+        if: always()
+        run: timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s CineStartupTest:I || true
+      - name: Check the experimental 3D detail pass on a real GL driver
+        run: |
+          bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sole.cinevault.StereoRebuildDeviceTest --max-workers=2 --no-daemon
+          timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s StereoRebuildTest:I || true
+      - name: Show startup failure
+        if: failure()
+        run: |
+          timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -b crash | head -70 || true
+          find app/build/outputs/androidTest-results -name '*.xml' -exec head -40 {} \;

@@ -24,15 +24,67 @@ internal object StereoModePrefs {
     var packing by mutableStateOf(PackingChoice.AUTO)
         private set
 
-    fun selectPacking(context: Context, selection: PackingChoice) {
-        packing = selection
+    var autoSelected by mutableStateOf(true)
+        private set
+
+    // Auto consumes the confirmation for this file. Forget is a distinct reversible action.
+    fun forgetPacking(context: Context) {
+        packing = PackingChoice.AUTO
+        autoSelected = true
         val key = titleKey ?: return
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putString("packing_$key", selection.name)
+            remove("packing_$key")
+            remove("auto_$key")
+            remove("asked_$key")
+        }
+        confirmedRevision++
+    }
+
+    fun selectPacking(context: Context, selection: PackingChoice) {
+        autoSelected = selection == PackingChoice.AUTO
+        if (!autoSelected) packing = selection
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("auto_$key", autoSelected)
+            if (!autoSelected) putString("packing_$key", selection.name)
+        }
+        confirmedRevision++
+    }
+
+    /** Bumped when a file's confirmed layout changes, so 3D Cinema and the version list follow. */
+    var confirmedRevision by mutableStateOf(0)
+        private set
+
+    /** The user's confirmed layouts for any files, read once: path -> choice (null = none). */
+    fun confirmedLookup(context: Context): (String) -> PackingChoice? {
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+            .filterKeys { it.startsWith("packing_") }
+        if (saved.isEmpty()) return { null }
+        return { path ->
+            swapPreferenceKey(path)?.let { key ->
+                PackingChoice.entries.firstOrNull { it.name == saved["packing_$key"] }
+            }?.takeIf { it != PackingChoice.AUTO }
         }
     }
 
     private var titleKey: String? = null
+
+    /** B12-16: the current film's canonical evidence, shown in the 3D Cinema panel. */
+    var evidence by mutableStateOf<StereoEvidence?>(null)
+
+    /** B12-16: whether CineVault already asked this file's layout once (asked, not answered). */
+    fun layoutAsked(context: Context): Boolean {
+        val key = titleKey ?: return true
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("asked_$key", false)
+    }
+
+    fun markLayoutAsked(context: Context) {
+        val key = titleKey ?: return
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("asked_$key", true) }
+    }
+
+    fun confirmsHalfSbs(path: String): Boolean = packing == PackingChoice.HALF_SBS &&
+        titleKey != null && titleKey == swapPreferenceKey(path)
 
     fun bindTitle(context: Context, path: String?) {
         load(context)
@@ -40,6 +92,7 @@ internal object StereoModePrefs {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = titleKey?.let { prefs.getString("packing_$it", null) }
         packing = PackingChoice.entries.firstOrNull { it.name == saved } ?: PackingChoice.AUTO
+        autoSelected = packing == PackingChoice.AUTO || titleKey?.let { prefs.getBoolean("auto_$it", false) } == true
         val default = prefs.getBoolean(SWAP_KEY, false)
         swapTopBottomEyes = titleKey?.let { prefs.getBoolean(it, default) } ?: default
         swapEyesSelected = swapTopBottomEyes

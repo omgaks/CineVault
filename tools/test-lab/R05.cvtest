@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "planId": "smoke-R05",
+  "reference": "R05",
+  "setup": "local",
+  "positionMs": 30000,
+  "timeoutMs": 8000,
+  "minFrames": 2,
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "playback.cycle"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "audio.route"
+    },
+    {
+      "action": "subtitle.tracks"
+    },
+    {
+      "action": "picture.active"
+    },
+    {
+      "action": "picture.compare"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

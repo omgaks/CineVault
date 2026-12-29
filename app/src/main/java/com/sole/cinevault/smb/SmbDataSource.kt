@@ -187,7 +187,15 @@ class CineVaultDataSource(private val appContext: Context) : DataSource {
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        return active?.read(buffer, offset, length) ?: throw IOException("DataSource not opened")
+        val source = active ?: throw IOException("DataSource not opened")
+        com.sole.cinevault.playback.PlaybackIo.readStarted(this, android.os.SystemClock.elapsedRealtime())
+        var got = 0
+        try {
+            got = source.read(buffer, offset, length)
+            return got
+        } finally {
+            com.sole.cinevault.playback.PlaybackIo.readFinished(this, got)
+        }
     }
 
     override fun getUri(): Uri? = active?.uri

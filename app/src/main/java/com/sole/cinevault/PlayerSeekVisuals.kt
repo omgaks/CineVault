@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -89,18 +91,31 @@ internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolea
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val trackWidth = maxWidth
+        val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+            com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
+        if (projected) androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { com.sole.cinevault.glasses.halo.HaloSeekGeometry.clear() }
+        }
         Box(modifier = Modifier.fillMaxWidth().height(38.dp)
+            // B12-08: the track's place in the glasses so a Halo scrub puts the thumb under the pointer.
+            .then(if (projected) Modifier.onGloballyPositioned {
+                val b = it.boundsInRoot()
+                com.sole.cinevault.glasses.halo.HaloSeekGeometry.track(b.left, b.right, b.top, b.bottom)
+            } else Modifier)
             .pointerInput(duration) { detectTapGestures { o -> val p = positionFromX(o.x, size.width.toFloat()); localPosition = p; onPreviewPositionChanged(p); onSeekFinished(p) } }
-            .pointerInput(duration) { detectDragGestures(
+            .pointerInput(duration) { var lastX = 0f; detectDragGestures(
                 onDragStart = { o ->
                     originMs = localPosition
                     localPosition = positionFromX(o.x, size.width.toFloat()); lastBarIndex = barIndexOf(o.x)
-                    anchorX = o.x; anchorMs = localPosition; startY = o.y; fine = 1f
+                    anchorX = o.x; lastX = o.x; anchorMs = localPosition; startY = o.y; fine = 1f
                     onScrub(originMs, fine)
                     onPreviewPositionChanged(localPosition) },
                 onDrag = { c, _ ->
+                    lastX = c.position.x
                     val up = (startY - c.position.y) / density.density
-                    val nf = when { up > 150f -> 0.1f; up > 90f -> 0.25f; up > 40f -> 0.5f; else -> 1f }
+                    // B13-04: under a Halo pointer the thumb must stay on the pointer, so the slow "slide
+                    // up" scrub is for fingers only. A pointer drifting up made the thumb fall behind.
+                    val nf = when { projected -> 1f; up > 150f -> 0.1f; up > 90f -> 0.25f; up > 40f -> 0.5f; else -> 1f }
                     if (nf != fine) { fine = nf; anchorX = c.position.x; anchorMs = localPosition; onScrub(originMs, fine); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
                     val w = size.width.toFloat().coerceAtLeast(1f)
                     localPosition = (anchorMs + ((c.position.x - anchorX) / w * duration * fine).toLong()).coerceIn(0L, duration)
@@ -108,7 +123,11 @@ internal fun CinematicSeekBar(position: Long, duration: Long, isDragging: Boolea
                     if (bar != lastBarIndex) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); lastBarIndex = bar }
                     onPreviewPositionChanged(localPosition)
                 },
-                onDragEnd = { onSeekFinished(localPosition) },
+                onDragEnd = {
+                    if (projected) com.sole.cinevault.glasses.GlassesTrace.event(
+                        "halo scrub end from=$originMs pointer=${positionFromX(lastX, size.width.toFloat())} commit=$localPosition")
+                    onSeekFinished(localPosition)
+                },
                 onDragCancel = { localPosition = originMs; onSeekCancelled() }) }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {

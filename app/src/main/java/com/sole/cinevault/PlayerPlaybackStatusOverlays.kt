@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Timer
@@ -65,12 +66,15 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
     showGlassesConnectedHint: Boolean,
     showBufferingSpinner: Boolean,
     stuckBufferingHint: Boolean,
+    stallRecoveryOffered: Boolean,
+    onStallRetry: () -> Unit,
     playerErrorMessage: String?,
     sleepTimerActive: Boolean,
     sleepTimerRemainingMs: Long,
     translationSuccessLanguage: String?,
     translationSuccessBottomPadding: Dp,
     onBack: () -> Unit,
+    retryWithoutFx: Boolean,
     onRetry: () -> Unit,
 ) {
     AnimatedVisibility(
@@ -204,7 +208,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
     }
 
     AnimatedVisibility(
-        visible = showBufferingSpinner && playerErrorMessage == null,
+        visible = showBufferingSpinner && playerErrorMessage == null && !stallRecoveryOffered,
         enter = fadeIn(animationSpec = tween(150)),
         exit = fadeOut(animationSpec = tween(150)),
         modifier = Modifier.align(Alignment.Center),
@@ -225,7 +229,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
             if (stuckBufferingHint) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Taking longer than usual — slow drive or connection?",
+                    text = "Still loading this part of the film… Position is kept.",
                     color = TextMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -237,6 +241,25 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
                 )
             }
         }
+    }
+
+    // B11-02: shown only after the one automatic retry; says what is known and nothing more.
+    AnimatedVisibility(
+        visible = stallRecoveryOffered && playerErrorMessage == null,
+        enter = fadeIn(animationSpec = tween(180)),
+        exit = fadeOut(animationSpec = tween(150)),
+        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+    ) {
+        CineExperiencePanel(
+            icon = Icons.Rounded.HourglassTop,
+            accent = com.sole.cinevault.ui.theme.GelSky,
+            title = "This part of the film isn't loading",
+            body = "Playback is paused and your position is kept. CineVault already tried once to reload it.",
+            actions = listOf(
+                ExperienceAction("Back", onClick = onBack),
+                ExperienceAction("Retry", primary = true, onClick = onStallRetry),
+            ),
+        )
     }
 
     AnimatedVisibility(
@@ -289,7 +312,7 @@ internal fun BoxScope.PlayerPlaybackStatusOverlays(
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 )
                 Text(
-                    text = "Retry",
+                    text = if (retryWithoutFx) "Retry without FX" else "Retry",
                     color = Color.Black,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Black,

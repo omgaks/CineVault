@@ -1,7 +1,6 @@
 package com.sole.cinevault.metadata
 
 import com.sole.cinevault.VideoWithMetadata
-import com.sole.cinevault.glasses.display.HostWindowOnly
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,7 +119,7 @@ fun RematchDialog(
         }
     }
 
-    HostWindowOnly { Dialog(onDismissRequest = onDismiss) {
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

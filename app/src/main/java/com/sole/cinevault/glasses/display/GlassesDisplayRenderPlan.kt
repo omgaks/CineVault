@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-4: converts D1-3 physical display routing into a rendering plan.
+ * Converts physical display routing into a rendering plan.
  *
  * The key architectural rule is encoded here:
  * EXTERNAL_CINEVAULT means render CineVault itself on the external display.

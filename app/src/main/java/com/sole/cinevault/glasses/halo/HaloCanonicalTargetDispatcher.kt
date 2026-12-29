@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * D2-9 — dispatches a Halo CLICK back through Android's normal input pipeline.
+ * Dispatches a Halo CLICK back through Android's normal input pipeline.
  *
  * We deliberately do not keep a registry of CineVault buttons/cards. Android
  * performs the hit test at the Halo coordinate, so the real existing target
@@ -30,22 +30,8 @@ class HaloCanonicalTargetDispatcher(
         val downTime = SystemClock.uptimeMillis()
         dispatchingSyntheticClick = true
         return try {
-            val down = MotionEvent.obtain(
-                downTime,
-                downTime,
-                MotionEvent.ACTION_DOWN,
-                point.xPx,
-                point.yPx,
-                0,
-            )
-            val up = MotionEvent.obtain(
-                downTime,
-                downTime + 1L,
-                MotionEvent.ACTION_UP,
-                point.xPx,
-                point.yPx,
-                0,
-            )
+            val down = haloTouch(downTime, downTime, MotionEvent.ACTION_DOWN, point)
+            val up = haloTouch(downTime, downTime + 1L, MotionEvent.ACTION_UP, point)
 
             try {
                 val downHandled = rootView.dispatchTouchEvent(down)

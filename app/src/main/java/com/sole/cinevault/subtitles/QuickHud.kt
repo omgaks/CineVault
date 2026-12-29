@@ -1,6 +1,6 @@
 package com.sole.cinevault.subtitles
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -154,6 +155,7 @@ fun QuickHud(
         initialOffset = initialOffset,
         containerSize = containerSize,
         modifier = modifier,
+        keepTopWhileResizing = true,
     ) { dragHandleModifier ->
         LumenGhostScope(ghost) {
             Box {
@@ -202,13 +204,17 @@ fun QuickHud(
                     )
                     Spacer(Modifier.height(if (short) 4.dp else 10.dp))
 
-                    Crossfade(
-                        targetState = tab,
-                        animationSpec = tween(160),
-                        modifier = Modifier.weight(1f, fill = false),
-                        label = "deckTab",
-                    ) { current ->
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    // B12-11: one tab is measured at a time and the panel height follows it
+                    // smoothly (~200 ms); the top stays where the window anchored it. A crossfade
+                    // measured old and new tabs together, so the height jumped twice.
+                    val motion = com.sole.cinevault.rememberMotionEnabled()
+                    val current = tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(if (motion) Modifier.animateContentSize(tween(deckResizeMillis)) else Modifier)
+                    ) {
+                        key(current) { Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             when (current) {
                                 DeckTab.TRACKS -> if (tracks != null) DeckTracksContent(tracks, dual) else TracksPage(subtitleFileName, onTracks, onManageDownloads, onDualSubs)
                                 DeckTab.FIND -> FindPage(onSmartSearch, onWebSearch, autoDownload, onAutoDownloadChange)
@@ -236,7 +242,7 @@ fun QuickHud(
                                 DeckTab.AI -> AiPage(onSpeechToSubs, onTranslate)
                                 DeckTab.SETTINGS -> SettingsPage(onBehaviour, behaviour, onReset)
                             }
-                        }
+                        } }
                     }
                 }
 
@@ -562,3 +568,6 @@ private fun formatDelay(seconds: Float): String =
 
 private fun formatStep(step: Float): String =
     if (step < 0.1f) "0.01" else if (step == 0.1f) "0.1" else if (step == 0.5f) "0.5" else "1"
+
+/** B12-11: Sub Deck height change between short and long tabs (reduced motion snaps). */
+internal const val deckResizeMillis = 200

@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D2-17 — stable live-session factory for the PlayerPlaybackGestureLayer cutover.
+ * Stable live-session factory for the PlayerPlaybackGestureLayer cutover.
  *
  * The caller supplies the same canonical callbacks already used by CineVault.
  * Keeping construction here makes the next PlayerPlaybackGestureLayer edit small

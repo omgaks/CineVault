@@ -58,7 +58,8 @@ object SubDlClient {
         if (filmName.isBlank()) return@withContext SubtitleSearchListResult.NoResults
         if (API_KEY.isBlank()) {
             Log.w(TAG, "SUBDL_API_KEY not configured — skipping SubDL search")
-            return@withContext SubtitleSearchListResult.NoResults
+            // Report it: a silent "no results" hid a build made without the key.
+            return@withContext SubtitleSearchListResult.HttpError(0, SUBTITLE_KEY_MISSING)
         }
         try {
             // Prefer SubDL v2 Drop & Match when the actual release filename is available.

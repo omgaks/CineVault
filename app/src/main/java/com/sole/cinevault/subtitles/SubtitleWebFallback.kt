@@ -1,7 +1,6 @@
 package com.sole.cinevault.subtitles
 
 import com.sole.cinevault.lumenFrame
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -277,7 +276,7 @@ fun EmbeddedSubtitleBrowser(query: String, preferredLanguage: String, onImported
                         IconButton(onClick = { browserMenuOpen = true }) {
                             Icon(Icons.Rounded.OpenInBrowser, "Open in my browser", tint = AmberCore)
                         }
-                        DropdownMenu(expanded = browserMenuOpen, onDismissRequest = { browserMenuOpen = false }) {
+                        com.sole.cinevault.glasses.display.ProjectedMenu(expanded = browserMenuOpen, onDismissRequest = { browserMenuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text("Open in my default browser") },
                                 onClick = {
@@ -399,7 +398,7 @@ fun SubtitleCandidateSheet(primary: ImportedSubtitle, alternatives: List<Importe
     val candidates = remember(primary, alternatives) {
         listOf(primary) + alternatives
     }
-    HostWindowOnly { ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF161622)) {
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF161622)) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Choose subtitle", style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text("Best English/release match is shown first.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF9D9DAC))

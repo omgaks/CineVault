@@ -7,6 +7,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CaptureResourcesTest {
+    @Test fun galleryIdentitySurvivesRenameAndDistinguishesReusedNames() {
+        val dir = java.nio.file.Files.createTempDirectory("capture-export").toFile()
+        try {
+            val frame = File(dir, "a.png").apply { writeText("image") }
+            val out = java.io.ByteArrayOutputStream()
+            val before = copyForGallery(frame, out)
+            assertEquals("image", out.toString("UTF-8"))
+            val renamed = renameCapture(frame, "b")
+            assertEquals(before, copyForGallery(renamed, out))
+            frame.writeText("other")
+            assertNotEquals(before, copyForGallery(frame, out))
+            assertThrows(java.io.IOException::class.java) {
+                copyForGallery(frame, object : java.io.OutputStream() {
+                    override fun write(b: Int) { throw java.io.IOException("full") }
+                })
+            }
+            assertEquals("other", frame.readText())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun renameKeepsTraceAndRejectsTraversalAndCollisions() {
         assertNull(captureBase("../secret"))
         val dir = java.nio.file.Files.createTempDirectory("capture").toFile()

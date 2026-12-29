@@ -19,4 +19,25 @@ class CompletionPolicyTest {
         assertEquals(1534000L, resumeCheckpoint(1534000, false, false))
         assertNull(resumeCheckpoint(10000, false, true))
     }
+
+    @Test fun damagedElementSkipsTwiceThenStops() {
+        val duration = 8_480_000L
+        assertEquals(8_213_000L, containerSkipTarget(8_210_000L, duration, 0))
+        assertEquals(8_225_000L, containerSkipTarget(8_210_000L, duration, 1))
+        assertNull(containerSkipTarget(8_210_000L, duration, 2))
+    }
+
+    @Test fun damagedTailIsNeverSkippedIntoTheEnd() {
+        assertNull(containerSkipTarget(8_478_000L, 8_480_000L, 0))
+        assertEquals(10_003_000L, containerSkipTarget(10_000_000L, -1L, 0))
+    }
+
+    @Test fun causeTextLosesPathsAndNames() {
+        val text = "ParserException: No valid varint length mask found ← /storage/emulated/0/Movies/Film.2015.mkv content://media/x"
+        val clean = sanitizedCause(text)!!
+        assertFalse(clean.contains("storage"))
+        assertFalse(clean.contains("Film"))
+        assertFalse(clean.contains("content://"))
+        assertTrue(clean.contains("No valid varint length mask found"))
+    }
 }

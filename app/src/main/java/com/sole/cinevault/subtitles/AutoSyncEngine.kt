@@ -147,6 +147,9 @@ object AutoSyncEngine {
             return AutoSyncStatus.Failed("Couldn't read this video file for analysis.")
         }
 
+        if (!com.sole.cinevault.DeviceCapabilities.speechAvailable) {
+            return AutoSyncStatus.Failed("Speech timing unavailable. Use Dialogue Sync or manual timing.")
+        }
         val windows = computeWindows(videoDurationMs)
         val results = mutableListOf<WindowResult>()
         for ((startMs, durationMs) in windows) {
@@ -308,6 +311,8 @@ object AutoSyncEngine {
 
         val vadTimeline = try {
             buildVadTimeline(context, extracted)
+        } catch (e: SpeechTimingUnavailable) {
+            throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -396,6 +401,8 @@ object AutoSyncEngine {
                 sawAnyAudio = true
                 val vad = try {
                     buildVadTimeline(context, extracted)
+                } catch (e: SpeechTimingUnavailable) {
+                    throw e
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -440,7 +447,11 @@ object AutoSyncEngine {
             numThreads = 1,
             provider = "cpu"
         )
-        val vad = Vad(assetManager = context.assets, config = config)
+        val vad = try {
+            Vad(assetManager = context.assets, config = config)
+        } catch (_: IllegalArgumentException) {
+            throw SpeechTimingUnavailable()
+        }
         try {
             val stepSamples = (audio.sampleRate * TIMELINE_STEP_MS / 1000L).toInt().coerceAtLeast(1)
             val windowSize = config.sileroVadModelConfig.windowSize
@@ -575,3 +586,5 @@ object AutoSyncEngine {
         return (f1Component * 0.5f + fitComponent * 0.5f).coerceIn(0f, 1f)
     }
 }
+
+internal class SpeechTimingUnavailable : Exception()

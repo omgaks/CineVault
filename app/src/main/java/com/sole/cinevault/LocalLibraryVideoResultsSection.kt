@@ -69,6 +69,7 @@ internal fun LazyGridScope.LocalLibraryEmptyStateSection(
                     subtitle = when (selectedCategory) {
                         "Continue Watching" -> "Videos you've started watching will show up here."
                         "Favorites" -> "Tap the heart on anything to add it here."
+                        CATEGORY_3D -> "Films marked Side-by-Side or Top/Bottom appear here by themselves. For a film marked only 3D, play it and choose its layout once in the 3D Cinema panel."
                         "Search" -> "No matches. Try fewer words or clear a filter."
                         else -> "Try a different category, or rescan your library."
                     }
@@ -86,16 +87,19 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
     onPlayClick: (VideoWithMetadata) -> Unit,
     onItemLongPress: (VideoWithMetadata) -> Unit,
     isTelevision: Boolean = false,
+    // B12-02: the 3D Cinema tile, drawn as the first tile. Null when there is nothing to open.
+    leadingTile: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     copyCounts: Map<String, Int> = emptyMap(),
     onManageCopies: (VideoWithMetadata) -> Unit = {},
     matchTags: Map<String, String> = emptyMap()
 ) {
-    if (filteredVideos.isEmpty() || selectedCategory == "Folders") return
+    if ((filteredVideos.isEmpty() && leadingTile == null) || selectedCategory == "Folders") return
 
     item(span = { GridItemSpan(maxLineSpan) }) {
         Text(
             text = when (selectedCategory) {
                 "Movies" -> "Movies"
+                CATEGORY_3D -> "3D Cinema"
                 "Search" -> "Results"
                 "Favorites" -> "Favorites"
                 "Secret" -> "Secret Folder"
@@ -106,6 +110,13 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold
         )
+    }
+
+    if (leadingTile != null) {
+        item(
+            key = "cinema3d-tile",
+            span = { GridItemSpan(if (viewMode == LibraryViewMode.Grid) 1 else maxLineSpan) }
+        ) { leadingTile() }
     }
 
     // LibraryGridCard/LibraryCard (Screens.kt) are used in several other

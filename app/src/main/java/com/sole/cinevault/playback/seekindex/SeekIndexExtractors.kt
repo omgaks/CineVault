@@ -57,6 +57,7 @@ internal class DataSourceByteSource(
             while (got < wanted) {
                 val n = dataSource.read(out, got, wanted - got)
                 if (n < 0) break
+                com.sole.cinevault.playback.PlaybackIo.indexerRead(n)
                 got += n
             }
             if (got == wanted) out else out.copyOf(got)
@@ -140,6 +141,8 @@ internal class IndexingExtractor(
             return original
         }
         session = s
+        // B11-02 evidence: whether this file plays with the background-built seek index.
+        com.sole.cinevault.glasses.GlassesTrace.event("seek index live durationMs=${duration / 1000} scanner=${s.hasScanner()}")
         return LiveSeekMap(s, duration)
     }
 }

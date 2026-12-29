@@ -217,7 +217,7 @@ fun SearchScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = if (isTelevision) GridCells.Fixed(4) else GridCells.Adaptive(136.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.then(
@@ -262,7 +262,7 @@ private fun SearchPosterCard(item: VideoWithMetadata, onClick: () -> Unit) {
         Box {
             PosterBox(
                 posterUrl = item.posterUrl,
-                modifier = Modifier.fillMaxWidth().height(210.dp),
+                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
                 videoPath = item.video.path,
                 episodeStill = item.episodeStill,
                 backdropUrl = item.backdropUrl,
@@ -274,9 +274,9 @@ private fun SearchPosterCard(item: VideoWithMetadata, onClick: () -> Unit) {
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = item.title, color = TextBright, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+        Text(text = item.title, color = TextBright, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         if (item.subtitle.isNotBlank()) {
-            Text(text = item.subtitle, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = item.subtitle, color = TextMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

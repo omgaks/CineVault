@@ -1,9 +1,18 @@
 name: Anime4K Device Test APK
 
 on:
-  push:
-    branches: [feat/hdr-anime4k-completion]
   workflow_dispatch:
+    inputs:
+      architecture:
+        description: ARM64 default, ARM32 compatibility or both
+        required: true
+        type: choice
+        default: arm64
+        options: [arm64, arm32, universal, services-only, private-b17]
+      candidate:
+        description: Exact approved development SHA required for private-b17
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -13,12 +22,177 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  private-service-check:
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b17' && inputs.candidate == github.sha))
+    environment: private-device
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test dedicated provider credentials without checkout or artifacts
+        env:
+          TMDB: ${{ secrets.TEST_TMDB_TOKEN }}
+          OMDB: ${{ secrets.TEST_OMDB_API_KEY }}
+          OPENSUB: ${{ secrets.TEST_OPENSUB_API_KEY }}
+          SUBDL: ${{ secrets.TEST_SUBDL_API_KEY }}
+          FANART: ${{ secrets.TEST_FANART_API_KEY }}
+          TRAKT: ${{ secrets.TEST_TRAKT_CLIENT_ID }}
+          TRAKT_REDIRECT: ${{ secrets.TEST_TRAKT_REDIRECT }}
+        run: |
+          python3 - <<'PY'
+          import http.client, json, os, re, urllib.parse
+          def probe(name, host, path, validate, header=None):
+              token = os.getenv(name, '').strip()
+              if not token:
+                  return 'missing'
+              if not re.fullmatch(r'[A-Za-z0-9_./+=:-]+', token):
+                  return 'invalid packaging format'
+              conn = http.client.HTTPSConnection(host, timeout=12)
+              try:
+                  headers = {'User-Agent':'CineVault v1.0', 'Accept':'application/json'}
+                  if name == 'TRAKT':
+                      headers['trakt-api-version'] = '2'
+                      headers['Content-Type'] = 'application/json'
+                  if header:
+                      headers[header] = ('Bearer ' if name == 'TMDB' else '') + token
+                  conn.request('GET', path.replace('{key}', urllib.parse.quote(token, safe='')), headers=headers)
+                  reply = conn.getresponse()
+                  if reply.status != 200:
+                      return 'HTTP ' + str(reply.status)
+                  payload = json.loads(reply.read(2097152))
+                  return 'verified' if validate(payload) else 'no verified result'
+              except Exception:
+                  return 'transport or response failure'
+              finally:
+                  conn.close()
+          checks = [
+              ('TMDB','api.themoviedb.org','/3/movie/603',lambda x:x.get('id')==603,'Authorization'),
+              ('OMDB','www.omdbapi.com','/?i=tt0133093&apikey={key}',lambda x:x.get('imdbID')=='tt0133093'),
+              ('OPENSUB','api.opensubtitles.com','/api/v1/subtitles?imdb_id=133093&languages=en',lambda x:bool(x.get('data')),'Api-Key'),
+              ('SUBDL','api.subdl.com','/api/v1/subtitles?api_key={key}&film_name=The%20Matrix&languages=EN',lambda x:bool(x.get('status') and x.get('subtitles'))),
+              ('FANART','webservice.fanart.tv','/v3/movies/603?api_key={key}',lambda x:bool(x.get('movieposter') or x.get('moviebackground')))]
+          failed = False
+          for spec in checks:
+              result = probe(*spec)
+              print(spec[0], result)
+              failed |= result != 'verified' and not (spec[0] == 'FANART' and result == 'missing')
+          # Same constraints as app/build.gradle.kts. Never follow a configured redirect.
+          if re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', os.getenv('TRAKT', '').strip()):
+              result = probe('TRAKT', 'api.trakt.tv', '/movies/tt0133093',
+                             lambda x: x['ids']['imdb'] == 'tt0133093', 'trakt-api-key')
+          else:
+              result = 'missing or incompatible'
+          redirect = os.getenv('TRAKT_REDIRECT', '').strip()
+          compatible = bool(re.fullmatch(r'https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]*', redirect))
+          print('TRAKT', result)
+          print('Trakt refresh redirect', 'compatible syntax' if compatible else 'missing or incompatible')
+          failed |= result != 'verified' or not compatible
+          raise SystemExit(int(failed))
+          PY
+  private-b17:
+    needs: private-service-check
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b17' && inputs.candidate == github.sha
+    environment: private-device
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Universal private variant and encrypt before transfer
+        env:
+          CINEVAULT_BUILD_NUMBER: '17'
+          CINEVAULT_PRIVATE_TEST: 'true'
+          TMDB_TOKEN: ${{ secrets.TEST_TMDB_TOKEN }}
+          OMDB_API_KEY: ${{ secrets.TEST_OMDB_API_KEY }}
+          OPENSUB_API_KEY: ${{ secrets.TEST_OPENSUB_API_KEY }}
+          SUBDL_API_KEY: ${{ secrets.TEST_SUBDL_API_KEY }}
+          FANART_API_KEY: ${{ secrets.TEST_FANART_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TEST_TRAKT_CLIENT_ID }}
+          TRAKT_REDIRECT: ${{ secrets.TEST_TRAKT_REDIRECT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e cinevault-release.jks
+          test ! -e local.properties
+          trap 'rm -f local.properties "$RUNNER_TEMP/private.log"' EXIT
+          sha256sum -c scripts/speech-libs.sha256
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path('app/build.gradle.kts')
+          s = p.read_text()
+          old = 'applicationId = "com.sole.cinevault"'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'applicationId = "com.sole.cinevault.test"'))
+          with open("local.properties", "x") as f:
+              for key in ["TMDB_TOKEN","OMDB_API_KEY","OPENSUB_API_KEY","SUBDL_API_KEY","FANART_API_KEY","TRAKT_CLIENT_ID","TRAKT_REDIRECT"]:
+                  value = os.environ.get(key,"").strip()
+                  if not value and key == "FANART_API_KEY": continue
+                  if not re.fullmatch(r"[A-Za-z0-9_./+=:-]+",value): raise SystemExit("Invalid private configuration for " + key)
+                  f.write(key+"="+value+"\n")
+          PY
+          unset TMDB_TOKEN OMDB_API_KEY OPENSUB_API_KEY SUBDL_API_KEY FANART_API_KEY TRAKT_CLIENT_ID TRAKT_REDIRECT
+          bash gradlew :app:assembleRelease -PcinevaultArch=universal --no-build-cache --no-daemon '-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8' >"$RUNNER_TEMP/private.log" 2>&1
+          python3 scripts/verify_apk.py app/build/outputs/apk/release universal
+          grep -q '"com.sole.cinevault.test"' app/build/outputs/apk/release/output-metadata.json
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEJTCCAo2gAwIBAgIUavqbGXKklNePpekgdDBk4mq26TowDQYJKoZIhvcNAQEL
+          BQAwIjEgMB4GA1UEAwwXQ2luZVZhdWx0IFRlc3QgVHJhbnNmZXIwHhcNMjYxMjI3
+          MjIzMzQxWhcNMjcwMzI3MjIzMzQxWjAiMSAwHgYDVQQDDBdDaW5lVmF1bHQgVGVz
+          dCBUcmFuc2ZlcjCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMPwZEgH
+          8+NLRPlfn6Kl/a6XUkUsglD/eWbzieGs46e3AIxXtAMcLsj7Zk+cqZabOaRBlh1n
+          qv/15C3p9iJN2rHiaaTEcmiI3J+h4xEafQymY14rw/wLnMUSJUDGwS7l9sq7oPEF
+          vVFrDGlEeYqm8tvVYyhYDENZqeNCVV2GRKbEX+5/8Fyt74VhBVqh8D+aFEZbanw2
+          Lq7d9x9FdzVEBMy30TXByBH4RgI/g2GmWgn8M5JEqPSdemlg0MTV4kJmPmSvuXi6
+          CsdOHeAS0vUuL26fRVbXHrhzTwcg+O/Ir1943lbWx/cxcDCmrxUEuym4PErzsBPT
+          zMu5LEE6oxONSbmgRmiuTs8AAYImK8CNPAk8BFzXmOxB22X+bcMNUXUazQrQyOvy
+          PWjl55K8U2FXZRMmk9uu3QbcNMUY4A68DqE5XpZSNbt2yMJpR3pya9GPNcJ2Bod1
+          gS1fzmDZxJ7ySgkjQFH3pFs6PpAsUCkorSAjtgB1ir3MONK1/WgzOAkUvQIDAQAB
+          o1MwUTAdBgNVHQ4EFgQUH7X13c3QRhf0U1ou9axvKgEsUsEwHwYDVR0jBBgwFoAU
+          H7X13c3QRhf0U1ou9axvKgEsUsEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0B
+          AQsFAAOCAYEAHFktGFuInYoY+883OqsR5HEPy+HAvK4UwJllb7Kr9jPbxhW/Sgp1
+          n36lFNE4BmRV4E9MOgT8x+flAJuZsyj7K4JvZOMGHiOpOsvhrkZ7+OpJir2/o06W
+          sfciW1nMBSrIJcv09jnzpr/4Hq2mGCbMUyhDcMc96g9pIdx+4DFRZTTJw6LWjHmu
+          88JGGq43W6MPzstOcSGuhxIMsabnxK2RSSisdka/Buy3jZGLjsuQEO5v7wlTJsCi
+          2lUIHxe/N4NMwoNERXbyCW4G/afGfcwQBw3cJaKp8hTGFGSoI0PuMeJ2i2S1K+pu
+          O1Au2MS82aTOaSl1H4TzAVRBw9HGtg60HThtrggnu5zPPh6dXii60aaE/YTlD6in
+          sCa9LftpDhd99jDY3cKJceHlbL11kEgMW58iyWNzHg3jFMXfmCjlA2ksDnccFqf+
+          cOvwJ9+yg1wphgXINDnWi/3QZhH/rB8pw6COZEk+Ew8bzndCFnxPIPmbu2Dh/h43
+          vK4plze0kfV7
+          -----END CERTIFICATE-----
+          CERT
+          openssl x509 -in "$RUNNER_TEMP/recipient.pem" -checkend 3600 -noout
+          mkdir protected
+          for file in app/build/outputs/apk/release/CineVault-2.5-b17-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
+            test -s "$file"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$file" -out "protected/$(basename "$file").cms" "$RUNNER_TEMP/recipient.pem"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-b17-encrypted
+          path: protected/*.cms
+          if-no-files-found: error
+          retention-days: 1
   debug-apk:
+    if: contains(fromJSON('["arm64","arm32","universal"]'), inputs.architecture)
+    env:
+      ORG_GRADLE_PROJECT_cinevaultArch: ${{ inputs.architecture }}
+      CINEVAULT_BUILD_NUMBER: ${{ github.run_number }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+      - run: sha256sum -c scripts/speech-libs.sha256
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
@@ -40,10 +214,5 @@ jobs:
           PY
       - name: Build device-test APK
         run: bash gradlew assembleDebug --no-daemon
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v6
-        with:
-          name: CineVault-Anime4K-device-test-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verify device package without distribution
+        run: python3 scripts/verify_apk.py app/build/outputs/apk/debug "$ORG_GRADLE_PROJECT_cinevaultArch"

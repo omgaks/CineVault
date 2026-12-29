@@ -81,9 +81,9 @@ fun SubtitleSettingsMenu(
     onMakeClick: () -> Unit = onFindClick
 ) {
     if (!isVisible) return
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val popupWidth = subtitleMenuWidth(configuration.screenWidthDp.toFloat(), isLandscape)
+    val configuration = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
+    val isLandscape = configuration.widthDp > configuration.heightDp
+    val popupWidth = subtitleMenuWidth(configuration.widthDp.value, isLandscape)
     val titleSize = if (isLandscape) 12.sp else 13.sp
     val statusSize = if (isLandscape) 9.sp else 9.5.sp
 

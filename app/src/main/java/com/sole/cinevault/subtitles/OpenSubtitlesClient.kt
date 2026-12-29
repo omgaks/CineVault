@@ -78,6 +78,9 @@ sealed class SubtitleSearchListResult {
     object NoResults : SubtitleSearchListResult()
 }
 
+/** Shown instead of a provider error or "no results" when a build was made without its key. */
+internal const val SUBTITLE_KEY_MISSING = "API key not included in this build"
+
 data class CachedSubtitle(val uri: Uri, val language: String, val provider: String = "OpenSubtitles")
 
 object OpenSubtitlesClient {
@@ -251,6 +254,9 @@ object OpenSubtitlesClient {
                 return@withContext SubtitleDownloadResult.Success(cached.uri, cached.language, cached.provider)
             }
 
+            if (API_KEY.isBlank()) {
+                return@withContext SubtitleDownloadResult.SearchHttpError(0, SUBTITLE_KEY_MISSING)
+            }
             val languagesToTry = languages.ifEmpty { listOf("en") }
 
             val movieHash = MovieHash.compute(videoPath)
@@ -313,6 +319,7 @@ object OpenSubtitlesClient {
 
     suspend fun searchByHash(hash: String, language: String = "en"): SubtitleSearchListResult = withContext(Dispatchers.IO) {
         if (hash.isBlank()) return@withContext SubtitleSearchListResult.NoResults
+        if (API_KEY.isBlank()) return@withContext SubtitleSearchListResult.HttpError(0, SUBTITLE_KEY_MISSING)
         try {
             val searchUrl = "$BASE_URL/subtitles?moviehash=$hash&languages=$language&order_by=download_count&order_direction=desc"
             val request = Request.Builder()
@@ -356,6 +363,7 @@ object OpenSubtitlesClient {
         preferSdh: Boolean = false
     ): SubtitleSearchListResult = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext SubtitleSearchListResult.NoResults
+        if (API_KEY.isBlank()) return@withContext SubtitleSearchListResult.HttpError(0, SUBTITLE_KEY_MISSING)
         try {
             val encoded = URLEncoder.encode(query, "UTF-8")
             var searchUrl = "$BASE_URL/subtitles?query=$encoded&languages=$language&order_by=download_count&order_direction=desc"
@@ -563,7 +571,7 @@ object OpenSubtitlesClient {
             Log.d(TAG, "Search response code: ${response.code} for \"$searchName\"")
 
             if (!response.isSuccessful || body.isBlank()) {
-                Log.w(TAG, "Search request failed. code=${response.code} body=${body.take(500)}")
+                Log.w(TAG, "Search request failed. code=${response.code}")
                 val detail = extractApiMessage(body) ?: "HTTP ${response.code}"
                 return SearchAttemptResult.HttpError(response.code, detail)
             }
@@ -619,7 +627,7 @@ object OpenSubtitlesClient {
             Log.d(TAG, "Download response code: ${response.code}")
 
             if (!response.isSuccessful || body.isBlank()) {
-                Log.w(TAG, "Download-link request failed. code=${response.code} body=${body.take(500)}")
+                Log.w(TAG, "Download-link request failed. code=${response.code}")
                 if (response.code == 406) {
                     Log.w(TAG, "OpenSubtitles daily download quota exceeded (HTTP 406).")
                     return DownloadLinkResult.QuotaExhausted

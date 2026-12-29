@@ -56,6 +56,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -158,7 +163,8 @@ internal fun BoxScope.LumenWindow(
 ) {
     val motion = rememberMotionEnabled()
     BoxWithConstraints(modifier = Modifier.matchParentSize()) {
-        val width = LumenRail.widthDp(maxWidth.value, size).dp
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+        val width = (LumenRail.widthDp(maxWidth.value, size) * fontScale).coerceAtMost(maxWidth.value * .6f).dp
         val rightColumn = PlayerPillMetrics.rightColumnWidth
         val endInset = LumenRail.endInsetDp(
             PlayerPillMetrics.end.value,
@@ -278,12 +284,17 @@ internal fun LumenSectionLabel(text: String, accent: Color) {
 /** One tappable choice: a bar in the accent colour when selected. */
 @Composable
 internal fun LumenOptionRow(label: String, selected: Boolean, accent: Color, trailing: String? = null, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
+            .heightIn(min = 48.dp)
             .background(if (selected) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f), LumenChipShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .then(if (focused) Modifier.border(2.dp, accent, LumenChipShape) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -372,7 +383,18 @@ internal fun LumenSlider(
 
     Canvas(
         modifier = modifier
-            .height(28.dp)
+            .height(48.dp)
+            .semantics {
+                if (span > 0f) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange)
+                    setProgress { requested ->
+                        if (!requested.isFinite()) false else {
+                            latestChange(requested.coerceIn(valueRange))
+                            true
+                        }
+                    }
+                }
+            }
             .pointerInput(valueRange) {
                 detectTapGestures(onTap = { setFrom(it.x, size.width.toFloat()) })
             }
