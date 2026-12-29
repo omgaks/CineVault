@@ -90,4 +90,106 @@ class MovieSoundDeviceTest {
         } finally { src.delete(); out.delete() }
         Unit
     }
+
+    /** Accelerated media time. Reuse the real 30 fps AVC fixture; do not sleep for the clip duration. */
+    @Test fun longAndShortDecodedClipsSurviveFinalization() = runBlocking {
+        val test = InstrumentationRegistry.getInstrumentation()
+        val dir = File(test.targetContext.cacheDir, "mux-test").apply { mkdirs() }
+        val source = File(dir, "original.mp4")
+        val video = File(dir, "video.part")
+        val sound = File(dir, "audio.part")
+        val output = File(dir, "muxed.part")
+        try {
+            test.context.assets.open("av-clock.mp4").use { input -> source.outputStream().use { input.copyTo(it) } }
+            val sample = ByteBuffer.allocateDirect(4800 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            repeat(4800) { i ->
+                val level = (if (i % 48 < 24) 6000 else -6000).toShort()
+                sample.putShort(level).putShort(level)
+            }
+            com.sole.cinevault.glasses.capture.CaptureAac(sound, 48000).use { encoder ->
+                encoder.start()
+                repeat(1800) { sample.rewind(); encoder.feed(sample) }
+                encoder.feed(null)
+            }
+            for (seconds in listOf(3, 30, 60, 90, 180)) {
+                val input = MediaExtractor()
+                val mux = android.media.MediaMuxer(video.path, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                try {
+                    input.setDataSource(source.path)
+                    val index = (0 until input.trackCount).single {
+                        input.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
+                    }
+                    input.selectTrack(index)
+                    val track = mux.addTrack(input.getTrackFormat(index))
+                    mux.start()
+                    val buf = ByteBuffer.allocateDirect(65536)
+                    val info = android.media.MediaCodec.BufferInfo()
+                    repeat(seconds * 30) { n ->
+                        if (input.sampleTime < 0) input.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                        buf.clear()
+                        val count = input.readSampleData(buf, 0)
+                        check(count > 0)
+                        info.set(0, count, n * 1000000L / 30, input.sampleFlags and 1)
+                        mux.writeSampleData(track, buf, info)
+                        input.advance()
+                    }
+                    mux.stop()
+                } finally { input.release(); mux.release() }
+                var stage = "start"
+                try {
+                    MovieSound(sound.path) { stage = it }.use {
+                        it.prepare()
+                        it.frame(0, 0, true)
+                        val end = seconds * 1000L - 33
+                        it.frame(end, end, false)
+                        it.finish(video, output)
+                    }
+                    val reader = android.media.MediaMetadataRetriever()
+                    try {
+                        reader.setDataSource(output.path)
+                        check(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes")
+                        checkNotNull(reader.getFrameAtTime(0)).recycle()
+                    } finally { reader.release() }
+                    requireNonSilentDecode(output)
+                } catch (failure: Exception) {
+                    throw AssertionError("seconds=$seconds phase=$stage", failure)
+                }
+            }
+        } finally { dir.deleteRecursively() }
+        Unit
+    }
+
+    private fun requireNonSilentDecode(file: File) {
+        val reader = MediaExtractor()
+        try {
+            reader.setDataSource(file.path)
+            val index = (0 until reader.trackCount).single {
+                reader.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC
+            }
+            reader.selectTrack(index)
+            val decoder = android.media.MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            try {
+                decoder.configure(reader.getTrackFormat(index), null, null, 0)
+                decoder.start()
+                val info = android.media.MediaCodec.BufferInfo()
+                repeat(200) {
+                    val slot = decoder.dequeueInputBuffer(5000)
+                    if (slot >= 0) {
+                        val count = reader.readSampleData(checkNotNull(decoder.getInputBuffer(slot)), 0)
+                        check(count > 0)
+                        decoder.queueInputBuffer(slot, 0, count, reader.sampleTime, 0)
+                        reader.advance()
+                    }
+                    val out = decoder.dequeueOutputBuffer(info, 5000)
+                    if (out >= 0) {
+                        try {
+                            val pcm = checkNotNull(decoder.getOutputBuffer(out)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            while (pcm.remaining() >= 2) if (kotlin.math.abs(pcm.short.toInt()) > 500) return
+                        } finally { decoder.releaseOutputBuffer(out, false) }
+                    }
+                }
+                error("No decoded audio above threshold")
+            } finally { decoder.release() }
+        } finally { reader.release() }
+    }
 }
