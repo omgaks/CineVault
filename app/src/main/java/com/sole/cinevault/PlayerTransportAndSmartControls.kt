@@ -43,6 +43,7 @@ private const val NOTICE_LEAD_MS = 120_000L
 
 @Composable
 internal fun BoxScope.PlayerTransportAndSmartControls(
+    onDockTop: (Int) -> Unit,
     context: Context,
     player: ExoPlayer,
     haptics: HapticFeedback,
@@ -213,6 +214,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     )
 
     PlayerBottomTransportDock(
+        onDockTop = onDockTop,
         visible = dlnaActive || (!showSeekPreview && !isDraggingSeekbar),
         bottomDockPadding = bottomDockPadding,
         sidePadding = sidePadding,

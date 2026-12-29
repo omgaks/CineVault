@@ -1,5 +1,8 @@
 package com.sole.cinevault
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -54,6 +57,7 @@ import com.sole.cinevault.ui.theme.glassPanel
  */
 @Composable
 internal fun BoxScope.PlayerBottomTransportDock(
+    onDockTop: (Int) -> Unit,
     visible: Boolean,
     bottomDockPadding: Dp,
     sidePadding: Dp,
@@ -103,6 +107,7 @@ internal fun BoxScope.PlayerBottomTransportDock(
             val barShape = HudShape
             Row(
                 modifier = Modifier
+                    .onGloballyPositioned { onDockTop(it.positionInWindow().y.toInt()) }
                     .padding(bottom = bottomDockPadding, start = sidePadding, end = sidePadding)
                     .shadow(8.dp, barShape, ambientColor = AmberCore, spotColor = AmberCore)
                     .clip(barShape)

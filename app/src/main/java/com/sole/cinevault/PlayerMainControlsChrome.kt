@@ -170,14 +170,17 @@ internal fun BoxScope.PlayerMainControlsChrome(
 
     // Reserve the same transport footprint for both eyes. Leave cue timing, styling,
     // and saved vertical positioning alone and release the inset with this HUD.
+    val measuredInset = androidx.compose.runtime.remember(cueView, stereoDock, mainControlsVisible) {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
     val transportInset = with(androidx.compose.ui.platform.LocalDensity.current) {
         (bottomDockPadding + playButton * 1.08f + Dp(14f * scale + 8f)).roundToPx()
     }
     if (mainControlsVisible && !showSeekPreview && !isDraggingSeekbar && cueView != null) {
-        androidx.compose.runtime.DisposableEffect(cueView, transportInset) {
+        androidx.compose.runtime.DisposableEffect(cueView, transportInset, measuredInset.intValue) {
             val bottom = cueView.paddingBottom
             fun reserve(px: Int) = cueView.setPadding(cueView.paddingLeft, cueView.paddingTop, cueView.paddingRight, px)
-            reserve(maxOf(bottom, transportInset))
+            reserve(maxOf(bottom, transportInset, measuredInset.intValue))
             onDispose { reserve(bottom) }
         }
     }
@@ -298,6 +301,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
         )
 
         PlayerTransportAndSmartControls(
+            onDockTop = { top ->
+                if (nativeStereoControls && cueView != null && cueView.isAttachedToWindow) {
+                    val xy = IntArray(2)
+                    cueView.getLocationInWindow(xy)
+                    measuredInset.intValue = (xy[1] + cueView.height - top + 8).coerceIn(0, cueView.height / 2)
+                }
+            },
             context = context,
             player = player,
             haptics = haptics,
