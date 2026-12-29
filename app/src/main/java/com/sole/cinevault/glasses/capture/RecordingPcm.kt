@@ -187,7 +187,7 @@ internal class ProcessedSound(private val output: RecordingOutput, private val f
     private var lastMs = 0L
     private var next = 0L
     private var anchor = 0L
-    private fun head() = track.playbackHeadPosition.toLong() and 0xffffffffL
+    fun head() = track.playbackHeadPosition.toLong() and 0xffffffffL
 
     fun start() {
         encoder.start()
@@ -197,9 +197,8 @@ internal class ProcessedSound(private val output: RecordingOutput, private val f
 
     fun ready() = pcm.valid && head() >= pcm.first
 
-    suspend fun frame(ms: Long, movieMs: Long, resume: Boolean) {
+    suspend fun frame(ms: Long, movieMs: Long, resume: Boolean, now: Long = head()) {
         check(pcm.valid)
-        val now = head()
         if (firstMs < 0) firstMs = ms
         val elapsed = ms - firstMs
         if (resume || next == 0L) {

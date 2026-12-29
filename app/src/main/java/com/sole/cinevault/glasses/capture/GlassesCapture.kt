@@ -531,7 +531,6 @@ internal object GlassesCapture {
                     return@launch
                 }
                 if (trace) GlassesTrace.startAttached()
-                val start = SystemClock.elapsedRealtime()
                 val clock = if (recording && gallerySettings(app).getBoolean("extended", false))
                     CaptureClock(180_000, 360_000) else CaptureClock.forKind(kind)
                 var allocated: Bitmap? = null
@@ -574,6 +573,7 @@ internal object GlassesCapture {
                             if (trace) log(CaptureKind.Trace, CaptureResult.STARTED)
                             status = "Capturing ${kind.name}"
                             GlassesTrace.event("capture $kind view=$modeLabel file=${file.name} source=$original output=$size dual=$mode format=$sourceMode swap=$swap traceRunning=$tracing wallClock=${System.currentTimeMillis()}")
+                            val start = SystemClock.elapsedRealtime()
                             var newSpan = true
                             var held = false
                             while (current()) {
@@ -595,14 +595,12 @@ internal object GlassesCapture {
                                 }
                                 if (!current()) break
                                 val captureNs = clock.elapsed * 1_000_000L
+                                // Sample both clocks together, but do not advance the sound track
+                                // until this exact acquisition survives PixelCopy and Stop.
                                 stage = "audio-clock"
-                                if (recording) {
-                                    check(playable())
-                                    val position = target.player.currentPosition
-                                    sound?.frame(clock.elapsed, position, newSpan)
-                                    processed?.let { withContext(worker) { it.frame(clock.elapsed, position, newSpan) } }
-                                    newSpan = false
-                                }
+                                if (recording) check(playable())
+                                val movieMs = target.player.currentPosition
+                                val sampleHead = processed?.let { withContext(worker) { it.head() } }
                                 stage = "pixel-copy"
                                 val result = if (compositor != null && Build.VERSION.SDK_INT >= 26) {
                                     val glassesWindow = window ?: break
@@ -627,7 +625,14 @@ internal object GlassesCapture {
                                     }
                                     if (kind == CaptureKind.Frame) {
                                         temp.outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                                    } else checkNotNull(clip).draw(frame, captureNs)
+                                    } else {
+                                        stage = "audio-clock"
+                                        sound?.frame(clock.elapsed, movieMs, newSpan)
+                                        processed?.frame(clock.elapsed, movieMs, newSpan, checkNotNull(sampleHead))
+                                        newSpan = false
+                                        stage = "encode"
+                                        checkNotNull(clip).draw(frame, captureNs)
+                                    }
                                     true
                                 }
                                 if (!written) {
