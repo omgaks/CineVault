@@ -22,6 +22,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sole.cinevault.glasses.stereo.PackingChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import com.sole.cinevault.picture.PictureClassification
+import com.sole.cinevault.picture.PictureContent
+import com.sole.cinevault.picture.PictureEyeSource
+import com.sole.cinevault.picture.PicturePreset
+import com.sole.cinevault.picture.PictureProfiles
+import com.sole.cinevault.picture.PictureSettings
+import com.sole.cinevault.picture.PictureSourceQuality
 import com.sole.cinevault.picture.PictureEnhanceController
 import com.sole.cinevault.picture.stereo.HalfSbsRebuildEffect
 import com.sole.cinevault.picture.stereo.HalfSbsReference
@@ -195,34 +201,6 @@ class StereoRebuildDeviceTest {
             val rebuilt = StereoRebuildCheck.draw(film, w, h, StereoTier.BALANCED)
             val off = PictureShaderParams.OFF
             val natural = PictureShaderParams(.9f, .5f, .5f, .15f, 0f)
-            fun render(input: IntArray, params: PictureShaderParams): ByteArray {
-                val live = PictureLiveParams().apply { layout = 1; current = params }
-                val program = PictureShaderProgram(live)
-                val width = input.size / h
-                val tex = upload(input, width, h)
-                try {
-                    val size = program.configure(width, h)
-                    val output = GlUtil.createTexture(size.width, size.height, false)
-                    val target = GlUtil.createFboForTexture(output)
-                    try {
-                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
-                        GLES20.glViewport(0, 0, size.width, size.height)
-                        program.drawFrame(tex, 1_000_000L)
-                        val bytes = ByteBuffer.allocateDirect(size.width * size.height * 4)
-                        GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
-                        GlUtil.checkGlError()
-                        assertEquals(1L, live.frames)
-                        bytes.rewind()
-                        return ByteArray(bytes.capacity()).also { bytes.get(it) }
-                    } finally {
-                        GlUtil.deleteFbo(target)
-                        GlUtil.deleteTexture(output)
-                    }
-                } finally {
-                    GlUtil.deleteTexture(tex)
-                    program.release()
-                }
-            }
             val original = render(film, off)
             val prism = render(film, natural)
             val advanced = render(rebuilt, off)
@@ -246,6 +224,66 @@ class StereoRebuildDeviceTest {
             compare("half-sharpen", both, softer)
             assertArrayEquals(frozen, film)
             assertArrayEquals(original, render(film, off))
+        }
+    }
+
+    /** One packed frame through the app's own picture pass, as it goes to the glasses. The caller has a GPU context. */
+    @OptIn(UnstableApi::class)
+    private fun render(input: IntArray, params: PictureShaderParams, h: Int = 180): ByteArray {
+        val live = PictureLiveParams().apply { layout = 1; current = params }
+        val program = PictureShaderProgram(live)
+        val width = input.size / h
+        val tex = upload(input, width, h)
+        try {
+            val size = program.configure(width, h)
+            val output = GlUtil.createTexture(size.width, size.height, false)
+            val target = GlUtil.createFboForTexture(output)
+            try {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target)
+                GLES20.glViewport(0, 0, size.width, size.height)
+                program.drawFrame(tex, 1_000_000L)
+                val bytes = ByteBuffer.allocateDirect(size.width * size.height * 4)
+                GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                GlUtil.checkGlError()
+                assertEquals(1L, live.frames)
+                bytes.rewind()
+                return ByteArray(bytes.capacity()).also { bytes.get(it) }
+            } finally {
+                GlUtil.deleteFbo(target)
+                GlUtil.deleteTexture(output)
+            }
+        } finally {
+            GlUtil.deleteTexture(tex)
+            program.release()
+        }
+    }
+
+    private fun recipe(look: PicturePreset, eye: PictureEyeSource?, rebuilt: Boolean = true) = PictureProfiles.toShaderParams(
+        PictureProfiles.withPreset(PictureSettings(), look, PictureContent.FILM, eye = eye), false, true, stereo = true, eye = eye, rebuilt = rebuilt)
+
+    /** PRISM-10 on this driver: the 3D looks really differ, and nothing in them favours or mixes an eye. */
+    @Test fun the3dLooksDifferAndTreatBothEyesAlike() {
+        StereoRebuildCheck.onGpu {
+            val w = 320; val h = 180
+            val eye = PictureEyeSource(960, 1080, PictureEyeSource.Squeeze.COLUMNS, PictureSourceQuality.HIGH)
+            val film = StereoRebuildCheck.draw(HalfSbsReference.testPicture(w, h), w, h, StereoTier.BALANCED)
+            val same = both(HalfSbsReference.testPicture(w, h), w, h)
+            fun apart(a: ByteArray, b: ByteArray) = a.indices.filter { it % 4 != 3 }.sumOf { kotlin.math.abs((a[it].toInt() and 255) - (b[it].toInt() and 255)) }.toDouble() / a.size
+            fun look(p: PicturePreset, input: IntArray = film) = render(input, recipe(p, eye))
+            val looks = listOf(PicturePreset.ADAPTIVE, PicturePreset.NATURAL, PicturePreset.CINEMA, PicturePreset.SHARP, PicturePreset.COMFORT)
+            val drawn = looks.associateWith { look(it) }
+            val before = apart(render(film, recipe(PicturePreset.NATURAL, null)), render(film, recipe(PicturePreset.SHARP, null)))
+            val now = apart(drawn.getValue(PicturePreset.NATURAL), drawn.getValue(PicturePreset.SHARP))
+            android.util.Log.i("StereoRebuildTest", "Crystal against Natural: b16 $before, now $now")
+            assertTrue("Crystal against Natural: $before -> $now", now > before * 1.5)
+            for (a in looks) for (b in looks) if (a < b) assertTrue("$a and $b", apart(drawn.getValue(a), drawn.getValue(b)) > .5)
+            for (p in looks) {
+                val o = look(p, same); val row = o.size / h; val half = row / 2
+                val worst = o.indices.filter { it % row < half }.maxOf { kotlin.math.abs((o[it].toInt() and 255) - (o[it + half].toInt() and 255)) }
+                assertTrue("$p: equal eyes differ by $worst", worst <= 1)
+                val edge = look(p, IntArray(w * 2 * h) { if (it % (w * 2) < w) 0 else 0xFFFFFF })
+                assertEquals("$p: light crosses into the black eye", 0, edge.indices.filter { it % 4 != 3 && it % row < half }.maxOf { edge[it].toInt() and 255 })
+            }
         }
     }
 
@@ -298,6 +336,8 @@ class StereoRebuildDeviceTest {
         }
 
         fun state(): StereoRebuildState { lateinit var s: StereoRebuildState; instrumentation.runOnMainSync { s = picture!!.rebuildState() }; return s }
+        fun look(preset: PicturePreset): Map<String, String> { lateinit var r: Map<String, String>
+            instrumentation.runOnMainSync { picture!!.selectPreset(preset); r = picture!!.lookReport() }; return r }
         fun switchOn() = instrumentation.runOnMainSync { picture!!.setRebuild(true) }
         fun choose(choice: PackingChoice) = instrumentation.runOnMainSync {
             StereoModePrefs.selectPacking(context, choice)
@@ -378,6 +418,10 @@ class StereoRebuildDeviceTest {
         val film = Film(PackingChoice.HALF_SBS, switchedOn = true)
         try {
             film.until("rebuilt from the start, without a pause", 60) { it.effective && it.playback.framesRebuilt > 0 }
+            val look = film.look(PicturePreset.SHARP)
+            assertEquals("${look}", listOf("SHARP", "3D", "COLUMNS", "true"), listOf("look", "look.recipe", "eye.squeeze", "sharpen.halvedForRebuild").map { look[it] })
+            assertTrue("$look", look.getValue("clarity").toFloat() > 0f)
+            film.until("still rebuilt with a look on", 60) { it.effective && it.playback.framesRebuilt > 0 }
             assertNull(film.error())
         } finally { film.close() }
     }
