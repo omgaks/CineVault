@@ -9,6 +9,17 @@ class CompletionPolicyTest {
         assertEquals(0L, retryCheckpoint(8000L, failure))
         assertEquals(8000L, retryCheckpoint(8000L, java.io.IOException()))
     }
+    @Test fun parserRetriesSurviveBackwardKeyframesAndRejectUnsafeTails() {
+        val recovery = ContainerRecovery()
+        assertNull(recovery.claim(5_684_000, 5_690_000, true))
+        assertNull(recovery.claim(1000, -1, true))
+        assertNull(recovery.claim(1000, 900_000, false))
+        assertEquals(0, recovery.attempts)
+        assertEquals(33_000L, recovery.claim(30_000, 900_000, true))
+        assertEquals(44_000L, recovery.claim(29_000, 900_000, true))
+        assertNull(recovery.claim(28_000, 900_000, true))
+        assertEquals(203_000L, recovery.claim(200_000, 900_000, true))
+    }
     @Test fun unknownAndLastNeverWrap() {
         assertNull(nextPlaylistIndex(-1, 3))
         assertNull(nextPlaylistIndex(2, 3))

@@ -17,7 +17,8 @@ internal fun invalidVarint(error: Throwable?): Boolean = generateSequence(error)
  */
 internal fun containerSkipTarget(position: Long, duration: Long, attempt: Int): Long? {
     val step = when (attempt) { 0 -> 3_000L; 1 -> 15_000L; else -> return null }
-    val target = position.coerceAtLeast(0L) + step
+    if (position < 0 || position > Long.MAX_VALUE - step) return null
+    val target = position + step
     if (duration > 0 && target >= duration - 5_000L) return null
     return target
 }
@@ -45,4 +46,23 @@ internal class CompletionLatch {
     }
 
     fun playing() { consumed = false }
+}
+
+// Owned by one player/title. A seek landing on a previous keyframe is not a new retry budget.
+internal class ContainerRecovery {
+    var attempts = 0
+        private set
+    private var anchor: Long? = null
+
+    fun claim(position: Long, duration: Long, seekable: Boolean): Long? {
+        if (!seekable || position < 0 || duration <= 0) return null
+        if (anchor?.let { position - it > 120_000L } == true) {
+            attempts = 0
+            anchor = null
+        }
+        val target = containerSkipTarget(position, duration, attempts) ?: return null
+        if (anchor == null) anchor = position
+        attempts++
+        return target
+    }
 }

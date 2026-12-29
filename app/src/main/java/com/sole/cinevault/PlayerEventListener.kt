@@ -58,15 +58,13 @@ internal fun PlayerEventListener(
     ) -> Unit,
 ) {
     val sinkRepair = androidx.compose.runtime.remember(player, currentVideoPath) { SinkRepair() }
+    val containerRecovery = androidx.compose.runtime.remember(player, currentVideoPath) { ContainerRecovery() }
     val completion = androidx.compose.runtime.remember(player, currentVideoPath) { CompletionLatch() }
     DisposableEffect(
         player, currentVideoPath, currentMediaType, isStreamMedia, episodeList,
         autoPlayEnabled, errorRetryCount, playbackEngineMode,
         softwareFallbackAvailable, audioLanguageCheckedForPath,
     ) {
-        // Damaged-container recovery is bounded per spot in the file.
-        var containerSkips = 0
-        var containerSkipFrom = Long.MIN_VALUE
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 onBufferingChanged(state == Player.STATE_BUFFERING)
@@ -250,20 +248,17 @@ internal fun PlayerEventListener(
                     softwareFallbackAvailable = softwareFallbackAvailable,
                 )
                 if (invalidVarint(error)) {
-                    if (positionAtError > containerSkipFrom + 120_000L || positionAtError < containerSkipFrom) containerSkips = 0
                     val duration = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET } ?: -1L
-                    val target = containerSkipTarget(positionAtError, duration, containerSkips)
+                    val target = containerRecovery.claim(positionAtError, duration, player.isCurrentMediaItemSeekable)
                     val format = player.videoFormat
                     com.sole.cinevault.glasses.GlassesTrace.event(
-                        "extractor damaged element type=${error.errorCodeName} " +
+                        "extractor invalid EBML length type=${error.errorCodeName} " +
                             "cause=\"${sanitizedCause(playbackFailureRootCause(error))?.take(160)}\" " +
                             "container=${format?.containerMimeType} video=${format?.sampleMimeType} " +
-                            "positionMs=$positionAtError durationMs=$duration attempt=$containerSkips " +
+                            "positionMs=$positionAtError durationMs=$duration attempt=${containerRecovery.attempts} " +
                             "action=${if (target != null) "resume at $target" else "stop"}"
                     )
                     if (target != null) {
-                        containerSkips++
-                        containerSkipFrom = positionAtError
                         val resume = player.playWhenReady
                         player.prepare()
                         player.seekTo(target)
@@ -304,8 +299,7 @@ internal fun PlayerEventListener(
                             "${playbackFailureStreamLabel(attribution)}: "
                         } else ""
                         onPlayerErrorMessageChanged(if (invalidVarint(error))
-                            "This file is damaged here and CineVault couldn't read past it. Progress retained; " +
-                                "the film is not marked as watched."
+                            "CineVault couldn’t parse this part of the movie. Check the source or try another copy. This error does not mark it watched."
                             else streamPrefix + friendlyPlaybackError(error))
                         onPlayingChanged(false)
                     }
