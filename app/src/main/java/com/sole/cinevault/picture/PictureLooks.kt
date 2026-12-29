@@ -45,10 +45,11 @@ object PictureLooks {
     }
 
     /** The line under the looks: what is really applied, in the names this film's looks use. */
-    fun appliedLine(settings: PictureSettings, content: PictureContent, stereo: Boolean, adaptive: Adaptive): String? {
+    fun appliedLine(settings: PictureSettings, content: PictureContent, stereo: Boolean, adaptive: Adaptive,
+                    quality: PictureSourceQualityProfile = PictureSourceQualityProfile.UNKNOWN): String? {
         val look = when (settings.preset) {
             PicturePreset.OFF -> return null
-            PicturePreset.ADAPTIVE -> "Auto uses " + offered(content, stereo, adaptive.base).first { it.preset == adaptive.base }.label +
+            PicturePreset.ADAPTIVE -> quality.eye?.let { "Auto: " + PictureStereoLooks.autoReason(content, it, quality.grain) } ?: "Auto uses " + offered(content, stereo, adaptive.base).first { it.preset == adaptive.base }.label +
                 ": " + adaptive.reason
             PicturePreset.CUSTOM -> "Your own Fine Tune settings"
             else -> null

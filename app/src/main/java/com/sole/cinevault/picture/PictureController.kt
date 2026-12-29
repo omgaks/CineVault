@@ -295,6 +295,8 @@ class PictureEnhanceController(
             topBottom -> 2
             else -> 0
         }
+        // The 3D looks and the flat ones have their own values; the picture chain is set up again here anyway.
+        if ((sourceQuality.eye != null) != stereoLooks) applySourceQuality(readSourceQuality())
         applyEffects()
     }
     private var installedAtMs = 0L
@@ -381,12 +383,12 @@ class PictureEnhanceController(
     var stereoLooks by mutableStateOf(false)
         private set
     val offeredLooks: List<PictureLooks.Look> get() = PictureLooks.offered(resolvedContent(), stereoLooks, settings.preset)
-    val appliedLine: String? get() = PictureLooks.appliedLine(settings, resolvedContent(), stereoLooks, adaptiveLook())
+    val appliedLine: String? get() = PictureLooks.appliedLine(settings, resolvedContent(), stereoLooks, adaptiveLook(), sourceQuality)
 
     /** Re-derives a named preset's values for the current content and source. Custom is untouched. */
     private fun tuneAuto() {
         if (settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM) {
-            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust(), adaptiveLook().base)
+            settings = PictureProfiles.withPreset(settings, settings.preset, resolvedContent(), qualityAdjust(), adaptiveLook().base, sourceQuality.eye, sourceQuality.grain)
         }
     }
 
@@ -436,11 +438,14 @@ class PictureEnhanceController(
         panelOpen = panelOpen, firstFrameShown = firstFrameShown,
     )
 
+    private fun readSourceQuality() = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise,
+        stereo = stereoLooks, topBottom = topBottomRequested)
+
     private fun refreshSourceQuality() {
-        val next = PictureSourceQualityProfiler.profile(player.videoFormat, estimatedBitrate(), visualVerdict?.medianNoise)
+        val next = readSourceQuality()
         if (next == (pendingSourceQuality ?: sourceQuality)) return
         val namedPreset = settings.preset != PicturePreset.OFF && settings.preset != PicturePreset.CUSTOM
-        val changesPicture = namedPreset && (qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next) ||
+        val changesPicture = next.eye != sourceQuality.eye || namedPreset && (qualityAdjust() != PictureSourceQualityPolicy.adjust(resolvedContent(), next) ||
             (settings.preset == PicturePreset.ADAPTIVE && adaptiveLook().base != adaptiveLook(quality = next).base))
         if (mustWait(changesPicture)) {
             pendingSourceQuality = next
@@ -604,6 +609,7 @@ class PictureEnhanceController(
             resolvedContent(),
             qualityAdjust(),
             adaptiveLook().base,
+            sourceQuality.eye, sourceQuality.grain,
         )
         com.sole.cinevault.glasses.GlassesTrace.event("picture look=$preset auto=${adaptiveLook().base} stereo=$stereoLooks")
         persist()
@@ -628,6 +634,7 @@ class PictureEnhanceController(
                 resolvedContent(),
                 qualityAdjust(),
                 adaptiveLook().base,
+            sourceQuality.eye, sourceQuality.grain,
             )
         }
         persist()
@@ -658,6 +665,7 @@ class PictureEnhanceController(
         denoise: Float = settings.denoise,
     ) {
         settings = settings.copy(
+            base = settings.from,
             preset = if (settings.preset == PicturePreset.OFF) PicturePreset.OFF else PicturePreset.CUSTOM,
             sharpen = sharpen.coerceIn(0f, 1f),
             deband = deband.coerceIn(0f, 1f),
@@ -675,7 +683,7 @@ class PictureEnhanceController(
     }
 
     fun resetGroup(group: PictureControlGroup) {
-        settings = PictureProfiles.resetGroup(settings, group, resolvedContent(), lastPreset, qualityAdjust(), adaptiveLook().base)
+        settings = PictureProfiles.resetGroup(settings, group, resolvedContent(), lastPreset, qualityAdjust(), adaptiveLook().base, sourceQuality.eye, sourceQuality.grain)
         persist()
         refreshLive()
     }
@@ -688,6 +696,7 @@ class PictureEnhanceController(
             lastPreset,
             qualityAdjust(),
             adaptiveLook().base,
+            sourceQuality.eye, sourceQuality.grain,
         )
         persist()
         refreshLive()
@@ -699,7 +708,7 @@ class PictureEnhanceController(
         // doing so can disturb playback while Split View is active.
         comparing = false
         splitView = false
-        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected), adaptiveLook(detected).base)
+        settings = PictureProfiles.resetAll(settings, detected, qualityAdjust(detected), adaptiveLook(detected).base, sourceQuality.eye, sourceQuality.grain)
         note = null
         if (settings.preset != PicturePreset.OFF) lastPreset = PicturePreset.ADAPTIVE
         persist()
@@ -898,7 +907,8 @@ class PictureEnhanceController(
     private fun refreshLive() {
         updatePerformancePlan()
         live.current = PictureProfiles.toShaderParams(settings, comparing, isActive, splitView, splitPosition, detected,
-            conservative = effectiveClassification.conservative, stereo = stereoLooks)
+            conservative = effectiveClassification.conservative, stereo = stereoLooks,
+            eye = sourceQuality.eye.takeIf { stereoLooks }, filmGrain = sourceQuality.grain, rebuilt = PicturePass.REBUILD_COLUMNS in installedPasses)
     }
 
     private fun updatePerformanceSource() {
@@ -1037,7 +1047,7 @@ class PictureEnhanceController(
             pipelineInstalled && player.isPlaying && SystemClock.elapsedRealtime() - lastPollAtMs in 0L..5_000L
         }, installed = pipelineInstalled, installedPasses = installedPasses,
         outputWidth = outputSurfaceWidth, outputHeight = outputSurfaceHeight, eye = fusionInput().eye,
-        unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError,
+        unavailableReason = (availability as? PictureAvailability.Unavailable)?.reason, lastError = lastError, params = live.current,
     ).let { it.copy(facts = it.facts + rebuild.facts()) }
 
     /** For the Test Lab: what was asked for, what really runs, and why. */
@@ -1048,6 +1058,9 @@ class PictureEnhanceController(
     internal fun endRebuildTrial(token: Any) = rebuild.endTrial(token)
     internal fun rebuildMetrics() = rebuild.metrics()
     internal fun rebuildState() = rebuild.state()
+    /** For the Test Lab: the look's values as the graphics chip gets them now. Fixed keys, never a name or path. */
+    internal fun lookReport(): Map<String, String> = PictureStereoLooks.report(
+        settings.preset, live.current, sourceQuality.eye, PicturePass.REBUILD_COLUMNS in installedPasses)
     internal fun setRebuild(on: Boolean) = rebuild.set(on)
     /** Tests this device again at the next pause. */
     internal fun measureRebuild() = rebuild.measureAgain()
@@ -1106,6 +1119,7 @@ class PictureEnhanceController(
                 }
             })
             installedPasses = plan.passes.toList()
+            refreshLive() // sharpening depends on whether the columns are rebuilt
             // Fixed words only: which passes and stages were chosen, never a name or path.
             com.sole.cinevault.glasses.GlassesTrace.event("picture plan passes=${plan.passes.joinToString("+")} " +
                 "identity=${plan.identity} stages=${plan.stages.filter { it.runs }.joinToString("+") { it.stage.name }}")

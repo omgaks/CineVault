@@ -12,6 +12,7 @@ data class PictureTone(
 ) {
     val values get() = listOf(brightness, contrast, shadows, highlights, saturation, warmth, tint)
     val neutral get() = values.all { it == 0f }
+    operator fun plus(o: PictureTone) = of(values.zip(o.values) { a, b -> a + b }).clamped()
     fun clamped() = of(values.map { it.coerceIn(-1f, 1f) })
     companion object {
         val NEUTRAL = PictureTone()
@@ -32,7 +33,12 @@ data class PictureSettings(
     val grain: Float = 0f,
     val denoise: Float = 0f,
     val tone: PictureTone = PictureTone.NEUTRAL,
-)
+    /** The look Custom started from. In 3D that look's clarity and light stay when a slider is moved. */
+    val base: PicturePreset = PicturePreset.NATURAL,
+) {
+    /** The look whose clarity and light apply, also once a slider has made it Custom. */
+    val from get() = if (preset == PicturePreset.CUSTOM || preset == PicturePreset.OFF) base else preset
+}
 
 data class PictureShaderParams(
     val amount: Float,
@@ -45,7 +51,14 @@ data class PictureShaderParams(
     val content: PictureContent = PictureContent.FILM,
     val denoise: Float = 0f,
     val tone: PictureTone = PictureTone.NEUTRAL,
+    /** 3D only, from the look itself; see [PictureStereoLooks]. */
+    val clarity: Float = 0f,
+    val lookTone: PictureTone = PictureTone.NEUTRAL,
+    /** Left out in 3D: it took a tenth of the pass and never changed a pixel by more than one step of 255. */
+    val movieDetail: Boolean = true,
 ) {
+    /** The look's light and colour with the viewer's own on top. */
+    val light = lookTone + tone
     companion object { val OFF=PictureShaderParams(0f,0f,0f,0f,0f,0f,PictureContent.FILM) }
 }
 
@@ -74,11 +87,15 @@ object PictureProfiles {
     fun withPreset(settings:PictureSettings,preset:PicturePreset,resolvedContent:PictureContent,
                    adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE,
                    /** The look Auto settled on; only read when [preset] is ADAPTIVE. */
-                   adaptive:PicturePreset=PicturePreset.NATURAL):PictureSettings =
-        settings.copy(preset=preset).tuned(lookTune(preset,resolvedContent,adjust,adaptive))
+                   adaptive:PicturePreset=PicturePreset.NATURAL,
+                   /** The looks for 3D on the glasses, or null for the flat ones. */
+                   eye:PictureEyeSource?=null,grain:PictureGrain=PictureGrain.UNKNOWN):PictureSettings =
+        settings.copy(preset=preset,base=if(preset==PicturePreset.CUSTOM)settings.from else settings.base).tuned(lookTune(preset,resolvedContent,adjust,adaptive,eye,grain))
 
-    private fun lookTune(preset:PicturePreset,content:PictureContent,adjust:PictureSourceQualityPolicy.Adjust,adaptive:PicturePreset)=
-        PictureSourceQualityPolicy.apply(tune(if(preset==PicturePreset.ADAPTIVE)adaptive else preset,content),adjust)
+    private fun lookTune(preset:PicturePreset,content:PictureContent,adjust:PictureSourceQualityPolicy.Adjust,adaptive:PicturePreset,
+                         eye:PictureEyeSource?,grain:PictureGrain)=
+        if(eye!=null)PictureStereoLooks.recipe(preset,content,eye,grain).let{Tune(it.sharpen,it.deband,it.colour,0f,it.denoise)}
+        else PictureSourceQualityPolicy.apply(tune(if(preset==PicturePreset.ADAPTIVE)adaptive else preset,content),adjust)
     private fun PictureSettings.tuned(x:Tune)=copy(sharpen=x.sharpen,deband=x.deband,colour=x.colour,grain=x.grain,denoise=x.denoise)
     fun toShaderParams(
         settings:PictureSettings,
@@ -91,32 +108,42 @@ object PictureProfiles {
         conservative:Boolean=false,
         /** Native 3D on the glasses. Looks add no grain there: the same grain in both eyes would hang at screen depth. */
         stereo:Boolean=false,
+        eye:PictureEyeSource?=null,filmGrain:PictureGrain=PictureGrain.UNKNOWN,
+        /** The missing columns are being rebuilt before this pass. */
+        rebuilt:Boolean=false,
     ):PictureShaderParams {
         if(!active||settings.preset==PicturePreset.OFF)return PictureShaderParams.OFF
         val strength=settings.intensity.coerceIn(0f,1f)*(if(conservative)CONSERVATIVE_STRENGTH else 1f)
+        val content=PictureAnimeRoutingPolicy.resolve(settings.content,detectedContent)
+        val recipe=eye?.let{PictureStereoLooks.recipe(settings.from,content,it,filmGrain)}
+        val film=content==PictureContent.FILM||content==PictureContent.AUTO
         return PictureShaderParams(
+            clarity=recipe?.clarity?:0f,lookTone=recipe?.tone?:PictureTone.NEUTRAL,movieDetail=recipe==null,
             amount=if(comparing)0f else strength,
-            sharpen=settings.sharpen.coerceIn(0f,1f),deband=settings.deband.coerceIn(0f,1f),
+            sharpen=settings.sharpen.coerceIn(0f,1f)*(if(rebuilt&&film)PictureStereoLooks.REBUILT_SHARPEN else 1f),deband=settings.deband.coerceIn(0f,1f),
             colour=settings.colour.coerceIn(0f,1f),
             grain=if(stereo&&settings.preset!=PicturePreset.CUSTOM)0f else settings.grain.coerceIn(0f,1f),
             denoise=settings.denoise.coerceIn(0f,1f),tone=settings.tone.clamped(),
             split=if(splitView&&!comparing)splitPosition.coerceIn(.05f,.95f) else 0f,
-            content=PictureAnimeRoutingPolicy.resolve(settings.content,detectedContent),
+            content=content,
         )
     }
     fun resetFineTune(settings:PictureSettings,resolvedContent:PictureContent,fallback:PicturePreset,
                       adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE,
-                      adaptive:PicturePreset=PicturePreset.NATURAL):PictureSettings {
+                      adaptive:PicturePreset=PicturePreset.NATURAL,
+                      eye:PictureEyeSource?=null,grain:PictureGrain=PictureGrain.UNKNOWN):PictureSettings {
         val preset=when(settings.preset){PicturePreset.OFF->PicturePreset.OFF;PicturePreset.CUSTOM->fallback;else->settings.preset}
+        val look=if(preset==PicturePreset.OFF)fallback else preset
         return settings.copy(preset=preset,tone=PictureTone.NEUTRAL)
-            .tuned(lookTune(if(preset==PicturePreset.OFF)fallback else preset,resolvedContent,adjust,adaptive))
+            .tuned(lookTune(look,resolvedContent,adjust,adaptive,eye,grain))
     }
     /** Puts one Fine Tune section back. Once every slider matches the look again, its name returns too. */
     fun resetGroup(settings:PictureSettings,group:PictureControlGroup,resolvedContent:PictureContent,fallback:PicturePreset,
                    adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE,
-                   adaptive:PicturePreset=PicturePreset.NATURAL):PictureSettings {
+                   adaptive:PicturePreset=PicturePreset.NATURAL,
+                   eye:PictureEyeSource?=null,grain:PictureGrain=PictureGrain.UNKNOWN):PictureSettings {
         val look=if(settings.preset==PicturePreset.CUSTOM||settings.preset==PicturePreset.OFF)fallback else settings.preset
-        val x=lookTune(look,resolvedContent,adjust,adaptive)
+        val x=lookTune(look,resolvedContent,adjust,adaptive,eye,grain)
         val t=settings.tone
         val next=when(group){
             PictureControlGroup.DETAIL->settings.copy(sharpen=x.sharpen,grain=x.grain)
@@ -128,26 +155,30 @@ object PictureProfiles {
     }
     fun resetAll(settings:PictureSettings,detected:PictureContent,
                  adjust:PictureSourceQualityPolicy.Adjust=PictureSourceQualityPolicy.Adjust.NONE,
-                 adaptive:PicturePreset=PicturePreset.NATURAL):PictureSettings {
+                 adaptive:PicturePreset=PicturePreset.NATURAL,
+                 eye:PictureEyeSource?=null,grain:PictureGrain=PictureGrain.UNKNOWN):PictureSettings {
         val fresh=PictureSettings(preset=if(settings.preset!=PicturePreset.OFF)PicturePreset.ADAPTIVE else PicturePreset.OFF,content=PictureContent.AUTO)
-        return resetFineTune(fresh,resolveContent(PictureContent.AUTO,detected),PicturePreset.ADAPTIVE,adjust,adaptive)
+        return resetFineTune(fresh,resolveContent(PictureContent.AUTO,detected),PicturePreset.ADAPTIVE,adjust,adaptive,eye,grain)
     }
 }
-/** Seven comma-separated values since the first version; eight more only when Fine Tune's newer controls are in use. */
+/** Seven comma-separated values since the first version; eight more only when Fine Tune's
+ * newer controls are in use, and one more for a Custom that started from another look than Natural. */
 object PictureSettingsCodec {
     fun encode(s:PictureSettings):String {
         val base=listOf(s.preset.name,s.content.name,s.intensity,s.sharpen,s.deband,s.colour,s.grain)
-        return (if(s.denoise==0f&&s.tone.neutral)base else base+s.denoise+s.tone.values).joinToString(",")
+        val from=s.preset==PicturePreset.CUSTOM&&s.base!=PicturePreset.NATURAL
+        return (if(s.denoise==0f&&s.tone.neutral&&!from)base else base+s.denoise+s.tone.values+(if(from)listOf(s.base.name) else emptyList())).joinToString(",")
     }
     fun decode(text:String?):PictureSettings? {
         if(text.isNullOrBlank())return null
-        val p=text.split(",");if(p.size!=7&&p.size!=15)return null
+        val p=text.split(",");if(p.size!=7&&p.size!=15&&p.size!=16)return null
         return try{
-            val n=p.drop(2).map{it.toFloat().also{v->require(v.isFinite())}}
+            val n=p.drop(2).take(13).map{it.toFloat().also{v->require(v.isFinite())}}
             fun unit(i:Int)=n[i].coerceIn(0f,1f)
             PictureSettings(PicturePreset.valueOf(p[0]),PictureContent.valueOf(p[1]),unit(0),unit(1),unit(2),unit(3),unit(4),
                 denoise=if(n.size>5)unit(5) else 0f,
-                tone=if(n.size>5)PictureTone.of(n.drop(6)).clamped() else PictureTone.NEUTRAL)
+                tone=if(n.size>5)PictureTone.of(n.drop(6)).clamped() else PictureTone.NEUTRAL,
+                base=if(p.size==16)PicturePreset.valueOf(p[15]) else PicturePreset.NATURAL)
         }catch(_:IllegalArgumentException){null}
     }
 }

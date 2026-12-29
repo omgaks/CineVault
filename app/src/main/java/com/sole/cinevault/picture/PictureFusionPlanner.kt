@@ -106,8 +106,8 @@ object PictureFusionPlanner {
                 else -> "reduces noise and smooths banding"
             }, "gradients and noise set to zero"),
             stage(PictureProcessingStage.CHROMA_RECONSTRUCTION, p.deband > 0.01f, "cleans colour in smooth areas", "gradients set to zero"),
-            stage(PictureProcessingStage.RECONSTRUCTION, true,
-                if (film) "recovers fine detail, protecting faces and grain" else "firms up line art", ""),
+            stage(PictureProcessingStage.RECONSTRUCTION, !film || p.movieDetail,
+                if (film) "recovers fine detail, protecting faces and grain" else "firms up line art", "left out in 3D: clarity does this job"),
             if (rebuilds || (input.rebuild != null && input.eye == PictureEyeRequest.SIDE_BY_SIDE))
                 PictureStageDecision(PictureProcessingStage.SCALE, rebuilds, input.rebuild!!.reason)
             else PictureStageDecision(PictureProcessingStage.SCALE, enlarges,
@@ -119,11 +119,13 @@ object PictureFusionPlanner {
                     input.droppingFrames -> "paused while frames are being dropped"
                     else -> "the film already fills the screen's resolution"
                 }),
-            stage(PictureProcessingStage.ADAPTIVE_SHARPEN, p.sharpen > 0f,
-                if (film) "kept inside the local range, so no halo" else "deepens thin lines",
+            stage(PictureProcessingStage.ADAPTIVE_SHARPEN, p.sharpen > 0f || p.clarity > 0f, listOfNotNull(
+                (if (film) "kept inside the local range, so no halo" else "deepens thin lines").takeIf { p.sharpen > 0f },
+                "lifts medium-sized detail".takeIf { p.clarity > 0f }).joinToString("; "),
                 "sharpness set to zero"),
-            stage(PictureProcessingStage.COLOUR_TONE, p.colour > 0f || !p.tone.neutral,
+            stage(PictureProcessingStage.COLOUR_TONE, p.colour > 0f || !p.tone.neutral || !p.lookTone.neutral,
                 listOfNotNull("lifts muted colours, protecting skin".takeIf { p.colour > 0f },
+                    "shapes light for this look".takeIf { !p.lookTone.neutral },
                     "applies your light and colour changes".takeIf { !p.tone.neutral }).joinToString("; "), "colour and light set to zero"),
             stage(PictureProcessingStage.TEXTURE, p.grain > 0f || p.deband > 0f,
                 if (p.grain > 0f) "adds film grain" else "adds invisible dither against banding", "grain set to zero"),

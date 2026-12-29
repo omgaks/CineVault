@@ -12,7 +12,10 @@ const out = [], px = new Uint8Array(4); for (let i = 0; i < n; i++) { const t0 =
  [[cur, 'uTexSampler'], [film, 'uOrig'], [tab, 'uTable'], [mp, 'uMap']].forEach(([x, k], i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, x); g.uniform1i(g.getUniformLocation(p, k), i) }); g.uniform2f(g.getUniformLocation(p, 'uTexel'), 1/cw, 1/1080); g.uniform2f(g.getUniformLocation(p, 'uOrigTexel'), 1/1920, 1/1080); for (const k in u) { const x = u[k]; Array.isArray(x) ? g['uniform' + x.length + 'fv'](g.getUniformLocation(p, k), x) : g.uniform1f(g.getUniformLocation(p, k), x) } g.drawArrays(g.TRIANGLE_STRIP, 0, 4); cur = t; cw = w }
  g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); out.push(performance.now() - t0) } if (g.getError()) throw 'gl'; return out }'''
 e = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode(); M2, X = sh.milestone2()[0], sh.extra()
-LIST = {'M2 (b15)': M2, 'BALANCED': sh.rebuild(), 'LITE': sh.rebuild('LITE'), "the app's own fit, Picture off": [(sh.B14, 3840, 1080, sh.B14_OFF)], 'Natural look': [(sh.B14, 3840, 1080, sh.B14_FILM)]}
+LIST = {'M2 (b15)': M2, 'BALANCED': sh.rebuild(), 'LITE': sh.rebuild('LITE'), "the app's own fit, Picture off": [(sh.B14, 3840, 1080, sh.B14_OFF)],
+        'b16 Natural': [(sh.b16(), 3840, 1080, sh.LOOKS_B16['NATURAL'])], 'b16 Crystal': [(sh.b16(), 3840, 1080, sh.LOOKS_B16['SHARP'])], 'b16 Crystal, new shader': [(sh.B14, 3840, 1080, sh.LOOKS_B16['SHARP'])],
+        'new Natural 3D': [(sh.B14, 3840, 1080, sh.recipe('NATURAL'))], 'new Crystal 3D': [(sh.B14, 3840, 1080, sh.recipe('SHARP'))], 'new Comfort': [(sh.B14, 3840, 1080, sh.recipe('COMFORT'))],
+        'b16: Balanced + Crystal': [*sh.rebuild(), (sh.b16(), 3840, 1080, sh.LOOKS_B16['SHARP'])], 'new: Balanced + Crystal': [*sh.rebuild(), (sh.B14, 3840, 1080, sh.recipe('SHARP'))]}
 if __name__ == '__main__':
     with Gl() as gl:
         for kind in ('film', 'photos', 'unseen', 'noise'):

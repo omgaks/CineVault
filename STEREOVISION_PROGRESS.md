@@ -1,11 +1,157 @@
 # StereoVision Advanced: research register and milestone report
 
-Branch `research/stereovision-advanced`, draft PR #181, not #179. It started from b14 `d93b35e6`. Milestone 2 (`08ce7e52`) is in Codex's b15 `9444a253`, and this branch continues from there. His branch was not changed.
-**Off by default. No merge into `main`, no public release, no APK from this branch.** Milestone 3 was authorised on 29 Dec 2026, on top of b15 `9444a253`.
+Branch `research/stereovision-advanced`, draft PR #181, not #179. It started from b14 `d93b35e6`. Milestone 3 is in Codex's b16 `aa2313c8`, and this branch continues from there. His branch was not changed.
+**Off by default. No merge into `main`, no public release, no APK from this branch.** Milestone 4 continues from b16 `aa2313c8`, which contains milestone 3 (`c2c9cdf8`).
+
+## Milestone 4: what the eye can see (29 Dec 2026, on b16 `aa2313c8`)
+
+**Status of the evidence.** The two b16 Test Lab reports (6.37 ms, Balanced, no drops, thermal 0) are quoted from the owner's assignment; the ZIP files did not arrive, so they were not checked here. b15 measured 13.8 ms with another method and another version: how much each contributed is not known.
+
+### Result in short
+
+1. **No rebuild can look dramatic.** On compressed photos the visible error to the true picture is 72 for b14, 71 for Balanced and 72 for the best classic scaler. Compression, not the missing columns, is what separates the film from the original.
+2. **Crystal looked like Natural because it acted on detail near the limit of sight.** It now lifts medium-sized detail ("clarity"), where the eye is most sensitive.
+3. **Auto was Natural.** For live action every branch returned Natural. Cinema was Natural with less. Now each 3D look has its own job.
+4. **PRISM costs about twice what the Balanced rebuild costs**, and the 12.5 ms check covers the rebuild only.
+
+"Visible change" is FLIP times 1000 at the glasses' published 49 pixels per degree. It is a model of the eye, not an eye. All scenes are generated or free photos, never films.
+
+### M4.1 What each eye really gets
+
+| Asked of the encoder | Flat 1080p film, codec error | Half SBS 1080p film, codec error |
+|---|---|---|
+| Photos, 2.1 Mbps | 40.0 dB | 38.2 dB |
+| Photos, 13.9 Mbps | 47.9 | 46.2 |
+| Film scene, 2.1 Mbps | 37.2 | 35.5 |
+| Film scene, 13.9 Mbps | 45.4 | 43.2 |
+
+- For equal codec error a squeezed film needs about 1.6 to 2.1 times the bits. `PictureEyeSource` uses 1.75.
+- One eye keeps 67 to 86% of the fine detail even at the highest bitrate; a flat film keeps 97 to 98%.
+- **Found in b16:** a packed film was judged as ordinary 1080p. Full SBS (3840 x 1080) was judged "premium 4K", so its sharpening was cut by 40% and 9 Mbps counted as low.
+- The kind of film (Film, Anime, Animation) is not touched: same evidence, same manual choice.
+
+### M4.2 The five 3D looks
+
+Only for 3D on the glasses. **Flat films get exactly the old values**, proven by a test for every look and kind of film.
+
+| Look | Job | Sharpen | Clarity | Colour | Light |
+|---|---|---|---|---|---|
+| Natural 3D | closest to the source | .40 | 0 | .06 | none |
+| Cinema 3D | light and colour | .30 | .45 | .24 | contrast +.40, shadows +.20 |
+| Crystal 3D | texture and lines | .50 | 1.50 | .12 | none |
+| Comfort | softer bright and busy parts | .10 | 0 | .04 | brightness -.05, contrast -.15, highlights -.30, warmth +.10 |
+| 3D Auto | follows the file | .25 to .35 | .40 to 1.00 | .10 to .15 | contrast 0 to +.15 |
+
+Auto's clarity: high bitrate 1.00, medium or unknown .75, low .45, heavy grain .45. Other looks lose 35% clarity on a low bitrate. Drawn films get 70% of clarity and colour. With the rebuild on, films use half the sharpening. Comfort is a gentler picture, not a measured comfort claim.
+
+| Visible change between Natural and Crystal | b16 | Now |
+|---|---|---|
+| Photos, low / high bitrate | 10 / 10 | **47 / 60** |
+| Film scene | 12 / 13 | **56 / 78** |
+| Drawn | 10 / 10 | **63 / 68** |
+| Dark | 3 / 5 | **15 / 21** |
+
+| Photos, 19 Mbps, after Balanced | Contrast 4 to 8 cycles per degree | dB | Detail | False detail | Halo |
+|---|---|---|---|---|---|
+| Balanced alone | 1.06 | 37.75 | .929 | .256 | .03 |
+| b16 Natural | 1.11 | 35.45 | 1.005 | .302 | .04 |
+| **Natural 3D** | 1.10 | **37.15** | .988 | **.286** | .03 |
+| b16 Crystal | 1.13 | 35.18 | 1.031 | .330 | .04 |
+| **Crystal 3D** | **1.23** | 33.88 | 1.092 | .389 | .43 |
+| 3D Auto | 1.21 | 34.48 | 1.078 | .353 | .60 |
+
+**The price, plainly:** Natural is now more faithful than in b16. Crystal is less faithful at high bitrate (-1.3 dB) and shows more contrast than the true picture. That is a taste, chosen for effect, not recovered detail. At low bitrates it costs nothing measurable (32.50 against 32.62 dB).
+
+### M4.3 Clarity
+
+One stage at the end of the existing PRISM pass, no new pass or texture. The surroundings are averaged from twelve soft reads, 3 and 7 screen rows away. Reads across a strong edge hardly count, so edges get no halo. Tiny differences (noise), faces (60% less), near-black and near-white are held back. The reads end on pixel corners worked out from fixed numbers, so both eyes compute the same.
+
+### M4.4 Cost (software GPU, only for comparison)
+
+| Film scene | Time against b16 Crystal |
+|---|---|
+| Balanced / Lite rebuild alone | 47% / 20% |
+| b16 Natural / Crystal | 100% / 100% |
+| New Natural 3D | **82%** |
+| New Comfort | 89% |
+| New Crystal 3D | 111% |
+| Balanced + b16 Crystal, then + Crystal 3D | 150%, 162% |
+
+Paid for by: the four neighbours are read once instead of three times (same pixels, largest change 1 of 255), and movie detail recovery is left out in 3D (11% of the pass, never more than 1 of 255). Memory: unchanged.
+
+**Open point for the owner:** the admission test measures the rebuild alone. Rebuild and PRISM together share the 41.7 ms of a 24 fps frame with the decoder. b16's two short runs dropped nothing. The first long run with Crystal has to confirm this for the new values. The limit was not changed.
+
+### M4.5 Gates
+
+21 of 21 each for Balanced alone, Balanced with Crystal, and Lite with Cinema: depth, eye isolation, Eye Swap, odd sizes, black bars, eyes agree, shimmer.
+- **Changed for looks only:** "equal eyes" and "swap" allow 1 step of 255. PRISM in b16 already rounds about 0.2% of pixels that way. The rebuild alone stays exact.
+- **Android GPU test:** on CI's emulator one value of 8.3 million differs by 2 or 3 steps between equal eyes, in b16's looks as well as in the new ones. The test therefore asks for no more than b16's looks show on the same driver, and at most 0.001% beyond one step.
+- Looks are held against b16's Crystal, not against no enhancement. Crystal shimmers up to 7% more than b16's Crystal on drawings (10.17 against 9.52), still under plain b14 (11.84). Difference between the eyes at the same scene point: up to 4% more, limit 5%.
+
+### M4.6 Decisions
+
+| Idea | Status |
+|---|---|
+| Per-eye source facts | IMPLEMENTED, awaiting physical test |
+| Five 3D recipes, clarity | IMPLEMENTED, awaiting physical test |
+| Half sharpening with the rebuild, films only | IMPLEMENTED, awaiting physical test |
+| Neighbours read once | IMPLEMENTED, also for flat films |
+| Movie detail recovery in 3D | REJECTED with evidence |
+| Stronger global sharpening for Crystal | REJECTED: acts above 12 cycles per degree, adds false detail |
+| Heavier rebuild, more directions | REJECTED: 1 point of visible error at most |
+| Clean-up of compression in film, small neural network, looking at both eyes or earlier frames | REJECTED in milestones 1 to 3, not repeated |
+| Lite inside the PRISM pass | FUTURE: saves a pass and a 16 MB picture, same quality at exactly twice the width. b16 runs Balanced, so nothing needs it yet |
+| Clarity for flat films | FUTURE: tablet and TV need other distances |
+| One admission test for rebuild and PRISM together | FUTURE, recommended |
+
+Licences: own code. **FLIP** (NVIDIA, BSD-3-Clause, `flip-evaluator` 1.7) is a research tool on the workbench. It is not in the app and not in the repository.
+
+### M4.7 Integration contract for Codex
+
+**Route to playback.** `project()` turns 3D on -> `readSourceQuality()` fills `sourceQuality.eye` -> `tuneAuto()` / `selectPreset()` write the 3D slider values -> `refreshLive()` -> `toShaderParams(eye = ..., rebuilt = ...)` adds clarity and the look's light -> `PictureShaderProgram.drawFrame` sends `uClarity`, `uLight`, `uHue`. Everything is connected; nothing waits for UI.
+
+| File | Change |
+|---|---|
+| `PictureStereoLooks.kt` (new) | `PictureEyeSource`, the recipes, `autoReason`, `report` |
+| `PictureShader.kt` | shared neighbour reads, `uClarity`, `around()` |
+| `PictureModels.kt` | `PictureSettings.base` / `from`, `clarity`, `lookTone`, `light`, `movieDetail` |
+| `PictureController.kt` | 3D switch re-tunes the look, `lookReport()` |
+| `PictureSourceQuality.kt`, `PictureLooks.kt`, `PictureFusionPlanner.kt`, `PictureLab.kt` | per-eye facts, Auto's reason, stage reasons, Lab lines |
+
+**For Picture Studio (Option 2)**
+
+| Panel | Supported now | Don't offer |
+|---|---|---|
+| Looks | `offeredLooks`, `selectPreset`, the line `appliedLine` | Clarity as a slider: it belongs to the look |
+| Quality | strength (`setIntensity`) and its three steps | |
+| StereoVision | `setRebuild`, `measureRebuild`, `rebuildState()` | a tier choice for everyday use: only the Test Lab may ask for a tier |
+| Fine Tune | sharpen, deband, colour, grain, denoise, and the seven light and colour sliders | separate values per eye |
+| Compare | `holdCompare`, split view | |
+| Intelligence / Lab | `labReport()`, with "Each eye", "Bitrate for 3D" and "3D look" | GPU time during playback: not measurable |
+
+Moving a slider makes the look Custom. In 3D it keeps the clarity and light of the look it came from.
+
+**Test Lab:** save `lookReport()` next to `rebuildState().report()`. Fixed keys: `look`, `look.recipe` (2D or 3D), `content`, `strength`, `eye.columns/rows/squeeze/quality`, `sharpen`, `sharpen.halvedForRebuild`, `clarity`, `deband`, `denoise`, `colour`, `brightness`, `contrast`, `shadows`, `highlights`, `saturation`, `warmth`, `tint`. Expected for Crystal on a confirmed clean Half SBS film with the rebuild: `3D`, `COLUMNS`, `sharpen 0.25`, `clarity 1.50`.
+
+**Strength:** an uncertain kind of film runs at 63% instead of 90%, which also shrinks the differences between the looks. Choose Film, Anime or Animation by hand before comparing.
+
+**Rollback:** `git revert -m 1 <merge commit>`. One thing stays behind: a Custom look saved in 3D from Cinema, Crystal, Comfort or Auto uses a sixteenth value that b16 can't read, so b16 opens that film with Picture off. All other saved choices are unchanged.
+
+### M4.8 Physical test
+
+Glasses in 3D, film confirmed as Half SBS, kind of film chosen by hand, rebuild measured at a pause.
+1. **Gravity** 44:16: Natural, then Crystal, five seconds each. Can you name them without looking at the tablet?
+2. **Gravity** 11:57: Crystal. Any glow around the spacecraft or the Earth?
+3. **Blade Runner 2049**, a dark scene: Crystal and Auto. Any crawling noise or blocks?
+4. A close-up of a face in Crystal: natural skin?
+5. **Spider-Verse** 06:06: all five looks.
+6. **Avatar** (low bitrate): does Auto stay calm? The Lab should say "Low, compression shows".
+7. 30 minutes with Balanced and Crystal: drops, heat, fallback, tired eyes.
+8. A flat film on the tablet: same as b16.
 
 ## Result in short (milestone 3)
 
-The owner's first physical test (b15, Xiaomi Pad 7, RayNeo Air 4 Pro, Gravity) refused the rebuild: 13.8 ms measured, 12.5 ms allowed. **So nobody has yet seen it on the glasses.** Two things were wrong, and the limit was not one of them:
+The owner's first physical test (b15, Xiaomi Pad 7, RayNeo Air 4 Pro, Gravity) refused the rebuild: 13.8 ms measured, 12.5 ms allowed. So nobody had seen it on the glasses before b16. Two things were wrong, and the limit was not one of them:
 
 1. **The speed test was unfair.** It ran while the film played and restarted. It is now taken only while the film is paused.
 2. **The rebuild was dearer than it had to be.** The new one needs 7 reads per pixel instead of 12.

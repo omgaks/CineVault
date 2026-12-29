@@ -21,6 +21,8 @@ data class PictureSourceQualityProfile(
     val frameRate: Float?,
     val hdr: Boolean,
     val grain: PictureGrain,
+    /** What each eye gets, only while a 3D film is on the glasses. */
+    val eye: PictureEyeSource? = null,
 ) {
     companion object {
         val UNKNOWN = PictureSourceQualityProfile(
@@ -59,7 +61,7 @@ object PictureSourceQualityProfiler {
      * duration, audio included), so it is only an indicator for the quality band.
      */
     @OptIn(UnstableApi::class)
-    fun profile(format: Format?, estimatedBitrate: Long?, medianNoise: Float?): PictureSourceQualityProfile {
+    fun profile(format: Format?, estimatedBitrate: Long?, medianNoise: Float?, stereo: Boolean = false, topBottom: Boolean = false): PictureSourceQualityProfile {
         if (format == null) return PictureSourceQualityProfile.UNKNOWN.copy(grain = grainFrom(medianNoise))
         val resolution = PictureSourceIntelligence.classifyResolution(format.width, format.height)
         val bitrate = listOf(format.averageBitrate, format.bitrate, format.peakBitrate)
@@ -76,6 +78,7 @@ object PictureSourceQualityProfiler {
             hdr = !PictureHdrRouting.eyeCopySafe(format) ||
                 PictureHdrRouting.decide(format).hdrDetected,
             grain = grainFrom(medianNoise),
+            eye = if (stereo) PictureEyeSource.of(format.width, format.height, topBottom, bitrate) else null,
         )
     }
 }

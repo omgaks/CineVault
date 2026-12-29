@@ -11,7 +11,7 @@ internal fun pictureLabReport(
     plan: PictureFusionPlanner.Plan, requestedIntensity: Float,
     performance: PictureAdaptivePerformancePolicy.Plan, processedFps: Float?, installed: Boolean,
     outputWidth: Int, outputHeight: Int, eye: PictureEyeRequest, unavailableReason: String?, lastError: String?,
-    installedPasses: List<PicturePass> = emptyList(),
+    installedPasses: List<PicturePass> = emptyList(), params: PictureShaderParams = PictureShaderParams.OFF,
 ): PictureLabReport {
     fun size(w: Int, h: Int) = if (w > 0 && h > 0) "$w × $h" else NOT_AVAILABLE
     val perEye = source?.takeIf { it.width > 0 }?.let {
@@ -36,7 +36,12 @@ internal fun pictureLabReport(
     return PictureLabReport(
         facts = listOfNotNull(
             "Source" to (source?.let { size(it.width, it.height) } ?: NOT_AVAILABLE),
-            perEye?.let { "Each eye" to it },
+            perEye?.let { "Each eye" to it + (quality.eye?.let { e -> " · ${e.squeeze.label}" } ?: "") },
+            quality.eye?.let { "Bitrate for 3D" to when (it.quality) {
+                PictureSourceQuality.LOW -> "Low, compression shows"; PictureSourceQuality.MEDIUM -> "Medium"; PictureSourceQuality.HIGH -> "High"
+                PictureSourceQuality.UNKNOWN -> NOT_AVAILABLE } },
+            quality.eye?.takeIf { params.amount > 0f }?.let { "3D look" to "sharpen %.2f · clarity %.2f · colour %.2f · contrast %.2f · strength %.0f%%".format(
+                java.util.Locale.US, params.sharpen, params.clarity, params.colour, params.light.contrast, params.amount * 100) },
             "Codec" to listOfNotNull(quality.codec, quality.bitDepth?.let { "$it-bit" }).joinToString(" ").ifBlank { NOT_AVAILABLE },
             "Colour" to when {
                 source == null -> NOT_AVAILABLE
