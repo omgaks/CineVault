@@ -111,7 +111,7 @@ class MovieSoundDeviceTest {
                 repeat(1800) { sample.rewind(); encoder.feed(sample) }
                 encoder.feed(null)
             }
-            for (seconds in listOf(3, 30, 60, 90, 180)) {
+            for (seconds in listOf(3, 5, 23, 30, 60, 89, 90, 180)) {
                 val input = MediaExtractor()
                 val mux = android.media.MediaMuxer(video.path, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                 try {
@@ -176,7 +176,7 @@ class MovieSoundDeviceTest {
             com.sole.cinevault.glasses.capture.CaptureAac(sound, 48000).use { aac ->
                 aac.start()
                 com.sole.cinevault.glasses.capture.Clip().use { clip ->
-                    clip.begin(video, com.sole.cinevault.glasses.capture.FrameSize(640, 180))
+                    clip.begin(video, com.sole.cinevault.glasses.capture.FrameSize(640, 180), requireHardware = false)
                     val start = System.nanoTime()
                     while (elapsed < 3000) {
                         val acquired = System.nanoTime()

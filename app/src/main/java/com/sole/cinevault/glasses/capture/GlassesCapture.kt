@@ -573,7 +573,6 @@ internal object GlassesCapture {
                                         val position = target.player.currentPosition
                                         processed?.let { withContext(worker) { it.frame(clock.elapsed, position, false) } }
                                     }
-                                    withContext(worker) { clip?.pause(held) }
                                     if (trace) GlassesTrace.pauseAttached(held)
                                 }
                                 if (held || frame == null) {
@@ -581,7 +580,7 @@ internal object GlassesCapture {
                                     continue
                                 }
                                 if (!current()) break
-                                val captureNs = System.nanoTime()
+                                val captureNs = clock.elapsed * 1_000_000L
                                 stage = "audio-clock"
                                 if (recording) {
                                     check(playable())
@@ -669,7 +668,12 @@ internal object GlassesCapture {
                                 delay((34 - (SystemClock.elapsedRealtime() - now)).coerceAtLeast(1))
                             }
                         } finally {
-                            withContext(NonCancellable + worker) { clip?.close() }
+                            try {
+                                withContext(NonCancellable + worker) { clip?.close() }
+                            } catch (failure: Exception) {
+                                stage = "avc-drain"
+                                throw failure
+                            }
                         }
                     }
                 } finally {
@@ -747,8 +751,9 @@ internal object GlassesCapture {
                     stage.startsWith("aac") || stage.startsWith("audio") || stage.startsWith("pcm") ->
                         "Audio stopped at $stage. Keep the same track and output at 1×. Video was not saved."
                     stage == "clock-match" -> "Audio and video clocks diverged. Recording discarded to avoid incorrect sync."
-                    stage == "video-copy" || stage.startsWith("mux") || stage == "verify-container" ->
-                        "MP4 finalization failed at $stage. Try a lower capture resolution."
+                    stage == "avc-drain" -> "Encoder did not finalize every frame. Keep playback running until Stop finishes."
+                    stage == "video-copy" -> "The encoded video timeline could not be verified. Export the trace before retrying."
+                    stage.startsWith("mux") || stage == "verify-container" -> "MP4 could not be finalized at $stage. Check available storage and export the trace."
                     else -> "Video not saved · $stage (${failure.javaClass.simpleName})"
                 }
             } finally {

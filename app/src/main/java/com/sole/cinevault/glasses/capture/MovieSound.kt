@@ -52,7 +52,10 @@ internal class MovieSound(private val path: String, private val phase: (String) 
             val videoIndex = (0 until frames.trackCount).single {
                 frames.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
             }
+            val format = frames.getTrackFormat(videoIndex)
             frames.selectTrack(videoIndex)
+            GlassesTrace.event("avc input bytes=${video.length()} free=${video.usableSpace} tracks=${frames.trackCount} selected=$videoIndex csd=${format.containsKey("csd-0")}/${format.containsKey("csd-1")} firstUs=${frames.sampleTime}")
+            check(frames.sampleTime >= 0 && frames.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
             val mux = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
                 phase("video-track")
@@ -67,6 +70,12 @@ internal class MovieSound(private val path: String, private val phase: (String) 
                 fun copy(track: MediaExtractor, dst: Int, pts: Long) {
                     job.ensureActive()
                     check(track.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0)
+                    check(track.sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME == 0)
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        check(track.sampleSize in 1..buffer.capacity().toLong()) {
+                            "sample size=${track.sampleSize} cap=${buffer.capacity()} flags=${track.sampleFlags}".also(GlassesTrace::event)
+                        }
+                    }
                     buffer.clear()
                     val n = track.readSampleData(buffer, 0)
                     check(n in 1..buffer.capacity())
@@ -78,13 +87,17 @@ internal class MovieSound(private val path: String, private val phase: (String) 
                 phase("video-copy")
                 val start = frames.sampleTime
                 var videoEnd = -1L
+                var videoCount = 0
                 while (frames.sampleTime >= 0) {
                     val pts = frames.sampleTime - start
-                    check(pts > videoEnd && pts <= 181_000_000)
+                    check(frames.sampleTrackIndex == videoIndex && pts > videoEnd && pts <= 181_000_000) {
+                        "avc invalid n=$videoCount prevUs=$videoEnd ptsUs=$pts flags=${frames.sampleFlags} track=${frames.sampleTrackIndex}".also(GlassesTrace::event)
+                    }
+                    videoCount++
                     copy(frames, v, pts)
                     videoEnd = pts
                 }
-                GlassesTrace.event("mux videoUs=$videoEnd clockUs=$last spans=${spans.size}")
+                GlassesTrace.event("mux videoUs=$videoEnd clockUs=$last frames=$videoCount spans=${spans.size}")
                 phase("clock-match")
                 check(kotlin.math.abs(videoEnd - last) <= 120_000)
                 phase("audio-copy")

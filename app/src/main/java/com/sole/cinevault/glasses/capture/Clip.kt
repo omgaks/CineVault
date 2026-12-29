@@ -2,7 +2,6 @@ package com.sole.cinevault.glasses.capture
 
 import android.graphics.Bitmap
 import android.media.MediaCodecList
-import android.media.MediaRecorder
 import android.opengl.EGL14.*
 import android.opengl.GLES20.*
 import android.opengl.GLUtils
@@ -43,32 +42,21 @@ internal fun supportedSizes(size: FrameSize): List<FrameSize> {
 internal class Clip : AutoCloseable {
     private val lifetime = EncoderLifetime()
     private var bound = false
-    private val recorder = MediaRecorder()
+    private val recorder = CaptureVideo()
     private var surface: Surface? = null
     private val display = eglGetDisplay(EGL_DEFAULT_DISPLAY)
     private var context = EGL_NO_CONTEXT
     private var window = EGL_NO_SURFACE
     private var started = false
     private var first = true
-    @Volatile private var failed = false
+    private var originNs: Long? = null
     private fun floats(vararg data: Float) = ByteBuffer.allocateDirect(data.size * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(data); rewind() }
     private val vertices = floats(-1f,-1f, 1f,-1f, -1f,1f, 1f,1f)
     private val texture = floats(0f,1f, 1f,1f, 0f,0f, 1f,0f)
 
-    fun begin(file: File, size: FrameSize) {
-        recorder.apply {
-            setOnErrorListener { _, _, _ -> failed = true }
-            setVideoSource(MediaRecorder.VideoSource.SURFACE)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            setVideoSize(size.width, size.height)
-            setVideoFrameRate(30)
-            setVideoEncodingBitRate((size.width * size.height * 5).coerceIn(2_000_000, 16_000_000))
-            setOutputFile(file.absolutePath)
-            prepare()
-        }
-        surface = recorder.surface
+    fun begin(file: File, size: FrameSize, requireHardware: Boolean = true) {
+        surface = recorder.open(file, size, requireHardware)
         val version = IntArray(2)
         check(eglInitialize(display, version, 0, version, 1))
         lifetime.initialized()
@@ -140,25 +128,25 @@ internal class Clip : AutoCloseable {
     }
 
     fun draw(bitmap: Bitmap, captureNs: Long = System.nanoTime()) {
-        check(!failed)
+        val origin = originNs ?: captureNs.also { originNs = it }
+        val ptsUs = (captureNs - origin) / 1000L
+        recorder.submit(ptsUs)
         if (first) GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0)
         else GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, bitmap)
         verifyGl("upload")
         first = false
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
         // Timestamp the acquisition, not the end of a variable-duration composite.
-        // MediaRecorder owns pause removal. Unsupported EGL drivers keep automatic timestamps.
-        android.opengl.EGLExt.eglPresentationTimeANDROID(display, window, captureNs)
+        check(android.opengl.EGLExt.eglPresentationTimeANDROID(display, window, ptsUs * 1000L))
         verifyGl("draw")
         check(eglSwapBuffers(display, window)) {
             "encoder swap EGL=${eglGetError()}".also { com.sole.cinevault.glasses.GlassesTrace.event(it) }
         }
     }
 
-    fun pause(paused: Boolean) = if (paused) recorder.pause() else recorder.resume()
 
     override fun close() = lifetime.close(
-        stop = { if (started) recorder.stop() },
+        stop = { if (started) recorder.finish() },
         egl = {
             if (bound) eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
             if (window != EGL_NO_SURFACE) eglDestroySurface(display, window)
@@ -167,7 +155,7 @@ internal class Clip : AutoCloseable {
             eglTerminate(display)
         },
         release = {
-            try { surface?.release() } finally { recorder.release() }
+            try { surface?.release() } finally { recorder.close() }
         },
     )
 }

@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CapturePolicyTest {
+    @org.junit.Test fun encoderMustReturnEveryAcquisitionInOrder() {
+        val pts = CapturePts()
+        listOf(0L, 34000L, 76000L).forEach(pts::submit)
+        pts.accept(0)
+        check(runCatching { pts.accept(0) }.isFailure)
+        check(runCatching { pts.accept(76000) }.isFailure)
+        pts.accept(34000)
+        check(!pts.complete())
+        pts.accept(76000)
+        check(pts.complete())
+        check(runCatching { pts.submit(76000) }.isFailure)
+    }
+
     @org.junit.Test fun diagnosticSurvivesObfuscationWithoutMessages() {
         val failure = IllegalStateException("private path", java.io.IOException("secret"))
         failure.stackTrace = arrayOf(StackTraceElement("a", "b", null, 19))
