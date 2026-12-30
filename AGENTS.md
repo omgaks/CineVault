@@ -115,3 +115,9 @@ Use the consolidated G-, F- and R- IDs in DECEMBER_ROADMAP.md when reporting dev
 - Capture Studio has one pipeline with two views: Clean movie and Full experience (packed, left or right in hardware 3D). Never copy DRM, HDR, remote or non-local film pixels, secure windows, Kids profiles or tablet content. Describe captures as the digital output, not the optical view.
 - Do not change native 3D geometry without device trace evidence comparing the first correct frame with the later wrong output.
 - Private test builds read only `TEST_`-prefixed secrets (see TEST_CREDENTIALS_SETUP.md). Production secrets are read only by the production workflow. Never print secret values; deliver test APKs privately and encrypted.
+
+## Optional developer tools
+See [the coding workbench](tools/agents/README.md). When configured, use
+`tools/agents/cv brief` for orientation and `tools/agents/cv impact Symbol`
+to locate callers. Confirm against source and full test logs. Never include
+.cv-tools in releases or uploads. Setup is optional and requires a trusted clone.
