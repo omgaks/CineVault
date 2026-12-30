@@ -8,9 +8,9 @@ on:
         required: true
         type: choice
         default: arm64
-        options: [arm64, arm32, universal, services-only, private-b17]
+        options: [arm64, arm32, universal, services-only, private-b18]
       candidate:
-        description: Exact approved development SHA required for private-b17
+        description: Exact approved development SHA required for private-b18
         required: false
         type: string
 
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   private-service-check:
-    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b17' && inputs.candidate == github.sha))
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && (inputs.architecture == 'services-only' || (inputs.architecture == 'private-b18' && inputs.candidate == '3fd155e80a4a69679b7b7417e63c3a3c0bc433be'))
     environment: private-device
     permissions: {}
     runs-on: ubuntu-latest
@@ -89,9 +89,9 @@ jobs:
           failed |= result != 'verified' or not compatible
           raise SystemExit(int(failed))
           PY
-  private-b17:
+  private-b18:
     needs: private-service-check
-    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b17' && inputs.candidate == github.sha
+    if: github.repository == 'omgaks/CineVault' && github.actor == 'omgaks' && github.ref == 'refs/heads/development/dec18-session-connectivity' && inputs.architecture == 'private-b18' && inputs.candidate == '3fd155e80a4a69679b7b7417e63c3a3c0bc433be'
     environment: private-device
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -100,7 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
+          ref: 3fd155e80a4a69679b7b7417e63c3a3c0bc433be
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -108,7 +108,7 @@ jobs:
           java-version: '17'
       - name: Build Universal private variant and encrypt before transfer
         env:
-          CINEVAULT_BUILD_NUMBER: '17'
+          CINEVAULT_BUILD_NUMBER: '18'
           CINEVAULT_PRIVATE_TEST: 'true'
           TMDB_TOKEN: ${{ secrets.TEST_TMDB_TOKEN }}
           OMDB_API_KEY: ${{ secrets.TEST_OMDB_API_KEY }}
@@ -120,7 +120,9 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # The dispatch revision contains the wrapper only. Embed the verified checkout.
+          test "$(git rev-parse HEAD)" = "3fd155e80a4a69679b7b7417e63c3a3c0bc433be"
+          export GITHUB_SHA="$(git rev-parse HEAD)"
           test ! -e cinevault-release.jks
           test ! -e local.properties
           trap 'rm -f local.properties "$RUNNER_TEMP/private.log"' EXIT
@@ -172,13 +174,13 @@ jobs:
           CERT
           openssl x509 -in "$RUNNER_TEMP/recipient.pem" -checkend 3600 -noout
           mkdir protected
-          for file in app/build/outputs/apk/release/CineVault-2.5-b17-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
+          for file in app/build/outputs/apk/release/CineVault-2.5-b18-universal-"$GITHUB_SHA".apk app/build/outputs/mapping/release/mapping.txt; do
             test -s "$file"
             openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$file" -out "protected/$(basename "$file").cms" "$RUNNER_TEMP/recipient.pem"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: private-b17-encrypted
+          name: private-b18-encrypted
           path: protected/*.cms
           if-no-files-found: error
           retention-days: 1
