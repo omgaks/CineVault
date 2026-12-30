@@ -135,7 +135,6 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -174,7 +173,7 @@ internal fun findNearbySrtFiles(videoPath: String): List<java.io.File> {
             if (!dir.isDirectory) continue
             dir.listFiles()
                 ?.filter { it.isFile && it.extension.lowercase() in SUPPORTED_LOCAL_SUBTITLE_EXTENSIONS }
-                ?.sortedByDescending { it.nameWithoutExtension.lowercase().contains(base) }
+                ?.filter { matchesMovieSidecar(base, it.nameWithoutExtension) }
                 ?.take(25)
                 ?.forEach { results.add(it) }
             if (results.size >= 40) break
@@ -293,4 +292,18 @@ internal fun buildPipActions(context: Context, isPlaying: Boolean): List<RemoteA
         action(0, if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (isPlaying) "Pause" else "Play"),
         action(2, android.R.drawable.ic_media_ff, "Forward")
     )
+}
+
+/** Match the complete edition stem, allowing only subtitle qualifiers after it. */
+internal fun matchesMovieSidecar(stem: String, candidate: String): Boolean {
+    if (stem.isBlank() || !candidate.startsWith(stem, ignoreCase = true)) return false
+    val tail = candidate.drop(stem.length)
+    if (tail.isEmpty()) return true
+    if (tail.first() !in " ._-") return false
+    return tail.lowercase().split('.', ' ', '_', '-').filter(String::isNotEmpty).let { tags ->
+        tags.isNotEmpty() && tags.all {
+            it in setOf("forced", "sdh", "cc", "default", "translated", "ai", "full", "hi", "us", "gb", "br") ||
+                com.sole.cinevault.subtitles.SubtitleLanguageRegistry.normalize(it) != null
+        }
+    }
 }

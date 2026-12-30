@@ -1,7 +1,6 @@
 package com.sole.cinevault.network
 
 import androidx.compose.material3.*
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +115,7 @@ fun NetworkHubIntegratedScreen(
     val message = localMessage
         ?: connectState.message.takeUnless { connectState.phase == CineVaultConnectPhase.REQUESTING_APPROVAL }
     message?.let { body ->
-        HostWindowOnly { AlertDialog(
+        androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedAlertDialog(
             onDismissRequest = {
                 localMessage = null
                 nearby.clearConnectMessage()

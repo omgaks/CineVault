@@ -189,6 +189,12 @@ class CineVaultPlaybackService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>
         ): ListenableFuture<MutableList<MediaItem>> {
             val future = SettableFuture.create<MutableList<MediaItem>>()
+            val host = wrappedPlayerFor
+            val profile = com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
+            if (host == null || host.receiverTransport()?.remote == true) {
+                future.set(mutableListOf())
+                return future
+            }
             val query = mediaItems.firstOrNull { !it.requestMetadata.searchQuery.isNullOrBlank() }
                 ?.requestMetadata?.searchQuery
 
@@ -205,7 +211,13 @@ class CineVaultPlaybackService : MediaSessionService() {
                 // Same substring approach as SearchScreen.kt's in-app search
                 // (title/filename/genre/director) — deliberately not fuzzy/
                 // typo-tolerant matching, same reasoning as that screen.
+                val hiddenPaths = com.sole.cinevault.library.loadSecretVideoPaths(this@CineVaultPlaybackService)
+                val hiddenFolders = com.sole.cinevault.library.loadSecretFolderPaths(this@CineVaultPlaybackService)
                 val match = cached?.videos?.firstOrNull { v ->
+                    if (com.sole.cinevault.library.isRestrictedFolderItem(v) ||
+                        com.sole.cinevault.library.isSecretItem(v, hiddenPaths, hiddenFolders) ||
+                        !com.sole.cinevault.profiles.ParentalPolicy.allows(this@CineVaultPlaybackService, v)
+                    ) return@firstOrNull false
                     v.title.contains(query, ignoreCase = true) ||
                         v.video.name.contains(query, ignoreCase = true) ||
                         v.genres.any { it.contains(query, ignoreCase = true) } ||
@@ -231,14 +243,17 @@ class CineVaultPlaybackService : MediaSessionService() {
                             .build()
                     )
                 } else {
-                    // No match — return the original (unresolvable) items
-                    // rather than throwing; Media3/the calling controller
-                    // handles an item with no playable LocalConfiguration
-                    // as a failed request, which is the correct outcome
-                    // for "couldn't find that title" rather than a crash.
-                    mediaItems
+                    // A rejected search must not fall through to a caller-supplied URI.
+                    mutableListOf<MediaItem>()
                 }
-                future.set(resolved)
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    val current = host === wrappedPlayerFor && host === CineVaultPlayerHolder.currentPlayer &&
+                        host.receiverTransport()?.remote != true &&
+                        profile == com.sole.cinevault.profiles.ProfileStore.receiverProfileRevision
+                    future.set(if (current) resolved else mutableListOf())
+                }
+            }.invokeOnCompletion { cause ->
+                if (cause != null) future.cancel(false)
             }
 
             return future

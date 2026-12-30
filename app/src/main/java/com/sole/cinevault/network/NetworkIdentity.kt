@@ -28,3 +28,16 @@ fun stableNetworkSourceId(
  */
 fun redactNetworkAddress(value: String): String =
     value.replace(Regex("""(?i)([a-z][a-z0-9+.-]*://)[^/@\s]+@"""), "$1")
+
+/** Never put a temporary bearer URL into a saveable TV focus or grid key. */
+internal fun posterFingerprint(path: String, nearby: Boolean): String {
+    val identity = if (nearby) path.substringBefore('?') else path
+    val bytes = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(StandardCharsets.UTF_8))
+    val digits = "0123456789abcdef"
+    return buildString(64) {
+        for (byte in bytes) {
+            append(digits[byte.toInt() ushr 4 and 15])
+            append(digits[byte.toInt() and 15])
+        }
+    }
+}

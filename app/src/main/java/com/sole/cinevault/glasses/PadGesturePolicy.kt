@@ -22,4 +22,9 @@ internal class PadGesturePolicy(private val startX: Float) {
     }
 }
 
-internal fun allowControlTimeout(projected: Boolean) = !projected
+/** Menus and Studios close by themselves only on the tablet; projected ones stay open while in use. */
+internal fun allowMenuTimeout(projected: Boolean) = !projected
+
+/** Player controls may hide after inactivity unless a seek drag, a menu or a glasses panel is active. */
+internal fun controlsMayAutoHide(draggingSeekbar: Boolean, menuOpen: Boolean, glassesPanelOpen: Boolean) =
+    !draggingSeekbar && !menuOpen && !glassesPanelOpen

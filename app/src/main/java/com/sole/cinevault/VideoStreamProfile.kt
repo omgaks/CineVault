@@ -26,15 +26,7 @@ data class VideoStreamProfile(
         }
 
     val resolutionLabel: String
-        get() = when {
-            width == null || height == null -> "Unknown"
-            width >= 7680 || height >= 4320 -> "8K"
-            width >= 3840 || height >= 2160 -> "4K"
-            width >= 2560 || height >= 1440 -> "1440p"
-            width >= 1920 || height >= 1080 -> "1080p"
-            width >= 1280 || height >= 720 -> "720p"
-            else -> "${width}x${height}"
-        }
+        get() = com.sole.cinevault.library.versionResolution(width, height) ?: "Unknown"
 }
 
 fun classifyVideoDynamicRange(

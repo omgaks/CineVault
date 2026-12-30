@@ -3,7 +3,7 @@ package com.sole.cinevault.glasses.halo
 import kotlin.math.hypot
 
 /**
- * D4-5 — precision-aware click qualification.
+ * Precision-aware click qualification.
  *
  * A settled Halo gets a slightly tighter tap-travel envelope. This improves
  * small-target selection without snapping, auto-clicking, long-press actions,
@@ -16,18 +16,21 @@ class HaloClickController(
     private var downPosition: HaloVector? = null
     private var precisionAtDown = false
     private var lastPressed = false
+    private var furthest = 0f
 
     fun update(
         position: HaloVector,
         pressed: Boolean,
         eventTimeMillis: Long,
         precisionStable: Boolean = false,
+        raw: HaloVector = position,
     ): List<HaloClickEvent> {
         val events = mutableListOf<HaloClickEvent>()
 
+        downPosition?.let { furthest = maxOf(furthest, distance(it, raw)) }
         if (pressed && !lastPressed) {
             downAtMillis = eventTimeMillis
-            downPosition = position
+            downPosition = raw
             precisionAtDown = precisionStable
             events += HaloClickEvent(
                 type = HaloClickEventType.PRESS,
@@ -39,7 +42,7 @@ class HaloClickController(
 
             if (startedAt != null && startedAtPosition != null) {
                 val duration = (eventTimeMillis - startedAt).coerceAtLeast(0L)
-                val movement = distance(startedAtPosition, position)
+                val movement = furthest
                 val travelLimit = if (precisionAtDown) {
                     config.precisionTapTravelFraction
                 } else {
@@ -80,6 +83,7 @@ class HaloClickController(
 
     private fun clearPendingTap() {
         downAtMillis = null
+        furthest = 0f
         downPosition = null
         precisionAtDown = false
     }

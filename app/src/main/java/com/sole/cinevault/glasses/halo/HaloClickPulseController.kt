@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-7 — click feedback pulse lifecycle.
+ * Click feedback pulse lifecycle.
  *
  * Converts a click into a short, finite visual pulse. Keeping this as a pure
  * state machine avoids permanent rings and keeps rendering timing testable.

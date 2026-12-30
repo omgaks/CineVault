@@ -22,8 +22,14 @@ enum class LibraryPanel(val title: String) {
     Scan("Scan")
 }
 
+/** B12-02: the 3D Cinema collection, opened from this chip or from the first Movies tile. */
+internal const val CATEGORY_3D = "3D Movies"
+
+/** B13-06: first tile wherever films are browsed. It used to appear only under Movies, never in All. */
+internal fun showsCinemaTile(category: String, films: Int): Boolean = films > 0 && (category == "All" || category == "Movies")
+
 internal val LIBRARY_CATEGORIES: List<String> = listOf(
-    "All", "Continue Watching", "Movies", "TV Shows", "Folders", "Favorites", "Secret"
+    "All", "Continue Watching", "Movies", CATEGORY_3D, "TV Shows", "Folders", "Favorites", "Secret"
 )
 
 /** A remembered category that no longer exists (for example Downloads) falls back to All. */

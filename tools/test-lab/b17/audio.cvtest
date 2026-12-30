@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "planId": "preset-2",
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "audio.route"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

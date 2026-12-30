@@ -54,3 +54,45 @@ Use independent capabilities for model identity, mode observation, stereo entry,
 6. Offer Restore original, Keep current or Ask on explicit session exit. Restore only changes made by CineVault on that same authorized attachment when the user has not since changed mode. On unplug, process death or lost authority, restoration may be impossible. Explain manual recovery.
 
 **Acceptance gate:** no automatic control until exact model and firmware support, licensing, authorization, readback, denial, manual override, five reconnects, background recovery, session handoff and safe exit have been demonstrated on hardware. Continue generic rendering fixes independently.
+
+## Post-b7 update · 22 December 2026 · XRGF39, firmware 20260110
+
+Confirmed setup (owner): RayNeo / TCL Air 4 Pro, model XRGF39, firmware 20260110 (the official app reports it as the latest), official app RayNeo XR Glasses 2.1.2. Hosts: Xiaomi Pad 7 (primary) and Vivo X300 Pro, over USB-C DisplayPort.
+
+**What public sources add (22 Dec search):**
+- **Firmware:** no public changelog or release notes for 20260110 were found. No claim is made about what it changed.
+- **3D switch:** RayNeo's own console article describes entering 3D on Air 4 Pro with **one press of the Volume and Spatial Mode buttons together** ([RayNeo blog](https://www.rayneo.com/blogs/news/ar-glasses-side-by-side-3d-movies-console-gaming)). The owner reports the same combination as brightness plus volume; it may be the same physical button pair. A hardware press is still the documented manual route.
+- **Companion app:** RayNeo pairs native 3D and AI 2D-to-3D on Air 4 Pro with its **RayNeo Air Series App**, and states that Air 4 Pro works as a plain external display without it ([RayNeo blog](https://www.rayneo.com/en-ca/blogs/news/wearable-display-glasses-3d-video-phone-laptop)). The owner's app reports itself as RayNeo XR Glasses 2.1.2, so name and version should be read from the device, not assumed. The Japanese manual says 3D mode on some Android devices needs the RayNeo XR app ([manual PDF](https://www.mediaexpert.pl/products/files/96/9666312/Instrukcja-obslugi-RAYNEO-Air-4-Pro.pdf)).
+- **Output timings:** retail specifications list 3840 × 1080 for 3D content, 1080p for 2D and 60–120 Hz refresh ([B&H listing](https://www.bhphotovideo.com/c/product/803487403-USE/rayneo_rayneo_air_4_pro_air_4_pro_ar.html)). This matches CineVault's dual-eye inference from a ≥3:1 mode.
+- **Developer access:** RayNeo's documented SDKs (Android and the OpenXR Unity ARDK) target the standalone X3 Pro ([Qualcomm guide](https://www.qualcomm.com/developer/project/get-started-with-rayneo-x3-pro-ar-development)). No public Android API to read or set Air 4 Pro stereo mode was found. Android XR's Jetpack Projected targets Android XR display glasses, not DisplayPort glasses such as XRGF39.
+
+**Conclusions for CineVault (unchanged direction):**
+- Automatic hardware-stereo activation cannot be done through any documented, licensed API today. CineVault keeps detecting the mode from Android's display mode and window geometry, and relies on the documented button press. No HID or WebHID commands are sent: hardware-writing experiments stay gated behind written vendor terms and owner approval.
+- **Read-only diagnostics now available to the owner** (b8, no extra tools):
+  - Capture Studio › Record Trace (with the before-Start pre-roll) and Settings › Diagnostics › Session record display mode, physical timing, refresh rate, window size, the dual-eye decision, every glasses geometry decision, first frame, and decoded or effect output size.
+  - Full experience › Packed 3D captures the exact packed frame CineVault sends.
+- **Android-only evidence guide (for a WP1 run):**
+  1. Connect the glasses in 2D.
+  2. Start Record Trace.
+  3. Press the 3D combination.
+  4. Open the 3D film and wait for the split.
+  5. Show, then hide, the controls.
+  6. Minimize, then return.
+  7. Take a Full experience › Packed 3D screenshot.
+  8. Stop the trace and share `Downloads/CineVault/Traces/CineVault_b<build>_Trace_….txt` with the screenshot.
+
+  The trace's `mode=` / `refresh=` / `geometry` lines and the packed frame tell CineVault-side geometry apart from glasses-side optical behaviour.
+- **Capability report:**
+
+  | Capability | Status |
+  |---|---|
+  | Dual-eye output (detected from Android geometry) | Supported |
+  | Manual hardware 3D (button) | Supported |
+  | Automatic activation | Not available through a documented API |
+  | Mode readback | Inference only |
+  | Firmware-specific behaviour | Unknown |
+  | Companion-app interaction | Not used |
+
+- **Reconnect behaviour (b8, firmware 20260110):** after an unplug in 3D the glasses can come back at 1920 × 1080 (dual=false). CineVault separates the desired state (3D before the unplug) from the confirmed state (Android geometry now) and prompts for the glasses' own control. No HID or USB mode command is sent. No vendor API for mode readback or activation was found, so the confirmed state stays an inference from geometry.
+
+- **b9 observation (timing only, not readback):** mode IDs 57/59/60/62/63 alternate between 3840 × 1080 and 1920 × 1080 in step with the owner's manual switches. Display ID 2 is reused and presentation instances change. A quick display removal and re-add is not taken as a manual choice; the reconnect prompt is decided by what the film allows. No device commands were added in b10.

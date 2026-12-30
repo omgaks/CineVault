@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Rational
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
@@ -25,6 +26,7 @@ import com.sole.cinevault.segments.SmartSegmentResult
  */
 @Composable
 internal fun BoxScope.PlayerMainControlsChrome(
+    cueView: android.view.View?,
     context: Context,
     activity: Activity?,
     player: ExoPlayer,
@@ -118,7 +120,22 @@ internal fun BoxScope.PlayerMainControlsChrome(
     onShowSeekPreviewChanged: (Boolean) -> Unit,
     onPreviewPositionChanged: (Long) -> Unit,
     onPreviewBitmapChanged: (Bitmap?) -> Unit,
+    castOwner: com.sole.cinevault.casting.CastSessionOwner? = null,
+    castActive: Boolean = false,
+    onCastNext: () -> Unit = {},
+    hasCastPrevious: Boolean = false,
+    onCastPrevious: () -> Unit = {},
+    onDlnaPlayPause: (() -> Unit)? = null,
+    onDlnaSeek: ((Long) -> Unit)? = null,
+    dlnaPhase: com.sole.cinevault.network.DlnaSessionOwner.Phase = com.sole.cinevault.network.DlnaSessionOwner.Phase.IDLE,
+    dlnaStatus: com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus = com.sole.cinevault.network.DlnaPlaybackSession.ReceiverStatus.UNKNOWN,
 ) {
+    val ownerPhase = castOwner?.state?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.Phase.IDLE
+    val receiverStatus = castOwner?.receiverState?.let { it.collectAsState().value?.status }
+    val recoveryStatus = castOwner?.recoveryStatus?.let { it.collectAsState().value } ?: com.sole.cinevault.casting.CastSessionOwner.RecoveryStatus.NONE
+    val stereoDock = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
+        com.sole.cinevault.glasses.display.ExternalPlayerHudState.perEyeHud
     val subtitleOverlayActive =
         subtitleSettingsVisible ||
             trackSelectorVisible ||
@@ -126,7 +143,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             driftDialogVisible ||
             appearanceStudioVisible ||
             dialogueSyncArmed ||
-            showSubtitleDock ||
+            (showSubtitleDock && !stereoDock && com.sole.cinevault.glasses.PlayerOutput.external == null) ||
             showSubtitleBloom ||
             showDualSubsWindow ||
             showSubtitleBehaviourWindow ||
@@ -151,17 +168,39 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 isInPipMode = CineVaultPlayerHolder.isInPipMode,
             )
 
+    // Reserve the same transport footprint for both eyes. Leave cue timing, styling,
+    // and saved vertical positioning alone and release the inset with this HUD.
+    val measuredInset = androidx.compose.runtime.remember(cueView, stereoDock, mainControlsVisible) {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val transportInset = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (bottomDockPadding + playButton * 1.08f + Dp(14f * scale + 8f)).roundToPx()
+    }
+    if (mainControlsVisible && !showSeekPreview && !isDraggingSeekbar && cueView != null) {
+        androidx.compose.runtime.DisposableEffect(cueView, transportInset, measuredInset.intValue) {
+            val bottom = cueView.paddingBottom
+            fun reserve(px: Int) = cueView.setPadding(cueView.paddingLeft, cueView.paddingTop, cueView.paddingRight, px)
+            reserve(maxOf(bottom, transportInset, measuredInset.intValue))
+            onDispose { reserve(bottom) }
+        }
+    }
+
     val nativeStereoControls =
         com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
             com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY &&
             com.sole.cinevault.glasses.display.GlassesDisplay3d.active &&
-            com.sole.cinevault.glasses.display.ExternalPlayerHudState.fullFrame3d
+            com.sole.cinevault.glasses.display.ExternalPlayerHudState.perEyeHud
 
     PlayerControlsVisibilityShell(
         visible = mainControlsVisible,
         duplicateEyes = nativeStereoControls,
     ) {
         PlayerTopControlCluster(
+            ownerPhase = ownerPhase,
+            receiverStatus = receiverStatus,
+            recoveryStatus = recoveryStatus,
+            dlnaPhase = dlnaPhase,
+            dlnaStatus = dlnaStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
@@ -186,6 +225,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
                 val wasOpen = showSleepMenu
                 playerMenuCloseCoordinator.closeAll()
                 onShowSleepMenuChanged(!wasOpen)
+                onShowControlsChanged(true)
+            },
+            onPictureClick = {
+                val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                val wasOpen = picture?.panelOpen == true
+                playerMenuCloseCoordinator.closeAll()
+                if (!wasOpen) picture?.togglePanel()
                 onShowControlsChanged(true)
             },
             onConnectClick = {
@@ -255,6 +301,17 @@ internal fun BoxScope.PlayerMainControlsChrome(
         )
 
         PlayerTransportAndSmartControls(
+            onDockTop = { top ->
+                if (cueView != null && cueView.isAttachedToWindow) {
+                    val xy = IntArray(2)
+                    cueView.getLocationInWindow(xy)
+                    // Use the actual window coordinates even on flat external output.
+                    // Preserve room for multiline cues on short displays.
+                    val gap = (8 * cueView.resources.displayMetrics.density).toInt()
+                    measuredInset.intValue = (xy[1] + cueView.height - top + gap)
+                        .coerceIn(0, cueView.height * 2 / 3)
+                }
+            },
             context = context,
             player = player,
             haptics = haptics,
@@ -322,6 +379,13 @@ internal fun BoxScope.PlayerMainControlsChrome(
             onShowSeekPreviewChanged = onShowSeekPreviewChanged,
             onPreviewPositionChanged = onPreviewPositionChanged,
             onPreviewBitmapChanged = onPreviewBitmapChanged,
+            castOwner = castOwner,
+            castActive = castActive,
+            onDlnaPlayPause = onDlnaPlayPause,
+            onDlnaSeek = onDlnaSeek,
+            onCastNext = onCastNext,
+            hasCastPrevious = hasCastPrevious,
+            onCastPrevious = onCastPrevious,
         )
     }
 }

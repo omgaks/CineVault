@@ -26,4 +26,11 @@ class StereoSurfacePolicyTest {
         assertFalse(reusePicturePass(true, false, true, false))
         assertFalse(reusePicturePass(true, false, false, true))
     }
+
+    @Test fun passIsNotReusedAcrossAnOutputShapeChange() {
+        // b8: a reused source-shaped pass for native SBS reproduced the centred box.
+        org.junit.Assert.assertFalse(reusePicturePass(true, false, false, false, oldPackedShape = false, newPackedShape = true))
+        org.junit.Assert.assertFalse(reusePicturePass(true, false, false, false, oldPackedShape = true, newPackedShape = false))
+        org.junit.Assert.assertTrue(reusePicturePass(true, false, false, false, oldPackedShape = true, newPackedShape = true))
+    }
 }

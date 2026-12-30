@@ -15,8 +15,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 // Runs the actual library scan on a scope that outlives any single
 // composable — HomeScreen.kt's big "Scan Library" button calls start()
@@ -36,62 +34,73 @@ object LibraryScanController {
 
     fun start(context: Context, onVideosLoaded: (List<VideoWithMetadata>) -> Unit) {
         if (isScanning) return
+        isScanning = true
         controllerScope.launch {
-            kotlinx.coroutines.withContext(Dispatchers.IO) {
-                com.sole.cinevault.library.VideoThumbnailHelper.clearDiskThumbnails(context)
+            try {
+                scan(context.applicationContext, onVideosLoaded)
+            } finally {
+                isScanning = false
             }
-            isScanning = true; status = "Scanning device videos..."; lastError = null
-            val deviceVideos = try { scanDeviceVideos(context) } catch (e: Exception) {
-                e.printStackTrace()
-                status = ""; isScanning = false
-                lastError = ErrorBannerState("Scan failed: ${e.message ?: "Unknown error"}") { start(context, onVideosLoaded) }
-                return@launch
+        }
+    }
+
+    private suspend fun scan(context: Context, onVideosLoaded: (List<VideoWithMetadata>) -> Unit) = coroutineScope {
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            com.sole.cinevault.library.VideoThumbnailHelper.clearDiskThumbnails(context)
+        }
+        status = "Scanning device videos..."; lastError = null
+        val deviceVideos = try { scanDeviceVideos(context) } catch (e: Exception) {
+            e.printStackTrace()
+            status = ""
+            lastError = ErrorBannerState("Scan failed: ${e.message ?: "Unknown error"}") { start(context, onVideosLoaded) }
+            return@coroutineScope
+        }
+
+        val smbShares = loadSmbShares(context)
+        val smbVideos = mutableListOf<VideoWithMetadata>()
+        for (share in smbShares) {
+            status = "Scanning network share: ${share.displayName}..."
+            when (val result = scanSmbShare(share)) {
+                is SmbScanResult.Success -> smbVideos.addAll(result.videos)
+                is SmbScanResult.Failure -> lastError = ErrorBannerState(result.reason) { start(context, onVideosLoaded) }
             }
+        }
 
-            val smbShares = loadSmbShares(context)
-            val smbVideos = mutableListOf<VideoWithMetadata>()
-            for (share in smbShares) {
-                status = "Scanning network share: ${share.displayName}..."
-                when (val result = scanSmbShare(share)) {
-                    is SmbScanResult.Success -> smbVideos.addAll(result.videos)
-                    is SmbScanResult.Failure -> lastError = ErrorBannerState(result.reason) { start(context, onVideosLoaded) }
-                }
-            }
+        status = "Scanning restricted folders..."
+        val restrictedVideos = try { scanAllRestrictedFolders(context) } catch (e: Exception) { emptyList() }
 
-            status = "Scanning restricted folders..."
-            val restrictedVideos = try { scanAllRestrictedFolders(context) } catch (e: Exception) { emptyList() }
+        val scannedVideos = deviceVideos + smbVideos + restrictedVideos
+        status = "Found ${scannedVideos.size} videos. Loading cached posters..."
+        val instantList = scannedVideos.map { applyCachedMetadataIfAvailable(context, it) }
+        onVideosLoaded(instantList); saveLibraryCache(context, instantList)
 
-            val scannedVideos = deviceVideos + smbVideos + restrictedVideos
-            status = "Found ${scannedVideos.size} videos. Loading cached posters..."
-            val instantList = scannedVideos.map { applyCachedMetadataIfAvailable(context, it) }
-            onVideosLoaded(instantList); saveLibraryCache(context, instantList)
+        val toEnrich = instantList.withIndex().filter { (_, item) ->
+            !isRestrictedFolderItem(item) && shouldEnrichOnlineMetadata(item)
+        }
+        status = "Loaded ${instantList.size} videos. Updating missing posters & ratings..."
 
-            val toEnrich = instantList.withIndex().filter { (_, item) ->
-                !isRestrictedFolderItem(item) && shouldEnrichOnlineMetadata(item)
-            }
-            status = "Loaded ${instantList.size} videos. Updating missing posters & ratings..."
-
-            val workingList = instantList.toMutableList()
-            var completedCount = 0
-            val semaphore = Semaphore(6)
-            coroutineScope {
-                toEnrich.map { (index, item) ->
-                    async {
-                        semaphore.withPermit {
-                            val enriched = try { enrichVideoWithOnlineMetadata(context, item) } catch (e: Exception) { item }
-                            completedCount++
-                            status = "Metadata $completedCount/${toEnrich.size}: ${item.video.name.take(28)}"
-                            if (enriched != item) {
-                                workingList[index] = enriched
-                                if (completedCount % 8 == 0) { val p = workingList.toList(); onVideosLoaded(p); saveLibraryCache(context, p) }
-                            }
+        val workingList = instantList.toMutableList()
+        var completedCount = 0
+        val parallel = DeviceCapabilities.budget(context).parallelMetadata
+        coroutineScope {
+            val queue = toEnrich.iterator()
+            List(minOf(parallel, toEnrich.size)) {
+                async {
+                    while (queue.hasNext()) {
+                        val (index, item) = queue.next()
+                        val enriched = try { enrichVideoWithOnlineMetadata(context, item) } catch (e: Exception) { item }
+                        completedCount++
+                        status = "Metadata $completedCount/${toEnrich.size}: ${item.video.name.take(28)}"
+                        if (enriched != item) {
+                            workingList[index] = enriched
+                            if (completedCount % 8 == 0) { val p = workingList.toList(); onVideosLoaded(p); saveLibraryCache(context, p) }
                         }
                     }
-                }.awaitAll()
-            }
-
-            val finalList = workingList.toList(); onVideosLoaded(finalList); saveLibraryCache(context, finalList)
-            status = "Library updated: ${finalList.size} videos"; delay(500); status = ""; isScanning = false
+                }
+            }.awaitAll()
         }
+
+        val finalList = workingList.toList(); onVideosLoaded(finalList); saveLibraryCache(context, finalList)
+        status = "Library updated: ${finalList.size} videos"; delay(500); status = ""
     }
 }

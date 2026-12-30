@@ -37,9 +37,8 @@ class SpeechSubtitleCoordinator(
     private var downloadJob: Job? = null
 
     fun downloadModel(modelId: WhisperModelManager.ModelId = WhisperModelManager.selectedModel(context)) {
-        if (downloadJob?.isActive == true || generationJob?.isActive == true) return
+        if (downloadJob?.isCompleted == false || generationJob?.isCompleted == false) return
 
-        WhisperModelManager.selectModel(context, modelId)
         setStatus(SpeechSubtitleStatus.DownloadingModel("Starting", 0))
         downloadJob = scope.launch {
             try {
@@ -72,13 +71,13 @@ class SpeechSubtitleCoordinator(
     }
 
     fun selectModel(modelId: WhisperModelManager.ModelId) {
-        if (generationJob?.isActive == true || downloadJob?.isActive == true) return
+        if (generationJob?.isCompleted == false || downloadJob?.isCompleted == false) return
         WhisperModelManager.selectModel(context, modelId)
         setStatus(SpeechSubtitleStatus.Idle)
     }
 
     fun deleteModel(modelId: WhisperModelManager.ModelId) {
-        if (generationJob?.isActive == true || downloadJob?.isActive == true) return
+        if (generationJob?.isCompleted == false || downloadJob?.isCompleted == false) return
         val deleted = WhisperModelManager.deleteModel(context, modelId)
         setStatus(
             if (deleted) SpeechSubtitleStatus.Idle
@@ -87,7 +86,7 @@ class SpeechSubtitleCoordinator(
     }
 
     fun generateSubtitles() {
-        if (generationJob?.isActive == true || downloadJob?.isActive == true) return
+        if (generationJob?.isCompleted == false || downloadJob?.isCompleted == false) return
 
         val videoPath = getCurrentVideoPath()
 
@@ -138,6 +137,10 @@ class SpeechSubtitleCoordinator(
                     )
                 }
 
+                if (getCurrentVideoPath() != videoPath) {
+                    setStatus(SpeechSubtitleStatus.Idle)
+                    return@launch
+                }
                 when (result) {
                     is SubtitleGenerationEngine.Result.Failed -> {
                         setStatus(SpeechSubtitleStatus.Failed(result.reason))
@@ -185,6 +188,10 @@ class SpeechSubtitleCoordinator(
             } catch (_: CancellationException) {
                 setStatus(SpeechSubtitleStatus.Idle)
                 CineVaultToast.show(context, "Transcription stopped")
+            } catch (_: LinkageError) {
+                setStatus(SpeechSubtitleStatus.Failed("Speech engine unavailable. Use local subtitles."))
+            } catch (_: IllegalStateException) {
+                setStatus(SpeechSubtitleStatus.Failed("Speech session ended. Retry generation."))
             } finally {
                 generationJob = null
             }

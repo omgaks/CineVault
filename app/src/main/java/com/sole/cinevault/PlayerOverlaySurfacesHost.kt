@@ -99,14 +99,9 @@ internal fun BoxScope.PlayerOverlaySurfacesHost(
         containerHeight = containerHeight,
         autoSyncStatus = autoSyncStatus,
         autoSyncCoordinator = autoSyncCoordinator,
-        pendingDeleteFile = pendingDeleteFile,
-        snackbarHostState = snackbarHostState,
-        snackbarBottomPadding = bottomDockPadding + playButton + 26.dp,
         onControlsLockedChanged = onControlsLockedChanged,
         onLockButtonVisibleWhileLockedChanged = onLockButtonVisibleWhileLockedChanged,
         onAutoSyncStatusChanged = onAutoSyncStatusChanged,
-        onDismissDelete = onDismissDelete,
-        onConfirmDelete = onConfirmDelete,
     )
 
     val embeddedTrackChoices = remember(player.currentTracks) {
@@ -255,5 +250,15 @@ internal fun BoxScope.PlayerOverlaySurfacesHost(
             com.sole.cinevault.subtitles.DeckMemory.lastTab = com.sole.cinevault.subtitles.DeckTab.AI
             onShowSubtitleDockChanged(true)
         },
+    )
+
+    // Drawn last so the confirmation sits above the Sub Deck and every Subtitle Master panel
+    // and receives the taps (b8: it was drawn first, so the deck covered it).
+    PlayerSubtitleDeleteFeedback(
+        pendingFile = pendingDeleteFile,
+        snackbarHostState = snackbarHostState,
+        snackbarBottomPadding = bottomDockPadding + playButton + 26.dp,
+        onDismissDelete = onDismissDelete,
+        onConfirmDelete = onConfirmDelete,
     )
 }

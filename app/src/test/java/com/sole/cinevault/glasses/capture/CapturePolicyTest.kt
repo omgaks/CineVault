@@ -4,10 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CapturePolicyTest {
+    @org.junit.Test fun encoderMustReturnEveryAcquisitionInOrder() {
+        val pts = CapturePts()
+        listOf(0L, 34000L, 76000L).forEach(pts::submit)
+        pts.accept(0)
+        check(runCatching { pts.accept(0) }.isFailure)
+        check(runCatching { pts.accept(76000) }.isFailure)
+        pts.accept(34000)
+        check(!pts.complete())
+        pts.accept(76000)
+        check(pts.complete())
+        check(runCatching { pts.submit(76000) }.isFailure)
+    }
+
+    @org.junit.Test fun diagnosticSurvivesObfuscationWithoutMessages() {
+        val failure = IllegalStateException("private path", java.io.IOException("secret"))
+        failure.stackTrace = arrayOf(StackTraceElement("a", "b", null, 19))
+        val report = captureFailureSite(failure)
+        check("a.b:19" in report && "IOException" in report && "secret" !in report && "private path" !in report)
+    }
     @Test fun captureRejectsHostProtectedRemoteAndUnknownOutput() {
         val allowed = CaptureAccess(true, false, false, true, true, false)
         assertTrue(allowed.eligible)
         assertFalse(allowed.copy(external = false).eligible)
+        val host = allowed.copy(external = false)
+        assertTrue(host.allowedFor(verifiedHostSurface = true))
+        for (blocked in listOf(host.copy(secure = true), host.copy(drm = true), host.copy(local = false),
+            host.copy(sdr = false), host.copy(kids = true))) assertFalse(blocked.allowedFor(true))
         assertFalse(allowed.copy(secure = true).eligible)
         assertFalse(allowed.copy(drm = true).eligible)
         assertFalse(allowed.copy(local = false).eligible)

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "planId": "preset-0",
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "display.external"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

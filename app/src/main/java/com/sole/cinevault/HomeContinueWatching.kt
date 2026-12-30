@@ -155,7 +155,7 @@ fun ContinueWatchingSection(
                     val minutesLeft = if (durationMs > positionMs) ((durationMs - positionMs) / 60_000L).toInt() else 0
 
                     Column(
-                        modifier = Modifier.width(160.dp).clickable { onItemClick(item) },
+                        modifier = Modifier.width(160.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).clickable { onItemClick(item) },
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(

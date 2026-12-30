@@ -43,11 +43,9 @@ class GlassesClipTest {
                         clip.begin(file, size)
                         repeat(30) { index ->
                             if (index == 15) {
-                                clip.pause(true)
                                 Thread.sleep(150)
-                                clip.pause(false)
                             }
-                            clip.draw(bitmap)
+                            clip.draw(bitmap, index * 34_000_000L)
                             Thread.sleep(34)
                         }
                     }

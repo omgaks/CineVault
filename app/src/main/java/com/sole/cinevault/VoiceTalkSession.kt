@@ -31,7 +31,10 @@ internal class VoiceTalkSession(
     fun stopNow() { stopRequested = true }
     fun cancel() { cancelled = true; stopRequested = true }
 
+    private val started = java.util.concurrent.atomic.AtomicBoolean()
+
     fun start() {
+        if (cancelled || !started.compareAndSet(false, true)) return
         Thread({ run() }, "voice-talk").also { it.isDaemon = true; it.start() }
     }
 
@@ -43,6 +46,8 @@ internal class VoiceTalkSession(
         var result: FloatArray? = null
         var error: String? = null
         try {
+            if (cancelled) return
+            check(DeviceCapabilities.speechAvailable) { "Offline speech unavailable. Use manual controls." }
             vad = Vad(
                 assetManager = context.assets,
                 config = VadModelConfig(

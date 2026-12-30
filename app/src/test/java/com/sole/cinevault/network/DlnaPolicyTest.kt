@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DlnaPolicyTest {
+    @Test fun rendererSearchIsSeparateFromMediaServerSearch() {
+        val request = buildSsdpSearch(SSDP_MEDIA_RENDERER)
+        assertTrue(request.contains("ST: $SSDP_MEDIA_RENDERER"))
+        assertFalse(request.contains(SSDP_MEDIA_SERVER))
+    }
+
+    @Test fun rendererDiscoveryRejectsUnrelatedResponses() {
+        fun response(target: String) =
+            "HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.20:8200/root.xml\r\nUSN: uuid:tv::$target\r\nST: $target\r\n\r\n"
+        assertNotNull(parseSsdpResponse(response(SSDP_MEDIA_RENDERER), SSDP_MEDIA_RENDERER))
+        assertNull(parseSsdpResponse(response(SSDP_MEDIA_SERVER), SSDP_MEDIA_RENDERER))
+        assertNull(parseSsdpResponse(response(SSDP_MEDIA_RENDERER).replace("ST:", "OTHER:"), SSDP_MEDIA_RENDERER))
+    }
+
     @Test fun ssdpSearchTargetsMediaServers() {
         val request = buildSsdpSearch()
         assertTrue(request.startsWith("M-SEARCH * HTTP/1.1"))

@@ -78,7 +78,7 @@ fun PlayerVideoSessionInitializationEffect(
 
         val savedPosition =
             if (isStreamMedia) 0L
-            else loadPlaybackPosition(context, video.path)
+            else startupPosition(loadPlaybackPosition(context, video.path), loadDuration(context, video.path))
 
         val savedSubtitleMemory = withContext(Dispatchers.IO) {
             loadMovieSubtitleMemory(context, video.path)

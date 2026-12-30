@@ -4,14 +4,6 @@ enum class PictureSourceResolution { SD, HD, FULL_HD, QHD, UHD, UNKNOWN }
 enum class PictureSourceQuality { LOW, MEDIUM, HIGH, UNKNOWN }
 enum class PictureSourceScalingNeed { NONE, LIGHT, MODERATE, STRONG, UNKNOWN }
 
-data class PictureSourceSignals(
-    val fileName: String,
-    val genres: List<String> = emptyList(),
-    val width: Int = 0,
-    val height: Int = 0,
-    val bitrateBitsPerSecond: Long? = null,
-)
-
 data class PictureSourceProfile(
     val content: PictureContent,
     val resolution: PictureSourceResolution,
@@ -20,22 +12,11 @@ data class PictureSourceProfile(
 )
 
 /**
- * P2 source intelligence foundation.
- * Uses only facts CineVault can know cheaply and deterministically today.
- * Artifact/noise/banding analysis remains for later measured P2/P3 work.
+ * Source-quality facts (resolution, bitrate band, scaling need), kept separate from content
+ * classification. Its old analyze() routed content through the unreachable legacy detector
+ * and had no production caller; content now comes only from PictureContentDetector.classify.
  */
 object PictureSourceIntelligence {
-
-    fun analyze(signals: PictureSourceSignals): PictureSourceProfile {
-        val content = PictureContentDetector.detect(signals.fileName, signals.genres)
-        val resolution = classifyResolution(signals.width, signals.height)
-        return PictureSourceProfile(
-            content = content,
-            resolution = resolution,
-            quality = classifyQuality(resolution, signals.bitrateBitsPerSecond),
-            scalingNeed = classifyScalingNeed(resolution),
-        )
-    }
 
     fun classifyResolution(width: Int, height: Int): PictureSourceResolution {
         if (width <= 0 || height <= 0) return PictureSourceResolution.UNKNOWN

@@ -123,7 +123,7 @@ fun BoxScope.PlayerSubtitleAiPanels(
             ) {
                     SpeechSubtitlePanel(
                         status = speechStatus,
-                        models = remember(modelTick, speechStatus) { WhisperModelManager.modelCatalog(context) },
+                        models = remember(modelTick, speechStatus::class) { WhisperModelManager.modelCatalog(context) },
                         onSelectModel = { id ->
                             speechCoordinator.selectModel(id)
                             modelTick++

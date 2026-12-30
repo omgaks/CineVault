@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * D3-2 — host-side Cinema Void controller surface.
+ * Host-side Cinema Void controller surface.
  *
  * This is intentionally not another player UI. While the external CineVault
  * presentation owns video, the host becomes a dark, adaptive touch surface.
@@ -43,6 +43,7 @@ fun CinemaVoidControllerSurface(
     modifier: Modifier = Modifier,
     inPlayer: Boolean = true,
     adjusting: Boolean = false,
+    showCard: Boolean = true,
     onTwoFingerTap: (() -> Unit)? = null,
     onPinchPan: ((Float, Float, Float) -> Unit)? = null,
 ) {
@@ -50,11 +51,21 @@ fun CinemaVoidControllerSurface(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Any pad touch counts as activity, so the projected controls' inactivity timer
+            // restarts while the pad is in use (observed only, never consumed).
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        com.sole.cinevault.glasses.display.ExternalPlayerCommands.touched()
+                    }
+                }
+            }
             .appPadTouch(
-                allowScroll = PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
+                allowScroll = LocalAppGlassesSession.current?.showTutorial == true || PlayerOutput.panelOpen || !inPlayer || onPinchPan == null,
                 onTwoFingerTap = onTwoFingerTap,
-                onPinchPan = if (PlayerOutput.panelOpen) null else onPinchPan,
-                playerPad = inPlayer && !adjusting && !PlayerOutput.panelOpen,
+                onPinchPan = if (LocalAppGlassesSession.current?.showTutorial == true || PlayerOutput.panelOpen) null else onPinchPan,
+                playerPad = LocalAppGlassesSession.current?.showTutorial != true && inPlayer && !adjusting && !PlayerOutput.panelOpen,
             )
     ) {
         val spec = CinemaVoidAdaptivePolicy.resolve(
@@ -81,7 +92,7 @@ fun CinemaVoidControllerSurface(
                     vertical = spec.verticalPaddingDp.dp,
                 ),
         ) {
-            if (cardShown) Surface(
+            if (showCard && cardShown) Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .widthIn(max = spec.statusCardMaxWidthDp.dp),
