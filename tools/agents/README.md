@@ -48,7 +48,7 @@ Routes: general, bug, architecture, picture, audio, ui, ci, interop, review. The
 The doctor reports tool files present and whether a successful smoke receipt matches the current workbench inputs. It is not proof of dependency integrity, machine compatibility, or current app correctness. Run `python3 tools/agents/session.py smoke` after a branch/tool change or when in doubt. Setup runs the offline router tests and the existing smoke checks, saving the successful receipt privately. On a fresh or restricted host, use the offline plan and normal tools; do not block work on setup.
 
 - [Handover contract](HANDOVER.md): shared task and evidence format, existing roadmap IDs, separate worktrees.
-- [Research lanes](RESEARCH.md): RayNeo REA evaluation, picture/audio research and device automation prerequisites. REA, APK analysis tools, autonomous research runners, Maestro, Perfetto, and orchestration are **not installed**.
+- [Research lanes](RESEARCH.md): RayNeo REA evaluation, picture/audio research and device automation prerequisites. REA and Android analysis providers have a separately opt-in [pinned research setup](research/README.md); they are not installed by the default workbench. Autonomous research runners, Maestro, Perfetto and orchestration remain pending.
 - RTK is opt-in, not global; full original evidence remains authoritative.
 - Archify currently renders one reviewed capture-flow diagram, not a generated whole-app atlas.
 - Independent agent environments require their own setup and access. To adopt in another branch, transfer the reviewed tooling-only change, preserve that branch's instructions, and validate there. Do not merge app/research branches just to share tools.

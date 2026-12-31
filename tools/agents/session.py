@@ -17,7 +17,7 @@ ROUTES = {
     "audio": ("cv impact SYMBOL; verify PCM, clock, DSP and output ownership.", "Use existing audio tests and measured latency, clipping, loudness and listening evidence; no autonomous DSP runner yet."),
     "ui": ("Inspect existing adaptive UI and semantics; use cv impact SYMBOL if shared state is affected.", "Use existing Compose/instrumentation tests and physical acceptance. Maestro/emulator orchestration is not installed."),
     "ci": ("cv brief for compact history when ready; retain unfiltered logs and exact SHA.", "Inspect workflow triggers before dispatch; no APK-producing workflow during freeze.", "Never weaken gates; verify CI for exact revision."),
-    "interop": ("Read RESEARCH.md; document artifact authorization and exact hash before research.", "REA/JADX/APKTool/Ghidra are pending optional research providers, not installed by this workbench.", "Use supported interfaces and independent evidence; no proprietary code copying, bypasses or speculative hardware writes."),
+    "interop": ("Read RESEARCH.md; document artifact authorization and exact hash before research.", "Optional research lane: review research/setup.sh; REA/JADX/APKTool are validated on a public fixture, Ghidra standalone validated, REA native bridge requires host validation. Not installed automatically.", "Use supported interfaces and independent evidence; no proprietary code copying, bypasses or speculative hardware writes."),
     "review": ("Inspect diff, affected call sites and tests independently; cv impact SYMBOL where useful.", "Report gaps and physical checks; do not certify unsupported behavior."),
 }
 TOOLS = {

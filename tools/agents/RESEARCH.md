@@ -1,6 +1,6 @@
 # Specialist research lanes
 
-This is a development-only research contract, not an installation or approval to implement new native controls.
+This is a development-only research contract, not approval to implement new native controls. An isolated, pinned REA research lane is available; see research/README.md. Review the setup and run its smoke in your own authorized clone before relying on it.
 
 ## RayNeo / authorized interoperability (P1)
 1. Define a narrow question (e.g. supported stereo mode discovery or public SDK compatibility).
