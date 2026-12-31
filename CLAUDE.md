@@ -1,0 +1,3 @@
+Read [AGENTS.md](AGENTS.md) on every CineVault assignment. The engineering and release rules apply equally to Claude and Codex.
+
+Use the task-aware [shared workbench](tools/agents/README.md), selecting relevant route(s) with `python3 tools/agents/session.py plan picture architecture` (replace the route names to suit the assignment). Use ordinary Git and existing project tests when unavailable. Read [specialist research lanes](tools/agents/RESEARCH.md) for research tasks and [handover](tools/agents/HANDOVER.md) before transferring work. Never merge or dispatch APK builds without owner authorization.
