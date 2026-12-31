@@ -74,7 +74,8 @@ def impact(symbol):
         for label, line, caller in calls:
             if label == symbol:
                 matches.append((name, line, caller))
-    print(len(matches), 'name-matched calls; verify overloads, lambdas and dynamic dispatch')
+    print(len(matches), 'name-matched call candidates (incomplete; production Kotlin only)')
+    print('A zero count is NOT evidence of non-use. Compose/lambda calls, overloads, dynamic dispatch and tests require direct source search.')
     for name, line, caller in matches[:30]:
         print(name, line, caller)
     if len(matches) > 30:

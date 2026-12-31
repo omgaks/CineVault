@@ -4,9 +4,11 @@ Linux x86_64 trusted development clone only, with Java 21 (validated), Python 3,
 
 ```sh
 bash tools/agents/testing/setup.sh
+# Explicitly omit ADB if blocked or unnecessary:
+bash tools/agents/testing/setup.sh --without-adb
 ```
 
-Downloads and verifies Maestro 2.14.0 (GitHub SHA-256), Perfetto 60.0 Linux x64 (GitHub SHA-256), and Android Platform Tools 37.0.3 stable (Google repository SHA-1 plus pinned SHA-256). Approximately 375 MB of archives. Tools and local evidence are ignored under .cv-tools/testing. Android platform-tools metadata: https://dl.google.com/android/repository/repository2-3.xml (stable channel, 37.0.3).
+Downloads and verifies Maestro 2.14.0 (GitHub SHA-256), Perfetto 60.0 Linux x64 (GitHub SHA-256), and Android Platform Tools 37.0.3 stable (Google repository SHA-1 plus pinned SHA-256). Approximately 375 MB of archives. In `--without-adb` mode, the ADB archive is neither downloaded nor version-tested; the smoke explicitly records SKIP, while Maestro and Perfetto are still tested. This does not authorize alternative download sources. Tools and local evidence are ignored under .cv-tools/testing. Android platform-tools metadata: https://dl.google.com/android/repository/repository2-3.xml (stable channel, 37.0.3).
 
 ## Validation scope (31 Dec 2026)
 

@@ -51,7 +51,7 @@ def readiness(root=ROOT):
         "adb_present": (local / "testing/providers/platform-tools/adb").is_file(),
     }
     return {"tools_present": tools, "smoke_receipt_current": validated,
-            "ready": all(tools.values()) and validated, "optional_lab_files_present": optional}
+            "core_ready": all(tools.values()) and validated, "optional_lab_files_present": optional}
 
 def plan(kinds, state):
     return {
