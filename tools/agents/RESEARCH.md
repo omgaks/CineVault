@@ -17,4 +17,4 @@ Current cv research is a repeatability check for existing synthetic PRISM sharpe
 - Human approval is required before production adoption. No research branch merge or APK dispatch on the strength of benchmark scores alone.
 
 ## Device automation (P1 exploration)
-Reuse existing Android tests first; evaluate Maestro for UI sequences, ADB for authorized device diagnostics, and Perfetto for frame timing only in a separately approved test environment. An emulator cannot establish optical comfort, actual USB/HDMI route behavior or device codec reliability. Do not dispatch APK-producing CI, access a physical device or publish captures under this workbench task.
+Reuse existing Android tests first. The optional testing lab (testing/README.md) validates the Maestro parser, MCP discovery, ADB binary and synthetic Perfetto SQL offline. Run actual Maestro UI sequences, ADB diagnostics and Perfetto frame timing only in a separately approved test environment. An emulator cannot establish optical comfort, actual USB/HDMI route behavior or device codec reliability. Do not dispatch APK-producing CI, access a physical device or publish captures under this workbench task.

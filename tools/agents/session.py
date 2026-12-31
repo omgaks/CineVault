@@ -13,11 +13,11 @@ ROUTES = {
     "general": ("Inspect HEAD, status, existing roadmap and tests; select a narrower route if needed.",),
     "bug": ("Reproduce before editing; consult diagnosing-bugs and tdd.", "cv impact SYMBOL for affected callers; verify against source and full logs.", "Add a failing boundary test; verify repair, replacement and teardown."),
     "architecture": ("cv impact SYMBOL; verify against source and dynamic ownership paths.", "cv atlas for the existing capture diagram; update reviewed diagram only if relevant.", "Consult improve-codebase-architecture; preserve existing abstractions."),
-    "picture": ("cv impact SYMBOL; verify shader and stereo/HDR routing.", "cv research for the existing synthetic sharpening repeatability fixture only.", "Use Test Lab matched frames, held-out samples, performance and physical acceptance; no automatic promotion."),
+    "picture": ("cv impact SYMBOL; verify shader and stereo/HDR routing.", "cv research for the existing synthetic sharpening repeatability fixture only.", "Use Test Lab matched frames, held-out samples, performance and physical acceptance; optional testing/setup.sh validates Perfetto SQL on synthetic data only. No automatic promotion."),
     "audio": ("cv impact SYMBOL; verify PCM, clock, DSP and output ownership.", "Use existing audio tests and measured latency, clipping, loudness and listening evidence; no autonomous DSP runner yet."),
-    "ui": ("Inspect existing adaptive UI and semantics; use cv impact SYMBOL if shared state is affected.", "Use existing Compose/instrumentation tests and physical acceptance. Maestro/emulator orchestration is not installed."),
+    "ui": ("Inspect existing adaptive UI and semantics; use cv impact SYMBOL if shared state is affected.", "Use existing Compose/instrumentation tests. Optional testing/setup.sh validates Maestro syntax and MCP; real UI/device tests require an authorized emulator or hardware and test APK."),
     "ci": ("cv brief for compact history when ready; retain unfiltered logs and exact SHA.", "Inspect workflow triggers before dispatch; no APK-producing workflow during freeze.", "Never weaken gates; verify CI for exact revision."),
-    "interop": ("Read RESEARCH.md; document artifact authorization and exact hash before research.", "Optional research lane: review research/setup.sh; REA/JADX/APKTool are validated on a public fixture, Ghidra standalone validated, REA native bridge requires host validation. Not installed automatically.", "Use supported interfaces and independent evidence; no proprietary code copying, bypasses or speculative hardware writes."),
+    "interop": ("Read RESEARCH.md; document artifact authorization and exact hash before research.", "Optional research lane: review research/setup.sh; REA/JADX/APKTool are validated on a public fixture, Ghidra standalone validated, REA native bridge requires host validation. These are not installed automatically.", "Use supported interfaces and independent evidence; no proprietary code copying, bypasses or speculative hardware writes."),
     "review": ("Inspect diff, affected call sites and tests independently; cv impact SYMBOL where useful.", "Report gaps and physical checks; do not certify unsupported behavior."),
 }
 TOOLS = {
@@ -44,8 +44,14 @@ def readiness(root=ROOT):
         validated = receipt.get("fingerprint") == fingerprint(root)
     except (OSError, ValueError, AttributeError):
         validated = False
+    optional = {
+        "rea_launcher_present": (local / "research/rea-local").is_file(),
+        "maestro_present": (local / "testing/providers/maestro/bin/maestro").is_file(),
+        "perfetto_present": (local / "testing/providers/perfetto/linux-amd64/trace_processor_shell").is_file(),
+        "adb_present": (local / "testing/providers/platform-tools/adb").is_file(),
+    }
     return {"tools_present": tools, "smoke_receipt_current": validated,
-            "ready": all(tools.values()) and validated}
+            "ready": all(tools.values()) and validated, "optional_lab_files_present": optional}
 
 def plan(kinds, state):
     return {
