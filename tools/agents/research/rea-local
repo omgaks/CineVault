@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+root="$(cd "$(dirname "$0")" && pwd)"
+export HOME="$root/home" XDG_CACHE_HOME="$root/home/cache"
+export REA_JADX_MCP_JAR="$root/providers/jadx.jar"
+export REA_APKTOOL_COMMAND="$root/providers/apktool"
+if [[ -d "$root/providers/ghidra_12.2_PUBLIC" ]]; then export GHIDRA_INSTALL_DIR="$root/providers/ghidra_12.2_PUBLIC"; fi
+if [[ -d "$root/providers/jdk-25" ]]; then export JAVA_HOME="$root/providers/jdk-25"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+exec "$root/npm/node_modules/.bin/rea" "$@"

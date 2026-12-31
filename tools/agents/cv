@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""CineVault agent utilities. No background services or automatic edits."""
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+os.chdir(ROOT)
+os.umask(0o077)
+LOCAL = ROOT / '.cv-tools'
+LOCAL.mkdir(exist_ok=True)
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(LOCAL / 'py'))
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args]).decode().strip()
+
+
+def env():
+    return dict(HOME=str(LOCAL), PATH=os.environ['PATH'], LANG='C.UTF-8',
+                PYTHONDONTWRITEBYTECODE='1', OPENBLAS_NUM_THREADS='1',
+                RTK_TELEMETRY_DISABLED='1')
+
+
+def index():
+    from graphify.extract import extract_kotlin
+    cache = LOCAL / 'symbols.json.gz'
+    old = {}
+    if cache.exists():
+        with gzip.open(cache) as src:
+            old = json.load(src)
+    data = {}
+    parsed = 0
+    for name in git('ls-files', '-z', '--', 'app/src/main/java/**/*.kt').split('\0'):
+        path = Path(name)
+        if not name or not path.is_file() or path.resolve() != ROOT / name:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if name in old and old[name][0] == digest:
+            data[name] = old[name]
+            continue
+        result = extract_kotlin(path)
+        nodes = {n['id']: n['label'].strip('.()') for n in result['nodes']}
+        defs = [(nodes[n['id']], n.get('source_location')) for n in result['nodes']]
+        calls = [(c['callee'], c.get('source_location'), nodes.get(c['caller_nid'], '?'))
+                 for c in result['raw_calls']]
+        data[name] = [digest, defs, calls]
+        parsed += 1
+    if parsed or old.keys() != data.keys():
+        tmp = cache.with_suffix(f'.{os.getpid()}.tmp')
+        with gzip.open(tmp, 'wt') as out:
+            json.dump(data, out)
+        tmp.replace(cache)
+    print(f'{len(data)} Kotlin files · {parsed} parsed · {sum(len(v[2]) for v in data.values())} call sites')
+    return data
+
+
+def impact(symbol):
+    if not re.fullmatch(r'[A-Za-z_]\w*', symbol):
+        raise SystemExit('Expected a Kotlin identifier')
+    matches = []
+    for name, (_, defs, calls) in index().items():
+        for label, line in defs:
+            if label == symbol:
+                print('Definition candidate', name, line)
+        for label, line, caller in calls:
+            if label == symbol:
+                matches.append((name, line, caller))
+    print(len(matches), 'name-matched call candidates (incomplete; production Kotlin only)')
+    print('A zero count is NOT evidence of non-use. Compose/lambda calls, overloads, dynamic dispatch and tests require direct source search.')
+    for name, line, caller in matches[:30]:
+        print(name, line, caller)
+    if len(matches) > 30:
+        print('First 30 only. Use git grep for complete lexical search.')
+
+
+    # Include initializer references and callable references missed by AST extraction.
+    result = subprocess.run(['git', 'grep', '-nFw', '-e', symbol, '--',
+                             'app/src/main/java/**/*.kt'], stdout=subprocess.PIPE)
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    lines = result.stdout.splitlines()
+    print(len(lines), 'lexical matches including declarations and comments (first 30)')
+    for hit in lines[:30]:
+        print(b':'.join(hit.split(b':', 2)[:2]).decode(errors='replace'))
+
+
+def experiment():
+    path = Path('tools/prism/sharpen_stack_harness.py')
+    runs = []
+    for _ in range(2):
+        runs.append(subprocess.check_output([sys.executable, str(path)], env=env(), timeout=60).decode())
+    if runs[0] != runs[1] or len(re.findall('over/undershoot', runs[0])) != 4:
+        raise SystemExit('Inconsistent or incomplete synthetic run')
+    record = dict(commit=git('rev-parse','HEAD'), fixture=hashlib.sha256(path.read_bytes()).hexdigest(),
+                  repeats=2, result=runs[0], disposition='manual review only')
+    out = LOCAL / f'prism-{time.time_ns()}.json'
+    out.write_text(json.dumps(record, indent=2))
+    print(runs[0], out)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['index','impact','brief','research','atlas'])
+    parser.add_argument('symbol', nargs='?')
+    args = parser.parse_args()
+    if args.command == 'impact':
+        if not args.symbol:
+            parser.error('supply a class or function name')
+        impact(args.symbol)
+    elif args.command == 'index':
+        index()
+    elif args.command == 'research':
+        experiment()
+    elif args.command == 'atlas':
+        subprocess.run(['bash','tools/agents/atlas.sh'], env=env(), check=True)
+    else:
+        print(git('status','-sb'), flush=True)
+        print(git('rev-parse','HEAD'), flush=True)
+        subprocess.run([LOCAL / 'rtk','git','log','-8'], env=env(), check=True)

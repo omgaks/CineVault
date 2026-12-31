@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title":"CineVault recording with processed sound","locale":"en","output":"capture.html","quality_profile":"standard"},
+  "layout":{"mode":"grid"},
+  "components":[
+    {"id":"session","type":"frontend","icon":"globe","label":"GlassesCapture","sublabel":"Recording session","row":1,"col":0},
+    {"id":"video","type":"backend","icon":"server","label":"CaptureVideo","sublabel":"Encoded video","row":0,"col":1},
+    {"id":"pcm","type":"backend","icon":"server","label":"ProcessedSound","sublabel":"RecordingPcm.kt","row":2,"col":1},
+    {"id":"mux","type":"backend","icon":"server","label":"MovieSound","sublabel":"Audio and video mux","row":1,"col":2},
+    {"id":"files","type":"database","icon":"database","label":"Private Gallery","sublabel":"Completed recording","row":1,"col":3}
+  ],
+  "connections":[
+    {"id":"frames","from":"session","to":"video","label":"Frames"},
+    {"id":"audio","from":"session","to":"pcm","label":"Decoded audio"},
+    {"id":"picture","from":"video","to":"mux","label":"Video track"},
+    {"id":"sound","from":"pcm","to":"mux","label":"AAC"},
+    {"id":"save","from":"mux","to":"files","label":"Finalized MP4"}
+  ],
+  "cards":[
+    {"dot":"cyan","title":"Scope","items":["Logical data flow for the processed PCM path only.","Inspect GlassesCapture.kt for eligibility and cancellation."]},
+    {"dot":"emerald","title":"Acceptance","items":["Reject silent output when sound is required.","Decode both tracks and check sync after pause and resume."]}
+  ]
+}

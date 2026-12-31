@@ -1,0 +1,7 @@
+# Offline check-syntax only during activation. For later owner-approved
+# use on an already foregrounded, unlocked test Home with synthetic data.
+appId: com.sole.cinevault.test
+---
+- assertVisible: ".*Home.*"
+- assertVisible: "Library"
+- assertVisible: "Settings"
