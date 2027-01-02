@@ -58,7 +58,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.exoplayer.ExoPlayer
 import com.sole.cinevault.ui.theme.CineVaultTheme
-import com.sole.cinevault.ui.theme.usesSideRail
 import com.sole.cinevault.glasses.display.CineVaultTabletSessionHost
 import com.sole.cinevault.glasses.display.CineVaultRenderDestination
 import com.sole.cinevault.glasses.display.LocalCineVaultComposeAppState
@@ -997,23 +996,11 @@ fun CineVaultApp() {
         }
     }
 
-    // Wide or landscape windows get a side rail instead of the bottom dock.
-    val windowConfig = com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo()
-    val useSideRail = usesSideRail(windowConfig.widthDp.value.toInt(), windowConfig.heightDp.value.toInt())
-
     Scaffold(
         containerColor = Color(0xFF080808),
-        bottomBar = {
-            if (!isPlayerActive && !useSideRail) {
-                CineBottomBar(activeTabIndex) { tab -> switchTab(tab) }
-            }
-        }
     ) { padding ->
 
       Row(modifier = Modifier.fillMaxSize().padding(padding)) {
-        if (!isPlayerActive && useSideRail) {
-            CineSideRail(activeTabIndex) { tab -> switchTab(tab) }
-        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1497,6 +1484,11 @@ fun CineVaultApp() {
                     push(Destination.RemoteLibrary(source))
                 },
             )
+
+            // The gold button goes everywhere the old dock did; the Library adds the blue one.
+            if (!isPlayerActive) {
+                FloatingNav(activeTabIndex, inLibrary = (visibleRoute as? Destination.Tab)?.index == 1) { tab -> switchTab(tab) }
+            }
 
             // Voice (beta): tap-to-talk microphone on Home and Library.
             val talkFilms = remember(homeVisibleVideos) {

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -137,5 +140,38 @@ class RedesignScreensTest {
         }
         shot("layout-drawings", 360, 480) { com.sole.cinevault.glasses.LayoutPicker({}) }
         compose.runOnIdle { fx.release() }
+    }
+
+    private val films = listOf("Harbour Lights", "The Long Way Home to the Island at the End of the Sea", "Red Kite", "Night Ferry", "Paper Moon Station",
+        "Salt", "Two Rivers", "The Clockmaker", "Blue Season", "Afterglow", "Lantern", "Low Tide").mapIndexed { i, title ->
+        film.copy(video = VideoFile("$title.${2000 + i}.2160p.mkv", "/fixture/$i.mkv"), title = title,
+            backdropUrl = if (i % 2 == 0) "fixture" else null, genres = listOf(if (i % 3 == 0) "Drama" else "Comedy"))
+    }
+
+    private fun tools(style: LibraryViewMode, upright: Boolean, query: String = "") = LibraryToolsModel(
+        query, {}, {}, emptyList(), false, "", "08:10 PM", {}, {}, "All", {}, LibrarySort.TITLE, false, {},
+        listOf(GenreTile("Comedy", 8, null), GenreTile("Drama", 4, null)), "Drama", {}, SearchFilters(fourKOrHdr = true), {}, style, {}, upright)
+
+    @Test fun libraryTools() {
+        shot("tools-tablet", 1067, 711) {
+            LibraryTools(tools(LibraryViewMode.Classic, false), {}, Modifier.align(androidx.compose.ui.Alignment.CenterEnd).width(440.dp))
+            FloatingNav(1, true) {}
+        }
+        shot("tools-phone", 360, 780) {
+            LibraryTools(tools(LibraryViewMode.Mosaic, true, "harbour"), {}, Modifier.fillMaxWidth().padding(8.dp))
+            FloatingNav(1, true) {}
+        }
+        for ((device, w, h) in listOf(Triple("tablet", 1067, 711), Triple("phone", 360, 780))) shot("mosaic-$device", w, h) {
+            val cells: List<VideoWithMetadata?> = listOf(null) + films
+            val aspects = cells.mapIndexed { i, f -> mosaicAspect(i, f?.backdropUrl != null) }
+            androidx.compose.foundation.layout.Column {
+                FilterLabel("Drama \u00B7 4K or HDR") {}
+                mosaicRows(aspects, w.toFloat(), mosaicTargetHeight(w.toFloat())).forEach { row ->
+                    MosaicRowView(cells.subList(row.start, row.start + row.count), aspects.subList(row.start, row.start + row.count), row.heightDp, {}, {},
+                        leading = { fill -> Cinema3dTile(films, emptyList(), wide = false, modifier = fill ?: Modifier, height = null) {} }) { _, content -> content() }
+                }
+            }
+            FloatingNav(1, true) {}
+        }
     }
 }

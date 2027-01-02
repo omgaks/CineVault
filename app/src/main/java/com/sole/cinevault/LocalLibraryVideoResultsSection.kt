@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -88,10 +89,12 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
     onItemLongPress: (VideoWithMetadata) -> Unit,
     isTelevision: Boolean = false,
     // B12-02: the 3D Cinema tile, drawn as the first tile. Null when there is nothing to open.
-    leadingTile: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+    leadingTile: (@androidx.compose.runtime.Composable (Modifier?) -> Unit)? = null,
     copyCounts: Map<String, Int> = emptyMap(),
     onManageCopies: (VideoWithMetadata) -> Unit = {},
-    matchTags: Map<String, String> = emptyMap()
+    matchTags: Map<String, String> = emptyMap(),
+    widthDp: Float = 360f,
+    rowGap: androidx.compose.ui.unit.Dp = 14.dp
 ) {
     if ((filteredVideos.isEmpty() && leadingTile == null) || selectedCategory == "Folders") return
 
@@ -99,9 +102,10 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
         Text(
             text = when (selectedCategory) {
                 "Movies" -> "Movies"
+                CATEGORY_ANIME, CATEGORY_ANIMATION -> selectedCategory
                 CATEGORY_3D -> "3D Cinema"
                 "Search" -> "Results"
-                "Favorites" -> "Favorites"
+                "Favorites" -> "Favourites"
                 "Secret" -> "Secret Folder"
                 "Continue Watching" -> "Continue Watching"
                 else -> "Movies & Videos"
@@ -112,11 +116,11 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
         )
     }
 
-    if (leadingTile != null) {
+    if (leadingTile != null && viewMode != LibraryViewMode.Mosaic) {
         item(
             key = "cinema3d-tile",
-            span = { GridItemSpan(if (viewMode == LibraryViewMode.Grid) 1 else maxLineSpan) }
-        ) { leadingTile() }
+            span = { GridItemSpan(if (viewMode == LibraryViewMode.Classic) 1 else maxLineSpan) }
+        ) { leadingTile(null) }
     }
 
     // LibraryGridCard/LibraryCard (Screens.kt) are used in several other
@@ -129,7 +133,7 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
     // siblings, and restructuring components used in four other files was
     // judged too risky for this pass.
     when (viewMode) {
-        LibraryViewMode.Grid -> {
+        LibraryViewMode.Classic -> {
             items(
                 items = filteredVideos,
                 key = { it.video.path }
@@ -147,7 +151,7 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
                 }
             }
         }
-        LibraryViewMode.Details -> {
+        LibraryViewMode.List -> {
             items(
                 items = filteredVideos,
                 key = { it.video.path },
@@ -165,21 +169,27 @@ internal fun LazyGridScope.LocalLibraryVideoItemsSection(
                 }
             }
         }
-        LibraryViewMode.Compact -> {
+        LibraryViewMode.Mosaic -> {
+            val cells: List<VideoWithMetadata?> = (if (leadingTile != null) listOf(null) else emptyList()) + filteredVideos
+            val aspects = cells.mapIndexed { i, film -> mosaicAspect(i, film != null && !film.backdropUrl.isNullOrBlank()) }
+            val rows = mosaicRows(aspects, widthDp, mosaicTargetHeight(widthDp))
             items(
-                items = filteredVideos,
-                key = { it.video.path },
+                items = rows,
+                key = { "mosaic-${cells[it.start]?.video?.path ?: "3d"}" },
                 span = { GridItemSpan(maxLineSpan) }
-            ) { item ->
-                ItemWithBadges(item, copyCounts, onManageCopies, matchTags) {
-                    TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(14.dp), onActivate = { onItemClick(item) }) {
-                    LibraryCompactRow(
-                        item = item,
-                        onClick = { onItemClick(item) },
-                        onLongPress = { onItemLongPress(it) }
-                    )
-                }
-
+            ) { row ->
+                // The grid keeps its usual spacing for everything else; the wall itself has no gaps.
+                androidx.compose.foundation.layout.Box(Modifier.layout { measurable, constraints ->
+                    val placed = measurable.measure(constraints)
+                    layout(placed.width, (placed.height - rowGap.roundToPx()).coerceAtLeast(0)) { placed.place(0, 0) }
+                }) {
+                    MosaicRowView(
+                        items = cells.subList(row.start, row.start + row.count),
+                        aspects = aspects.subList(row.start, row.start + row.count),
+                        heightDp = row.heightDp,
+                        onItemClick = onItemClick, onItemLongPress = onItemLongPress,
+                        leading = leadingTile,
+                    ) { item, content -> ItemWithBadges(item, copyCounts, onManageCopies, matchTags, content) }
                 }
             }
         }

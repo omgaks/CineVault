@@ -133,140 +133,6 @@ fun ForceCineVaultBrightness() {
     }
 }
 
-/**
- * The floating glass dock from the design kit. A rounded pill sits above
- * the content; the active tab opens into an amber pill with its label.
- * It handles the system gesture/navigation bar itself, and never grows
- * wider than 520dp so it stays a pill on tablets (a side rail for wide
- * windows comes with the navigation shell).
- */
-@Composable
-fun CineBottomBar(selectedTab: Int, onTabSelected: (Int) -> Unit) {
-    val tabs = listOf(
-        Triple(Icons.Filled.Home, "Home", 0),
-        Triple(Icons.Filled.List, "Library", 1),
-        Triple(Icons.Filled.Settings, "Settings", 3)
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .height(68.dp)
-                .clip(CircleShape)
-                .background(SpaceMid.copy(alpha = 0.86f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround
-        ) {
-            tabs.forEach { (icon, label, index) ->
-                val selected = selectedTab == index
-                val tabShape = CircleShape
-                Row(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .widthIn(min = 48.dp)
-                        .clip(tabShape)
-                        .then(
-                            if (selected) Modifier
-                                .background(AmberCore.copy(alpha = 0.14f))
-                                .border(1.dp, AmberCore.copy(alpha = 0.5f), tabShape)
-                            else Modifier
-                        )
-                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onTabSelected(index) }
-                        .padding(horizontal = if (selected) 18.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (selected) AmberCore else TextMuted,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    if (selected) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = label,
-                            color = AmberCore,
-                            fontSize = CineType.Label,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The dock on wide or landscape windows: the same three places, stacked on the
- * left edge. Each item is 56dp tall with its name underneath, so it reads
- * without relying on colour.
- */
-@Composable
-fun CineSideRail(selectedTab: Int, onTabSelected: (Int) -> Unit) {
-    val tabs = listOf(
-        Triple(Icons.Filled.Home, "Home", 0),
-        Triple(Icons.Filled.List, "Library", 1),
-        Triple(Icons.Filled.Settings, "Settings", 3)
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(84.dp)
-            .background(SpaceMid.copy(alpha = 0.92f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        tabs.forEach { (icon, label, index) ->
-            val selected = selectedTab == index
-            Column(
-                modifier = Modifier
-                    .width(72.dp)
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .then(
-                        if (selected) Modifier
-                            .background(AmberCore.copy(alpha = 0.14f))
-                            .border(1.dp, AmberCore.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                        else Modifier
-                    )
-                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onTabSelected(index) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) AmberCore else TextMuted,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = label,
-                    color = if (selected) AmberCore else TextMuted,
-                    fontSize = CineType.Caption,
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
 @Composable
 fun PosterBox(
     posterUrl: String?,
@@ -275,7 +141,8 @@ fun PosterBox(
     videoPath: String? = null,
     episodeStill: String? = null,
     backdropUrl: String? = null,
-    type: String = ""
+    type: String = "",
+    corner: androidx.compose.ui.unit.Dp = 16.dp
 ) {
     val context = LocalContext.current
 
@@ -299,7 +166,7 @@ fun PosterBox(
     val bitmapSnapshot = localBitmap
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(corner))
             .background(SpaceMid)
     ) {
         when {

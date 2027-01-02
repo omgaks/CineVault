@@ -131,6 +131,7 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
         val available = controller.availability is PictureAvailability.Available
         val on = settings.preset != PicturePreset.OFF
         // While the original is shown, the window steps back so nothing covers the comparison.
+        val landscape = maxWidth > maxHeight
         Box(Modifier.fillMaxSize().graphicsLayer(alpha = panelAlpha)) {
             LumenWindow(
                 visible = controller.panelOpen,
@@ -138,7 +139,7 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
                 title = "Picture Studio",
                 icon = Icons.Rounded.Tune,
                 size = com.sole.cinevault.LumenSize.L,
-                isLandscape = maxWidth > maxHeight,
+                isLandscape = landscape,
                 bottomInset = railBottomInset,
                 onClose = ::closePanelOnly,
                 action = { com.sole.cinevault.LumenSwitch(on, { if (available) controller.setEnabled(it) }) },

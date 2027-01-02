@@ -16,18 +16,47 @@ class LibraryLogicTest {
     }
 
     @Test
-    fun onlyRefreshIgnoresOutsideTaps() {
-        LibraryPanel.values().forEach { panel ->
-            assertEquals(panel != LibraryPanel.Refresh, panelClosesOnOutsideTap(panel))
+    fun everyCategoryIsOnTheLineOrUnderMore() {
+        for (upright in listOf(true, false)) {
+            val front = frontCategories(upright)
+            assertTrue(front.all { it in LIBRARY_CATEGORIES })
+            assertTrue(front.size <= 4)
         }
+        assertEquals("Shows", categoryLabel("TV Shows"))
+        assertEquals("3D", categoryLabel(CATEGORY_3D))
+    }
+
+    private fun film(title: String, year: Int? = null, rating: Double? = null, length: Long = 0) =
+        SortFacts(title, 0, year, rating, length, 0)
+
+    @Test
+    fun sortingSkipsArticlesAndTurnsRound() {
+        val films = listOf(film("The Zebra"), film("apple"), film("A Mango"))
+        assertEquals(listOf("apple", "A Mango", "The Zebra"), sortLibrary(films, LibrarySort.TITLE, false) { it }.map { it.title })
+        assertEquals(listOf("The Zebra", "A Mango", "apple"), sortLibrary(films, LibrarySort.TITLE, true) { it }.map { it.title })
     }
 
     @Test
-    fun choosingClosesPickerPanelsButNotScanOrRefresh() {
-        assertTrue(panelClosesAfterChoice(LibraryPanel.Sort))
-        assertTrue(panelClosesAfterChoice(LibraryPanel.Category))
-        assertFalse(panelClosesAfterChoice(LibraryPanel.Scan))
-        assertFalse(panelClosesAfterChoice(LibraryPanel.Refresh))
+    fun unknownValuesStayLastBothWays() {
+        val films = listOf(film("b"), film("old", 1980), film("new", 2020), film("a"))
+        assertEquals(listOf("new", "old", "a", "b"), sortLibrary(films, LibrarySort.YEAR, false) { it }.map { it.title })
+        assertEquals(listOf("old", "new", "a", "b"), sortLibrary(films, LibrarySort.YEAR, true) { it }.map { it.title })
+        val lengths = listOf(film("long", length = 9), film("short", length = 3), film("none"))
+        assertEquals(listOf("short", "long", "none"), sortLibrary(lengths, LibrarySort.LENGTH, false) { it }.map { it.title })
+    }
+
+    @Test
+    fun animeAndAnimationNeverOverlap() {
+        assertTrue(isAnimeFilm(listOf("Animation"), "ja", emptyList()))
+        assertFalse(isAnimationFilm(listOf("Animation"), "ja", emptyList()))
+        assertTrue(isAnimationFilm(listOf("Animation", "Family"), "en", emptyList()))
+        assertFalse(isAnimeFilm(listOf("Drama"), "ja", listOf("anime")))
+    }
+
+    @Test
+    fun theLabelSaysExactlyWhatNarrowsTheLibrary() {
+        assertNull(filterLabel("All", null, SearchFilters(), " "))
+        assertEquals("3D \u00B7 Drama \u00B7 4K or HDR", filterLabel(CATEGORY_3D, "Drama", SearchFilters(fourKOrHdr = true), ""))
     }
 
     @Test

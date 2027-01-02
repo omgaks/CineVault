@@ -1,5 +1,9 @@
 package com.sole.cinevault
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import com.sole.cinevault.metadata.*
 import com.sole.cinevault.library.*
 import com.sole.cinevault.smb.*
@@ -122,15 +126,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 
-enum class LibrarySortOption(val label: String) {
-    TITLE_AZ("A-Z"),
-    TITLE_ZA("Z-A"),
-    NEWEST("Newest"),
-    OLDEST("Oldest"),
-    SIZE_BIG("Size ↓"),
-    SIZE_SMALL("Size ↑")
-}
-
 // Not private — HomeScreen.kt's "See All" button on Continue Watching sets
 // LibraryScrollState.category directly before navigating here, so Library
 // opens straight into the right filter instead of landing on "All" and
@@ -145,9 +140,10 @@ object LibraryScrollState {
     var shelfOffset: Int = 0
     var category: String = "All"
     var secretUnlocked: Boolean = false
-    var sort: LibrarySortOption = LibrarySortOption.TITLE_AZ
-    var gridMode: Boolean = true
-    var viewMode: LibraryViewMode = LibraryViewMode.Grid
+    var sort: LibrarySort = LibrarySort.TITLE
+    var sortReversed: Boolean = false
+    var genre: String? = null
+    internal var filters: SearchFilters = SearchFilters()
     // Search words survive leaving Library and coming back.
     var searchQuery: String = ""
     var searchRecents: List<String> = emptyList()
@@ -182,21 +178,17 @@ fun LocalVideoLibraryScreen(
     val haptics = LocalHapticFeedback.current
 
     var selectedCategory by remember { mutableStateOf(normalizeLibraryCategory(LibraryScrollState.category)) }
-    var viewMode by remember { mutableStateOf(LibraryScrollState.viewMode) }
+    var viewMode by remember { mutableStateOf(LibraryStyleStore.load(context)) }
     var sortOption by remember { mutableStateOf(LibraryScrollState.sort) }
-    // Which pill card is open (one at a time), plus the little state the Scan
-    // card needs to say "Up to date" for two seconds after a scan finishes.
-    // A search asked for from another screen opens the Search card pre-filled.
+    var sortReversed by remember { mutableStateOf(LibraryScrollState.sortReversed) }
+    var genreFilter by remember { mutableStateOf(LibraryScrollState.genre) }
+    // A search asked for from another screen opens with its words filled in.
     val requestedSearch = remember { LibrarySearchRequest.pending.also { LibrarySearchRequest.pending = null } }
     var searchQuery by remember { mutableStateOf(requestedSearch ?: LibraryScrollState.searchQuery) }
-    var searchFilters by remember { mutableStateOf(SearchFilters()) }
-    var searchSort by remember { mutableStateOf(LibrarySearchSort.BestMatch) }
+    var searchFilters by remember { mutableStateOf(LibraryScrollState.filters) }
     var searchRecents by remember { mutableStateOf(LibraryScrollState.searchRecents) }
-    var openPanel by remember { mutableStateOf<LibraryPanel?>(if (requestedSearch != null) LibraryPanel.Search else null) }
     var mainCopyChoices by remember { mutableStateOf(loadMainCopyChoices(context)) }
     var manageCopiesMainPath by remember { mutableStateOf<String?>(null) }
-    var scanWasRunning by remember { mutableStateOf(false) }
-    var scanUpToDate by remember { mutableStateOf(false) }
     // Survives rotation, re-locks when you leave the Library.
     var secretUnlocked by remember { mutableStateOf(LibraryScrollState.secretUnlocked) }
     LaunchedEffect(secretUnlocked) { LibraryScrollState.secretUnlocked = secretUnlocked }
@@ -237,35 +229,23 @@ fun LocalVideoLibraryScreen(
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
             .collect { (i, o) -> LibraryScrollState.index = i; LibraryScrollState.offset = o }
     }
-    LaunchedEffect(selectedCategory, sortOption, viewMode) {
+    LaunchedEffect(selectedCategory, sortOption, sortReversed, genreFilter, searchFilters) {
         LibraryScrollState.category = selectedCategory
         LibraryScrollState.sort = sortOption
-        LibraryScrollState.viewMode = viewMode
-        LibraryScrollState.gridMode = viewMode == LibraryViewMode.Grid
+        LibraryScrollState.sortReversed = sortReversed
+        LibraryScrollState.genre = genreFilter
+        LibraryScrollState.filters = searchFilters
     }
+    val narrowed = filterLabel(selectedCategory, genreFilter, searchFilters, searchQuery)
+    LaunchedEffect(narrowed) { LibraryToolsUi.filtered = narrowed != null }
+    val toolsOpen = LibraryToolsUi.open
 
     // Back always closes the front-most window first.
-    androidx.activity.compose.BackHandler(enabled = openPanel != null) { openPanel = null }
+    androidx.activity.compose.BackHandler(enabled = toolsOpen) { LibraryToolsUi.open = false }
     // Back from 3D Cinema returns to the page its tile was opened from.
     var cinemaOpenedFrom by remember { mutableStateOf("Movies") }
-    androidx.activity.compose.BackHandler(enabled = openPanel == null && selectedCategory == CATEGORY_3D) {
+    androidx.activity.compose.BackHandler(enabled = !toolsOpen && selectedCategory == CATEGORY_3D) {
         selectedCategory = cinemaOpenedFrom
-    }
-
-    // A scan keeps running when its card is closed. When it finishes and the
-    // card is still open, show "Up to date" and close it after two seconds.
-    LaunchedEffect(LibraryScanController.isScanning) {
-        if (LibraryScanController.isScanning) {
-            scanWasRunning = true
-        } else if (scanWasRunning) {
-            scanWasRunning = false
-            if (openPanel == LibraryPanel.Scan && LibraryScanController.lastError == null) {
-                scanUpToDate = true
-                delay(2000)
-                if (openPanel == LibraryPanel.Scan) openPanel = null
-                scanUpToDate = false
-            }
-        }
     }
 
     fun openSecretFolder() {
@@ -463,14 +443,21 @@ fun LocalVideoLibraryScreen(
 
     val categories = LIBRARY_CATEGORIES
 
-    val sortedVideos = remember(videos, sortOption) {
-        when (sortOption) {
-            LibrarySortOption.TITLE_AZ -> videos.sortedBy { it.title.lowercase() }
-            LibrarySortOption.TITLE_ZA -> videos.sortedByDescending { it.title.lowercase() }
-            LibrarySortOption.NEWEST -> videos.sortedByDescending { File(it.video.path).lastModified() }
-            LibrarySortOption.OLDEST -> videos.sortedBy { File(it.video.path).lastModified() }
-            LibrarySortOption.SIZE_BIG -> videos.sortedByDescending { File(it.video.path).length() }
-            LibrarySortOption.SIZE_SMALL -> videos.sortedBy { File(it.video.path).length() }
+    // File dates, sizes and lengths are read off the main thread; names, years and ratings are at hand.
+    val needsFiles = sortOption in setOf(LibrarySort.ADDED, LibrarySort.LENGTH, LibrarySort.SIZE)
+    val fileFacts by produceState<Map<String, SortFacts>>(emptyMap(), videos, sortOption) {
+        value = if (!needsFiles) emptyMap() else kotlinx.coroutines.withContext(Dispatchers.IO) {
+            videos.associate { v ->
+                val file = File(v.video.path)
+                v.video.path to SortFacts(v.title, file.lastModified(), null, null,
+                    if (sortOption == LibrarySort.LENGTH) loadDuration(context, v.video.path) else 0L, file.length())
+            }
+        }
+    }
+    val sortedVideos = remember(videos, sortOption, sortReversed, fileFacts) {
+        sortLibrary(videos, sortOption, sortReversed) { v ->
+            val known = fileFacts[v.video.path]
+            SortFacts(v.title, known?.addedMs ?: 0L, extractYearFromName(v.video.name)?.toIntOrNull(), v.rating, known?.lengthMs ?: 0L, known?.sizeBytes ?: 0L)
         }
     }
 
@@ -562,16 +549,20 @@ fun LocalVideoLibraryScreen(
     }
     fun mainOf(path: String) = mainByPath[path] ?: path
 
-    val searching = searchQuery.isNotBlank() || searchFilters.anyOn
+    val searching = searchQuery.isNotBlank() || searchFilters.anyOn || genreFilter != null
     val completedPaths by produceState<Set<String>>(emptySet(), visibleSortedVideos, CompletedTitles.revision,
         com.sole.cinevault.profiles.ProfileStore.activeProfileId()) {
         value = kotlinx.coroutines.withContext(Dispatchers.IO) {
             CompletedTitles.matches(context, visibleSortedVideos.map { it.video.path })
         }
     }
-    val searchResults = remember(searchPool, foldPlan, searchQuery, searchFilters, searchSort, favoritePaths, watchedPaths, completedPaths) {
+    val searchResults = remember(searchPool, foldPlan, searchQuery, searchFilters, genreFilter, selectedCategory, favoritePaths, watchedPaths, completedPaths) {
         if (!searching) emptyList() else {
             val scored = searchPool.mapNotNull { v ->
+                if (selectedCategory == "Favorites" && v.video.path !in favoritePaths) return@mapNotNull null
+                if (selectedCategory == "Continue Watching" &&
+                    !anyVersionIn(mainOf(v.video.path), foldPlan.groupsByMain, watchedPaths)) return@mapNotNull null
+                if (!belongsTo(v, selectedCategory) || (genreFilter != null && v.genres.none { normalizeGenreName(it) == genreFilter })) return@mapNotNull null
                 val hit = if (searchQuery.isBlank()) SearchHit(SearchMatch.Title, 0) else searchDocument(
                     SearchDoc(
                         title = v.title,
@@ -595,11 +586,8 @@ fun LocalVideoLibraryScreen(
                 )
                 if (ok) v to hit else null
             }
-            when (searchSort) {
-                LibrarySearchSort.BestMatch -> scored.sortedWith(compareBy({ it.second.rank }, { it.first.title.lowercase() }))
-                LibrarySearchSort.TitleAz -> scored.sortedBy { it.first.title.lowercase() }
-                LibrarySearchSort.Rating -> scored.sortedByDescending { it.first.rating ?: 0.0 }
-            }
+            // The best match first while searching by words; otherwise the chosen order stays.
+            if (searchQuery.isBlank()) scored else scored.sortedBy { it.second.rank }
         }
     }
     val matchTags = remember(searchResults, searchQuery) {
@@ -622,6 +610,7 @@ fun LocalVideoLibraryScreen(
         "Continue Watching" -> continueWatchingVersions(foldedVideos, foldPlan.groupsByMain, videosByPath,
             watchedPaths, loadWatchHistory(context).associate { it.videoPath to it.watchedAt })
         CATEGORY_3D -> cinemaVideos
+        CATEGORY_ANIME, CATEGORY_ANIMATION -> foldedVideos.filter { belongsTo(it, shownCategory) && !isRestrictedFolderItem(it) }
         "TV Shows" -> emptyList()
         "Folders" -> emptyList()
         "Movies" -> foldedVideos.filter { it.type.equals("movie", ignoreCase = true) && !isRestrictedFolderItem(it) }
@@ -691,22 +680,16 @@ fun LocalVideoLibraryScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp)
         ) {
-            // Room for the floating pill that sits on top of the grid.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Spacer(modifier = Modifier.height(64.dp))
-            }
-
-            if (selectedCategory != "All" || searchQuery.isNotBlank() || searchFilters.anyOn) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    androidx.compose.material3.OutlinedButton(onClick = {
-                        selectedCategory = "All"
-                        LibraryScrollState.category = "All"
-                        searchQuery = ""
-                        LibraryScrollState.searchQuery = ""
-                        searchFilters = SearchFilters()
-                        openPanel = null
-                    }) {
-                        androidx.compose.material3.Text("Show all movies · Clear filters")
+            if (narrowed != null) {
+                item(key = "filter-label", span = { GridItemSpan(maxLineSpan) }) {
+                    Box {
+                        FilterLabel(narrowed) {
+                            selectedCategory = "All"
+                            searchQuery = ""
+                            LibraryScrollState.searchQuery = ""
+                            searchFilters = SearchFilters()
+                            genreFilter = null
+                        }
                     }
                 }
             }
@@ -742,7 +725,7 @@ fun LocalVideoLibraryScreen(
                 videoFolders = videoFolders,
                 expandedFolders = expandedFolders,
                 onExpandedFoldersChange = { expandedFolders = it },
-                isGridMode = viewMode == LibraryViewMode.Grid,
+                isGridMode = viewMode != LibraryViewMode.List,
                 gridColumns = gridColumns,
                 onItemClick = onItemClick,
                 onPlayClick = onPlayClick,
@@ -791,8 +774,9 @@ fun LocalVideoLibraryScreen(
                 viewMode = viewMode,
                 onItemClick = { onFilmClick(it, origin) },
                 onPlayClick = { onFilmPlay(it, origin) },
+                widthDp = this@BoxWithConstraints.maxWidth.value - 32f,
                 leadingTile = if (showsCinemaTile(shownCategory, cinemaAll.size)) {
-                    {
+                    { fill: Modifier? ->
                         val open = {
                             cinemaOpenedFrom = shownCategory
                             selectedCategory = CATEGORY_3D
@@ -800,7 +784,8 @@ fun LocalVideoLibraryScreen(
                             Unit
                         }
                         com.sole.cinevault.tvmode.TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(10.dp), onActivate = open) {
-                            Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode != LibraryViewMode.Grid, onClick = open)
+                            if (fill != null) Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = false, modifier = fill, height = null, onClick = open)
+                            else Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode == LibraryViewMode.List, onClick = open)
                         }
                     }
                 } else null,
@@ -812,15 +797,13 @@ fun LocalVideoLibraryScreen(
             )
         }
 
-        // ── Floating pill and its cards ───────────────────────────────────
-        // Tapping outside closes the card, except for Refresh, which only
-        // responds to its own buttons so a stray touch can never clear the library.
-        val genreNames = remember(visibleSortedVideos) {
-            visibleSortedVideos
-                .flatMap { it.genres }
-                .map { normalizeGenreName(it) }
-                .distinct()
-                .sortedBy { it.lowercase() }
+        // ── Library tools ─────────────────────────────────────────────────
+        val genreTiles = remember(foldedVideos) {
+            foldedVideos.filterNot { isRestrictedFolderItem(it) }
+                .flatMap { film -> film.genres.map { normalizeGenreName(it) }.distinct().map { it to film } }
+                .groupBy({ it.first }, { it.second })
+                .map { (name, films) -> GenreTile(name, films.size, films.firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }) }
+                .sortedBy { it.name.lowercase() }
         }
         // Formatted inside the producer (not in the composable body) so lint
         // does not flag a non-observable locale read.
@@ -829,87 +812,64 @@ fun LocalVideoLibraryScreen(
                 java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(it.timestamp))
             }
         }
-        val panelNow = openPanel
-        if (panelNow != null && panelClosesOnOutsideTap(panelNow)) {
+        if (toolsOpen) {
+            // A tap beside the window only closes it. It never opens the film underneath.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null
-                    ) { openPanel = null }
+                    ) { LibraryToolsUi.open = false }
             )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .widthIn(max = 640.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LibraryPill(
-                openPanel = panelNow,
-                viewMode = viewMode,
-                isScanning = LibraryScanController.isScanning,
-                onToggle = { panel -> openPanel = if (openPanel == panel) null else panel }
+            val upright = maxWidth < 600.dp
+            val spot = FloatingNavState.spot ?: FloatSpot(1f, 1f)
+            val low = spot.y > 0.5f
+            val right = spot.x > 0.5f
+            // The window opens where the two floating buttons are not, so neither covers the other.
+            val place = if (upright) Modifier.align(if (low) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth()
+                .padding(8.dp).heightIn(max = maxHeight * 0.74f)
+            else Modifier.align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(start = if (right) 12.dp else 92.dp, end = if (right) 92.dp else 12.dp, top = 12.dp, bottom = 12.dp).width(440.dp)
+            LibraryTools(
+                model = LibraryToolsModel(
+                    query = searchQuery,
+                    onQuery = { searchQuery = it; LibraryScrollState.searchQuery = it },
+                    onSubmit = {
+                        searchRecents = pushRecentSearch(searchRecents, searchQuery)
+                        LibraryScrollState.searchRecents = searchRecents
+                        LibraryToolsUi.open = false
+                    },
+                    recents = searchRecents,
+                    scanning = LibraryScanController.isScanning,
+                    scanStatus = LibraryScanController.status,
+                    lastScan = lastScanText,
+                    onScan = { permissionLauncher.launch(permission) },
+                    onRebuild = {
+                        scope.launch { clearLibraryCache(context) }
+                        onVideosLoaded(emptyList())
+                        permissionLauncher.launch(permission)
+                    },
+                    category = selectedCategory,
+                    onCategory = { category ->
+                        if (category == "Secret") { LibraryToolsUi.open = false; openSecretFolder() } else selectedCategory = category
+                        if (category == "Folders" || category == "Secret") {
+                            searchQuery = ""; LibraryScrollState.searchQuery = ""; searchFilters = SearchFilters(); genreFilter = null
+                        }
+                    },
+                    sort = sortOption, reversed = sortReversed,
+                    onSort = { sort -> if (sort == sortOption) sortReversed = !sortReversed else { sortOption = sort; sortReversed = false } },
+                    genres = genreTiles, genre = genreFilter,
+                    onGenre = { genre -> genreFilter = if (genreFilter == genre) null else genre },
+                    filters = searchFilters, onFilters = { searchFilters = it },
+                    style = viewMode,
+                    onStyle = { mode -> viewMode = mode; LibraryStyleStore.save(context, mode) },
+                    upright = upright,
+                ),
+                onClose = { LibraryToolsUi.open = false },
+                modifier = place.pointerInput(Unit) { detectTapGestures { } },
             )
-            if (panelNow != null) {
-                LibraryPanelCard(panel = panelNow, onClose = { openPanel = null }) {
-                    when (panelNow) {
-                        LibraryPanel.Search -> LibrarySearchPanel(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it; LibraryScrollState.searchQuery = it },
-                            onSubmit = {
-                                searchRecents = pushRecentSearch(searchRecents, searchQuery)
-                                LibraryScrollState.searchRecents = searchRecents
-                                openPanel = null
-                            },
-                            filters = searchFilters,
-                            onFiltersChange = { searchFilters = it },
-                            sort = searchSort,
-                            onSortChange = { searchSort = it },
-                            recents = searchRecents,
-                            libraryEmpty = videos.isEmpty(),
-                            resultCount = searchResults.size
-                        )
-                        LibraryPanel.Category -> LibraryCategoryPanel(selected = selectedCategory) { category ->
-                            searchQuery = ""; LibraryScrollState.searchQuery = ""; searchFilters = SearchFilters()
-                            if (category == "Secret") openSecretFolder() else selectedCategory = category
-                            openPanel = null
-                        }
-                        LibraryPanel.Genre -> LibraryGenrePanel(genres = genreNames) { genre ->
-                            openPanel = null
-                            onGenreClick(genre)
-                        }
-                        LibraryPanel.Sort -> LibrarySortPanel(selected = sortOption) { option ->
-                            sortOption = option
-                            openPanel = null
-                        }
-                        LibraryPanel.View -> LibraryViewPanel(selected = viewMode) { mode ->
-                            viewMode = mode
-                            openPanel = null
-                        }
-                        LibraryPanel.Refresh -> LibraryRefreshPanel(
-                            onCancel = { openPanel = null },
-                            onConfirm = {
-                                scope.launch { clearLibraryCache(context) }
-                                onVideosLoaded(emptyList())
-                                openPanel = LibraryPanel.Scan
-                                permissionLauncher.launch(permission)
-                            }
-                        )
-                        LibraryPanel.Scan -> LibraryScanPanel(
-                            isScanning = LibraryScanController.isScanning,
-                            status = LibraryScanController.status,
-                            upToDate = scanUpToDate,
-                            lastScan = lastScanText,
-                            onScan = { permissionLauncher.launch(permission) }
-                        )
-                    }
-                }
-            }
         }
 
         // ── Persistent error banner — slides down from the top rather than
@@ -988,11 +948,11 @@ fun LocalVideoLibraryScreen(
     }
 }
 
-private fun looksLikePersonalOrCameraVideo(fileName: String, cleanedName: String): Boolean {
-    val lower = fileName.lowercase(); val cleaned = cleanedName.trim().lowercase()
-    if (cleaned.length < 4) return true
-    return lower.startsWith("vid_") || lower.startsWith("img_") || lower.startsWith("video_") ||
-            lower.startsWith("screenrecord") || lower.startsWith("screen_record") ||
-            lower.contains("whatsapp video") || lower.contains("camera") ||
-            lower.matches(Regex(".*\\b(19|20)\\d{6}[_-]?(19|20)?\\d{0,6}.*"))
+/** Keeps a search or a filter inside the category that is open. Shows, folders and Secret have their own pages. */
+private fun belongsTo(item: VideoWithMetadata, category: String): Boolean = when (category) {
+    "Movies" -> item.type.equals("movie", ignoreCase = true)
+    "TV Shows" -> item.type.equals("tv", ignoreCase = true)
+    CATEGORY_ANIME -> isAnimeFilm(item.genres, item.originalLanguage, (item.metadataKeywords as List<String>?).orEmpty())
+    CATEGORY_ANIMATION -> isAnimationFilm(item.genres, item.originalLanguage, (item.metadataKeywords as List<String>?).orEmpty())
+    else -> true
 }
