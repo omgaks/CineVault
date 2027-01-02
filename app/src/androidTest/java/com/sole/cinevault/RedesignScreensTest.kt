@@ -126,7 +126,7 @@ class RedesignScreensTest {
         val screens = listOf(Triple("tablet", 1067, 711), Triple("phone", 360, 780), Triple("side", 780, 360))
         for (tab in SoundTab.entries) for ((device, w, h) in screens) {
             if (tab != SoundTab.SOUND && device != "tablet") continue
-            compose.runOnIdle { SoundFxUi.tab = tab; fx.enabled = true }
+            compose.runOnIdle { SoundFxUi.tab = tab; fx.updateEnabled(true) }
             shot("soundfx-${tab.name.lowercase()}-$device", w, h) {
                 LumenWindow(true, LumenViolet, "Sound FX", null, LumenSize.L, w > h, 130.dp, onClose = {},
                     action = { LumenSwitch(fx.enabled, {}) },

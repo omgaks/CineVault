@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -604,7 +605,7 @@ internal fun TestLab() {
                 Text(labQuestions.getValue(waiting), fontSize = 18.sp, lineHeight = 23.sp, modifier = Modifier.padding(vertical = 10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(Triple("Good", "PASS", Icons.Rounded.ThumbUp), Triple("Problem", "FAIL", Icons.Rounded.ThumbDown),
-                        Triple("Not sure", "SKIP", Icons.Rounded.HelpOutline)).forEach { (word, answer, icon) ->
+                        Triple("Not sure", "SKIP", Icons.AutoMirrored.Rounded.HelpOutline)).forEach { (word, answer, icon) ->
                         LabCard(word, null, icon, false, true, Modifier.weight(1f)) {
                             observations[waiting] = answer
                             verdict = humanVerdict(observations)
