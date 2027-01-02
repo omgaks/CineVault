@@ -72,56 +72,12 @@ internal fun NightCitySkyline(
     } else {
         0f
     }
+    var choosing by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "CITY ENVIRONMENT",
-            color = Color(0xFFA8A6A0),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 7.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NightCityEnvironment.entries.forEach { option ->
-                val selected = option == environment
-                Text(
-                    text = option.displayName,
-                    color = if (selected) NightCityEnvironment.signatureAmber else Color(0xFFB7B7C4),
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .background(
-                            if (selected) Color(0xFF3B2B15) else Color(0xFF171925),
-                            RoundedCornerShape(12.dp),
-                        )
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            environment = option
-                            prefs.edit().putString("environment", option.name).apply()
-                        }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 14.dp, vertical = 16.dp),
-                )
-            }
-        }
-        Text(
-            text = if (motionEnabled) "MOTION ON · TAP TO PAUSE" else "MOTION OFF · TAP TO RESUME",
-            color = NightCityEnvironment.signatureAmber,
-            fontSize = 11.sp,
-            modifier = Modifier
-                .semantics { stateDescription = if (motionEnabled) "Animation on" else "Animation paused" }
-                .clickable(role = Role.Switch) {
-                    motionEnabled = !motionEnabled
-                    prefs.edit().putBoolean("motion_enabled", motionEnabled).apply()
-                }
-                .heightIn(min = 48.dp)
-                .padding(vertical = 16.dp),
-        )
         Canvas(
-            // Taller panel: the city and the spectrum both get usable vertical space.
-            modifier = Modifier.fillMaxWidth().height(248.dp)
+            // Low enough to leave the window to the controls; a tap shows the city choices.
+            modifier = Modifier.fillMaxWidth().height(96.dp)
+                .clickable(role = Role.Button, onClickLabel = "City choices") { choosing = !choosing }
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF05060A)),
         ) {
@@ -347,6 +303,54 @@ internal fun NightCitySkyline(
                 }
             }
 
+        }
+        if (choosing) {
+        Text(
+            text = "City",
+            color = Color(0xFFA8A6A0),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NightCityEnvironment.entries.forEach { option ->
+                val selected = option == environment
+                Text(
+                    text = option.displayName,
+                    color = if (selected) NightCityEnvironment.signatureAmber else Color(0xFFB7B7C4),
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier
+                        .background(
+                            if (selected) Color(0xFF3B2B15) else Color(0xFF171925),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            environment = option
+                            prefs.edit().putString("environment", option.name).apply()
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                )
+            }
+        }
+        Text(
+            text = if (motionEnabled) "Moving · tap to pause" else "Paused · tap to move",
+            color = NightCityEnvironment.signatureAmber,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .semantics { stateDescription = if (motionEnabled) "Animation on" else "Animation paused" }
+                .clickable(role = Role.Switch) {
+                    motionEnabled = !motionEnabled
+                    prefs.edit().putBoolean("motion_enabled", motionEnabled).apply()
+                }
+                .heightIn(min = 48.dp)
+                .padding(vertical = 16.dp),
+        )
         }
         Text(
             "ANIME NIGHT CITY  •  DECODED AUDIO VISUALIZATION",

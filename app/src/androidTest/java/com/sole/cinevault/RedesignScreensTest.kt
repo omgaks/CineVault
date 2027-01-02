@@ -101,6 +101,7 @@ class RedesignScreensTest {
             val x = (at.x - screen.left) / unit
             val y = (at.y - screen.top) / unit
             when {
+                seen.width < node.size.width - 2f -> "CUT '$label' in a sideways list"
                 x < -1f || x + w > width + 1f -> "OFF SIDE '$label' x=$x w=$w"
                 w < 44f || h < 44f -> "SMALL '$label' ${w}x$h"
                 seen.height / unit < 20f -> "CUT '$label' y=$y shown=${seen.height / unit}"

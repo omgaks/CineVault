@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -191,9 +192,9 @@ private fun SearchAndScan(model: LibraryToolsModel) {
                 value = model.query, onValueChange = model.onQuery, singleLine = true,
                 textStyle = TextStyle(color = TextBright, fontSize = 15.sp), cursorBrush = SolidColor(ToolSky),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.onSubmit() }),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Search films" },
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Search films" },
                 decorationBox = { field ->
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                         if (model.query.isEmpty()) Text("Search", color = TextMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         field()
                     }
@@ -237,7 +238,7 @@ private fun ScanNote(model: LibraryToolsModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(line, color = TextMuted, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
         Text(if (confirm) "Keep my list" else "Rebuild list", color = ToolMint, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clickable(role = Role.Button) { confirm = !confirm }.padding(vertical = 14.dp, horizontal = 4.dp))
+            modifier = Modifier.clickable(role = Role.Button) { confirm = !confirm }.padding(vertical = 17.dp, horizontal = 4.dp))
     }
     if (confirm) {
         Text("Clears the saved list and scans again. Your files, favourites and watch history are not touched.", color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp)

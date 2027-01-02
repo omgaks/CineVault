@@ -106,10 +106,13 @@ internal fun BoxScope.PlayerTopControlCluster(
                     chips.forEach { PlayerSpecChipView(it, compact = isLandscape) }
                 }
             }
-            Row(
-                Modifier.padding(top = if (isLandscape) 8.dp else 10.dp)
+            // On a narrow screen the two left groups stand under each other, so neither gets squeezed.
+            FlowRow(
+                maxItemsInEachRow = if (sizes.iconOnly) 1 else 2,
+                modifier = Modifier.padding(top = if (isLandscape) 8.dp else 10.dp)
                     .onGloballyPositioned { groupTopPx = it.positionInRoot().y.toInt() },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val top = with(density) { groupTopPx.toDp() }.value
                 leftPills(sizes, railItemsMaxHeight(screenH, top, bottomReserve.value).dp)

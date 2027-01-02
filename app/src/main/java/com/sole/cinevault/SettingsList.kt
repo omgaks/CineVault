@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -105,9 +107,9 @@ internal fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
         Icon(Icons.Rounded.Search, null, tint = Color(0xFFFFC24D), modifier = Modifier.size(24.dp))
         BasicTextField(
             query, onQuery, singleLine = true, textStyle = TextStyle(color = TextBright, fontSize = 15.sp), cursorBrush = SolidColor(Color(0xFFFFC24D)),
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Find a setting" },
+            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp).semantics { contentDescription = "Find a setting" },
             decorationBox = { field ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) Text("Find a setting", color = TextMuted, fontSize = 15.sp)
                     field()
                 }
