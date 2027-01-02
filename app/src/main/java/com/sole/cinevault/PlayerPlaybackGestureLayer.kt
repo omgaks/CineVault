@@ -254,7 +254,7 @@ internal fun PlayerPlaybackGestureLayer(
                     clickHaloTarget = { haloLiveBindings.clickTarget() },
                     onShowControls = externalShowControls,
                     onHideControls = {
-                        if (haloLiveBindings.backgroundTapMayToggleControls()) {
+                        if (haloLiveBindings.backgroundTapMayToggleControls() && !PlayerRailState.close()) {
                             externalHideControls()
                         }
                     },
@@ -306,14 +306,18 @@ internal fun PlayerPlaybackGestureLayer(
                 episodeListKey = episodeList,
                 edgeSwipeNextEnabled = { if (dlnaControls) false else if (remoteActive) latestEpisodePaths.size > 1 else localEpisodeNavigation },
                 onTap = {
-                    if (currentTransientUi.anyVisible) {
-                        onDismissTransientUi()
-                        onShowControlsChanged(true)
-                        onShowTopBarChanged(true)
-                    } else {
-                        val visible = !currentShowControls
-                        onShowControlsChanged(visible)
-                        onShowTopBarChanged(visible)
+                    when (emptyTap(currentTransientUi.anyVisible, PlayerRailState.anyOpen, currentShowControls)) {
+                        EmptyTap.CLOSE_WINDOW -> {
+                            onDismissTransientUi()
+                            onShowControlsChanged(true)
+                            onShowTopBarChanged(true)
+                        }
+                        EmptyTap.CLOSE_RAIL -> PlayerRailState.close()
+                        EmptyTap.HIDE_CONTROLS, EmptyTap.SHOW_CONTROLS -> {
+                            val visible = !currentShowControls
+                            onShowControlsChanged(visible)
+                            onShowTopBarChanged(visible)
+                        }
                     }
                 },
                 onSeekBack = {

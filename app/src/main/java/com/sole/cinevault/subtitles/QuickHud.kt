@@ -310,7 +310,7 @@ private fun FindPage(
         LumenSectionLabel("Automatic", LumenGold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Download when none found", color = TextBright, fontSize = LumenType.body, modifier = Modifier.weight(1f))
-            LumenSwitch(autoDownload, onAutoDownloadChange, LumenGold)
+            LumenSwitch(autoDownload, onAutoDownloadChange)
         }
     }
 }
@@ -546,7 +546,7 @@ private fun SettingsPage(onBehaviour: (() -> Unit)?, behaviour: DeckBehaviourMod
             fontSize = LumenType.body,
             modifier = Modifier.weight(1f),
         )
-        LumenSwitch(armed, { armed = it }, LumenRose)
+        LumenSwitch(armed, { armed = it })
     }
     if (armed) {
         Spacer(Modifier.height(8.dp))

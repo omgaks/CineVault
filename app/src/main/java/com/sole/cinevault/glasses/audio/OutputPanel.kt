@@ -34,7 +34,6 @@ internal fun AudioOutputButton() {
 @Composable
 internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Unit) {
     val receiver = controller?.receiver
-    val system = reportedOutput(receiver)
     LaunchedEffect(Unit) { com.sole.cinevault.glasses.GlassesTrace.event("audio selector shown local=${receiver == null}") }
     com.sole.cinevault.glasses.display.ProjectedDialog(onDismissRequest = close) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -46,36 +45,64 @@ internal fun OutputPanel(controller: CineAudioRouteController?, close: () -> Uni
                     Text("Audio Output", Modifier.weight(1f).padding(start = 6.dp), color = LumenSky)
                     TextButton(onClick = close) { Text("Done", color = Color.White) }
                 }
-                if (receiver != null) {
-                    Text(receiver)
-                    Text("Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.")
-                } else {
-                    val asked = controller?.requested?.let { outputDisplayName(it.name, it.kind.outputType(), "Connected device") }
-                    val routed = RoutedOutput.device?.let { outputDisplayName(it.productName?.toString().orEmpty(), actualOutputType(it.type), "Connected device") }
-                    // Never compared by name: the same device can carry two names.
-                    val same = RoutedOutput.device?.id == controller?.requested?.id
-                    Text(if (controller == null) "Android's output: " + system.name else routeStatus(if (same) routed else asked, routed))
-                    if (controller != null) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text("Automatic", Modifier.weight(1f))
-                            RadioButton(controller.manual == null, onClick = { controller.choose(null) })
-                        }
-                        controller.outputs.forEach { device ->
-                            val chosen = controller.manual == device
-                            OutlinedButton(onClick = { controller.choose(device) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                                shape = LumenShape, colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen) Color(0xff164571) else Color(0xff101e2c))) {
-                                Icon(iconFor(device.kind.outputType()), null, tint = Color(0xff89ceff))
-                                Spacer(Modifier.width(10.dp))
-                                Text((if (device.id == RoutedOutput.device?.id) "Connected · " else if (chosen) "Requested · " else "") + device.kind.name + " · " +
-                                    outputDisplayName(device.name, device.kind.outputType(), "Connected device"), color = Color.White)
-                            }
-                        }
-                        if (controller.feedback.isNotBlank()) Text(controller.feedback)
-                    } else Text("Start local playback to choose a device.")
-                }
+                OutputChoices(controller)
             }
         }
     }
+}
+
+/** The devices sound can play through, in the player's Audio window and on the tablet pad alike. */
+@Composable
+internal fun OutputChoices(controller: CineAudioRouteController?, onInteraction: () -> Unit = {}) {
+    val receiver = controller?.receiver
+    val system = reportedOutput(receiver)
+    val body = com.sole.cinevault.LumenType.body
+    if (receiver != null) {
+        Text(receiver, color = Color.White, fontSize = body)
+        Text("Sound plays on the receiver with the film. Use Connect to control it; local effects and delay don't apply there.",
+            color = Color.LightGray, fontSize = body)
+        return
+    }
+    if (controller == null) {
+        Text("Playing on ${system.name}. Start a film on this device to choose another.", color = Color.LightGray, fontSize = body)
+        return
+    }
+    val asked = controller.requested?.let { outputDisplayName(it.name, it.kind.outputType(), "Connected device") }
+    val routed = RoutedOutput.device?.let { outputDisplayName(it.productName?.toString().orEmpty(), actualOutputType(it.type), "Connected device") }
+    // Never compared by name: the same device can carry two names.
+    val same = RoutedOutput.device?.id == controller.requested?.id
+    Text(routeStatus(if (same) routed else asked, routed), color = Color.LightGray, fontSize = body)
+    com.sole.cinevault.LumenOptionRow("Automatic", controller.manual == null, LumenSky, "Best device") {
+        onInteraction(); controller.choose(null)
+    }
+    controller.outputs.forEach { device ->
+        val chosen = controller.manual == device
+        val type = device.kind.outputType()
+        com.sole.cinevault.LumenOptionRow(
+            outputDisplayName(device.name, type, "Connected device"), chosen, LumenSky,
+            when { device.id == RoutedOutput.device?.id -> "Playing"; chosen -> "Asked for"; else -> outputTypeWord(type) },
+        ) { onInteraction(); controller.choose(device) }
+    }
+    if (controller.feedback.isNotBlank()) Text(controller.feedback, color = Color.LightGray, fontSize = body)
+}
+
+/** A kind of device in plain words, never the internal name. */
+internal fun outputTypeWord(type: OutputType): String? = when (type) {
+    OutputType.BLUETOOTH -> "Bluetooth"
+    OutputType.WIRED -> "Cable"
+    OutputType.HDMI -> "Display"
+    OutputType.SPEAKER -> "Speaker"
+    OutputType.UNKNOWN -> null
+}
+
+/** Short enough for half a pill; the window shows the full name. */
+internal fun shortOutputName(name: String): String = when (name) {
+    "External display / HDMI audio" -> "HDMI"
+    "Device speaker" -> "Speaker"
+    "Bluetooth audio" -> "Bluetooth"
+    "Wired audio" -> "Cable"
+    "Audio Output" -> "Output"
+    else -> name
 }
 
 internal data class OutputLabel(val name: String, val icon: ImageVector)

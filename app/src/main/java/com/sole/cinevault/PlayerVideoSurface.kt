@@ -35,7 +35,7 @@ import com.sole.cinevault.glasses.CinemaVoidControllerSurface
 internal fun PlayerVideoSurface(
     player: Player,
     externalDisplayActive: Boolean,
-    isZoomMode: Boolean,
+    screenFit: com.sole.cinevault.glasses.display.ScreenFit,
     videoScale: Float,
     videoOffsetX: Float,
     videoOffsetY: Float,
@@ -232,12 +232,23 @@ internal fun PlayerVideoSurface(
     // A 3D side-by-side film must keep the whole frame: an old saved zoom or pan from a 2D
     // film would leave black edges and break the depth, so it is ignored for 3D.
     val fullFrame3dSurface = dualEyeVideo
+    val hostSize = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+    }
     val externalViewport = ExternalViewportSessionState.transform
     val surfaceScale =
         if (fullFrame3dSurface) {
             1f
         } else if (renderDestination == CineVaultRenderDestination.EXTERNAL_DISPLAY) {
             externalViewport.scale
+        } else if (screenFit == com.sole.cinevault.glasses.display.ScreenFit.ORIGINAL) {
+            // One film pixel per screen pixel, on top of whatever the person pinched.
+            val film = stereoRuntime.media
+            val area = hostSize.value
+            if (film.width <= 0 || film.height <= 0 || area.height <= 0) videoScale
+            else videoScale * com.sole.cinevault.glasses.display.fittedScale(screenFit,
+                film.width * film.pixelRatio / film.height, area.width.toFloat() / area.height, film.height, area.height)
+                .coerceIn(.1f, 5f)
         } else {
             videoScale
         }
@@ -259,11 +270,12 @@ internal fun PlayerVideoSurface(
         }
 
     val resolvedResizeMode =
-        if (dualEyeVideo || (externalOwner && !request.dual && ExternalViewportSessionState.fit == com.sole.cinevault.glasses.display.ScreenFit.STRETCH)) {
+        if (dualEyeVideo || (!externalOwner && screenFit == com.sole.cinevault.glasses.display.ScreenFit.STRETCH) ||
+            (externalOwner && !request.dual && ExternalViewportSessionState.fit == com.sole.cinevault.glasses.display.ScreenFit.STRETCH)) {
             // RayNeo native 3D consumes one full-width SBS frame. FILL expands
             // half-SBS sources across that frame while full-SBS remains full.
             AspectRatioFrameLayout.RESIZE_MODE_FILL
-        } else if (isZoomMode && !externalOwner) {
+        } else if (screenFit == com.sole.cinevault.glasses.display.ScreenFit.FILL && !externalOwner) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         } else {
             AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -300,6 +312,7 @@ internal fun PlayerVideoSurface(
                 .onSizeChanged { size ->
                     com.sole.cinevault.glasses.GlassesTrace.log(traceContext,
                         "surface=$renderDestination target=${size.width}x${size.height} mode=${stereoRenderPlan.mode}")
+                    hostSize.value = size
                     // Compose reports physical pixels, not density-independent dp.
                     // A hidden host view must never authorize 4K GPU processing.
                     if (cinemaVoidHost) {

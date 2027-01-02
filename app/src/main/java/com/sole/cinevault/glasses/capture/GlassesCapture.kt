@@ -156,11 +156,15 @@ internal fun BindCapture(pv: PlayerView?, player: ExoPlayer, path: String, host:
     }
 }
 
+internal enum class CapturePage { STUDIO, LAB }
+
 internal object GlassesCapture {
     internal var source by mutableStateOf<Source?>(null)
     var window: Window? = null
     var opening by androidx.compose.runtime.mutableStateOf(0L)
         private set
+    /** Capture Studio and Test Lab are two separate windows over the same capture engine. */
+    var page by mutableStateOf(CapturePage.STUDIO)
     private var showing by mutableStateOf(false)
     var open: Boolean
         get() = showing

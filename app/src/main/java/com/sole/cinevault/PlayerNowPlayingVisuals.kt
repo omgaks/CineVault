@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,88 +16,78 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import com.sole.cinevault.ui.theme.*
 
+/** One rating in the title pill: the app's own logo and its number. */
+private class TitleScore(val value: String, val logo: @Composable () -> Unit)
+
+/**
+ * The film's name and its ratings in one pill. The logos take turns to hop, spin or flip while the
+ * controls are on screen, so the pill feels alive without all of it moving at once.
+ */
 @Composable
-internal fun NowPlayingTitlePill(
+internal fun TitleAndScoresPill(
     text: String,
+    meta: VideoWithMetadata?,
     fontSize: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier,
 ) {
-    val infinite = rememberInfiniteTransition(label = "titlePulse")
-    val dotAlpha by infinite.animateFloat(
-        initialValue = 0.35f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(1100, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "titleDotAlpha"
-    )
+    val scores = buildList {
+        meta?.rottenTomatoesRating?.takeIf { it.isNotBlank() && it != "N/A" }?.let { add(TitleScore(it) { TomatoLogoMark(it) }) }
+        meta?.rating?.takeIf { it > 0.0 }?.let { add(TitleScore(String.format(java.util.Locale.ROOT, "%.1f", it)) { TmdbLogoMark() }) }
+        meta?.imdbRating?.takeIf { it.isNotBlank() && it != "N/A" }?.let { add(TitleScore(it) { ImdbLogoMark() }) }
+    }
+    val motion = rememberMotionEnabled()
+    val move = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var turn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    androidx.compose.runtime.LaunchedEffect(motion, scores.size) {
+        if (!motion || scores.isEmpty()) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(1400)
+            turn++
+            move.snapTo(0f)
+            move.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+            move.snapTo(0f)
+        }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .glassPanel(cornerRadius = 50.dp, fill = GlassSurfaceStrong)
             .border(1.2.dp, AmberCore.copy(alpha = 0.6f), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(AmberCore.copy(alpha = dotAlpha)))
-        Spacer(modifier = Modifier.width(7.dp))
-        Text(text = text, color = TextBright, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
-    }
-}
-
-@Composable
-internal fun FloatingScoreCapsule(meta: VideoWithMetadata?, vertical: Boolean = false) {
-    if (meta == null) return
-    val imdb = meta.imdbRating?.takeIf { it.isNotBlank() && it != "N/A" }
-    val rt = meta.rottenTomatoesRating?.takeIf { it.isNotBlank() && it != "N/A" }
-    val tmdb = meta.rating?.takeIf { it > 0.0 }
-    if (imdb == null && rt == null && tmdb == null) return
-
-    val entries: List<@Composable () -> Unit> = buildList {
-        if (imdb != null) add {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ImdbLogoMark()
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(text = imdb, color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
+        Text(text = text, color = TextBright, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        scores.forEachIndexed { index, score ->
+            Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.22f)))
+            val mine = turn >= 0 && turn % scores.size == index
+            Box(Modifier.graphicsLayer {
+                if (mine) {
+                    val p = move.value
+                    when ((turn / scores.size + index) % 3) {
+                        0 -> translationY = -8.dp.toPx() * kotlin.math.sin(p * Math.PI.toFloat())
+                        1 -> rotationZ = 360f * p
+                        else -> { rotationY = 360f * p; cameraDistance = 12f * density }
+                    }
+                }
+            }) { score.logo() }
+            Spacer(Modifier.width(5.dp))
+            Text(score.value, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        if (rt != null) add {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TomatoLogoMark(value = rt)
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(text = rt, color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        if (tmdb != null) add {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TmdbLogoMark()
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(text = String.format("%.1f", tmdb), color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-
-    if (vertical) {
-        Column(
-            modifier = Modifier.glassPanel(cornerRadius = 24.dp, fill = GlassSurfaceStrong).padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) { entries.forEach { it() } }
-    } else {
-        Row(
-            modifier = Modifier.glassPanel(cornerRadius = 50.dp, fill = GlassSurfaceStrong).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) { entries.forEach { it() } }
     }
 }
 
@@ -117,7 +106,7 @@ private fun RatingLogoGlow(size: Dp, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .size(size)
-            .amberGlow(radius = size * 1.4f, alpha = glowAlpha),
+            .amberGlow(radius = size * 1.4f, alpha = if (rememberMotionEnabled()) glowAlpha else 0.4f),
         contentAlignment = Alignment.Center,
         content = content
     )

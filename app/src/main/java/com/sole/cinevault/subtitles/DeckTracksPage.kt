@@ -107,7 +107,6 @@ internal fun DeckTracksContent(model: DeckTracksModel, dual: DeckDualModel?) {
         LumenSwitch(
             checked = !off,
             onCheckedChange = { on -> model.onSelect(if (on) SubtitleTrackChoice.On else SubtitleTrackChoice.Off) },
-            accent = LumenGold,
         )
     }
     Spacer(Modifier.height(8.dp))
@@ -212,7 +211,7 @@ private fun DeckDualSection(dual: DeckDualModel) {
     LumenSectionLabel("Dual subtitles", LumenSky)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text("Show two languages", color = TextBright, fontSize = LumenType.body, modifier = Modifier.weight(1f))
-        LumenSwitch(dual.enabled, { if (dual.canEnable) dual.onEnabledChange(it) }, LumenSky)
+        LumenSwitch(dual.enabled, { if (dual.canEnable) dual.onEnabledChange(it) })
     }
     if (!dual.canEnable) {
         Text(

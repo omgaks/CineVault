@@ -92,7 +92,7 @@ internal fun DeckLooksContent(looks: DeckLooksModel, fontSizeSp: Float) {
                     fontSize = LumenType.caption,
                 )
             }
-            LumenSwitch(looks.preserveOriginalStyling, looks.onPreserveChange, LumenGold)
+            LumenSwitch(looks.preserveOriginalStyling, looks.onPreserveChange)
         }
         if (looks.preserveOriginalStyling) {
             Text(
@@ -247,7 +247,7 @@ private fun DeckToggle(label: String, checked: Boolean, onChange: (Boolean) -> U
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
         Text(label, color = TextBright, fontSize = LumenType.body, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        LumenSwitch(checked, onChange, LumenGold)
+        LumenSwitch(checked, onChange)
     }
 }
 

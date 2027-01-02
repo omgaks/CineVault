@@ -738,7 +738,7 @@ fun SubtitleBehaviourWindow(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    com.sole.cinevault.LumenSwitch(checked = armed, onCheckedChange = { armed = it }, accent = com.sole.cinevault.LumenRose)
+                    com.sole.cinevault.LumenSwitch(checked = armed, onCheckedChange = { armed = it })
                 }
                 if (armed) {
                     Spacer(modifier = Modifier.height(6.dp))

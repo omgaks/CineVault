@@ -82,7 +82,9 @@ internal fun CapturePanel(connected: Boolean) {
         }
     }
     val directory = state.directory(context)
-    var section by remember(directory) { mutableStateOf("Capture Studio") }
+    var section by remember(directory, state.page) {
+        mutableStateOf(if (state.page == CapturePage.LAB) "Test Lab" else "Capture Studio")
+    }
     // B12-06: finish any trace a dead process left behind, and show the latest one.
     LaunchedEffect(directory) { state.recoverInterruptedTraces(context) }
     val opening = state.opening

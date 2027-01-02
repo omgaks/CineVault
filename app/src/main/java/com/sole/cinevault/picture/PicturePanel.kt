@@ -1,5 +1,6 @@
 package com.sole.cinevault.picture
 
+import com.sole.cinevault.LumenWindow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -56,7 +57,7 @@ import kotlin.math.roundToInt
 
 private enum class PicturePage(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     MAIN("Auto", Icons.Rounded.AutoAwesome), LOOKS("Looks", Icons.Rounded.Palette),
-    QUALITY("Quality", Icons.Rounded.HighQuality), REBUILD("Rebuild", Icons.Rounded.ViewInAr),
+    QUALITY("Quality", Icons.Rounded.HighQuality),
     FINE("Fine Tune", Icons.Rounded.Tune), COMPARE("Compare", Icons.Rounded.Compare),
     INFO("Intelligence", Icons.Rounded.Info), LAB("Lab", Icons.Rounded.Science)
 }
@@ -79,13 +80,7 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
     }
     if (!controller.panelOpen && !controller.splitView && !controller.comparing) return
 
-    var page by remember(controller) { mutableStateOf(if (controller.openStereoPage) PicturePage.REBUILD else PicturePage.MAIN) }
-    LaunchedEffect(controller.openStereoPage) {
-        if (controller.openStereoPage) {
-            page = PicturePage.REBUILD
-            controller.openStereoPage = false
-        }
-    }
+    var page by remember(controller) { mutableStateOf(PicturePage.MAIN) }
     var panelOffset by remember { mutableStateOf(Offset.Zero) }
     var panelSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -289,7 +284,7 @@ private fun PicturePanel(
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(8.dp)) {
                         when (page) {
                             PicturePage.FINE -> FinePage(controller, settings, available && on, dragHandle) { onPage(PicturePage.MAIN) }
-                            PicturePage.LAB, PicturePage.REBUILD -> PictureLabSection(controller, page == PicturePage.REBUILD)
+                            PicturePage.LAB -> PictureLabSection(controller, false)
                             else -> MainPage(controller, settings, available, on, page, onToggleSplit, onResetAll)
                         }
                     }
@@ -436,6 +431,17 @@ private fun MainPage(
     if (page == PicturePage.MAIN) Chip("Reset", false, available, Modifier.width(96.dp), onResetAll)
 }
 
+/** Rebuilds detail in 3D films. Shown only for films known, marked or chosen as 3D. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.StereoVisionWindow(
+    controller: PictureEnhanceController, isLandscape: Boolean, bottomInset: Dp,
+) {
+    LumenWindow(
+        visible = controller.stereoOpen, accent = Color(0xFFFFB74D), title = "StereoVision", icon = Icons.Rounded.ViewInAr,
+        size = com.sole.cinevault.LumenSize.L, isLandscape = isLandscape, bottomInset = bottomInset,
+    ) { PictureLabSection(controller, true) }
+}
+
 @Composable
 private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage: Boolean) {
     val report by produceState(controller.labReport(), controller) {
@@ -471,7 +477,7 @@ private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage:
                 !live.requested -> "Off"
                 live.stopped != null -> "Limited · ${live.stopped}"
                 live.effective && live.frames > 0 -> "${live.tier?.label} · ${live.frames} frames rebuilt"
-                else -> "Standby · ${live.reason}"
+                else -> "Starting"
             }
             Text("$mode → $status", color = TextBright, fontSize = 13.sp)
             val path = controller.titlePath

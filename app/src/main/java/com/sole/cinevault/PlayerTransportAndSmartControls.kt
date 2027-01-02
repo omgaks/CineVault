@@ -43,6 +43,9 @@ private const val NOTICE_LEAD_MS = 120_000L
 
 @Composable
 internal fun BoxScope.PlayerTransportAndSmartControls(
+    transportVisible: Boolean,
+    screenFit: com.sole.cinevault.glasses.display.ScreenFit,
+    onScreenFit: (com.sole.cinevault.glasses.display.ScreenFit) -> Unit,
     onDockTop: (Int) -> Unit,
     context: Context,
     player: ExoPlayer,
@@ -215,7 +218,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
 
     PlayerBottomTransportDock(
         onDockTop = onDockTop,
-        visible = dlnaActive || (!showSeekPreview && !isDraggingSeekbar),
+        visible = transportVisible && (dlnaActive || (!showSeekPreview && !isDraggingSeekbar)),
         bottomDockPadding = bottomDockPadding,
         sidePadding = sidePadding,
         scale = scale,
@@ -275,6 +278,8 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         showPrevious = !dlnaActive && castActive && showPrevNextButtons,
         hasPrevious = hasCastPrevious,
         onPrevious = { if (!dlnaActive) onCastPrevious() },
+        screenFit = screenFit.takeIf { !dlnaActive && !castActive },
+        onScreenFit = onScreenFit,
         onNext = next@{
             if (dlnaActive) return@next
             if (castActive && hasNextVideo) {
@@ -299,7 +304,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
     }
     val remoteSeekAvailable = (castActive || (dlnaActive && onDlnaSeek != null)) && position >= 0L && duration > 0L
     var remotePreview by remember(dlnaActive, castIdentity) { mutableStateOf<Long?>(null) }
-    if (remoteSeekAvailable) PlayerSeekDock(
+    if (transportVisible && remoteSeekAvailable) PlayerSeekDock(
         showSeekPreview = false,
         previewBitmap = null,
         previewPosition = remotePreview ?: position,
@@ -325,7 +330,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
         },
     )
     LaunchedEffect(remoteSeekAvailable) { if (!remoteSeekAvailable) remotePreview = null }
-    if (receiverActive && !remoteSeekAvailable) {
+    if (transportVisible && receiverActive && !remoteSeekAvailable) {
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = sidePadding, end = sidePadding, bottom = seekBottomPadding),
@@ -340,7 +345,7 @@ internal fun BoxScope.PlayerTransportAndSmartControls(
             Text(if (duration > 0L) formatTime(duration) else "--:--", color = Color(0xFF6FC3FF))
         }
     }
-    if (!receiverActive) PlayerSeekDock(
+    if (transportVisible && !receiverActive) PlayerSeekDock(
         showSeekPreview = showSeekPreview,
         previewBitmap = previewBitmap,
         previewPosition = previewPosition,

@@ -51,7 +51,8 @@ class PictureEnhanceController(
 ) {
     var settings by mutableStateOf(PictureSettings())
         private set
-    var openStereoPage by mutableStateOf(false)
+    /** StereoVision has its own pill and window; it is no longer a page of Picture Studio. */
+    var stereoOpen by mutableStateOf(false)
     var panelOpen by mutableStateOf(false)
     /** The Intelligence Lab, opened from the top of the panel or from its end. */
     var labOpen by mutableStateOf(false)

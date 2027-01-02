@@ -12,6 +12,7 @@ import com.sole.cinevault.audiofx.AudioFxController
 import com.sole.cinevault.picture.PictureEnhanceController
 import com.sole.cinevault.picture.PictureEnhanceRegistry
 import com.sole.cinevault.picture.PicturePanelHost
+import com.sole.cinevault.picture.StereoVisionWindow
 import com.sole.cinevault.audiofx.AudioFxDashboard
 import com.sole.cinevault.library.*
 import com.sole.cinevault.smb.*
@@ -546,6 +547,8 @@ fun VideoPlayerScreen(
     val playerMenuCloseCoordinator = rememberPlayerMenuCloseRuntime(
         closeCompanions = {
             if (pictureController.panelOpen) pictureController.closePanel()
+            pictureController.stereoOpen = false
+            GlassesPanelState.open = null
             subtitleAiUi.showSpeechSubtitlePanel = false
             subtitleAiUi.showSubtitleTranslationPanel = false
             hwInfoOpen = false
@@ -1362,13 +1365,26 @@ fun VideoPlayerScreen(
             incrementMenuTouchKey = { studioUi.menuTouchKey++ },
         )
 
+        // On a phone an open window takes the place of the transport bar (upright) or of all pills (sideways).
+        val windowTakeover = if (chromeUi.showAudioSelector || showAudioFxDashboard || PlayerConnectUi.visible ||
+            chromeUi.showSpeedMenu || chromeUi.showSleepMenu || pictureController.stereoOpen || GlassesPanelState.open != null)
+            LumenPlacer.takeover(playerMaxWidth.value, playerMaxHeight.value,
+                com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+                    com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY)
+            else LumenTakeover.NONE
+        // With a window along the bottom of an upright phone, the film moves up into the free space.
+        val filmLift by androidx.compose.animation.core.animateFloatAsState(
+            if (windowTakeover == LumenTakeover.TRANSPORT && gestureUi.screenFit in setOf(
+                    com.sole.cinevault.glasses.display.ScreenFit.AUTO, com.sole.cinevault.glasses.display.ScreenFit.ORIGINAL))
+                playerLayout.screenHeightPx * 0.23f else 0f, label = "filmLift")
+
         PlayerVideoSurface(
             player = exoPlayer,
             externalDisplayActive = glasses.isActive,
-            isZoomMode = gestureUi.isZoomMode,
+            screenFit = gestureUi.screenFit,
             videoScale = gestureUi.videoScale,
             videoOffsetX = gestureUi.videoOffsetX,
-            videoOffsetY = gestureUi.videoOffsetY,
+            videoOffsetY = gestureUi.videoOffsetY - filmLift,
             onPlayerViewChanged = { pv ->
                 localPlayerView = pv
                 studioUi.playerView = pv
@@ -1420,7 +1436,16 @@ fun VideoPlayerScreen(
             speedMenu = chromeUi.showSpeedMenu,
             sleepMenu = chromeUi.showSleepMenu,
             srtBrowser = chromeUi.showSrtBrowser,
-        )
+        ).copy(stereoWindow = pictureController.stereoOpen, glassesPanel = GlassesPanelState.open != null)
+        LaunchedEffect(chromeUi.showControls) { if (!chromeUi.showControls) PlayerRailState.close() }
+        DisposableEffect(Unit) {
+            onDispose {
+                PlayerRailState.close()
+                GlassesPanelState.open = null
+                LumenRailState.onClose = null
+            }
+        }
+        BackHandler(enabled = PlayerRailState.anyOpen && chromeUi.showControls) { PlayerRailState.close() }
         val panelVisible = transientUiSnapshot.needsDismissLayer || hwInfoOpen || pictureController.panelOpen
         BackHandler(enabled = panelVisible && !subtitleAiUi.showSpeechSubtitlePanel &&
             !subtitleAiUi.showSubtitleTranslationPanel) { playerMenuCloseCoordinator.closeAll() }
@@ -1813,6 +1838,17 @@ fun VideoPlayerScreen(
             isCurrentTvShow = isCurrentTvShow,
             isLandscape = playerLayout.isLandscape,
             isZoomMode = gestureUi.isZoomMode,
+            screenFit = gestureUi.screenFit,
+            onScreenFit = { gestureUi.screenFit = it },
+            takeover = windowTakeover,
+            audioFxActive = showAudioFxDashboard,
+            onLockClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                chromeUi.controlsLocked = true
+                chromeUi.lockButtonVisibleWhileLocked = true
+                chromeUi.showControls = false
+                chromeUi.showTopBar = false
+            },
             showControls = chromeUi.showControls,
             isDraggingSeekbar = chromeUi.isDraggingSeekbar,
             isDraggingSeekbarNow = { chromeUi.isDraggingSeekbar },
@@ -1953,13 +1989,8 @@ fun VideoPlayerScreen(
                 val wasOpen = showAudioFxDashboard
                 playerMenuCloseCoordinator.closeAll()
                 showAudioFxDashboard = !wasOpen
-                if (showAudioFxDashboard) {
-                    chromeUi.showControls = com.sole.cinevault.glasses.PlayerOutput.external != null
-                    chromeUi.showTopBar = false
-                } else {
-                    chromeUi.showControls = true
-                    chromeUi.showTopBar = true
-                }
+                chromeUi.showControls = true
+                chromeUi.showTopBar = true
                 menuTouchKey++
             },
             onSubtitleClick = panel@{
@@ -2011,6 +2042,11 @@ fun VideoPlayerScreen(
         androidx.compose.runtime.SideEffect {
             LumenRailState.endInset = lumenEndInset
             LumenRailState.bottomInset = lumenBottomInset
+            LumenRailState.onClose = {
+                playerMenuCloseCoordinator.closeAll()
+                chromeUi.showControls = true
+                chromeUi.showTopBar = true
+            }
         }
 
         val advancedOverlays: @Composable () -> Unit = {
@@ -2165,6 +2201,9 @@ fun VideoPlayerScreen(
                 },
             )
 
+            StereoVisionWindow(pictureController, playerLayout.isLandscape, lumenBottomInset)
+            PlayerGlassesPanels(playerLayout.isLandscape, lumenBottomInset)
+
             // Picture enhancement panel (draws nothing while closed).
             PicturePanelHost(pictureController, railBottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp)
 
@@ -2226,7 +2265,13 @@ fun VideoPlayerScreen(
                 speechSubtitleCoordinator = speechSubtitleCoordinator,
                 subtitleTranslationCoordinator = subtitleTranslationCoordinator,
                 generatedSubtitleOrchestrator = generatedSubtitleOrchestrator,
-                onControlsLockedChanged = { chromeUi.controlsLocked = it },
+                onControlsLockedChanged = {
+                    chromeUi.controlsLocked = it
+                    if (!it) {
+                        chromeUi.showControls = true
+                        chromeUi.showTopBar = true
+                    }
+                },
                 onLockButtonVisibleWhileLockedChanged = { chromeUi.lockButtonVisibleWhileLocked = it },
                 onAutoSyncStatusChanged = { autoSyncStatus = it },
                 onDismissDelete = { subtitleFileRuntime.pendingDeleteFileState.value = null },

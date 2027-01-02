@@ -61,6 +61,9 @@ internal fun PlayerAutoHideEffects(
             showSrtBrowser,
             isDraggingSeekbar,
             externalInteractionKey,
+            PlayerRailState.open,
+            PlayerRailState.sizes,
+            menuTouchKey,
         ) {
             val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
                 searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
@@ -91,6 +94,9 @@ internal fun PlayerAutoHideEffects(
             showSleepMenu,
             showSrtBrowser,
             isDraggingSeekbar,
+            PlayerRailState.open,
+            PlayerRailState.sizes,
+            menuTouchKey,
         ) {
             val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
                 searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
@@ -107,7 +113,7 @@ internal fun PlayerAutoHideEffects(
 
         LaunchedEffect(showAudioSelector, menuTouchKey) {
             if (showAudioSelector) {
-                delay(9000)
+                delay(20000)
                 onHideAudioSelector()
             }
         }

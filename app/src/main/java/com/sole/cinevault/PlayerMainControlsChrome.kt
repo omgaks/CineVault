@@ -38,6 +38,11 @@ internal fun BoxScope.PlayerMainControlsChrome(
     isCurrentTvShow: Boolean,
     isLandscape: Boolean,
     isZoomMode: Boolean,
+    screenFit: com.sole.cinevault.glasses.display.ScreenFit,
+    onScreenFit: (com.sole.cinevault.glasses.display.ScreenFit) -> Unit,
+    takeover: LumenTakeover,
+    audioFxActive: Boolean,
+    onLockClick: () -> Unit,
     showControls: Boolean,
     isDraggingSeekbar: Boolean,
     isDraggingSeekbarNow: () -> Boolean,
@@ -151,7 +156,7 @@ internal fun BoxScope.PlayerMainControlsChrome(
             showSubtitleTranslationPanel
 
     val mainControlsVisible =
-        !subtitleOverlayActive &&
+        !subtitleOverlayActive && takeover != LumenTakeover.ALL &&
             shouldShowMainPlayerControls(
                 externalDisplayActive = externalDisplayActive,
                 showControls = showControls,
@@ -195,72 +200,91 @@ internal fun BoxScope.PlayerMainControlsChrome(
         visible = mainControlsVisible,
         duplicateEyes = nativeStereoControls,
     ) {
+        val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+            com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
+        val subtitleActive = subtitleSettingsVisible || trackSelectorVisible || subtitleSearchVisible ||
+            driftDialogVisible || appearanceStudioVisible
+        val screenH = with(androidx.compose.ui.platform.LocalDensity.current) {
+            androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp()
+        }
         PlayerTopControlCluster(
-            ownerPhase = ownerPhase,
-            receiverStatus = receiverStatus,
-            recoveryStatus = recoveryStatus,
-            dlnaPhase = dlnaPhase,
-            dlnaStatus = dlnaStatus,
             isLandscape = isLandscape,
             topRowVisible = !showSeekPreview,
             topClusterPaddingTop = topClusterPaddingTop,
             sidePadding = sidePadding,
+            // A window along the bottom of an upright phone takes the place of the transport bar.
+            bottomReserve = if (takeover == LumenTakeover.TRANSPORT) screenH * 0.46f + Dp(16f)
+                else seekBottomPadding + Dp(if (isLandscape) 34f else 44f),
             currentMeta = currentMeta,
             title = currentTitle,
             fileName = currentVideoPath.substringAfterLast('/'),
             diagnostics = diagnostics,
-            playbackSpeed = playbackSpeed,
-            sleepTimerActive = sleepTimerActive,
-            sleepTimerRemainingMs = sleepTimerRemainingMs,
-            sleepTimerMinutes = sleepTimerMinutes,
-            showSpeedMenu = showSpeedMenu,
-            showSleepMenu = showSleepMenu,
-            onSpeedClick = {
-                val wasOpen = showSpeedMenu
-                playerMenuCloseCoordinator.closeAll()
-                onShowSpeedMenuChanged(!wasOpen)
-                onShowControlsChanged(true)
-            },
-            onSleepClick = {
-                val wasOpen = showSleepMenu
-                playerMenuCloseCoordinator.closeAll()
-                onShowSleepMenuChanged(!wasOpen)
-                onShowControlsChanged(true)
-            },
-            onPictureClick = {
-                val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
-                val wasOpen = picture?.panelOpen == true
-                playerMenuCloseCoordinator.closeAll()
-                if (!wasOpen) picture?.togglePanel()
-                onShowControlsChanged(true)
-            },
-            onConnectClick = {
-                val wasOpen = PlayerConnectUi.visible
-                playerMenuCloseCoordinator.closeAll()
-                PlayerConnectUi.visible = !wasOpen
-                onShowControlsChanged(true)
-            },
-            onPipClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val actions =
-                        buildPipActions(context, player.isPlaying)
-                    activity?.enterPictureInPictureMode(
-                        PictureInPictureParams.Builder()
-                            .setAspectRatio(Rational(16, 9))
-                            .setActions(actions)
-                            .build()
-                    )
-                }
-            },
             onClusterHeightMeasured = onClusterHeightMeasured,
-            leftPills = {
-                PlayerLeftPills(
+            studios = { width, itemsMaxHeight ->
+                StudiosPillGroup(
                     isLandscape = isLandscape,
+                    width = width,
+                    itemsMaxHeight = itemsMaxHeight,
+                    ownerPhase = ownerPhase,
+                    receiverStatus = receiverStatus,
+                    recoveryStatus = recoveryStatus,
+                    dlnaPhase = dlnaPhase,
+                    dlnaStatus = dlnaStatus,
+                    onPictureClick = {
+                        val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                        val wasOpen = picture?.panelOpen == true
+                        playerMenuCloseCoordinator.closeAll()
+                        if (!wasOpen) picture?.togglePanel()
+                        onShowControlsChanged(true)
+                    },
+                    onConnectClick = {
+                        val wasOpen = PlayerConnectUi.visible
+                        playerMenuCloseCoordinator.closeAll()
+                        PlayerConnectUi.visible = !wasOpen
+                        onShowControlsChanged(true)
+                    },
+                    onStereoClick = {
+                        val picture = com.sole.cinevault.picture.PictureEnhanceRegistry.current
+                        val wasOpen = picture?.stereoOpen == true
+                        playerMenuCloseCoordinator.closeAll()
+                        picture?.stereoOpen = !wasOpen
+                        onShowControlsChanged(true)
+                    },
+                    onCaptureClick = {
+                        val capture = com.sole.cinevault.glasses.capture.GlassesCapture
+                        playerMenuCloseCoordinator.closeAll()
+                        capture.page = com.sole.cinevault.glasses.capture.CapturePage.STUDIO
+                        capture.open = true
+                    },
+                    audioActive = showAudioSelector,
+                    onAudioClick = { tab ->
+                        val wasOpen = showAudioSelector && AudioWindowState.tab == tab
+                        playerMenuCloseCoordinator.closeAll()
+                        AudioWindowState.tab = tab
+                        onShowAudioSelectorChanged(!wasOpen)
+                        onShowControlsChanged(true)
+                        onMenuTouch()
+                    },
+                    onAudioCenterMeasured = onAudioCenterMeasured,
+                    audioFxActive = audioFxActive,
+                    onAudioFxClick = onAudioFxClick,
+                    isPlaying = isPlaying,
+                    subtitleActive = subtitleActive,
+                    isStreamMedia = isStreamMedia,
+                    onSubtitleClick = onSubtitleClick,
+                    onSubtitleLongClick = onSubtitleLongClick,
+                    onSubtitleCenterMeasured = onSubtitleCenterMeasured,
+                )
+            },
+            leftPills = { sizes, itemsMaxHeight ->
+                PlaybackPillGroup(
+                    isLandscape = isLandscape,
+                    width = sizes.playback,
+                    itemsMaxHeight = itemsMaxHeight,
                     hwLabel = hwLabel,
                     hwNeedsAttention = hwNeedsAttention,
                     hwSoftware = hwSoftware,
                     onHwClick = onHwClick,
-                    isPlaying = isPlaying,
                     autoPlayEnabled = autoPlayEnabled,
                     onToggleAutoplay = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -269,26 +293,54 @@ internal fun BoxScope.PlayerMainControlsChrome(
                         onShowControlsChanged(true)
                         CineVaultToast.show(context, if (enabled) "Autoplay on" else "Autoplay off")
                     },
-                    audioActive = showAudioSelector,
-                    onAudioClick = {
-                        val wasOpen = showAudioSelector
+                    playbackSpeed = playbackSpeed,
+                    showSpeedMenu = showSpeedMenu,
+                    onSpeedClick = {
+                        val wasOpen = showSpeedMenu
                         playerMenuCloseCoordinator.closeAll()
-                        onShowAudioSelectorChanged(!wasOpen)
+                        onShowSpeedMenuChanged(!wasOpen)
                         onShowControlsChanged(true)
-                        onMenuTouch()
                     },
-                    onAudioCenterMeasured = onAudioCenterMeasured,
-                    onAudioFxClick = onAudioFxClick,
-                    subtitleActive =
-                        subtitleSettingsVisible ||
-                            trackSelectorVisible ||
-                            subtitleSearchVisible ||
-                            driftDialogVisible ||
-                            appearanceStudioVisible,
-                    isStreamMedia = isStreamMedia,
-                    onSubtitleClick = onSubtitleClick,
-                    onSubtitleLongClick = onSubtitleLongClick,
-                    onSubtitleCenterMeasured = onSubtitleCenterMeasured,
+                    sleepTimerActive = sleepTimerActive,
+                    sleepTimerRemainingMs = sleepTimerRemainingMs,
+                    sleepTimerMinutes = sleepTimerMinutes,
+                    showSleepMenu = showSleepMenu,
+                    onSleepClick = {
+                        val wasOpen = showSleepMenu
+                        playerMenuCloseCoordinator.closeAll()
+                        onShowSleepMenuChanged(!wasOpen)
+                        onShowControlsChanged(true)
+                    },
+                    onPipClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val actions =
+                                buildPipActions(context, player.isPlaying)
+                            activity?.enterPictureInPictureMode(
+                                PictureInPictureParams.Builder()
+                                    .setAspectRatio(Rational(16, 9))
+                                    .setActions(actions)
+                                    .build()
+                            )
+                        }
+                    },
+                    onLockClick = {
+                        playerMenuCloseCoordinator.closeAll()
+                        PlayerRailState.close()
+                        onLockClick()
+                    },
+                )
+                if (projected) GlassesPillGroup(
+                    isLandscape = isLandscape,
+                    width = if (sizes.iconOnly) Dp(56f) else Dp(164f),
+                    itemsWidth = Dp(176f),
+                    itemsMaxHeight = itemsMaxHeight,
+                    iconOnly = sizes.iconOnly,
+                    onOpenPanel = { panel ->
+                        val wasOpen = GlassesPanelState.open == panel
+                        playerMenuCloseCoordinator.closeAll()
+                        GlassesPanelState.open = if (wasOpen) null else panel
+                        onShowControlsChanged(true)
+                    },
                 )
             },
         )
@@ -301,6 +353,14 @@ internal fun BoxScope.PlayerMainControlsChrome(
         )
 
         PlayerTransportAndSmartControls(
+            transportVisible = takeover == LumenTakeover.NONE,
+            screenFit = if (projected) com.sole.cinevault.glasses.display.ExternalViewportSessionState.fit else screenFit,
+            onScreenFit = { fit ->
+                if (!projected) onScreenFit(fit)
+                else if (fit == com.sole.cinevault.glasses.display.ScreenFit.AUTO) com.sole.cinevault.glasses.display.ExternalViewportSessionState.reset()
+                else com.sole.cinevault.glasses.display.ExternalViewportSessionState.select(fit, com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
+                onShowControlsChanged(true)
+            },
             onDockTop = { top ->
                 if (cueView != null && cueView.isAttachedToWindow) {
                     val xy = IntArray(2)

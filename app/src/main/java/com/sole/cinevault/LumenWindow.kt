@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
@@ -142,6 +144,51 @@ internal object LumenRail {
         (screenHeightDp - topInsetDp - bottomInsetDp).coerceAtLeast(MIN_WINDOW_HEIGHT_DP)
 }
 
+/** What an open window asks the rest of the player chrome to do. */
+internal enum class LumenTakeover { NONE, TRANSPORT, ALL }
+
+internal data class LumenPlacement(
+    val widthDp: Float, val endDp: Float, val bottomDp: Float, val maxHeightDp: Float, val takeover: LumenTakeover,
+)
+
+/**
+ * Where a window sits and how big it may be, so the film always stays in view:
+ *  - upright phone: a sheet along the bottom, below the film, in place of the transport bar;
+ *  - sideways phone: the right side, in place of the pills and the transport bar;
+ *  - everything larger, and the glasses: beside the right pills, about half the height.
+ */
+internal object LumenPlacer {
+    const val NARROW_WIDTH_DP = 600f
+    const val SHORT_HEIGHT_DP = 480f
+    private const val EDGE_DP = 8f
+
+    fun takeover(screenWidthDp: Float, screenHeightDp: Float, projected: Boolean): LumenTakeover = when {
+        projected -> LumenTakeover.NONE
+        screenHeightDp < SHORT_HEIGHT_DP -> LumenTakeover.ALL
+        screenWidthDp < NARROW_WIDTH_DP && screenHeightDp > screenWidthDp -> LumenTakeover.TRANSPORT
+        else -> LumenTakeover.NONE
+    }
+
+    fun place(
+        screenWidthDp: Float, screenHeightDp: Float, size: LumenSize, fontScale: Float,
+        topInsetDp: Float, bottomInsetDp: Float, endInsetDp: Float, projected: Boolean,
+    ): LumenPlacement {
+        val takeover = takeover(screenWidthDp, screenHeightDp, projected)
+        return when (takeover) {
+            LumenTakeover.TRANSPORT -> LumenPlacement(
+                screenWidthDp - 2 * EDGE_DP, EDGE_DP, EDGE_DP, screenHeightDp * 0.46f, takeover)
+            LumenTakeover.ALL -> LumenPlacement(
+                minOf(330f * fontScale.coerceIn(1f, 1.3f), screenWidthDp * 0.55f), EDGE_DP, EDGE_DP,
+                (screenHeightDp - 2 * EDGE_DP).coerceAtLeast(120f), takeover)
+            LumenTakeover.NONE -> {
+                val width = (LumenRail.widthDp(screenWidthDp, size) * fontScale.coerceIn(1f, 1.6f)).coerceAtMost(screenWidthDp * 0.6f)
+                val room = LumenRail.maxHeightDp(screenHeightDp, topInsetDp, bottomInsetDp)
+                LumenPlacement(width, endInsetDp, bottomInsetDp, minOf(room, maxOf(screenHeightDp * 0.58f, 260f)), takeover)
+            }
+        }
+    }
+}
+
 internal val LumenShape = CutCornerShape(topStart = 18.dp, topEnd = 0.dp, bottomEnd = 18.dp, bottomStart = 0.dp)
 private val LumenBadgeShape = CutCornerShape(topStart = 7.dp, topEnd = 0.dp, bottomEnd = 7.dp, bottomStart = 0.dp)
 private val LumenChipShape = CutCornerShape(topStart = 6.dp, topEnd = 0.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
@@ -159,25 +206,30 @@ internal fun BoxScope.LumenWindow(
     size: LumenSize,
     isLandscape: Boolean,
     bottomInset: Dp,
+    onClose: (() -> Unit)? = LumenRailState.onClose,
+    tabs: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = rememberMotionEnabled()
     BoxWithConstraints(modifier = Modifier.matchParentSize()) {
-        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-        val width = (LumenRail.widthDp(maxWidth.value, size) * fontScale).coerceAtMost(maxWidth.value * .6f).dp
+        val projected = com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
+            com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY
         val rightColumn = PlayerPillMetrics.rightColumnWidth
-        val endInset = LumenRail.endInsetDp(
-            PlayerPillMetrics.end.value,
-            if (rightColumn.isSpecified) rightColumn.value else null,
-        ).dp
-        val topInset = PlayerPillMetrics.top(isLandscape)
-        val maxH = LumenRail.maxHeightDp(maxHeight.value, topInset.value, bottomInset.value).dp
+        val place = LumenPlacer.place(
+            maxWidth.value, maxHeight.value, size, androidx.compose.ui.platform.LocalDensity.current.fontScale,
+            PlayerPillMetrics.top(isLandscape).value, bottomInset.value,
+            LumenRail.endInsetDp(PlayerPillMetrics.end.value, if (rightColumn.isSpecified) rightColumn.value else null),
+            projected,
+        )
+        val width = place.widthDp.dp
+        val endInset = place.endDp.dp
+        val maxH = place.maxHeightDp.dp
 
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = endInset, bottom = bottomInset),
+                .padding(end = endInset, bottom = place.bottomDp.dp),
             enter = if (motion) {
                 scaleIn(initialScale = 0.2f, transformOrigin = TransformOrigin(1f, 1f), animationSpec = tween(320)) +
                     fadeIn(tween(200))
@@ -201,8 +253,7 @@ internal fun BoxScope.LumenWindow(
                 modifier = Modifier
                     .width(width)
                     // Capture unhandled panel taps instead of sending them to the film.
-                    .then(if (com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
-                        com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY)
+                    .then(if (projected)
                         Modifier.pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) awaitPointerEvent()
@@ -211,7 +262,7 @@ internal fun BoxScope.LumenWindow(
                     .heightIn(max = maxH)
                     .graphicsLayer { alpha = ghostAlpha }
                     .shadow(14.dp, LumenShape, ambientColor = accent, spotColor = accent)
-                    .background(Color(0x9E080A10), LumenShape)
+                    .background(Color(0xD90A0C13), LumenShape)
                     .border(
                         1.6.dp,
                         Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.35f), accent)),
@@ -226,10 +277,11 @@ internal fun BoxScope.LumenWindow(
                             drawLine(accent.copy(alpha = 1f - p), Offset(0f, y), Offset(this.size.width, y), 3.dp.toPx())
                         }
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
             ) {
-                LumenHeader(title = title, icon = icon, accent = accent)
-                Spacer(Modifier.size(10.dp))
+                LumenHeader(title = title, icon = icon, accent = accent, onClose = onClose)
+                Spacer(Modifier.size(6.dp))
+                if (tabs != null) tabs()
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     content = content,
@@ -241,7 +293,7 @@ internal fun BoxScope.LumenWindow(
 }
 
 @Composable
-private fun LumenHeader(title: String, icon: ImageVector?, accent: Color) {
+private fun LumenHeader(title: String, icon: ImageVector?, accent: Color, onClose: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Box(
@@ -260,8 +312,16 @@ private fun LumenHeader(title: String, icon: ImageVector?, accent: Color) {
             color = TextBright,
             fontSize = LumenType.title,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 2.5.sp,
+            letterSpacing = 1.6.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        if (onClose != null) Box(
+            Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClose)
+                .semantics { contentDescription = "Close $title" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(androidx.compose.material.icons.Icons.Rounded.Close, null, tint = TextBright, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -315,24 +375,59 @@ internal fun LumenOptionRow(label: String, selected: Boolean, accent: Color, tra
 /** Violet used by Sound FX; other windows pass their own pill colour. */
 internal val LumenViolet = Color(0xFFC792FF)
 
-/** Cut-corner on/off switch in the window's accent colour. */
+/** One switch everywhere: amber when on, red when off, so the state reads at a glance. */
+internal val SwitchOn = Color(0xFFFFB02E)
+internal val SwitchOff = Color(0xFFFF5D5D)
+
+/** Cut-corner on/off switch. */
 @Composable
-internal fun LumenSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, accent: Color = LumenViolet) {
-    val shape = CutCornerShape(topStart = 5.dp, topEnd = 0.dp, bottomEnd = 5.dp, bottomStart = 0.dp)
-    val thumbX by animateDpAsState(if (checked) 22.dp else 2.dp, tween(180), label = "lumenSwitch")
+internal fun LumenSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val shape = CutCornerShape(topStart = 6.dp, topEnd = 0.dp, bottomEnd = 6.dp, bottomStart = 0.dp)
+    val color by animateColorAsState(if (checked) SwitchOn else SwitchOff, tween(180), label = "lumenSwitchColor")
+    val thumbX by animateDpAsState(if (checked) 26.dp else 3.dp, tween(180), label = "lumenSwitch")
     Box(
-        modifier = Modifier
-            .size(width = 40.dp, height = 20.dp)
-            .background(if (checked) accent.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.08f), shape)
-            .border(1.2.dp, if (checked) accent else accent.copy(alpha = 0.45f), shape)
+        Modifier
+            .size(width = 56.dp, height = 48.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier
-                .offset(x = thumbX, y = 3.dp)
-                .size(14.dp)
-                .background(if (checked) TextBright else TextMuted, CutCornerShape(topStart = 3.dp, topEnd = 0.dp, bottomEnd = 3.dp, bottomStart = 0.dp))
-        )
+            Modifier.size(width = 48.dp, height = 26.dp)
+                .background(color.copy(alpha = if (checked) 0.38f else 0.30f), shape)
+                .border(1.4.dp, color, shape),
+        ) {
+            Box(
+                Modifier
+                    .offset(x = thumbX, y = 4.dp)
+                    .size(18.dp)
+                    .background(if (checked) TextBright else color, CutCornerShape(topStart = 4.dp, topEnd = 0.dp, bottomEnd = 4.dp, bottomStart = 0.dp))
+            )
+        }
+    }
+}
+
+/** The row of tabs under a window's title. Every tab is a full touch target and they share the width. */
+@Composable
+internal fun LumenTabs(titles: List<String>, selected: Int, accent: Color, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        titles.forEachIndexed { index, title ->
+            val on = index == selected
+            var focused by remember { mutableStateOf(false) }
+            Column(
+                Modifier.weight(1f).height(48.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .then(if (focused) Modifier.border(2.dp, accent, LumenChipShape) else Modifier)
+                    .semantics { this.selected = on }
+                    .clickable(role = Role.Tab) { onSelect(index) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Text(title, color = if (on) TextBright else TextMuted, fontSize = LumenType.body, maxLines = 1,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.width(28.dp).height(3.dp).background(if (on) accent else Color.Transparent, LumenChipShape))
+            }
+        }
     }
 }
 
@@ -344,13 +439,15 @@ internal fun LumenChip(text: String, selected: Boolean, accent: Color = LumenVio
         color = if (selected) Color(0xFF05060A) else TextBright,
         fontSize = LumenType.caption,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
+        letterSpacing = 0.6.sp,
         maxLines = 1,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = modifier
             .background(if (selected) accent else Color.Transparent, LumenChipShape)
             .border(1.2.dp, accent.copy(alpha = if (selected) 1f else 0.6f), LumenChipShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .wrapContentHeight(Alignment.CenterVertically)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
@@ -467,6 +564,9 @@ internal val LumenGold = Color(0xFFFFC94D)
 internal object LumenRailState {
     var bottomInset: Dp by mutableStateOf(150.dp)
     var endInset: Dp by mutableStateOf(150.dp)
+
+    /** Closes whichever window is open; the player sets it, every window's Close button uses it. */
+    var onClose: (() -> Unit)? by mutableStateOf(null)
 }
 
 /** Screens shorter than this (a phone in landscape) get compact, taller-than-before windows. */
