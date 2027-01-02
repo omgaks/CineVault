@@ -1,0 +1,5546 @@
+[
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 59,
+  "current": "Rebuild",
+  "proposed": "StereoVision",
+  "reason": "One feature, one name. \"Rebuild\" alone is an engineering word.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 472,
+  "current": "Limited · ${live.stopped}",
+  "proposed": "Stopped for this film · ${live.stopped}",
+  "reason": "It has ended, it is not limited. The guard does not restart it in the same film.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 473,
+  "current": "${live.tier?.label} · ${live.frames} frames rebuilt",
+  "proposed": "Active · ${live.tier?.label}",
+  "reason": "State word first. Move the frame count into Details. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 476,
+  "current": "$mode → $status",
+  "proposed": "Selected Processing: $mode\\nActive Processing: $status",
+  "reason": "Owner wording. An arrow does not say which side is the request and which is real. Show as two lines.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 479,
+  "current": "Confirm only if the source has two horizontally squeezed views side by side. Never select for 2D or Full SBS.",
+  "proposed": "Confirm only if you see two narrow pictures side by side. Not for 2D or Full SBS.",
+  "reason": "Plain words; the user can check this by eye.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 480,
+  "current": "Confirm Half SBS",
+  "proposed": "Yes, this is Half SBS",
+  "reason": "Answers the question above it.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 480,
+  "current": "Check source layout",
+  "proposed": "Check the 3D layout",
+  "reason": "\"Source layout\" is technical.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 490,
+  "current": "Experimental · confirmed Half SBS only. Pause briefly for the isolated speed check. Quality Balanced is separate from reconstruction.",
+  "proposed": "Experimental. Works on Half SBS films you confirm. Pause once so the device can be tested.",
+  "reason": "The last sentence only exists because two things are called Balanced. Renaming the Picture one removes it.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 65,
+  "current": "Half side by side, confirmed by you for this file",
+  "proposed": "Half SBS, confirmed by you",
+  "reason": "Short, same term as the 3D panel.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 66,
+  "current": "Full side by side",
+  "proposed": "Full SBS",
+  "reason": "Same term as the 3D panel (TechnicalMedia.kt). Tests use this text: PictureStereoLooksTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 67,
+  "current": "2D or top and bottom, chosen by you",
+  "proposed": "2D or Top/Bottom, chosen by you",
+  "reason": "Same spelling everywhere.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 68,
+  "current": "Half side by side chosen, but the picture's shape doesn't fit",
+  "proposed": "Half SBS chosen, but the film's shape doesn't match",
+  "reason": "Short and consistent.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 69,
+  "current": "Not confirmed",
+  "proposed": "Not confirmed yet",
+  "reason": "Says there is something left to do.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 70,
+  "current": "Not a film stored on this device",
+  "proposed": "Not stored on this device",
+  "reason": "Shorter.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 79,
+  "current": "testing this device's graphics",
+  "proposed": "Testing this device",
+  "reason": "Starts a sentence after \"Standby ·\".",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 80,
+  "current": "pause the film for a few seconds, so this device's speed can be tested",
+  "proposed": "Pause the film for a few seconds to test speed",
+  "reason": "Action first; fits the compact panel.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 81,
+  "current": "waiting for the film's format",
+  "proposed": "Waiting for the film",
+  "reason": "\"Format\" is not something the viewer can act on.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 82,
+  "current": "the device is hot",
+  "proposed": "The device is hot",
+  "reason": "Capital: it always follows a separator. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 83,
+  "current": "confirm this film as Half SBS in Cinema Void › 3D Cinema first",
+  "proposed": "Confirm that this film is Half SBS",
+  "reason": "The same panel already has the confirm button, so do not send the user to another screen.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 98,
+  "current": "off",
+  "proposed": "Off",
+  "reason": "Consistent state word. Check report and test readers that compare \"off\".",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 99,
+  "current": "only for side-by-side 3D films on 3D glasses",
+  "proposed": "Needs a side-by-side 3D film and glasses in 3D",
+  "reason": "Says both conditions. Tests use this text: StereoEvidenceTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 101,
+  "current": "protected films are left alone",
+  "proposed": "Not available for copy-protected films",
+  "reason": "\"Protected\" also means HDR and performance elsewhere.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 102,
+  "current": "the film isn't proven SDR",
+  "proposed": "Not available for HDR or unknown colour",
+  "reason": "\"Proven SDR\" is a code idea. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 103,
+  "current": "the film is stored rotated",
+  "proposed": "Not available for rotated video",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 105,
+  "current": "Full side by side has every column already",
+  "proposed": "Full SBS isn't squeezed, so nothing needs rebuilding",
+  "reason": "Explains why, without \"column\".",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 106,
+  "current": "you marked this film as 2D or top and bottom",
+  "proposed": "You set this film to 2D or Top/Bottom",
+  "reason": "Same verb as the control.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 107,
+  "current": "the Half SBS layout chosen for this film doesn't fit its shape",
+  "proposed": "This film's shape doesn't match Half SBS",
+  "reason": "Short; the action is to check the layout.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 110,
+  "current": "only for unprotected films stored on this device",
+  "proposed": "Only for films stored on this device",
+  "reason": "Copy protection has its own message.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 113,
+  "current": "this film's size isn't supported",
+  "proposed": "Film size not supported (up to 2048 wide or high)",
+  "reason": "Gives the real limit, MAX_PACKED_WIDTH = 2048.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 116,
+  "current": "this device's graphics can't draw a picture that wide",
+  "proposed": "This device can't draw a picture that wide",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 117,
+  "current": "this device's graphics aren't precise enough",
+  "proposed": "This device's graphics aren't precise enough",
+  "reason": "Capital only.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 118,
+  "current": "this device drew the test picture wrong",
+  "proposed": "This device failed the picture test",
+  "reason": "Plain result.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 119,
+  "current": "this device's speed couldn't be measured reliably: switch it off and on to try again",
+  "proposed": "Speed test was unsteady. Turn off and on to retry",
+  "reason": "Keeps the action and fits.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 120,
+  "current": "the test on this device's graphics failed",
+  "proposed": "Graphics test failed. Turn off and on to retry",
+  "reason": "Adds the action; set(on) really does forget the old answer (StereoRebuildSession.kt:177).",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 123,
+  "current": "too slow on this device for this film",
+  "proposed": "Too slow on this device for this film",
+  "reason": "Capital only.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 124,
+  "current": "stopped for this film: $stopped",
+  "proposed": "Stopped for this film · $stopped",
+  "reason": "Same form as the panel line.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 126,
+  "current": "the device is under heavy load",
+  "proposed": "The device is busy with playback",
+  "reason": "Everyday words. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 127,
+  "current": "${tier.label}: each eye rebuilt from ${source.width / 2} to ${source.width} columns",
+  "proposed": "${tier.label} · each eye ${source.width / 2} to ${source.width} pixels wide",
+  "reason": "This text can appear after \"Standby ·\" before the first frame. Map that moment to \"Starting\".",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 253,
+  "current": "SKIP · off",
+  "proposed": "Not run · StereoVision is off",
+  "reason": "DISPLAY MAP ONLY. LabPlan.kt:134-138 reads the stored code by prefix. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 254,
+  "current": "SKIP · interrupted",
+  "proposed": "Not run · playback was interrupted",
+  "reason": "DISPLAY MAP ONLY. Stored code stays. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 255,
+  "current": "BLOCKED · $reason",
+  "proposed": "Blocked · $reason",
+  "reason": "DISPLAY MAP ONLY. Stored code stays.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 256,
+  "current": "PASS · +${playback.framesRebuilt - before.playback.framesRebuilt} frames rebuilt",
+  "proposed": "Passed · frames were rebuilt",
+  "reason": "DISPLAY MAP ONLY. Proves frames were drawn, not that they looked better. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuild.kt",
+  "line": 257,
+  "current": "FAIL · no new frames",
+  "proposed": "Failed · no frames were rebuilt",
+  "reason": "DISPLAY MAP ONLY. Stored code stays. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 80,
+  "current": "too many dropped frames",
+  "proposed": "Too many frames were dropped",
+  "reason": "Capital and plain. Also used after \"Stopped for this film ·\". Tests use this text: StereoRebuildTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 124,
+  "current": "this device is too slow for the tier asked for",
+  "proposed": "Too slow for the level being tested",
+  "reason": "\"Tier\" is internal. Only a Test Lab trial reaches this line.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 139,
+  "current": "not started: switch it off and on again",
+  "proposed": "Not started. Turn it off and on again",
+  "reason": "Two short sentences.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 140,
+  "current": "still running until the picture is set up again",
+  "proposed": "Still on until the picture restarts",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 218,
+  "current": "the graphics driver reported a fault",
+  "proposed": "A graphics fault was reported",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 266,
+  "current": "Request",
+  "proposed": "Selected Processing",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 267,
+  "current": "Speed test choice",
+  "proposed": "Fastest safe level in the speed test",
+  "reason": "It is the best tier the test allows, not a user choice.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 268,
+  "current": "3D detail rebuild",
+  "proposed": "Active Processing",
+  "reason": "Owner wording; the feature name is already the heading.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 268,
+  "current": "On · ${s.tier?.label} · ${s.frames} frames rebuilt, ${s.playback.droppedFrames} dropped (any cause)",
+  "proposed": "${s.tier?.label} · ${s.frames} frames rebuilt · ${s.playback.droppedFrames} dropped, any cause",
+  "reason": "Keep \"any cause\": it stops a false blame.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 268,
+  "current": "Requested, not running · ${s.reason}",
+  "proposed": "Standby · ${s.reason}",
+  "reason": "One word for this state everywhere.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 270,
+  "current": "Graphics check",
+  "proposed": "Device test",
+  "reason": "Same words as the standby reason.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 272,
+  "current": "Not done yet",
+  "proposed": "Not tested yet",
+  "reason": "Consistent with Device test.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 273,
+  "current": "Running",
+  "proposed": "Testing now",
+  "reason": "\"Running\" reads as if StereoVision were active.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 274,
+  "current": "Not passed",
+  "proposed": "Failed",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 276,
+  "current": "Rebuild speed test",
+  "proposed": "Speed test (test picture, film paused)",
+  "reason": "Says at once that it is not the film.",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 277,
+  "current": " (unsteady)",
+  "proposed": " (unsteady, not used)",
+  "reason": "An unreliable timing is ignored by the code.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 278,
+  "current": "$t per frame on a test picture",
+  "proposed": "$t per frame",
+  "reason": "The label now carries the condition.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 278,
+  "current": ". Not playback speed",
+  "proposed": "",
+  "reason": "Not needed once the label says test picture.",
+  "priority": 3
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/stereo/StereoRebuildSession.kt",
+  "line": 319,
+  "current": "3D detail rebuild stopped to keep playback smooth",
+  "proposed": "StereoVision stopped for this film to keep playback smooth",
+  "reason": "Use the feature name. When the cause is heat, say \"StereoVision stopped for this film: the device is hot\".",
+  "priority": 1
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerTopIconCluster.kt",
+  "line": 311,
+  "current": "StereoVision active",
+  "proposed": "StereoVision, active",
+  "reason": "A screen reader needs name, then state. Add \"standby\" and \"off\" as well.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerTopIconCluster.kt",
+  "line": 311,
+  "current": "StereoVision settings",
+  "proposed": "StereoVision, not active",
+  "reason": "Does not say whether it is off or in standby.",
+  "priority": 2
+ },
+ {
+  "area": "StereoVision",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 72,
+  "current": "Rebuild 3D detail (test)",
+  "proposed": "StereoVision",
+  "reason": "Use the feature name; the experimental note belongs in the StereoVision panel only.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureHdrRouting.kt",
+  "line": 46,
+  "current": "HDR GPU integration pending device verification",
+  "proposed": "HDR film · shown unchanged",
+  "reason": "Internal reason, a project note. Align it if it is ever shown.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 58,
+  "current": "Auto",
+  "proposed": "Content",
+  "reason": "The page chooses what kind of film it is. \"Auto\" is one of the answers on it, and also a look.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 61,
+  "current": "Intelligence",
+  "proposed": "Visual Analysis",
+  "reason": "Owner wording. \"Intelligence\" promises more than a file and frame check.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 61,
+  "current": "Lab",
+  "proposed": "Technical",
+  "reason": "\"Lab\" belongs to Test Lab only. This page is a read-out, nothing is tested.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 192,
+  "current": "LIVE · ENHANCED",
+  "proposed": "ENHANCED",
+  "reason": "It is also shown while paused.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 347,
+  "current": "Reason: $it",
+  "proposed": "Details: $it",
+  "reason": "Shows a raw error code. Move it to Technical; keep the plain message above it.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 375,
+  "current": "EXPERIENCE",
+  "proposed": "CONTENT TYPE",
+  "reason": "\"Experience\" is also used in Sound FX for a different thing.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 425,
+  "current": "INTENSITY · ${(settings.intensity * 100).toInt()}%",
+  "proposed": "STRENGTH · ${(settings.intensity * 100).toInt()}%",
+  "reason": "This is the same saved value as Quality. Show it once, see section 5.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 499,
+  "current": "Planned steps",
+  "proposed": "Selected Processing",
+  "reason": "Owner wording. The list is the plan, not proof.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 657,
+  "current": "Picture Enhance",
+  "proposed": "Picture enhancement",
+  "reason": "One name.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 561,
+  "current": "Eye Swap",
+  "proposed": "Swap Eyes",
+  "reason": "The glasses rail says Swap Eyes (PlatinumPad.kt:42).",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PicturePanel.kt",
+  "line": 737,
+  "current": "HOLD TO COMPARE",
+  "proposed": "HOLD TO SEE ORIGINAL",
+  "reason": "Says what will happen.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerTopIconCluster.kt",
+  "line": 287,
+  "current": "PICTURE \\u2726",
+  "proposed": "PICTURE",
+  "reason": "The star has no meaning a user can find. Show the suggestion inside Picture Studio.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerTopIconCluster.kt",
+  "line": 289,
+  "current": "Picture settings",
+  "proposed": "Picture Studio",
+  "reason": "Approved feature name.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureQualityPresentation.kt",
+  "line": 14,
+  "current": "Eco",
+  "proposed": "Light",
+  "reason": "The code lowers strength, not GPU work (A-10), so \"Eco\" promises a saving that is not shown.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureQualityPresentation.kt",
+  "line": 14,
+  "current": "Lightest processing · maximum headroom",
+  "proposed": "Gentle changes",
+  "reason": "No workload claim.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureQualityPresentation.kt",
+  "line": 15,
+  "current": "Balanced",
+  "proposed": "Standard",
+  "reason": "Frees \"Balanced\" for StereoVision, where the owner chose it.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureQualityPresentation.kt",
+  "line": 15,
+  "current": "Best everyday quality / performance",
+  "proposed": "For most films",
+  "reason": "No performance claim.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureQualityPresentation.kt",
+  "line": 16,
+  "current": "Highest enhancement · hardware permitting",
+  "proposed": "Full strength",
+  "reason": "No hardware check is tied to this choice.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperiencePresentation.kt",
+  "line": 23,
+  "current": "SOURCE AWARE",
+  "proposed": "AUTOMATIC",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperiencePresentation.kt",
+  "line": 30,
+  "current": "Recommended: ${it.family.label} · ${it.tier.name.lowercase().replaceFirstChar(Char::uppercase)}",
+  "proposed": "Recommended Quality: ${qualityLabel(it.tier)}",
+  "reason": "Owner wording. Hide the line until there is a real rule: PictureExperienceModel.kt:27-31 repeats the user's own choice, except for 4K, where Picture can't run (PictureController.kt:943). qualityLabel stands for the names in PictureQualityPresentation.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperiencePresentation.kt",
+  "line": 36,
+  "current": "ACTIVE EXPERIENCE",
+  "proposed": "SELECTED",
+  "reason": "It is shown when Picture is off or unavailable too. Tests use this text: PictureExperiencePresentationTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperienceModel.kt",
+  "line": 4,
+  "current": "Let CineVault choose from the source",
+  "proposed": "CineVault chooses for this film",
+  "reason": "\"Source\" is technical.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperienceModel.kt",
+  "line": 5,
+  "current": "Clean lines, controlled detail, restrained texture",
+  "proposed": "Clean lines and even colour",
+  "reason": "Short, no tuning talk.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperienceModel.kt",
+  "line": 6,
+  "current": "Smooth gradients, vivid CGI detail, clean edges",
+  "proposed": "Smooth shading and clean edges",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureExperienceModel.kt",
+  "line": 7,
+  "current": "Natural detail, cinematic texture, restrained sharpening",
+  "proposed": "Natural detail, film grain kept",
+  "reason": "Short; matches what the code does for grain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 15,
+  "current": "Movie",
+  "proposed": "Film",
+  "reason": "PictureModels.kt calls the same type \"Film\".",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 34,
+  "current": "Low bitrate source",
+  "proposed": "Low bitrate",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 35,
+  "current": "Standard source",
+  "proposed": "Medium bitrate",
+  "reason": "\"Standard\" now names a Quality level.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 36,
+  "current": "High quality source",
+  "proposed": "High bitrate",
+  "reason": "It is judged from bitrate, not from how good the film looks. Tests use this text: PictureExperiencePresentationTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 40,
+  "current": "Strong reconstruction recommended",
+  "proposed": "Lower than screen resolution",
+  "reason": "Comes from resolution alone. Nothing is reconstructed because of it.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 41,
+  "current": "Reconstruction recommended",
+  "proposed": "Lower than screen resolution",
+  "reason": "Same. Check against the real screen size or leave it out.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 42,
+  "current": "Light refinement",
+  "proposed": "",
+  "reason": "A tip that leads to no action. Remove. Tests use this text: PictureExperiencePresentationTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureSourceBadge.kt",
+  "line": 43,
+  "current": "Native detail",
+  "proposed": "",
+  "reason": "Resolution does not prove detail. Remove.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 179,
+  "current": "Suggested: anime-tuned enhancement for this video",
+  "proposed": "Suggested: turn on Picture for this anime or animation",
+  "reason": "Shown for animation as well.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 180,
+  "current": "Suggested: sharpen this low-resolution video",
+  "proposed": "Suggested: turn on Picture for this low-resolution film",
+  "reason": "Names the action.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 181,
+  "current": "Suggested: cleaner colour and smoother gradients",
+  "proposed": "",
+  "reason": "Shown for every other film, so it is not a suggestion. Remove.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 367,
+  "current": "Picture enhancement paused to keep playback smooth",
+  "proposed": "Picture paused to keep playback smooth",
+  "reason": "Short. Starts again alone once, after 15 smooth seconds.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 773,
+  "current": "Packed stereo · per-eye filter only, upscaling off",
+  "proposed": "3D film · each eye enhanced, not enlarged",
+  "reason": "\"Packed stereo\" is technical.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 775,
+  "current": "Anime enlargement · Waiting",
+  "proposed": "Anime enlargement · Standby",
+  "reason": "One word for this state.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 778,
+  "current": "Anime enlargement · ${target.targetWidth}×${target.targetHeight} (requested)",
+  "proposed": "Anime enlargement · set for ${target.targetWidth}×${target.targetHeight}",
+  "reason": "Honest: the size is planned, not measured.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 782,
+  "current": "Picture · Standard enhancement",
+  "proposed": "Picture · Enhanced, not enlarged",
+  "reason": "\"Standard\" now names a Quality level.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 794,
+  "current": "Paused · preference retained",
+  "proposed": "Paused to protect playback · your choice is kept",
+  "reason": "Says why.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 803,
+  "current": "Stopped",
+  "proposed": "Stopped for this film",
+  "reason": "Needs its scope.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 807,
+  "current": "Live · ${fps.toInt()} fps through the GPU filter",
+  "proposed": "Active",
+  "reason": "A filter rate looks like film speed. Keep the number in Technical.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 811,
+  "current": "Not running — no frames reached the filter",
+  "proposed": "Not active · no picture reached the filter",
+  "reason": "Consistent state word. Action: turn Picture off and on.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 815,
+  "current": "Paused",
+  "proposed": "Film paused",
+  "reason": "Otherwise it looks as if Picture were paused.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 848,
+  "current": "Glasses GPU output failed on this video",
+  "proposed": "Can't show this film in 3D on the glasses",
+  "reason": "Result, not component. Action: switch the glasses to 2D.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 848,
+  "current": "Stopped: the GPU filter failed on this video",
+  "proposed": "Picture failed on this film and was turned off",
+  "reason": "This is what happens; the saved On is removed too.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 865,
+  "current": "Glasses conversion stopped — switch glasses to 2D",
+  "proposed": "3D output stopped. Switch the glasses to 2D",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 865,
+  "current": "Picture enhancement stopped — your movie continues",
+  "proposed": "Picture stopped. Your film continues",
+  "reason": "\"Film\" everywhere.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 943,
+  "current": "Enhancement unavailable at this resolution",
+  "proposed": "Not available above 2560 × 1440 resolution",
+  "reason": "Gives the limit. Keep the word \"resolution\": availabilityTraceLabel (PictureController.kt:1248) looks for it. Tests use this text: PictureProtectedReasonTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1178,
+  "current": "Video effects aren't available here",
+  "proposed": "Picture isn't available on this device",
+  "reason": "\"Here\" is unclear. Setup failed on this player.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1187,
+  "current": "$reason · retry after 15 smooth seconds",
+  "proposed": "$reason · starts again by itself",
+  "reason": "\"Smooth seconds\" means nothing to a viewer.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1187,
+  "current": "$reason · switch off and on to retry",
+  "proposed": "$reason · turn Picture off and on to retry",
+  "reason": "Says what to switch.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1198,
+  "current": "Phone is hot — picture enhancement paused",
+  "proposed": "Picture paused: the device is hot",
+  "reason": "It also runs on a tablet.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1224,
+  "current": "Requested · not active",
+  "proposed": "Not available",
+  "reason": "A reason always follows, such as HDR. Standby would promise that it will start. Tests use this text: RequestedStatusLineTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1225,
+  "current": "Not available",
+  "proposed": "Not available for this film",
+  "reason": "Needs its scope. Tests use this text: RequestedStatusLineTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1240,
+  "current": "HDR source — original playback protected",
+  "proposed": "HDR film · shown unchanged",
+  "reason": "\"Protected\" means copy protection to most people. Update availabilityTraceLabel (PictureController.kt:1246) in the same change.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureController.kt",
+  "line": 1241,
+  "current": "Colour format not identified (bit depth not reported) — original playback protected",
+  "proposed": "Colour type unknown · shown unchanged",
+  "reason": "Same. Update PictureController.kt:1247 in the same change.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureAdaptivePerformancePolicy.kt",
+  "line": 62,
+  "current": "High processing load",
+  "proposed": "Reduced because the device is busy",
+  "reason": "Says what happened. Tests use this text: PictureLabTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureAdaptivePerformancePolicy.kt",
+  "line": 63,
+  "current": "Playback protection",
+  "proposed": "Reduced to keep playback smooth",
+  "reason": "\"Protection\" is overloaded. Only strength is reduced, not GPU work (A-10).",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 30,
+  "current": "Eco",
+  "proposed": "Light",
+  "reason": "Same names as the Quality page.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 31,
+  "current": "Balanced",
+  "proposed": "Standard",
+  "reason": "Same names as the Quality page.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 40,
+  "current": "Bitrate for 3D",
+  "proposed": "Bitrate for each eye",
+  "reason": "Clearer.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 48,
+  "current": "SDR, verified",
+  "proposed": "SDR",
+  "reason": "\"Verified\" adds nothing for the reader.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 49,
+  "current": "HDR, left untouched",
+  "proposed": "HDR, shown unchanged",
+  "reason": "One phrase for this.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 50,
+  "current": "Not identified, left untouched",
+  "proposed": "Unknown, shown unchanged",
+  "reason": "One phrase for this. Tests use this text: PictureLabTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 54,
+  "current": "Disagrees",
+  "proposed": "Conflicting sign",
+  "reason": "Says what the row is.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 55,
+  "current": "Visual check",
+  "proposed": "Visual Analysis",
+  "reason": "Owner wording. Tests use this text: PictureLabTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 57,
+  "current": "${name(tier)} requested, ${name(effective)} applied · ${performance.reason.lowercase()}",
+  "proposed": "Selected ${name(tier)}, active ${name(effective)} · ${performance.reason.lowercase()}",
+  "reason": "Selected and Active are the owner's pair.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 58,
+  "current": "Passes",
+  "proposed": "Active Processing",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 59,
+  "current": "Requested chain",
+  "proposed": "Selected Processing",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 61,
+  "current": "Processed frames",
+  "proposed": "Frames processed",
+  "reason": "Plain order. Tests use this text: PictureLabTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 63,
+  "current": "GPU time per frame",
+  "proposed": "Graphics time per frame",
+  "reason": "Always \"Not available\" here although Test Lab can measure it. Point to Test Lab or hide the row. Tests use this text: PictureLabTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 64,
+  "current": "Blocked by",
+  "proposed": "Blocked",
+  "reason": "Owner form: Blocked plus reason.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 65,
+  "current": "Last filter error",
+  "proposed": "Last error",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 60,
+  "current": "Output surface",
+  "proposed": "Output size",
+  "reason": "\"Surface\" is a code word. Tests use this text: PictureLabTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 81,
+  "current": "Repair gradients",
+  "proposed": "Smooth gradients",
+  "reason": "Same name as the slider it follows. It smooths; it can't repair.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 82,
+  "current": "Repair colour",
+  "proposed": "Clean up colour",
+  "reason": "Same reason.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLab.kt",
+  "line": 83,
+  "current": "Recover detail",
+  "proposed": "Bring out detail",
+  "reason": "A filter cannot recover what the file lost.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 102,
+  "current": "waiting for the film's format",
+  "proposed": "waiting for the film",
+  "reason": "Same phrase as line 92.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 92,
+  "current": "waiting for the film's format",
+  "proposed": "waiting for the film",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 94,
+  "current": "the film isn't proven SDR",
+  "proposed": "HDR or unknown colour, shown unchanged",
+  "reason": "Same phrase as the main message. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 95,
+  "current": "strength is zero",
+  "proposed": "Strength is set to 0",
+  "reason": "Names the control.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 107,
+  "current": "gradients and noise set to zero",
+  "proposed": "Smooth gradients and Noise reduction are 0",
+  "reason": "Names the controls.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 108,
+  "current": "gradients set to zero",
+  "proposed": "Smooth gradients is 0",
+  "reason": "Names the control.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 110,
+  "current": "left out in 3D: clarity does this job",
+  "proposed": "not used in 3D films",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 110,
+  "current": "recovers fine detail, protecting faces and grain",
+  "proposed": "sharpens fine detail, gentle on faces and grain",
+  "reason": "No recovery claim, no protection claim.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 114,
+  "current": "enlarged to ${enlarge.targetWidth}×${enlarge.targetHeight}, following edges",
+  "proposed": "set to enlarge to ${enlarge.targetWidth}×${enlarge.targetHeight}",
+  "reason": "This is the plan, not a measured result.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 116,
+  "current": "not used on the glasses' eye output",
+  "proposed": "not used on glasses in 3D",
+  "reason": "Plain. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 117,
+  "current": "only for confirmed Anime",
+  "proposed": "only when Anime is certain or chosen by you",
+  "reason": "Says how it is met. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 118,
+  "current": "paused while the device is under heavy load",
+  "proposed": "paused: the device is busy",
+  "reason": "Short. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 119,
+  "current": "paused while frames are being dropped",
+  "proposed": "paused: frames are being dropped",
+  "reason": "Short. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 120,
+  "current": "the film already fills the screen's resolution",
+  "proposed": "the film already matches this screen",
+  "reason": "Plain. Tests use this text: PictureFusionPlannerTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 123,
+  "current": "kept inside the local range, so no halo",
+  "proposed": "limited to avoid bright edges",
+  "reason": "\"No halo\" is a promise; the code limits the risk.",
+  "priority": 1
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 125,
+  "current": "sharpness set to zero",
+  "proposed": "Sharpness is 0",
+  "reason": "Names the control.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 127,
+  "current": "lifts muted colours, protecting skin",
+  "proposed": "lifts muted colours, gentle on skin",
+  "reason": "No protection claim.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 129,
+  "current": "colour and light set to zero",
+  "proposed": "no colour or light changes",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 131,
+  "current": "grain set to zero",
+  "proposed": "Film grain is 0",
+  "reason": "Names the control.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureFusionPlanner.kt",
+  "line": 134,
+  "current": "this film can't use the per-eye stage",
+  "proposed": "not available for this film",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 15,
+  "current": "3D Auto",
+  "proposed": "Auto 3D look",
+  "reason": "Look names say \"look\" when CineVault chooses.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 18,
+  "current": "Auto",
+  "proposed": "Auto look",
+  "reason": "Inside the Looks page only; separates it from Auto content type.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 21,
+  "current": "Auto",
+  "proposed": "Auto look",
+  "reason": "Same.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 24,
+  "current": "Auto",
+  "proposed": "Auto look",
+  "reason": "Same.",
+  "priority": 2
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 54,
+  "current": "Your own Fine Tune settings",
+  "proposed": "Your Fine Tune settings",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureLooks.kt",
+  "line": 42,
+  "current": "safe start until the source is known",
+  "proposed": "gentle start until the film is known",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureHdrPolicy.kt",
+  "line": 29,
+  "current": "HDR playback preserved without SDR shader processing",
+  "proposed": "HDR film · shown unchanged",
+  "reason": "Internal reason; align it if it is ever shown.",
+  "priority": 3
+ },
+ {
+  "area": "Picture",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureHdrPolicy.kt",
+  "line": 31,
+  "current": "Unknown transfer: preserve original playback",
+  "proposed": "Colour type unknown · shown unchanged",
+  "reason": "Internal reason; align it if it is ever shown.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 291,
+  "current": "Picture: look at the film (experimental)",
+  "proposed": "Visual Analysis (experimental)",
+  "reason": "Owner wording. Keep the experimental note here only.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 292,
+  "current": "When Picture Enhancement is on Auto, CineVault studies six small frames of a local film in the background to tell film, anime and animation apart. It never pauses or moves your film, and nothing leaves this device. Takes effect from the next film.",
+  "proposed": "When content type is Auto, CineVault checks six small frames to tell film, anime and animation apart. Nothing leaves this device. Starts with the next film.",
+  "reason": "Shorter; same facts.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 12,
+  "current": "Look at the film: off (Settings › Quick switches)",
+  "proposed": "Visual Analysis · Off (Settings › Quick switches)",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 13,
+  "current": "Look at the film: waiting for 10 s of smooth playback",
+  "proposed": "Visual Analysis · Standby: starts after 10 s of playback",
+  "reason": "Owner wording, state plus reason.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 14,
+  "current": "Looking at the film…",
+  "proposed": "Visual Analysis · Checking…",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 18,
+  "current": "Pixel check (experimental): ${content.label} · ${confidence.name.lowercase()} · ",
+  "proposed": "Visual Analysis · looks like ${content.label} · ",
+  "reason": "Reads as evidence, not a verdict. Confidence goes to Technical. Tests use this text: PictureVisualStatusTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 20,
+  "current": "Pixel check (experimental): no clear answer · ",
+  "proposed": "Visual Analysis · no clear answer · ",
+  "reason": "One name. Tests use this text: PictureVisualStatusTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualStatus.kt",
+  "line": 21,
+  "current": "Look at the film skipped: $reason",
+  "proposed": "Visual Analysis · Not run: $reason",
+  "reason": "State plus reason. Tests use this text: PictureVisualStatusTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureReference.kt",
+  "line": 207,
+  "current": "Look again",
+  "proposed": "Reanalyse",
+  "reason": "Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 14,
+  "current": "Visual analysis",
+  "proposed": "Visual Analysis",
+  "reason": "Same capitals as the feature name. Tests use this text: PictureReferenceTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 15,
+  "current": "Combined evidence",
+  "proposed": "Library and Visual Analysis",
+  "reason": "Names the two sources. Tests use this text: PictureReferenceTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 16,
+  "current": "Release name",
+  "proposed": "File name",
+  "reason": "\"Release\" is jargon.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 17,
+  "current": "Safe fallback",
+  "proposed": "Not identified, treated as film",
+  "reason": "Says what really happened. Tests use this text: PictureReferenceTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 52,
+  "current": "no reliable evidence yet",
+  "proposed": "not enough information yet",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 208,
+  "current": "library match has no genres yet",
+  "proposed": "library has no genres for this film yet",
+  "reason": "Plain. Tests use this text: PictureClassifierHardeningTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/PictureDetector.kt",
+  "line": 237,
+  "current": "picture frames were mixed",
+  "proposed": "frames gave mixed answers",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 26,
+  "current": "network or stream source",
+  "proposed": "Only for films stored on this device",
+  "reason": "Says the rule.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 27,
+  "current": "protected content",
+  "proposed": "Copy-protected film",
+  "reason": "\"Protected\" alone is unclear.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 28,
+  "current": "HDR source",
+  "proposed": "HDR film",
+  "reason": "\"Source\" is technical. Tests use this text: PictureProtectedReasonTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 29,
+  "current": "resolution above 4K",
+  "proposed": "Above 4K",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 30,
+  "current": "low-memory device",
+  "proposed": "This device has too little memory",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 31,
+  "current": "clip too short",
+  "proposed": "Film is too short",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 32,
+  "current": "duration unknown",
+  "proposed": "Film length is unknown",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 45,
+  "current": "title changed",
+  "proposed": "Another film was opened",
+  "reason": "Plain. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 46,
+  "current": "Auto or enhancement switched off",
+  "proposed": "Auto or Picture was turned off",
+  "reason": "Plain. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 47,
+  "current": "app in background",
+  "proposed": "CineVault was in the background",
+  "reason": "Plain. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 48,
+  "current": "playback under pressure",
+  "proposed": "Waited to keep playback smooth",
+  "reason": "Plain. It does not retry by itself: add Reanalyse. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 120,
+  "current": "another analysis is running",
+  "proposed": "Another film is being checked",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 126,
+  "current": "clip too short",
+  "proposed": "Film is too short",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 131,
+  "current": "no frames read",
+  "proposed": "No frames could be read",
+  "reason": "Plain. Action: Reanalyse.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysis.kt",
+  "line": 131,
+  "current": "stopped early (${frames.size} of ${times.size} frames)",
+  "proposed": "Stopped early, ${frames.size} of ${times.size} frames read",
+  "reason": "Plain. Action: Reanalyse.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 175,
+  "current": "playback did not resume",
+  "proposed": "Playback did not continue",
+  "reason": "Written to the trace only.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 217,
+  "current": "device is warm",
+  "proposed": "The device is warm",
+  "reason": "Plain. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 222,
+  "current": "low memory",
+  "proposed": "The device is low on memory",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 227,
+  "current": "content is chosen manually",
+  "proposed": "You chose the content type",
+  "reason": "Written to the trace only today. Tests use this text: VisualNotStartedReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 228,
+  "current": "Picture enhancement is off",
+  "proposed": "Picture is off",
+  "reason": "Written to the trace only today. Tests use this text: VisualNotStartedReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureVisualAnalysisEffect.kt",
+  "line": 229,
+  "current": "experimental switch is off",
+  "proposed": "Turned off in Settings",
+  "reason": "Written to the trace only today. Tests use this text: VisualNotStartedReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureFrameAnalysis.kt",
+  "line": 308,
+  "current": "too few usable frames",
+  "proposed": "Too few clear frames",
+  "reason": "Plain. Action: Reanalyse. Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureFrameAnalysis.kt",
+  "line": 312,
+  "current": "no frame was clear",
+  "proposed": "No frame gave a clear answer",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/picture/visual/PictureFrameAnalysis.kt",
+  "line": 317,
+  "current": "frames disagree (mixed or hybrid)",
+  "proposed": "Frames gave mixed answers, library result kept",
+  "reason": "Explains \"mixed\" beside a library answer of Anime. If there is no library match, use \"nothing changed\". Tests use this text: PictureFrameAnalysisTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/mediainfo/MediaInfoExport.kt",
+  "line": 48,
+  "current": "Requires confirmed Half SBS",
+  "proposed": "Needs a film confirmed as Half SBS",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/mediainfo/MediaInfoExport.kt",
+  "line": 48,
+  "current": "Requires live SDR, protection and GPU checks",
+  "proposed": "Checked when the film plays",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Visual Analysis",
+  "file": "app/src/main/java/com/sole/cinevault/mediainfo/MediaInfoStudio.kt",
+  "line": 390,
+  "current": "Library estimate · ${style.content.label} · ${style.confidence.name.lowercase()} confidence\\n",
+  "proposed": "Library suggests ${style.content.label} · ${style.confidence.name.lowercase()} confidence\\n",
+  "reason": "Reads as a suggestion.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoPlaybackDetector.kt",
+  "line": 52,
+  "current": "Conflicting evidence",
+  "proposed": "Layout unclear",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoPlaybackDetector.kt",
+  "line": 46,
+  "current": "no stereo evidence",
+  "proposed": "no sign of 3D",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoPlaybackDetector.kt",
+  "line": 44,
+  "current": "folder marker only",
+  "proposed": "only the folder name says 3D",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoPlaybackDetector.kt",
+  "line": 45,
+  "current": "marked 3D without a layout",
+  "proposed": "marked 3D, layout not given",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoModeChoice.kt",
+  "line": 13,
+  "current": "Off (flat)",
+  "proposed": "Off (flat picture)",
+  "reason": "Clearer.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoModeChoice.kt",
+  "line": 50,
+  "current": "Conversion is not active. Switch the glasses to 2D if the picture is incorrect.",
+  "proposed": "Not converted. If it looks wrong, switch the glasses to 2D.",
+  "reason": "Short.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/StereoModeChoice.kt",
+  "line": 56,
+  "current": "Enable hardware 3D to request conversion. Until then the original top/bottom frame is shown.",
+  "proposed": "Switch the glasses to 3D to watch in 3D. Until then you see both pictures.",
+  "reason": "\"Hardware 3D\" and \"request\" are internal.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/stereo/PlayerStereoPlaybackRuntime.kt",
+  "line": 56,
+  "current": "Choose its layout once in Cinema Void › 3D Cinema",
+  "proposed": "Choose its 3D layout in Cinema Void › 3D Layout",
+  "reason": "Follows the panel's new name. This notice lasts 1.3 s (E-01).",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/PlatinumPad.kt",
+  "line": 87,
+  "current": "3D Cinema",
+  "proposed": "3D Layout",
+  "reason": "\"3D Cinema\" is also the library collection. The pad panel sets one film's layout. Tests use this text: FilmVersionsTest.kt, StereoRebuildTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 52,
+  "current": "Display: forced",
+  "proposed": "3D screen: always on",
+  "reason": "\"Forced\" says nothing about 3D.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 53,
+  "current": "Display: auto (on)",
+  "proposed": "3D screen: automatic, on now",
+  "reason": "Clear subject.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 53,
+  "current": "Display: auto (off)",
+  "proposed": "3D screen: automatic, off now",
+  "reason": "Clear subject.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 54,
+  "current": "Display: off",
+  "proposed": "3D screen: always off",
+  "reason": "The glasses are not off.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 141,
+  "current": "Earlier choice has no matching revision. Confirm this file again.",
+  "proposed": "This file has changed. Please choose its layout again.",
+  "reason": "\"Revision\" is internal.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 142,
+  "current": "Auto clears this film’s manual layout. Suggestions are never saved as confirmations.",
+  "proposed": "Auto removes your choice for this film and goes by the file.",
+  "reason": "Short.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 157,
+  "current": "Forget saved ${StereoModePrefs.packing.label}",
+  "proposed": "Forget ${StereoModePrefs.packing.label} for this film",
+  "reason": "Scope.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 163,
+  "current": "Eye Swap",
+  "proposed": "Swap Eyes",
+  "reason": "One name.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 167,
+  "current": "Eye Swap · switch glasses to hardware 3D first",
+  "proposed": "Swap Eyes · switch the glasses to 3D first",
+  "reason": "One name: the rail already says Swap Eyes.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 169,
+  "current": "Eye Swap · select an SBS or top/bottom layout",
+  "proposed": "Swap Eyes · choose the film's 3D layout first",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 170,
+  "current": "Eye Swap requires an active, compatible SDR stereo processor. HDR stays protected.",
+  "proposed": "Swap Eyes isn't available for this film.",
+  "reason": "Internal words.",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 173,
+  "current": "Glasses hardware mode",
+  "proposed": "Glasses 3D screen",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/AppCinemaVoidPad.kt",
+  "line": 203,
+  "current": "Reset picture",
+  "proposed": "Reset zoom and position",
+  "reason": "\"Picture\" means enhancement elsewhere.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 443,
+  "current": "Glasses Mode",
+  "proposed": "Glasses",
+  "reason": "\"Mode\" is also used for 2D/3D. See register.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 512,
+  "current": "Glasses in their own 3D display mode",
+  "proposed": "When the glasses are in 3D",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 561,
+  "current": "Auto checks the source. Choose a layout per film in 3D Cinema. Earlier global stereo overrides no longer force all movies into 3D. Off keeps output flat.",
+  "proposed": "Auto shows 3D films in 3D. Off always shows a flat picture, even for films you confirmed. Set a film's layout in Cinema Void › 3D Layout.",
+  "reason": "Drops release history and states what Off really does (B-02).",
+  "priority": 1
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 581,
+  "current": "Swap 3D eyes (SBS / TAB)",
+  "proposed": "Swap Eyes",
+  "reason": "One name.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 586,
+  "current": "Reverses eye order for converted top/bottom films only.",
+  "proposed": "Swaps left and right for the open film.",
+  "reason": "Check first: the pad offers it for side by side too (AppCinemaVoidPad.kt:162-169).",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerVideoSurface.kt",
+  "line": 171,
+  "current": "copied to both eyes in 3D mode yet, so playback is paused here.",
+  "proposed": "shown in 3D mode yet, so playback is paused here.",
+  "reason": "\"Copied to both eyes\" is internal. Lines 170-171 are one sentence.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerVideoSurface.kt",
+  "line": 172,
+  "current": "The picture engine isn't available for this video.",
+  "proposed": "CineVault can't prepare this video for 3D mode.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerVideoSurface.kt",
+  "line": 375,
+  "current": "Video unavailable. Go Back and reopen the film.",
+  "proposed": "The picture was lost. Go back and open the film again.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/tutorial/GlassesGestureTutorialScreen.kt",
+  "line": 78,
+  "current": "This model doesn't expose a separate head-orientation sensor CineVault can read — use the touchpad instead.",
+  "proposed": "CineVault can't read a motion sensor on these glasses. Use the touchpad.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/FilmVersionPanel.kt",
+  "line": 181,
+  "current": "This version is native 3D",
+  "proposed": "This version is in 3D",
+  "reason": "\"Native\" is a code word.",
+  "priority": 2
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/FilmVersionPanel.kt",
+  "line": 140,
+  "current": "Recommended here",
+  "proposed": "Best for this screen",
+  "reason": "Says for what.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/Cinema3dTile.kt",
+  "line": 151,
+  "current": "Layout unknown",
+  "proposed": "Layout not set",
+  "reason": "Something the user can set.",
+  "priority": 3
+ },
+ {
+  "area": "Glasses and 3D",
+  "file": "app/src/main/java/com/sole/cinevault/LibraryLogic.kt",
+  "line": 26,
+  "current": "3D Movies",
+  "proposed": "3D Cinema",
+  "reason": "DISPLAY MAP ONLY. This constant is a saved category key; the heading already maps to 3D Cinema.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TraceExport.kt",
+  "line": 63,
+  "current": "Downloads unavailable",
+  "proposed": "Android refused the Downloads folder",
+  "reason": "Internal; the status line shows its own text.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 79,
+  "current": "not captured",
+  "proposed": "the film was not captured",
+  "reason": "Show this in place of \"film layer not captured\". Stored code stays for the trace.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 213,
+  "current": "excluded",
+  "proposed": "this film can't be recorded, menus only",
+  "reason": "DISPLAY MAP ONLY. HDR or copy-protected.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 214,
+  "current": "no film view",
+  "proposed": "no film was open",
+  "reason": "DISPLAY MAP ONLY. Tests use this text: FilmLayerStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 215,
+  "current": "film not in this window",
+  "proposed": "the film was on the other screen",
+  "reason": "DISPLAY MAP ONLY. Tests use this text: FilmLayerStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 216,
+  "current": "pending",
+  "proposed": "the film was not ready yet",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/FullExperienceCapture.kt",
+  "line": 218,
+  "current": "copy failed $copyResult",
+  "proposed": "the film picture couldn't be copied",
+  "reason": "DISPLAY MAP ONLY. Keep the number in the trace. Tests use this text: FilmLayerStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 13,
+  "current": "Connect the glasses for screenshots and video. A trace can start now.",
+  "proposed": "Connect the glasses to capture. A trace can start now.",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 14,
+  "current": "Open a film on the glasses for screenshots and video. A trace can start now.",
+  "proposed": "Open a film on the glasses to capture.",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 15,
+  "current": "This file isn't in your library yet. Scan the folder it is in, then it can be captured.",
+  "proposed": "Not in your library yet. Scan its folder first.",
+  "reason": "Fits.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 16,
+  "current": "This film is private, so it can't be captured.",
+  "proposed": "Private films can't be captured.",
+  "reason": "Fits.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 17,
+  "current": "This film is copy-protected, so Clean Movie can't record it.",
+  "proposed": "Copy-protected film. Clean Movie can't record it.",
+  "reason": "Fits.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 18,
+  "current": "This is an HDR film, so Clean Movie can't record it.",
+  "proposed": "HDR film. Clean Movie can't record it.",
+  "reason": "Fits.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 20,
+  "current": "The film is copy-protected and will be black in the capture. Controls and menus are recorded.",
+  "proposed": "Copy-protected film: it will be black. Menus are recorded.",
+  "reason": "Fits.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureReason.kt",
+  "line": 21,
+  "current": "This is an HDR film and will be black in the capture. Controls and menus are recorded.",
+  "proposed": "HDR film: it will be black. Menus are recorded.",
+  "reason": "Fits.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 279,
+  "current": "Trace saved privately · ${latest.privateName}.txt",
+  "proposed": "Trace saved in CineVault · ${latest.privateName}.txt",
+  "reason": "Same words as screenshots. Keep the word \"Trace\". Tests use this text: TraceSavingTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 309,
+  "current": "Interrupted trace recovered privately · $name.txt",
+  "proposed": "Recovered an interrupted trace · $name.txt",
+  "reason": "Plain. Keep the word \"trace\".",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 418,
+  "current": "Trace saved privately · $name.txt",
+  "proposed": "Trace saved in CineVault · $name.txt",
+  "reason": "Same words as screenshots. Tests use this text: TraceSavingTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 639,
+  "current": "storage or thermal limit",
+  "proposed": "Recording stopped: low space or the device is hot",
+  "reason": "Written to the trace only. The viewer sees a wrong audio or encoder message (C-02). Show this one.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 751,
+  "current": "Saved to private and device Galleries",
+  "proposed": "Saved in CineVault and your gallery",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 186,
+  "current": "Saving next recorded frame…",
+  "proposed": "Saving screenshot…",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 238,
+  "current": "Interrupted trace recovered · ",
+  "proposed": "Recovered an interrupted trace · ",
+  "reason": "Plain. Keep the word \"trace\": CapturePanel.kt:549 looks for it.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 244,
+  "current": "Trace kept privately in History ($privateName) · Downloads save failed · Retry in Settings",
+  "proposed": "Trace is in History, not in Downloads. Retry in Settings",
+  "reason": "Result first, then action.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 271,
+  "current": "Private trace no longer available",
+  "proposed": "That trace is no longer available",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 399,
+  "current": "Trace failed · ${failure.javaClass.simpleName}. Check free space.",
+  "proposed": "Trace failed. Check free space and try again.",
+  "reason": "A class name belongs in the log. Its cause is unknown here, so say \"check\".",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 422,
+  "current": "Trace could not be saved · ${failure.javaClass.simpleName}",
+  "proposed": "Trace could not be saved. Check free space.",
+  "reason": "Same.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 426,
+  "current": " · History unavailable",
+  "proposed": " · not listed in History",
+  "reason": "Says the effect.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 483,
+  "current": "Video needs playing, unprotected local SDR at 1× with decoded PCM16 or a single AAC mono/stereo track.",
+  "proposed": "Needs a playing SDR film at 1× with supported sound",
+  "reason": "Internal audio terms. Better still: say which check failed.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 493,
+  "current": "Preparing",
+  "proposed": "Preparing…",
+  "reason": "Shows it is working.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 516,
+  "current": "Only public local library movies can be captured",
+  "proposed": "Only films in your library on this device can be captured",
+  "reason": "\"Public\" is internal. Private films have their own line.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 530,
+  "current": "Output changed before capture",
+  "proposed": "The display changed. Try again",
+  "reason": "Adds the action.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 574,
+  "current": "Capturing ${kind.name}",
+  "proposed": "Recording…",
+  "reason": "Shows raw code names: Frame, Clip. Use \"Taking screenshot…\" for a screenshot.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 652,
+  "current": "Insufficient memory for screenshot",
+  "proposed": "Not enough memory for a screenshot",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 667,
+  "current": "Screenshot saved privately",
+  "proposed": "Screenshot saved in CineVault",
+  "reason": "\"Privately\" is vague.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 672,
+  "current": "Screenshot saved to both Galleries",
+  "proposed": "Screenshot saved in CineVault and your gallery",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 677,
+  "current": "Screenshot saved privately only",
+  "proposed": "Saved in CineVault only. Gallery copy failed",
+  "reason": "Says what failed.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 677,
+  "current": "Screenshot unavailable",
+  "proposed": "Screenshot failed. Try again",
+  "reason": "Says what happened.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 719,
+  "current": "Saving video with decoded sound…",
+  "proposed": "Saving video…",
+  "reason": "Sound path is not useful here.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 719,
+  "current": "Saving video with original AAC…",
+  "proposed": "Saving video…",
+  "reason": "Same.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 736,
+  "current": " · film layer $it",
+  "proposed": " · the film may be missing from it",
+  "reason": "\"Film layer excluded\" or \"pending\" is internal. Keep the code in the trace.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 737,
+  "current": "Saved privately · ${file.name}$filmNote",
+  "proposed": "Saved in CineVault · ${file.name}$filmNote",
+  "reason": "Same words everywhere.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 757,
+  "current": "Saved privately · device Gallery failed. Check storage and retry.",
+  "proposed": "Saved in CineVault. Gallery copy failed. Check free space",
+  "reason": "Says what is safe.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 762,
+  "current": "Insufficient memory for capture",
+  "proposed": "Not enough memory to capture",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 784,
+  "current": "Screenshot failed during $stage.",
+  "proposed": "Screenshot failed. Try again",
+  "reason": "Keep the stage in the trace.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 786,
+  "current": "Audio stopped at $stage. Keep the same track and output at 1×. Video was not saved.",
+  "proposed": "Video not saved: the sound was interrupted",
+  "reason": "It also appears when the film pauses, or when the encoder fails (C-01, C-10). Do not state a cause that is not known.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 787,
+  "current": "Audio and video clocks diverged. Recording discarded to avoid incorrect sync.",
+  "proposed": "Video not saved: sound and picture went out of sync",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 788,
+  "current": "Encoder did not finalize every frame. Keep playback running until Stop finishes.",
+  "proposed": "Video not saved: recording ended too early. Try again",
+  "reason": "Result first.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 789,
+  "current": "The encoded video timeline could not be verified. Export the trace before retrying.",
+  "proposed": "Video not saved: the recording failed its check",
+  "reason": "Plain. Offer Share trace as a button.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 790,
+  "current": "MP4 could not be finalized at $stage. Check available storage and export the trace.",
+  "proposed": "Video not saved: the file couldn't be finished",
+  "reason": "Plain. Action: check free space.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 791,
+  "current": "Video not saved · $stage (${failure.javaClass.simpleName})",
+  "proposed": "Video not saved. Try again",
+  "reason": "Keep stage and class in the trace.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 808,
+  "current": " · History unavailable",
+  "proposed": " · not listed in History",
+  "reason": "Says the effect.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/GlassesCapture.kt",
+  "line": 822,
+  "current": "● ${active.name} ",
+  "proposed": "● Recording ",
+  "reason": "Shows raw code names: Frame, Clip.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 359,
+  "current": "Gallery · Automatically saved privately on this device",
+  "proposed": "Kept in CineVault on this device",
+  "reason": "The page heading already says Gallery.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 512,
+  "current": "No app can open text files",
+  "proposed": "No app on this device can open text files",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 81,
+  "current": "Capture capability check failed · ${failure.javaClass.simpleName}",
+  "proposed": "Couldn't check what this device can record",
+  "reason": "A class name is no help.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 110,
+  "current": "Disconnected",
+  "proposed": "Glasses not connected",
+  "reason": "Names the thing.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 110,
+  "current": "On device · movie surface",
+  "proposed": "On this device",
+  "reason": "\"Movie surface\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 176,
+  "current": "Full Experience · controls, Studios, Halo, subtitles and notices as sent to the glasses",
+  "proposed": "Full Experience · the film with menus and subtitles",
+  "reason": "Short.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 177,
+  "current": "Clean Movie · film surface only",
+  "proposed": "Clean Movie · the film only",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 236,
+  "current": "Packed 3D",
+  "proposed": "Both eyes (3D)",
+  "reason": "\"Packed\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 264,
+  "current": "Keep failed video for diagnosis · next clip",
+  "proposed": "Keep the next video if it fails (for support)",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 268,
+  "current": "One silent intermediate in private cache only · up to 256 MB. Never shared.",
+  "proposed": "Kept in CineVault only, up to 256 MB and about one hour. No sound.",
+  "reason": "States the one-hour deletion the code applies (GlassesCapture.kt:773-777) and the limit from C-10.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 269,
+  "current": "Erase cached failure",
+  "proposed": "Delete the kept video",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 286,
+  "current": "No compatible hardware AVC recording size detected.",
+  "proposed": "This device can't record video at a supported size.",
+  "reason": "\"AVC\" is internal.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 292,
+  "current": "Full Experience screenshots and video include controls, Studios, Halo, subtitles and notices ",
+  "proposed": "Full Experience records the film with menus and subtitles. Clean Movie records the film only. Video stops after 90 seconds (180 if extended), and is lost if the film pauses, the display changes or you leave CineVault.",
+  "reason": "Replaces the whole help text, lines 292-297. Today it says recording \"stops\"; the clip is discarded (C-01, C-02). Change again when that is fixed.",
+  "priority": 1
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 327,
+  "current": "${event.kind.title()} · ${event.result.name} · ${if (event.packed) \"3D\" else \"2D\"} · ${event.seconds}s",
+  "proposed": "${event.kind.title()} · ${resultLabel(event.result)} · ${if (event.packed) \"3D\" else \"2D\"} · ${event.seconds}s",
+  "reason": "Shows SAVED, INTERRUPTED and so on. Use Saved, Interrupted, Failed, Started, Stopped.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 330,
+  "current": "File removed or unavailable",
+  "proposed": "File is no longer here",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 395,
+  "current": "Check name and available storage.",
+  "proposed": "Couldn't rename. Check the name and free space.",
+  "reason": "Says what failed.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 395,
+  "current": "Save failed. Check available storage.",
+  "proposed": "Couldn't save. Check free space.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 397,
+  "current": "Storage access unavailable",
+  "proposed": "Android refused access to storage",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 428,
+  "current": "Could not package capture",
+  "proposed": "Couldn't make the ZIP. Check free space.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 441,
+  "current": "Delete failed",
+  "proposed": "Couldn't delete it. Try again",
+  "reason": "Adds action.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 474,
+  "current": "File unavailable",
+  "proposed": "File is no longer here",
+  "reason": "Same phrase.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 486,
+  "current": "No compatible viewer installed",
+  "proposed": "No app on this device can open it",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CapturePanel.kt",
+  "line": 546,
+  "current": "Trace is full · the oldest $dropped lines were dropped. Stop to save it now.",
+  "proposed": "Trace is full, oldest lines are being dropped. Stop to save",
+  "reason": "Fits.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureExport.kt",
+  "line": 30,
+  "current": "Gallery unavailable",
+  "proposed": "Android refused the gallery",
+  "reason": "Internal; the panel shows its own line.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureExport.kt",
+  "line": 35,
+  "current": "Incomplete copy",
+  "proposed": "The gallery copy was incomplete",
+  "reason": "Internal; the panel shows its own line.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureExport.kt",
+  "line": 19,
+  "current": "Capture unavailable",
+  "proposed": "Capture file is no longer here",
+  "reason": "Internal check text; the panel shows its own line.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 26,
+  "current": "Archive commit failed",
+  "proposed": "Couldn't finish the ZIP",
+  "reason": "Internal; the panel shows its own line.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 62,
+  "current": "Missing library",
+  "proposed": "CineVault's capture folder is missing",
+  "reason": "Internal; the panel shows its own line.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 72,
+  "current": "Unable to rename",
+  "proposed": "Couldn't rename it",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 74,
+  "current": "Trace retained under original name",
+  "proposed": "The trace kept its old name",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 75,
+  "current": "Unable to rename trace",
+  "proposed": "Couldn't rename the trace",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 65,
+  "current": "Name in use",
+  "proposed": "That name is already used",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 71,
+  "current": "Archive in use",
+  "proposed": "The ZIP is being used. Wait and try again",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Capture Studio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/CaptureResources.kt",
+  "line": 61,
+  "current": "Use 1–64 letters, numbers, spaces, _ or -",
+  "proposed": "Use up to 64 letters, numbers, spaces, _ or -",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 240,
+  "current": "Advanced Engineering",
+  "proposed": "Technical details",
+  "reason": "One name for this kind of section in the whole app.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 438,
+  "current": "PASS · +${counters.renderedOutputBufferCount - before} buffers",
+  "proposed": "Passed · frames are being shown",
+  "reason": "DISPLAY MAP ONLY. Counts decoder output, not what the eye saw.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 436,
+  "current": "PASS · +$elapsed ms",
+  "proposed": "Passed · the film is moving",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 582,
+  "current": "Cancelled",
+  "proposed": "Stopped by you",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 593,
+  "current": "seek requested, not verified",
+  "proposed": "The film was asked to go back to your place",
+  "reason": "Report only. Keep the code there.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 593,
+  "current": "skipped, ownership changed or player error",
+  "proposed": "Your place was not restored: the film changed",
+  "reason": "Report only, yet the user needs to see it. Keep the code in the report.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 594,
+  "current": "player unavailable",
+  "proposed": "Your place was not restored: the player closed",
+  "reason": "Report only. Keep the code there.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 627,
+  "current": "Export ZIP with movie images and authorized media",
+  "proposed": "Save report with film pictures",
+  "reason": "State content plainly; add \"and recording\" when one exists.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 627,
+  "current": "Export results ZIP to Downloads",
+  "proposed": "Save report to Downloads",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 627,
+  "current": "Export ZIP including movie and audio to Downloads",
+  "proposed": "Save report with film picture and sound",
+  "reason": "Keeps the privacy warning.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 629,
+  "current": "Discard run",
+  "proposed": "Delete this test",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 57,
+  "current": "Choose a plan, then start explicitly.",
+  "proposed": "Choose a test, then press Start.",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 81,
+  "current": "Reference hints replaced. Open a matching public film before starting.",
+  "proposed": "Test film list replaced. Open one of those films.",
+  "reason": "Advanced only.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 83,
+  "current": "Invalid reference register. Previous hints retained.",
+  "proposed": "That list couldn't be read. The old one is kept.",
+  "reason": "Advanced only.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 96,
+  "current": "Cannot save plan",
+  "proposed": "Couldn't save the plan",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 97,
+  "current": "Destination unavailable",
+  "proposed": "Android refused that folder",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 106,
+  "current": "Review the plan before starting.",
+  "proposed": "Check the plan, then press Start.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 108,
+  "current": "Plan rejected. Unsupported or invalid plan inputs. Previous plan retained.",
+  "proposed": "That plan can't be used. The old one is kept.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 146,
+  "current": "Export failed. Check free space and retry.",
+  "proposed": "Export failed. Check free space and try again.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 198,
+  "current": "$mode · Suggested: $suggested",
+  "proposed": "$mode · Suggested test: $suggested",
+  "reason": "Clearer.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 207,
+  "current": "Rebuilt ${live.reconstructed ?: \"?\"} · ${live.tier ?: \"off\"} · thermal ${live.thermal ?: \"?\"}",
+  "proposed": "StereoVision ${live.tier ?: \"off\"} · ${live.reconstructed ?: \"?\"} frames · heat ${heatName(live.thermal)}",
+  "reason": "A bare heat number means nothing. Move to Technical details.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 209,
+  "current": "$step   ${results[step] ?: \"PENDING\"}",
+  "proposed": "${stepName(step)}   ${resultText(results[step])}",
+  "reason": "Shows raw step ids such as picture.rebuild. Use the names in section 3.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 219,
+  "current": "Start while playing. Route and track checks do not measure audible quality. Rebuild may rebuffer.",
+  "proposed": "Start while the film plays. The film may pause briefly.",
+  "reason": "Plain. The sound limit belongs beside the sound result.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 222,
+  "current": "Allow 5 s video with audio + screenshot in private Gallery and exported ZIP",
+  "proposed": "Allow a 5-second recording in the report",
+  "reason": "Keep the privacy line below: \"It includes film picture and sound.\"",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 222,
+  "current": "Recording authorized · tap to cancel",
+  "proposed": "Recording allowed · tap to cancel",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 227,
+  "current": "Allow five same-frame PNGs in ZIP · Half SBS with Picture enabled",
+  "proposed": "Allow five comparison pictures in the report",
+  "reason": "Plain. Needs Half SBS and Picture on.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 227,
+  "current": "Five movie frames authorized · cancel",
+  "proposed": "Comparison pictures allowed · tap to cancel",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 230,
+  "current": "60 s observation · switch to short",
+  "proposed": "60-second test · switch to short",
+  "reason": "Plain. Only this length measures the graphics time.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 230,
+  "current": "Short observation · extend to 60 s",
+  "proposed": "Short test · switch to 60 seconds",
+  "reason": "Plain. Add \"60 seconds also measures graphics time\".",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 235,
+  "current": "Trial tier · ${trialTier?.label ?: \"Adaptive\"} · change",
+  "proposed": "StereoVision level · ${trialTier?.label ?: \"Adaptive\"} · change",
+  "reason": "\"Tier\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 237,
+  "current": "Allow temporary Half SBS trial · pauses briefly for first GPU check",
+  "proposed": "Try StereoVision for this test · the film may pause briefly",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 237,
+  "current": "Rebuild trial enabled for this run · turn off",
+  "proposed": "StereoVision on for this test · turn off",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 244,
+  "current": "Replace reference hints · ${keys.size} · JSON",
+  "proposed": "Replace test film list · ${keys.size}",
+  "reason": "Advanced only.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 249,
+  "current": "Forget hints and allow any eligible local film",
+  "proposed": "Clear the list and allow any film",
+  "reason": "Advanced only.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 253,
+  "current": "$slot · ${plan.setup} · seek ${plan.positionMs} ms if playback.cycle is listed · minimum ${plan.minFrames} frames",
+  "proposed": "$slot · ${setupName(plan.setup)}",
+  "reason": "Move the rest into Technical details.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 290,
+  "current": "Bind or replace $slot with current film",
+  "proposed": "Use this film for $slot",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 292,
+  "current": "Confirm setup and allow listed playback changes",
+  "proposed": "Ready. Allow the test to move the film",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 285,
+  "current": "$slot linked to current revision",
+  "proposed": "$slot now uses this film",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 287,
+  "current": "Open an eligible local film first",
+  "proposed": "Open a film stored on this device first",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 379,
+  "current": "PASS · authorized local playback",
+  "proposed": "Passed · film is ready to test",
+  "reason": "DISPLAY MAP ONLY. Stored code stays.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 390,
+  "current": "BLOCKED · wait for external movie layout",
+  "proposed": "Blocked · open the film on the glasses first",
+  "reason": "DISPLAY MAP ONLY. Stored code stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 400,
+  "current": "OBSERVED · ${layout.packing.label} → ${hud.sourceMode} · inspect both eyes",
+  "proposed": "Awaiting Your Review · check both eyes",
+  "reason": "DISPLAY MAP ONLY. Stored code stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 405,
+  "current": "PASS · Android route type ${it.type}",
+  "proposed": "Passed · Android reports an output",
+  "reason": "DISPLAY MAP ONLY. Does not prove that you hear sound.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 406,
+  "current": "BLOCKED · route not reported",
+  "proposed": "Blocked · Android didn't report an audio output",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 409,
+  "current": "SKIP · no text groups",
+  "proposed": "Not run · this film has no subtitles",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 410,
+  "current": "PASS · groups=${tracks.size} selected=${tracks.count { it.isSelected }}",
+  "proposed": "Passed · ${tracks.size} subtitle tracks found",
+  "reason": "DISPLAY MAP ONLY. Does not prove that they are readable.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 414,
+  "current": "BLOCKED · enable Picture first",
+  "proposed": "Blocked · turn on Picture first",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 418,
+  "current": "OBSERVED · controller switch only, no image comparison",
+  "proposed": "Checked the switch only, not the picture",
+  "reason": "DISPLAY MAP ONLY. Very useful honesty; keep the meaning.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 418,
+  "current": "FAIL · comparison inactive",
+  "proposed": "Failed · compare didn't switch on",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 423,
+  "current": "BLOCKED · waiting",
+  "proposed": "Blocked · the film isn't ready yet",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 423,
+  "current": "PASS · READY",
+  "proposed": "Passed · ready",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 429,
+  "current": "BLOCKED · paused or buffering",
+  "proposed": "Blocked · the film is paused or loading",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 435,
+  "current": "SKIP · interrupted",
+  "proposed": "Not run · playback was interrupted",
+  "reason": "DISPLAY MAP ONLY. Tests use this text: StereoRebuildTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 436,
+  "current": "FAIL · discontinuity",
+  "proposed": "Failed · the film jumped or stood still",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 437,
+  "current": "BLOCKED · counters unavailable",
+  "proposed": "Blocked · this device gave no frame count",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 439,
+  "current": "FAIL · below frame threshold",
+  "proposed": "Failed · too few frames were shown",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 444,
+  "current": "BLOCKED · external surface unavailable",
+  "proposed": "Blocked · no picture on the glasses",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 446,
+  "current": "BLOCKED · no eligible film surface",
+  "proposed": "Blocked · this film can't be captured",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 447,
+  "current": "SKIP · eligible only, recording not authorized",
+  "proposed": "Not run · you didn't allow recording",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 463,
+  "current": "N/A · ordinary 2D source",
+  "proposed": "Not needed · this is a 2D film",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 464,
+  "current": "BLOCKED · no matching picture owner",
+  "proposed": "Blocked · Picture isn't attached to this film",
+  "reason": "DISPLAY MAP ONLY. Action: reopen the film.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 473,
+  "current": "Testing graphics with movie paused",
+  "proposed": "Testing this device. The film is paused",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 528,
+  "current": "BLOCKED · finish recording before GPU test",
+  "proposed": "Blocked · stop recording first",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 530,
+  "current": "BLOCKED · requested trial not installed · ${after.reason}",
+  "proposed": "Blocked · StereoVision didn't start: ${after.reason}",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 531,
+  "current": "BLOCKED · requires playing local confirmed Half SBS",
+  "proposed": "Blocked · play a film you confirmed as Half SBS",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 532,
+  "current": "SKIP · playback interrupted",
+  "proposed": "Not run · the film was paused or stopped",
+  "reason": "DISPLAY MAP ONLY. This was the result in the latest physical Lab run.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 554,
+  "current": "OBSERVED · five PNGs from one RGB frame · visual review pending",
+  "proposed": "Awaiting Your Review · five pictures are ready",
+  "reason": "DISPLAY MAP ONLY. Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 556,
+  "current": "BLOCKED · check active Half SBS, Picture, SDR, memory and free space",
+  "proposed": "Blocked · needs Half SBS, Picture on and free space",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 559,
+  "current": "$result · Isolated synthetic GPU probe ms=${after.gpuFrameMs ?: \"unavailable\"} · guard=${after.stopped ?: \"none\"} · ${controller.rebuildMetrics()}",
+  "proposed": "$result",
+  "reason": "DISPLAY MAP ONLY. The probe value is a test picture, not the film. Show it only in Technical details as \"Speed test (test picture)\".",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 565,
+  "current": "OBSERVED · enabled, GPU processing unverified",
+  "proposed": "Picture is on. Processing was not measured",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 565,
+  "current": "SKIP · inactive",
+  "proposed": "Not run · Picture is off",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 580,
+  "current": "Confirm eye alignment and audio sync separately from decoder results.",
+  "proposed": "Awaiting Your Review",
+  "reason": "Owner wording. Shown when the automatic part is done.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 588,
+  "current": "Blocked. Check film revision, setup, playback owner and profile.",
+  "proposed": "Blocked · the film or profile changed. Start again",
+  "reason": "All results are cleared here. Say so and offer Start again.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 597,
+  "current": "BLOCKED",
+  "proposed": "Blocked",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 597,
+  "current": "CANCELLED",
+  "proposed": "Stopped by you",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 609,
+  "current": "Human review · skip only if unavailable or not applicable",
+  "proposed": "Your review · skip what you couldn't check",
+  "reason": "\"Human\" sounds like a lab form.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 611,
+  "current": "$prompt · ${observations[id] ?: \"PENDING\"}",
+  "proposed": "$prompt · ${answerText(observations[id])}",
+  "reason": "Show \"Not answered\" in place of PENDING.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 613,
+  "current": "PASS",
+  "proposed": "Looks right",
+  "reason": "DISPLAY MAP ONLY. Stored answer stays PASS. Use \"Sounds right\" for sound.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 613,
+  "current": "FAIL",
+  "proposed": "Something's wrong",
+  "reason": "DISPLAY MAP ONLY. Stored answer stays FAIL.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 613,
+  "current": "SKIP",
+  "proposed": "Not sure",
+  "reason": "DISPLAY MAP ONLY. Stored answer stays SKIP.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 617,
+  "current": "Human · $verdict",
+  "proposed": "Your review · ${verdictText(verdict)}",
+  "reason": "DISPLAY MAP ONLY. \"Awaiting Your Review\" for PENDING.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 647,
+  "current": "BLOCKED · needs playing seekable film away from end",
+  "proposed": "Blocked · play a film not close to its end",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 652,
+  "current": "FAIL · pause",
+  "proposed": "Failed · the film didn't pause",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 674,
+  "current": "FAIL · seek/resume timeout",
+  "proposed": "Failed · the film didn't continue after a jump",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 674,
+  "current": "PASS · advanced after seek",
+  "proposed": "Passed · the film continued after a jump",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/TestLab.kt",
+  "line": 721,
+  "current": "No live PCM reading",
+  "proposed": "No sound reading right now",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabEvidence.kt",
+  "line": 65,
+  "current": "BLOCKED · needs eligible clean SDR surface",
+  "proposed": "Blocked · this film can't be recorded",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabEvidence.kt",
+  "line": 68,
+  "current": "BLOCKED · no bounded AVC size",
+  "proposed": "Blocked · no suitable recording size on this device",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabEvidence.kt",
+  "line": 69,
+  "current": "BLOCKED · capture busy or changed",
+  "proposed": "Blocked · another capture is running",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabEvidence.kt",
+  "line": 82,
+  "current": "PASS · finalized AVC/AAC and output frame · verify sync manually",
+  "proposed": "Passed · recording saved. Check the sync yourself",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabEvidence.kt",
+  "line": 83,
+  "current": "BLOCKED · recording or screenshot incomplete",
+  "proposed": "Failed · the recording didn't finish",
+  "reason": "DISPLAY MAP ONLY, and C-06: a real failure is stored as BLOCKED. Fix the stored code first.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 42,
+  "current": "Playback & Glasses",
+  "proposed": "Playback and glasses",
+  "reason": "A test name should not look like a Studio.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 43,
+  "current": "Picture Quality",
+  "proposed": "Picture and StereoVision",
+  "reason": "\"Quality\" is a control elsewhere.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 44,
+  "current": "Audio Studio",
+  "proposed": "Sound output",
+  "reason": "The test reads the audio route. It does not test the Studio.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 45,
+  "current": "Subtitle Studio",
+  "proposed": "Subtitles",
+  "reason": "The test counts subtitle tracks only.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 46,
+  "current": "Capture Studio",
+  "proposed": "Recording",
+  "reason": "Same word as a feature name. Tests use this text: CaptureStudioCopyTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 47,
+  "current": "Complete System",
+  "proposed": "All tests",
+  "reason": "\"Complete\" overstates: playback.cycle is left out on this same line.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 37,
+  "current": "session.preflight",
+  "proposed": "Film is ready to test",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 37,
+  "current": "player.ready",
+  "proposed": "Player is ready",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 37,
+  "current": "player.advance",
+  "proposed": "Film is moving",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 37,
+  "current": "video.frames",
+  "proposed": "Frames are shown",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 38,
+  "current": "display.external",
+  "proposed": "Picture on the glasses",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 38,
+  "current": "picture.active",
+  "proposed": "Picture is on",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 38,
+  "current": "picture.rebuild",
+  "proposed": "StereoVision",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 38,
+  "current": "capture.eligible",
+  "proposed": "Recording",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 38,
+  "current": "checkpoint.manual",
+  "proposed": "Your review",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 39,
+  "current": "playback.cycle",
+  "proposed": "Pause, jump and continue",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 39,
+  "current": "audio.route",
+  "proposed": "Audio output",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 39,
+  "current": "subtitle.tracks",
+  "proposed": "Subtitle tracks",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 39,
+  "current": "picture.compare",
+  "proposed": "Compare switch",
+  "reason": "DISPLAY MAP ONLY. Step id stays.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 134,
+  "current": "FAIL",
+  "proposed": "Overall: a problem was found",
+  "reason": "DISPLAY MAP ONLY. The overall result is only in the report today; show it in the app.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 135,
+  "current": "CANCELLED",
+  "proposed": "Overall: stopped before the end",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 136,
+  "current": "BLOCKED",
+  "proposed": "Overall: blocked, some tests couldn't start",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 137,
+  "current": "INCOMPLETE",
+  "proposed": "Overall: incomplete, some tests were not run",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 138,
+  "current": "MANUAL_PENDING",
+  "proposed": "Overall: Awaiting Your Review",
+  "reason": "DISPLAY MAP ONLY. Owner wording.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 139,
+  "current": "PASS_LISTED_STEPS",
+  "proposed": "Overall: all listed tests passed",
+  "reason": "DISPLAY MAP ONLY.",
+  "priority": 1
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 220,
+  "current": "Comfort · no double image or flicker",
+  "proposed": "Comfortable, no double image or flicker",
+  "reason": "Answerable statement.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 219,
+  "current": "Eye alignment and natural depth",
+  "proposed": "3D depth looks natural",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 221,
+  "current": "Stable motion",
+  "proposed": "Movement is smooth",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 222,
+  "current": "Audible sound in sync",
+  "proposed": "Sound matches the picture",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/capture/LabPlan.kt",
+  "line": 223,
+  "current": "Subtitles readable above controls",
+  "proposed": "Subtitles can be read",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Test Lab",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackInfoPanel.kt",
+  "line": 265,
+  "current": "Capture Studio · Test Lab",
+  "proposed": "Capture Studio",
+  "reason": "Test Lab is a page inside it.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioStudioAmberHeader.kt",
+  "line": 59,
+  "current": "Audio Studio",
+  "proposed": "Sound FX Studio",
+  "reason": "Owner decision: Audio Studio is tracks and output; Sound FX Studio is effects.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioStudioAmberHeader.kt",
+  "line": 42,
+  "current": "CINEVAULT  /  AUDIO",
+  "proposed": "",
+  "reason": "Repeats the heading. Remove.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioStudioAmberHeader.kt",
+  "line": 51,
+  "current": "● FX ACTIVE",
+  "proposed": "ON",
+  "reason": "It shows the switch, not that an effect is heard. The line below reports the real path.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioStudioAmberHeader.kt",
+  "line": 51,
+  "current": "○ FX OFF",
+  "proposed": "OFF",
+  "reason": "Same form.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxController.kt",
+  "line": 171,
+  "current": "Audio Studio turned off after output failure. Settings retained.",
+  "proposed": "Sound FX turned off after a sound error. Your settings are kept.",
+  "reason": "Right Studio name; plain.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioSessionPolicy.kt",
+  "line": 12,
+  "current": "Audio FX off",
+  "proposed": "Sound FX is off",
+  "reason": "Same name.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioSessionPolicy.kt",
+  "line": 13,
+  "current": "Waiting for playback audio",
+  "proposed": "Standby · waiting for sound",
+  "reason": "State plus reason.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioSessionPolicy.kt",
+  "line": 14,
+  "current": "No controllable effects on this route",
+  "proposed": "No effects available on this output",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioSessionPolicy.kt",
+  "line": 15,
+  "current": "No recent PCM · paused or bypass possible",
+  "proposed": "Standby · no sound reached the effects",
+  "reason": "Plain; does not guess the cause.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioSessionPolicy.kt",
+  "line": 16,
+  "current": "PCM received · $effects effects enabled by Android",
+  "proposed": "Active · $effects effects on",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 103,
+  "current": "Enabled",
+  "proposed": "Sound FX for this film",
+  "reason": "A switch needs a subject and a scope.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 113,
+  "current": "Turn Enabled on to adjust the sound for this file.",
+  "proposed": "Turn Sound FX on to change this film's sound.",
+  "reason": "Follows the new label.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 144,
+  "current": "Loudness Normalization",
+  "proposed": "Even volume",
+  "reason": "Plain, British spelling avoided altogether.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 150,
+  "current": "Auto LUFS",
+  "proposed": "Set volume automatically",
+  "reason": "\"LUFS\" is a unit.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 152,
+  "current": "Analyzing…",
+  "proposed": "Measuring…",
+  "reason": "It measures loudness.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 196,
+  "current": "Virtualizer (Surround Width)",
+  "proposed": "Surround width",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 207,
+  "current": "Boosts overall loudness beyond 0dB — useful for quiet source material, but can introduce clipping distortion at high settings.",
+  "proposed": "Makes quiet films louder. High settings can distort.",
+  "reason": "Same warning, 8 words.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 221,
+  "current": "Multi-band mastering chain (Android's DynamicsProcessing, API 28+) — evens out quiet/loud passages and catches peaks before clipping.",
+  "proposed": "Makes quiet parts louder and loud parts softer.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 244,
+  "current": "Experience",
+  "proposed": "Sound style",
+  "reason": "Picture also had an \"Experience\".",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 315,
+  "current": "Adaptive Audio (Beta)",
+  "proposed": "Adaptive sound (Beta)",
+  "reason": "Fits the rule: Adaptive changes while the film plays. Keep Beta.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 321,
+  "current": "Enable adaptive audio",
+  "proposed": "Adjust to the scene",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/audiofx/AudioFxDashboard.kt",
+  "line": 362,
+  "current": "Presets",
+  "proposed": "Saved sounds",
+  "reason": "Optional.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerLeftPills.kt",
+  "line": 94,
+  "current": "Audio track",
+  "proposed": "Audio Studio, track and language",
+  "reason": "Approved name for the left half of the Audio pill.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerLeftPills.kt",
+  "line": 107,
+  "current": "Sound effects",
+  "proposed": "Sound FX Studio",
+  "reason": "Approved name.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerLeftPills.kt",
+  "line": 120,
+  "current": "Choose audio output. Reported route: ${output.name}",
+  "proposed": "Audio Output, now ${output.name}",
+  "reason": "\"Reported route\" is technical.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerLeftPills.kt",
+  "line": 133,
+  "current": "SUBS",
+  "proposed": "SUB STUDIO",
+  "reason": "Approved rail name.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerLeftPills.kt",
+  "line": 71,
+  "current": "Playback info",
+  "proposed": "Hardware Video, playback information",
+  "reason": "Approved rail name.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/OutputPanel.kt",
+  "line": 51,
+  "current": "Receiver audio follows video. Use CONNECT for supported controls. Local effects and delay do not apply.",
+  "proposed": "Sound plays on the TV. Sound FX and audio delay don't apply there.",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/OutputPanel.kt",
+  "line": 69,
+  "current": "Connected · ",
+  "proposed": "Playing now · ",
+  "reason": "It marks the device Android is using, not just a connected one.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/OutputPanel.kt",
+  "line": 69,
+  "current": "Requested · ",
+  "proposed": "Selected, waiting · ",
+  "reason": "Selected is not yet active. The same line also prints raw names such as BUILTIN; use Speaker, Glasses, Bluetooth, Wired, HDMI.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/OutputPanel.kt",
+  "line": 74,
+  "current": "Start local playback to choose a device.",
+  "proposed": "Play a film on this device to choose an output.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 59,
+  "current": "Output disconnected · automatic routing restored",
+  "proposed": "That output was disconnected. Back to Automatic",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 68,
+  "current": "Output no longer available",
+  "proposed": "That output is no longer connected",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 72,
+  "current": "Automatic routing requested",
+  "proposed": "Automatic selected",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 83,
+  "current": "Output unavailable · using system routing",
+  "proposed": "Couldn't use that output. Back to Automatic",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 87,
+  "current": "Android denied this output preference",
+  "proposed": "Android refused that output. Back to Automatic",
+  "reason": "Says the result.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/CineAudioRouteController.kt",
+  "line": 102,
+  "current": "Android denied the system routing reset",
+  "proposed": "Android couldn't return to Automatic",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/RoutedOutput.kt",
+  "line": 107,
+  "current": "Playing on Android's current output",
+  "proposed": "Playing on Android's choice of output",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/RoutedOutput.kt",
+  "line": 108,
+  "current": "Requested $requested · not confirmed by Android yet",
+  "proposed": "Switching to $requested…",
+  "reason": "Plain pending state.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/glasses/audio/RoutedOutput.kt",
+  "line": 110,
+  "current": "Playing on $playingOn · you asked for $requested, and Android hasn't switched",
+  "proposed": "Still on $playingOn. Android didn't switch to $requested",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 91,
+  "current": "Sound modes and audio tracks",
+  "proposed": "Audio tracks and output",
+  "reason": "Follows the two Studios. Move effect text to a Sound FX guide.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 64,
+  "current": "Fit, fill, zoom and brightness",
+  "proposed": "Enhancement, looks and compare",
+  "reason": "The guide named Picture Studio only teaches screen gestures, already in the Gestures guide. Rewrite it.",
+  "priority": 1
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 49,
+  "current": "Subtitle Studio",
+  "proposed": "Sub Studio",
+  "reason": "Approved name.",
+  "priority": 2
+ },
+ {
+  "area": "Audio",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 83,
+  "current": "There is always an emergency way back to the normal player.",
+  "proposed": "Spread five fingers to come back to the tablet.",
+  "reason": "\"Always\" is a promise; the gesture is the fact.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1882,
+  "current": "HW VIDEO",
+  "proposed": "HARDWARE VIDEO",
+  "reason": "Approved rail name.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1883,
+  "current": "SW VIDEO",
+  "proposed": "SOFTWARE VIDEO",
+  "reason": "Same form.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1884,
+  "current": "INFO",
+  "proposed": "VIDEO INFO",
+  "reason": "The rail entry needs a subject.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 324,
+  "current": "Next episode unavailable in this sharing scope.",
+  "proposed": "The next episode isn't shared with this TV.",
+  "reason": "\"Scope\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1503,
+  "current": "TV volume command failed",
+  "proposed": "The TV didn't change its volume.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1511,
+  "current": "TV seek not confirmed",
+  "proposed": "The TV didn't confirm the jump.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 1782,
+  "current": "TV seek rejected",
+  "proposed": "The TV didn't accept the jump.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 2099,
+  "current": "Unable to hand over movie to TV.",
+  "proposed": "Couldn't send the film to the TV. Try again.",
+  "reason": "Adds action.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/VideoPlayerScreen.kt",
+  "line": 2107,
+  "current": "Unable to prepare DLNA playback.",
+  "proposed": "Couldn't prepare the film for this TV. Try again.",
+  "reason": "Adds action.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerPlaybackStatusOverlays.kt",
+  "line": 232,
+  "current": "Still loading this part of the film… Position is kept.",
+  "proposed": "Still loading. Your place is kept.",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerPlaybackStatusOverlays.kt",
+  "line": 257,
+  "current": "Playback is paused and your position is kept. CineVault already tried once to reload it.",
+  "proposed": "CineVault tried once more. Your place is kept.",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerPlaybackStatusOverlays.kt",
+  "line": 288,
+  "current": "Playback Error",
+  "proposed": "This film can't play",
+  "reason": "A sentence, not a label. For a break in the middle use \"The film stopped\".",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerPlaybackStatusOverlays.kt",
+  "line": 315,
+  "current": "Retry without FX",
+  "proposed": "Play without Sound FX",
+  "reason": "Says what will happen.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 49,
+  "current": "Audio output stopped accepting sound. Reconnect the audio device or select another track, then retry.",
+  "proposed": "The sound device stopped. Reconnect it or choose another output, then retry.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 52,
+  "current": "File not found. It may have been moved, renamed, or the drive ",
+  "proposed": "The file isn't there. It may have been moved, or the drive was unplugged.",
+  "reason": "Replace lines 52-53 together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 56,
+  "current": "Permission denied reading this file.",
+  "proposed": "Android won't let CineVault read this file. Choose its folder again in Settings.",
+  "reason": "Adds the action.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 60,
+  "current": "Connection problem reading this file. If it's on a USB drive ",
+  "proposed": "The connection was lost. Check the drive or network, then retry.",
+  "reason": "Replace lines 60-61 together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 68,
+  "current": "The server rejected the request for this stream.",
+  "proposed": "The server refused this video. Reopen it from Network.",
+  "reason": "Adds the action.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 72,
+  "current": "The server returned this link as something other than a ",
+  "proposed": "This link isn't a video file.",
+  "reason": "Replace lines 72-73 together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 76,
+  "current": "This is an unencrypted (http://) link — Android blocks plain ",
+  "proposed": "Android blocks http links. Try the https address.",
+  "reason": "Replace lines 76-77 together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 80,
+  "current": "Couldn't read this stream at the expected position — the file ",
+  "proposed": "The file ends too early. It may still be downloading.",
+  "reason": "Replace lines 80-81 together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 85,
+  "current": "This link's format isn't a container CineVault recognizes.",
+  "proposed": "CineVault can't open this type of file.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 91,
+  "current": "This device can't decode this file's video or audio format.",
+  "proposed": "This device can't play this film's video or sound.",
+  "reason": "Plain. Show the codec in Playback report.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 94,
+  "current": "CineVault's video reader couldn't make sense of this file's ",
+  "proposed": "The file may be damaged or unfinished. Finish the download or try another copy.",
+  "reason": "Replace lines 94-98 together.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 101,
+  "current": "This stream's manifest is malformed or incomplete.",
+  "proposed": "This stream is broken or incomplete. Try another link.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 104,
+  "current": "Timed out trying to start playback.",
+  "proposed": "The film took too long to start. Check the connection, then retry.",
+  "reason": "Adds action.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 110,
+  "current": "Couldn't read this source: $causeDetail",
+  "proposed": "Couldn't read this file. Try again or try another copy.",
+  "reason": "Keep the raw cause in Playback report only.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 112,
+  "current": "Couldn't read this source (unspecified I/O error).",
+  "proposed": "Couldn't read this file. Try again or try another copy.",
+  "reason": "Same.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 119,
+  "current": "This video is copy-protected and can't be played or processed here.",
+  "proposed": "This film is copy-protected and can't play here.",
+  "reason": "Short.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 123,
+  "current": "The picture effects couldn't process this video (often HDR or an unusual format). ",
+  "proposed": "Picture couldn't process this film. Turn Picture off and play again.",
+  "reason": "Replace lines 123-124 together; offer a button that does it.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 126,
+  "current": "Playback error",
+  "proposed": "Something stopped the film. Try again.",
+  "reason": "Last resort only.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackErrorFormatting.kt",
+  "line": 129,
+  "current": "$detail ($errorCodeName)",
+  "proposed": "$detail",
+  "reason": "The code name belongs in Playback report, not in the viewer's message. Line 127 may also hold a raw English cause.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerEventListener.kt",
+  "line": 302,
+  "current": "CineVault couldn’t parse this part of the movie. Check the source or try another copy. This error does not mark it watched.",
+  "proposed": "This part of the film can't be read. Try another copy.",
+  "reason": "Plain.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerEventListener.kt",
+  "line": 218,
+  "current": "This subtitle track couldn't be played. Subtitles were turned off.",
+  "proposed": "This subtitle track failed, so subtitles are off. Choose another.",
+  "reason": "Adds action.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/AudioRescueTerminalPresentation.kt",
+  "line": 15,
+  "current": "Audio playback failed after FFmpeg rescue.",
+  "proposed": "This sound can't be played. Choose another audio track.",
+  "reason": "FFmpeg is a component name. Tests use this text: AudioRescueTerminalPresentationTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerRuntimeEffects.kt",
+  "line": 166,
+  "current": "Audio playback failed after FFmpeg rescue.",
+  "proposed": "This sound can't be played. Choose another audio track.",
+  "reason": "Same text in a second place. Use one constant. Tests use this text: AudioRescueTerminalPresentationTest.kt.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackNavigationCoordinator.kt",
+  "line": 134,
+  "current": "Couldn't start playback: ${e.message ?: e.javaClass.simpleName}",
+  "proposed": "Couldn't start the film. Try again.",
+  "reason": "No raw messages.",
+  "priority": 1
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackNavigationCoordinator.kt",
+  "line": 46,
+  "current": "No previous video",
+  "proposed": "This is the first one",
+  "reason": "Optional.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerSeekSupportEffect.kt",
+  "line": 45,
+  "current": "$kind has no seek index, so skipping restarts it from the start. ",
+  "proposed": "$kind can't skip. Jumping starts it again from the beginning.",
+  "reason": "Replace lines 45-46; move the repair tip to Help.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackInfoPanel.kt",
+  "line": 99,
+  "current": "FFMPEG RESCUE",
+  "proposed": "SOUND FALLBACK",
+  "reason": "diagnosticLabelColor (lines 41-48) picks colours by words in these labels. Change both together.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackInfoPanel.kt",
+  "line": 131,
+  "current": "SOFTWARE RESCUE",
+  "proposed": "VIDEO FALLBACK",
+  "reason": "Same. \"Rescue\" is a project word.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackInfoPanel.kt",
+  "line": 178,
+  "current": "PLAYBACK REPORT · TAP PILL TO CLOSE",
+  "proposed": "",
+  "reason": "Second heading under the first. Remove; there is a close button.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackInfoPanel.kt",
+  "line": 268,
+  "current": "COMPATIBILITY REPORT  ›",
+  "proposed": "Saved compatibility results  ›",
+  "reason": "Test tool inside an everyday panel. Move under Technical details.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/AudioFfmpegRescuePresentation.kt",
+  "line": 7,
+  "current": "FFmpeg audio rescue pending",
+  "proposed": "Switching to software sound",
+  "reason": "Plain. Tests use this text: AudioFfmpegRescuePresentationTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/AudioFfmpegRescuePresentation.kt",
+  "line": 8,
+  "current": "FFmpeg audio rescued",
+  "proposed": "Using software sound",
+  "reason": "Plain. Tests use this text: AudioFfmpegRescuePresentationTest.kt, PlaybackAudioResiliencePresentationTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/AudioFfmpegRescuePresentation.kt",
+  "line": 9,
+  "current": "FFmpeg audio rescue failed",
+  "proposed": "Software sound failed too",
+  "reason": "Plain. Tests use this text: AudioFfmpegRescuePresentationTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 40,
+  "current": "Decoder init failed",
+  "proposed": "Hardware video didn't start",
+  "reason": "Plain. Tests use this text: PlaybackDiagnosticsPresentationTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 41,
+  "current": "Decoder query failed",
+  "proposed": "Android couldn't list its video decoders",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 42,
+  "current": "Decode failed",
+  "proposed": "Hardware video failed",
+  "reason": "Plain. Tests use this text: PlaybackFallbackReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 43,
+  "current": "Format unsupported",
+  "proposed": "Hardware can't play this format",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 44,
+  "current": "Native decoder unavailable",
+  "proposed": "No hardware video for this format",
+  "reason": "Plain. Tests use this text: PlaybackFallbackReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 45,
+  "current": "Hardware playback unstable",
+  "proposed": "Hardware video dropped too many frames",
+  "reason": "Plain. Tests use this text: PlaybackDiagnosticsLiveStatusTest.kt, PlaybackFallbackReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 46,
+  "current": "Hardware startup stalled",
+  "proposed": "Hardware video took too long to start",
+  "reason": "Plain. Tests use this text: PlaybackFallbackReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 47,
+  "current": "Video frame not rendered",
+  "proposed": "No picture appeared",
+  "reason": "Plain. Tests use this text: PlaybackFallbackReasonTest.kt.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackFallbackReason.kt",
+  "line": 48,
+  "current": "Decoder failure",
+  "proposed": "Hardware video failed",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackDiagnosticsLiveStatus.kt",
+  "line": 56,
+  "current": "Starting / no health sample yet",
+  "proposed": "Starting",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Playback",
+  "file": "app/src/main/java/com/sole/cinevault/PlaybackDiagnosticsLiveStatus.kt",
+  "line": 20,
+  "current": "Software rescue preferred",
+  "proposed": "Software video expected",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/QuickHud.kt",
+  "line": 178,
+  "current": "SUB DECK",
+  "proposed": "SUB STUDIO",
+  "reason": "Four names today: Subs, Sub Deck, Subtitle Studio, Studio. Approved: Sub Studio.",
+  "priority": 1
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/QuickHud.kt",
+  "line": 82,
+  "current": "AI",
+  "proposed": "Create",
+  "reason": "The tab creates subtitles from sound or translates them.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/LumenPanelParts.kt",
+  "line": 40,
+  "current": "Back to Sub Deck",
+  "proposed": "Back to Sub Studio",
+  "reason": "Approved name.",
+  "priority": 1
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleStudioSheet.kt",
+  "line": 238,
+  "current": "Subtitle Studio",
+  "proposed": "Sub Studio",
+  "reason": "Approved name.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleStudioPill.kt",
+  "line": 167,
+  "current": "Back to Studio",
+  "proposed": "Back to Sub Studio",
+  "reason": "Six features are called Studio.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/DeckLooksPage.kt",
+  "line": 214,
+  "current": "Drag up or down for position, left or right for sync, pinch for size, long-press for the Deck. Off by default.",
+  "proposed": "Drag up or down to move, sideways for sync, pinch for size, hold for Sub Studio.",
+  "reason": "Approved name.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerAutoSyncOverlay.kt",
+  "line": 112,
+  "current": "Try again, or open the Deck and set the delay by hand.",
+  "proposed": "Try again, or set the delay in Sub Studio.",
+  "reason": "Approved name.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerAutoSyncOverlay.kt",
+  "line": 82,
+  "current": "${(result.confidence * 100).toInt()}% sure.",
+  "proposed": "Match score ${(result.confidence * 100).toInt()} of 100.",
+  "reason": "A score is not a chance of being right. Check whether it was ever calibrated.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleWebFallback.kt",
+  "line": 172,
+  "current": "Search website securely",
+  "proposed": "Search the website",
+  "reason": "\"Securely\" promises something about another company's site.",
+  "priority": 1
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleWebFallback.kt",
+  "line": 174,
+  "current": "Recommended · Opens a protected browser panel with your search prepared.",
+  "proposed": "Recommended · opens in your browser with the search filled in.",
+  "reason": "No protection claim.",
+  "priority": 1
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerVideoSessionInitializationEffect.kt",
+  "line": 394,
+  "current": "Subtitle failed: ${",
+  "proposed": "Couldn't load the subtitle. Try another one.",
+  "reason": "No raw messages. Replace lines 394-396.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleSearchCoordinator.kt",
+  "line": 338,
+  "current": "isn't set up in this build (no API key)",
+  "proposed": "isn't set up in this version",
+  "reason": "\"API key\" is internal. Tests use this text: SubtitleProviderStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleSearchCoordinator.kt",
+  "line": 339,
+  "current": "refused this build's API key",
+  "proposed": "didn't accept CineVault's access",
+  "reason": "Same. Tests use this text: SubtitleProviderStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleSearchCoordinator.kt",
+  "line": 341,
+  "current": "had a server error (HTTP $code)",
+  "proposed": "had a problem, try again later",
+  "reason": "Codes go to the log. Tests use this text: SubtitleProviderStatusTest.kt.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleTranslationEngine.kt",
+  "line": 101,
+  "current": "ML Kit couldn't create the translator (${diagnosticMessage(t)}).",
+  "proposed": "The translator couldn't start. Try again.",
+  "reason": "Component name and raw message.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleTranslationEngine.kt",
+  "line": 116,
+  "current": "ML Kit translator preparation failed (${diagnosticMessage(t)}).",
+  "proposed": "The language pack couldn't be prepared. Check the connection.",
+  "reason": "Same.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerSubtitleStudioSurfaces.kt",
+  "line": 164,
+  "current": "Main and second are both the same language. Pick a different second language first.",
+  "proposed": "Both subtitles are in the same language. Choose another second one.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 153,
+  "current": "Use the same trusted Wi-Fi or hotspot. Cast discovery may need internet. For compatible Samsung TVs try DLNA.",
+  "proposed": "Use the same Wi-Fi as the TV. If your TV isn't listed, try DLNA televisions.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 155,
+  "current": "TV decoding · Local Picture Enhancement, Audio FX and subtitle overlays stay on this device.",
+  "proposed": "Picture, Sound FX and Sub Studio don't change what the TV shows.",
+  "reason": "Clear effect.",
+  "priority": 1
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 225,
+  "current": "Movie or receiver changed. Try again.",
+  "proposed": "The film or TV changed. Try again.",
+  "reason": "\"Receiver\" is jargon.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 251,
+  "current": "TV stop not confirmed. Try again or disconnect the receiver.",
+  "proposed": "The TV didn't confirm it stopped. Try again or disconnect.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 587,
+  "current": "CAST SHARING SCOPE",
+  "proposed": "WHAT THE TV CAN PLAY",
+  "reason": "\"Scope\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 655,
+  "current": "ownerPhase.name",
+  "proposed": "ownerPhaseLabel(ownerPhase)",
+  "reason": "Shows a raw code name. Add plain labels.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerConnectQuickSheet.kt",
+  "line": 756,
+  "current": "DLNA movie playback is not yet available.",
+  "proposed": "Playing on this TV isn't available yet.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SessionRemote.kt",
+  "line": 33,
+  "current": "IR emitter detected · no verified device profile installed",
+  "proposed": "This device has an infrared sender, but CineVault has no TV codes.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SessionRemote.kt",
+  "line": 74,
+  "current": "status.name",
+  "proposed": "statusLabel(status)",
+  "reason": "Shows raw code names such as PLAYING.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SessionRemote.kt",
+  "line": 61,
+  "current": "Receiver unavailable or command unsupported",
+  "proposed": "The TV didn't respond or can't do that.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/PlayerVideoSurface.kt",
+  "line": 394,
+  "current": "Switch the glasses to 2D to watch it (RayNeo: press brightness and volume together).",
+  "proposed": "Switch the glasses to 2D. RayNeo: press brightness and volume together.",
+  "reason": "Two short steps.",
+  "priority": 3
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SeamlessRefresh.kt",
+  "line": 33,
+  "current": "Match movie refresh rate · seamless changes only. Android and the display decide availability.",
+  "proposed": "Match the film's speed on this screen, when Android allows it.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SeamlessRefresh.kt",
+  "line": 35,
+  "current": "Seamless matching off",
+  "proposed": "Match film speed: off",
+  "reason": "Subject first.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/SeamlessRefresh.kt",
+  "line": 35,
+  "current": "Seamless matching on",
+  "proposed": "Match film speed: on",
+  "reason": "It is a request; the screen may not change.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/TraktSync.kt",
+  "line": 294,
+  "current": "Previous delivery uncertain · check Trakt before retrying",
+  "proposed": "We can't tell if the last update arrived. Check Trakt first.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 254,
+  "current": "Fetch online metadata",
+  "proposed": "Get posters and film details online",
+  "reason": "\"Metadata\" is technical.",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 929,
+  "current": "Premium local cinema experience.",
+  "proposed": "",
+  "reason": "Marketing line with no information. Remove.",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/SettingsScreen.kt",
+  "line": 944,
+  "current": "Your personal cinema, built from the ground up. Play straight from local storage, a USB drive, or a NAS over SMB, with real decoding for DTS, TrueHD and the formats most players choke on.",
+  "proposed": "Plays your films from this device, USB or a home network, including DTS and TrueHD sound.",
+  "reason": "Opening of a longer text. No claims about other players.",
+  "priority": 2
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 95,
+  "current": "CineVault decodes formats many players struggle with, such as DTS and TrueHD.",
+  "proposed": "CineVault can play DTS and TrueHD sound.",
+  "reason": "States the fact only.",
+  "priority": 2
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/TutorialGuides.kt",
+  "line": 36,
+  "current": "Metadata Studio",
+  "proposed": "Film details",
+  "reason": "No editing studio opens; the guide is about details and fixes.",
+  "priority": 2
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/DetailScreen.kt",
+  "line": 543,
+  "current": "Metadata Studio",
+  "proposed": "Fix film details",
+  "reason": "Says what it does. \"Studio\" is kept for the approved player Studios, Capture and Artwork.",
+  "priority": 2
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/HomeFreshInstallWelcome.kt",
+  "line": 99,
+  "current": "Usually takes less than a minute",
+  "proposed": "Large libraries take longer",
+  "reason": "No measurement supports one minute.",
+  "priority": 1
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/LibraryToolsScreen.kt",
+  "line": 161,
+  "current": "Media Information Studio",
+  "proposed": "File information",
+  "reason": "A read-out, not a studio.",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/LibraryLogic.kt",
+  "line": 32,
+  "current": "Favorites",
+  "proposed": "Favourites",
+  "reason": "DISPLAY MAP ONLY. It is a saved category key. Other screens already say Favourites.",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/LocalLibraryContextSheet.kt",
+  "line": 128,
+  "current": "Add to Favorites",
+  "proposed": "Add to Favourites",
+  "reason": "One spelling (British, as the owner writes).",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/LocalLibraryContextSheet.kt",
+  "line": 128,
+  "current": "Remove from Favorites",
+  "proposed": "Remove from Favourites",
+  "reason": "One spelling.",
+  "priority": 3
+ },
+ {
+  "area": "Library and settings",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleStudioBehaviourTab.kt",
+  "line": 137,
+  "current": "Automatic behavior",
+  "proposed": "Automatic choices",
+  "reason": "This tab looks unused; delete it if so.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/WhisperModelManager.kt",
+  "line": 128,
+  "current": "Balanced speed and accuracy. Default.",
+  "proposed": "Good speed and accuracy. Recommended.",
+  "reason": "Third use of \"Balanced\".",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/WhisperModelManager.kt",
+  "line": 157,
+  "current": "Higher accuracy. Slower and uses more storage/RAM.",
+  "proposed": "More accurate. Slower, and needs more space and memory.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/WhisperModelManager.kt",
+  "line": 290,
+  "current": "Model is busy. Retry shortly.",
+  "proposed": "The speech model is in use. Try again soon.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/WhisperModelManager.kt",
+  "line": 306,
+  "current": "Free space for the model plus 16 MiB and retry.",
+  "proposed": "Not enough space for the speech model. Free some and retry.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/WhisperModelManager.kt",
+  "line": 346,
+  "current": "Download or integrity check failed. Check storage and connection, then retry.",
+  "proposed": "The download failed. Check the connection and free space.",
+  "reason": "Plain.",
+  "priority": 3
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/OpenSubtitlesClient.kt",
+  "line": 36,
+  "current": "Search error $code: ${detail.take(70)}",
+  "proposed": "The subtitle search failed. Try again.",
+  "reason": "Codes go to the log.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/OpenSubtitlesClient.kt",
+  "line": 41,
+  "current": "Subtitle error: ${detail.take(70)}",
+  "proposed": "Couldn't get that subtitle. Try another one.",
+  "reason": "Same.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/OpenSubtitlesClient.kt",
+  "line": 82,
+  "current": "API key not included in this build",
+  "proposed": "Not set up in this version",
+  "reason": "\"API key\" is internal.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/subtitles/SubtitleFormatSupport.kt",
+  "line": 68,
+  "current": "VobSub isn't supported for external files — CineVault has no decoder for this bitmap-based format.",
+  "proposed": "This subtitle file is made of pictures. CineVault can't open it.",
+  "reason": "Plain.",
+  "priority": 2
+ },
+ {
+  "area": "Subtitles",
+  "file": "app/src/main/java/com/sole/cinevault/ExternalSubtitleSelector.kt",
+  "line": 62,
+  "current": "Subtitle didn't load (${error.errorCodeName})",
+  "proposed": "The subtitle didn't load. Try another one.",
+  "reason": "Codes go to the log.",
+  "priority": 2
+ },
+ {
+  "area": "Connect and network",
+  "file": "app/src/main/java/com/sole/cinevault/smb/SmbVideoScanner.kt",
+  "line": 97,
+  "current": "Couldn't connect to \\\"${share.displayName}\\\": ${e.message ?: e.javaClass.simpleName}",
+  "proposed": "Couldn't connect to \\\"${share.displayName}\\\". Check the network.",
+  "reason": "No raw messages.",
+  "priority": 2
+ }
+]

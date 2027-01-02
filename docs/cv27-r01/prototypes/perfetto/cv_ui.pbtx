@@ -1,0 +1,26 @@
+# CineVault: screens, library scan, film opening. 60 s, about 40 to 90 MB.
+buffers { size_kb: 98304 fill_policy: RING_BUFFER }
+buffers { size_kb: 8192 fill_policy: RING_BUFFER }
+duration_ms: 60000
+data_sources { config {
+  name: "linux.ftrace" target_buffer: 0
+  ftrace_config {
+    ftrace_events: "sched/sched_switch"
+    ftrace_events: "sched/sched_waking"
+    ftrace_events: "power/cpu_frequency"
+    ftrace_events: "power/gpu_frequency"
+    atrace_categories: "gfx"
+    atrace_categories: "view"
+    atrace_categories: "video"
+    atrace_categories: "binder_driver"
+    atrace_categories: "dalvik"
+    atrace_apps: "com.sole.cinevault*"
+    buffer_size_kb: 16384
+    drain_period_ms: 250
+  }
+} }
+data_sources { config { name: "android.surfaceflinger.frametimeline" target_buffer: 0 } }
+data_sources { config {
+  name: "linux.process_stats" target_buffer: 1
+  process_stats_config { scan_all_processes_on_start: true proc_stats_poll_ms: 1000 }
+} }

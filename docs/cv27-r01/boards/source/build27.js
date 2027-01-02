@@ -1,0 +1,1 @@
+const fs=require('fs');const k=require('./kit');let B=[];for(const f of process.argv.slice(3))B=B.concat(require('./'+f));fs.writeFileSync('all.html',k.shell(B.map(b=>b.html).join('')));fs.writeFileSync('names.json',JSON.stringify(B.map(b=>b.name)));console.log(B.length,'missing icons',[...k.miss]);

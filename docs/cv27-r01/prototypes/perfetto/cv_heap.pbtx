@@ -1,0 +1,8 @@
+# CineVault: one Java heap graph. Run it at Home, after 1 film and after 10 films, then compare.
+# Needs a debuggable or profileable build.
+buffers { size_kb: 262144 fill_policy: DISCARD }
+duration_ms: 20000
+data_sources { config {
+  name: "android.java_hprof" target_buffer: 0
+  java_hprof_config { process_cmdline: "com.sole.cinevault*" dump_smaps: true }
+} }

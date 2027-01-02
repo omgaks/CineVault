@@ -1,0 +1,170 @@
+rows=13824 rebuildChangedGeometry=0 lookChangedGeometry=0
+3696	pair shown flat
+2096	FOUR VIEWS (flat screen, packed twice)
+2080	WRONG SHAPE 
+1696	FOUR VIEWS (two in each eye)
+1344	CUT (each eye gets part of the frame)
+1248	3D correct
+704	BLACK
+640	2D correct
+320	DOUBLED (2D film twice on a flat screen)
+2D | HW2D | 2D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D | HW3D | 2D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+2D | HW2D_FORCED | DOUBLED (2D film twice on a flat screen) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D | HW3D_AUTO_OFF | CUT (each eye gets part of the frame) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D | HW3D | CUT (each eye gets part of the frame) | Half SBS, Full SBS, Half T/B, Full T/B
+2D | HW2D_FORCED | WRONG SHAPE x2.25 | Half SBS
+2D | HW2D_FORCED | WRONG SHAPE x1.13 | Full SBS
+2D scope | HW2D | 2D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D scope | HW3D | 2D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+2D scope | HW2D_FORCED | DOUBLED (2D film twice on a flat screen) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D scope | HW3D_AUTO_OFF | CUT (each eye gets part of the frame) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+2D scope | HW3D | CUT (each eye gets part of the frame) | Half SBS, Full SBS, Half T/B, Full T/B
+2D scope | HW2D_FORCED | WRONG SHAPE x2.25 | Half SBS
+2D scope | HW2D_FORCED | WRONG SHAPE x1.13 | Full SBS
+HSBS 16:9, HSBS in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, HSBS in name | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 16:9, HSBS in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, HSBS in name | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, HSBS in name | HW3D | 3D correct | Half SBS
+HSBS 16:9, HSBS in name | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+HSBS 16:9, HSBS in name | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 16:9, HSBS in name | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 16:9, only '3D' in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, only '3D' in name | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 16:9, only '3D' in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, only '3D' in name | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, only '3D' in name | HW3D | 3D correct | Half SBS
+HSBS 16:9, only '3D' in name | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+HSBS 16:9, only '3D' in name | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 16:9, only '3D' in name | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 16:9, no marker | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, no marker | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 16:9, no marker | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, no marker | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9, no marker | HW3D | 3D correct | Half SBS
+HSBS 16:9, no marker | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+HSBS 16:9, no marker | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 16:9, no marker | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 1920x800, HSBS in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, HSBS in name | HW3D | 3D correct | Auto, Half SBS
+HSBS 1920x800, HSBS in name | HW2D_FORCED | pair shown flat | Auto, Half SBS, Full SBS
+HSBS 1920x800, HSBS in name | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, HSBS in name | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 1920x800, HSBS in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, HSBS in name | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 1920x800, HSBS in name | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 1920x800, no marker | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, no marker | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 1920x800, no marker | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, no marker | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, no marker | HW3D | 3D correct | Half SBS
+HSBS 1920x800, no marker | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+HSBS 1920x800, no marker | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 1920x800, no marker | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 1920x800, 'Full' in title | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, 'Full' in title | HW3D | WRONG SHAPE x0.50 | Auto, Full SBS
+HSBS 1920x800, 'Full' in title | HW2D_FORCED | pair shown flat | Auto, Half SBS, Full SBS
+HSBS 1920x800, 'Full' in title | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, 'Full' in title | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 1920x800, 'Full' in title | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800, 'Full' in title | HW3D | 3D correct | Half SBS
+HSBS 1920x800, 'Full' in title | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+FSBS 3840x1080, FSBS in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, FSBS in name | HW3D | 3D correct | Auto, Full SBS
+FSBS 3840x1080, FSBS in name | HW2D_FORCED | pair shown flat | Auto, Half SBS, Full SBS
+FSBS 3840x1080, FSBS in name | HW3D_AUTO_OFF | 3D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, FSBS in name | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FSBS 3840x1080, FSBS in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, FSBS in name | HW3D | WRONG SHAPE x2.00 | Half SBS
+FSBS 3840x1080, FSBS in name | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+FSBS 3840x1080, 'Half' in title, SBS | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, 'Half' in title, SBS | HW3D | WRONG SHAPE x2.00 | Auto, Half SBS
+FSBS 3840x1080, 'Half' in title, SBS | HW2D_FORCED | pair shown flat | Auto, Half SBS, Full SBS
+FSBS 3840x1080, 'Half' in title, SBS | HW3D_AUTO_OFF | 3D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, 'Half' in title, SBS | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FSBS 3840x1080, 'Half' in title, SBS | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, 'Half' in title, SBS | HW3D | 3D correct | Full SBS
+FSBS 3840x1080, 'Half' in title, SBS | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+FSBS 3840x1080, no marker | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, no marker | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FSBS 3840x1080, no marker | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, no marker | HW3D_AUTO_OFF | 3D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 3840x1080, no marker | HW3D | WRONG SHAPE x2.00 | Half SBS
+FSBS 3840x1080, no marker | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+FSBS 3840x1080, no marker | HW3D | 3D correct | Full SBS
+FSBS 3840x1080, no marker | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+FSBS 7680x2160, FSBS in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 7680x2160, FSBS in name | HW3D | BLACK | Auto, Half SBS, Full SBS
+FSBS 7680x2160, FSBS in name | HW2D_FORCED | BLACK | Auto, Half SBS, Full SBS
+FSBS 7680x2160, FSBS in name | HW3D_AUTO_OFF | 3D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 7680x2160, FSBS in name | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FSBS 7680x2160, FSBS in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FSBS 7680x2160, FSBS in name | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HTB 16:9, HTAB in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HTB 16:9, HTAB in name | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HTB 16:9, HTAB in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HTB 16:9, HTAB in name | HW3D_AUTO_OFF | CUT (each eye gets part of the frame) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HTB 16:9, HTAB in name | HW3D | CUT (each eye gets part of the frame) | Half SBS, Full SBS
+HTB 16:9, HTAB in name | HW2D_FORCED | pair shown flat | Half SBS, Full SBS, Half T/B, Full T/B
+HTB 16:9, HTAB in name | HW3D | 3D correct | Half T/B
+HTB 16:9, HTAB in name | HW3D | WRONG SHAPE x2.00 | Full T/B
+FTB 1920x2160, FTAB in name | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FTB 1920x2160, FTAB in name | HW3D | 3D correct | Auto, Full T/B
+FTB 1920x2160, FTAB in name | HW2D_FORCED | pair shown flat | Auto, Half SBS, Half T/B, Full T/B
+FTB 1920x2160, FTAB in name | HW3D_AUTO_OFF | CUT (each eye gets part of the frame) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+FTB 1920x2160, FTAB in name | HW3D | FOUR VIEWS (two in each eye) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FTB 1920x2160, FTAB in name | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+FTB 1920x2160, FTAB in name | HW3D | CUT (each eye gets part of the frame) | Half SBS, Full SBS
+FTB 1920x2160, FTAB in name | HW3D | WRONG SHAPE x0.50 | Half T/B
+HSBS 16:9 untagged colour | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 untagged colour | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+HSBS 16:9 untagged colour | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 untagged colour | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 untagged colour | HW3D | 3D correct | Half SBS
+HSBS 16:9 untagged colour | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+HSBS 16:9 untagged colour | HW3D | WRONG SHAPE x0.50 | Full SBS
+HSBS 16:9 untagged colour | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 16:9 HDR10 | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 HDR10 | HW3D | BLACK | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 HDR10 | HW2D_FORCED | BLACK | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 HDR10 | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 16:9 HDR10 | HW3D | 3D correct | Half SBS, Full SBS
+HSBS 16:9 HDR10 | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+CineVault packed clip 1280x360 | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+CineVault packed clip 1280x360 | HW3D | FOUR VIEWS (two in each eye) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B/3D Off, Full T/B/3D Off
+CineVault packed clip 1280x360 | HW2D_FORCED | FOUR VIEWS (flat screen, packed twice) | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+CineVault packed clip 1280x360 | HW3D_AUTO_OFF | 3D correct | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+CineVault packed clip 1280x360 | HW3D | WRONG SHAPE x2.00 | Half SBS
+CineVault packed clip 1280x360 | HW2D_FORCED | pair shown flat | Half SBS, Full SBS
+CineVault packed clip 1280x360 | HW3D | 3D correct | Full SBS
+CineVault packed clip 1280x360 | HW3D | CUT (each eye gets part of the frame) | Half T/B, Full T/B
+HSBS 1920x800 HDR10 | HW2D | pair shown flat | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800 HDR10 | HW3D | WRONG SHAPE x0.74 | Auto, Half SBS, Full SBS
+HSBS 1920x800 HDR10 | HW2D_FORCED | pair shown flat | Auto, Half SBS, Full SBS
+HSBS 1920x800 HDR10 | HW3D_AUTO_OFF | WRONG SHAPE x0.50 | Auto, Auto/3D Off, 2D, 2D/3D Off, Half SBS, Half SBS/3D Off, Full SBS, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800 HDR10 | HW3D | BLACK | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+HSBS 1920x800 HDR10 | HW2D_FORCED | BLACK | Auto/3D Off, 2D, 2D/3D Off, Half SBS/3D Off, Full SBS/3D Off, Half T/B, Half T/B/3D Off, Full T/B, Full T/B/3D Off
+--- Glasses in 3D, nothing confirmed, b17 rule against b18 rule
+2D | b17 2D correct | b18 2D correct
+2D scope | b17 2D correct | b18 2D correct
+HSBS 16:9, HSBS in name | b17 3D correct | b18 FOUR VIEWS (two in each eye) | CHANGED
+HSBS 16:9, only '3D' in name | b17 FOUR VIEWS (two in each eye) | b18 FOUR VIEWS (two in each eye)
+HSBS 16:9, no marker | b17 FOUR VIEWS (two in each eye) | b18 FOUR VIEWS (two in each eye)
+HSBS 1920x800, HSBS in name | b17 3D correct | b18 3D correct
+HSBS 1920x800, no marker | b17 FOUR VIEWS (two in each eye) | b18 FOUR VIEWS (two in each eye)
+HSBS 1920x800, 'Full' in title | b17 WRONG SHAPE x0.50 | b18 WRONG SHAPE x0.50
+FSBS 3840x1080, FSBS in name | b17 3D correct | b18 3D correct
+FSBS 3840x1080, 'Half' in title, SBS | b17 WRONG SHAPE x2.00 | b18 WRONG SHAPE x2.00
+FSBS 3840x1080, no marker | b17 FOUR VIEWS (two in each eye) | b18 FOUR VIEWS (two in each eye)
+FSBS 7680x2160, FSBS in name | b17 BLACK | b18 BLACK
+HTB 16:9, HTAB in name | b17 3D correct | b18 FOUR VIEWS (two in each eye) | CHANGED
+FTB 1920x2160, FTAB in name | b17 3D correct | b18 3D correct
+HSBS 16:9 untagged colour | b17 3D correct | b18 FOUR VIEWS (two in each eye) | CHANGED
+HSBS 16:9 HDR10 | b17 3D correct | b18 BLACK | CHANGED
+CineVault packed clip 1280x360 | b17 FOUR VIEWS (two in each eye) | b18 FOUR VIEWS (two in each eye)
+HSBS 1920x800 HDR10 | b17 WRONG SHAPE x0.74 | b18 WRONG SHAPE x0.74
+--- B-09: output shape frozen from a 1920x1080 window, now 3840x1080
+2D | WRONG SHAPE x0.56 | left [Seen(view=0, part=0.9967592, shape=0.56249994)] right [Seen(view=0, part=0.9967592, shape=0.56249994)]
+HSBS 1920x800, HSBS in name | WRONG SHAPE x0.56 | left [Seen(view=0, part=0.9965516, shape=0.5625)] right [Seen(view=1, part=0.9965516, shape=0.5625)]
+HSBS 16:9, HSBS in name | WRONG SHAPE x0.56 | left [Seen(view=0, part=0.9967592, shape=0.56249994)] right [Seen(view=1, part=0.9967592, shape=0.56249994)]
