@@ -82,16 +82,24 @@ internal fun CapturePanel(connected: Boolean) {
         }
     }
     val directory = state.directory(context)
-    var section by remember(directory, state.page) {
-        mutableStateOf(if (state.page == CapturePage.LAB) "Test Lab" else "Capture Studio")
-    }
+    var section by remember(directory, state.page) { mutableStateOf("Capture Studio") }
     // B12-06: finish any trace a dead process left behind, and show the latest one.
     LaunchedEffect(directory) { state.recoverInterruptedTraces(context) }
     val opening = state.opening
     val close = { if (opening == state.opening) state.open = false }
-    val back: () -> Unit = { if (section == "Capture Studio") close() else section = "Capture Studio" }
-    androidx.compose.ui.window.Dialog(onDismissRequest = back,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    val lab = state.page == CapturePage.LAB
+    val back: () -> Unit = { if (lab || section == "Capture Studio") close() else section = "Capture Studio" }
+    val fullOffered = connected && !local && Build.VERSION.SDK_INT >= 26
+    val full = !local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26
+    val stereo = com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+    FloatingStudio(
+        title = if (lab) "Test Lab" else section,
+        icon = if (lab) Icons.Outlined.Science else Icons.Outlined.CameraAlt,
+        accent = com.sole.cinevault.LumenSky,
+        showBack = !lab && section != "Capture Studio",
+        onBack = back, onClose = close, closeOutside = !(lab && state.labBusy),
+        status = { if (state.active != null || state.tracing) Text(state.indicator, color = Color(0xFFFF8080), fontSize = 12.sp, maxLines = 1) },
+    ) {
         if (connected) {
             val host = androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
             val level = com.sole.cinevault.glasses.rememberPadLevel()
@@ -102,65 +110,63 @@ internal fun CapturePanel(connected: Boolean) {
                 onDispose { if (w != null && saved != null) w.attributes = w.attributes.apply { screenBrightness = saved } }
             }
         }
-        Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-            Column(Modifier.safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = back, modifier = Modifier.heightIn(min = 56.dp)) {
-                        Text(if (section == "Capture Studio") "Close" else "Back", color = Color.White)
-                    }
-                    Text(if (local) "On device · movie surface" else if (!connected) "Disconnected" else if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active)
-                        "Glasses · 3D" else "Glasses · 2D")
-                    if (state.active != null || state.tracing) Text(state.indicator, color = Color(0xFFFF8080))
-                }
-                Text(section, style = MaterialTheme.typography.headlineMedium)
-                // B12-15: one reserved status line; it never pushes the tiles around.
-                Text(state.status.ifBlank { " " }, color = Color.LightGray, maxLines = 2,
-                    modifier = Modifier.heightIn(min = 40.dp))
-                key(section, directory) {
-                    Column(Modifier.weight(1f).widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        when (section) {
-                            "Test Lab" -> TestLab()
-                            "Gallery" -> Gallery()
-                            "History" -> History(directory)
-                            "Settings" -> CaptureSettings(state, directory, connected, ready, sizes, selected, { selected = it }, logs, { logs = it })
-                            else -> {
-                                Text(captureModeLine(!local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26, state.eye,
-                                    com.sole.cinevault.glasses.display.GlassesDisplay3d.active), color = Color.LightGray)
-                                val free = state.active == null
-                                // B12-15: three fixed tiles; recording controls live inside their own tile.
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-                                    StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899), (free && ready) || (state.active == CaptureKind.Clip && !state.paused && !state.snapshotBusy),
-                                        note = if (state.active == CaptureKind.Clip) "At recording resolution" else null) {
-                                        if (state.active == CaptureKind.Clip) state.requestVideoFrame()
-                                        else state.start(context, CaptureKind.Frame, logs = logs)
-                                    }
-                                    val clip = state.active == CaptureKind.Clip
-                                    StudioTile("Record Video", Icons.Outlined.Videocam, Color(0xFFFF5366),
-                                        clip || (free && ready && selected != null),
-                                        live = if (clip) RecordingTile(captureClock(state.seconds), state.paused, red = true,
-                                            onPause = { state.paused = !state.paused }, onStop = { state.stop("user") }) else null) {
-                                        state.start(context, CaptureKind.Clip, selected, logs)
-                                    }
-                                    StudioTile("Record Trace", Icons.Outlined.CenterFocusStrong, Color(0xFF9FE7F5),
-                                        true,
-                                        live = if (state.tracing) RecordingTile(captureClock(state.traceSeconds), state.tracePaused, red = false,
-                                            onPause = { state.tracePaused = !state.tracePaused }, onStop = { state.stopTrace("user") }) else null) {
-                                        state.start(context, CaptureKind.Trace)
-                                    }
+        if (lab) {
+            TestLab()
+            return@FloatingStudio
+        }
+        if (state.status.isNotBlank()) Text(state.status, color = Color.LightGray, fontSize = 12.sp, maxLines = 2)
+        key(section, directory) {
+            when (section) {
+                "Gallery" -> Gallery()
+                "History" -> History(directory)
+                "Settings" -> CaptureSettings(state, directory, connected, ready, sizes, selected, { selected = it }, logs, { logs = it })
+                else -> {
+                    val free = state.active == null
+                    if (fullOffered) {
+                        com.sole.cinevault.LumenTabs(listOf("Clean Movie", "Full Experience"), if (full) 1 else 0, com.sole.cinevault.LumenSky) {
+                            if (free) state.view = if (it == 1) CaptureView.FULL else CaptureView.CLEAN
+                        }
+                        if (full && stereo) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(StereoView.PACKED to "Both eyes", StereoView.LEFT to "Left eye", StereoView.RIGHT to "Right eye").forEach { (eye, name) ->
+                                com.sole.cinevault.LumenChip(name, state.eye == eye, com.sole.cinevault.LumenSky, Modifier.weight(1f)) {
+                                    if (free) state.eye = eye
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                                    CaptureAction("Gallery", false) { section = "Gallery" }
-                                    CaptureAction("History", false) { section = "History" }
-                                    CaptureAction("Settings", false) { section = "Settings" }
-                                }
-                                CaptureAction("Test Lab", false) { section = "Test Lab" }
-                                Text(captureNote(connected || local, source != null, access, !local && state.view == CaptureView.FULL && Build.VERSION.SDK_INT >= 26,
-                                    limit, ready).takeIf { free } ?: " ", color = Color.LightGray)
                             }
                         }
                     }
+                    Text(if (fullOffered) captureModeLine(full, state.eye, stereo)
+                        else "Records the film on this screen. Full Experience appears when glasses are connected.",
+                        color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    // Three fixed tiles; recording controls live inside their own tile.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val clip = state.active == CaptureKind.Clip
+                        StudioTile("Screenshot", Icons.Outlined.CameraAlt, Color(0xFFFFD899),
+                            (free && ready) || (clip && !state.paused && !state.snapshotBusy), Modifier.weight(1f),
+                            note = if (clip) "At video size" else "One picture") {
+                            if (clip) state.requestVideoFrame()
+                            else state.start(context, CaptureKind.Frame, logs = logs)
+                        }
+                        StudioTile("Video", Icons.Outlined.Videocam, Color(0xFFFF5366),
+                            clip || (free && ready && selected != null), Modifier.weight(1f), note = "Up to 1:30",
+                            live = if (clip) RecordingTile(captureClock(state.seconds), state.paused, red = true,
+                                onPause = { state.paused = !state.paused }, onStop = { state.stop("user") }) else null) {
+                            state.start(context, CaptureKind.Clip, selected, logs)
+                        }
+                        StudioTile("Trace", Icons.Outlined.CenterFocusStrong, Color(0xFF9FE7F5), true, Modifier.weight(1f),
+                            note = "No film names",
+                            live = if (state.tracing) RecordingTile(captureClock(state.traceSeconds), state.tracePaused, red = false,
+                                onPause = { state.tracePaused = !state.tracePaused }, onStop = { state.stopTrace("user") }) else null) {
+                            state.start(context, CaptureKind.Trace)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Gallery", "History", "Settings").forEach { name ->
+                            com.sole.cinevault.LumenChip(name, false, com.sole.cinevault.LumenSky, Modifier.weight(1f)) { section = name }
+                        }
+                    }
+                    Text(if (free) captureNote(connected || local, source != null, access, full, limit, ready).orEmpty()
+                        else "You can close this window. Recording goes on and a red clock stays on the film.",
+                        color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -184,33 +190,30 @@ internal fun captureModeLine(full: Boolean, eye: StereoView, stereo: Boolean): S
 }
 
 @Composable
-private fun StudioTile(label: String, icon: ImageVector, tint: Color, available: Boolean,
-                       note: String? = null, live: RecordingTile? = null, action: () -> Unit) {
+private fun StudioTile(label: String, icon: ImageVector, tint: Color, available: Boolean, modifier: Modifier,
+                       note: String, live: RecordingTile? = null, action: () -> Unit) {
     val accent = if (available) tint else Color.Gray
     // Fixed size in every state: starting, recording, paused, saved or failed never moves it.
-    Surface(onClick = action, enabled = available && live == null, modifier = Modifier.width(198.dp).height(150.dp),
-        color = Color.Transparent, shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, accent)) {
-        Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xff353537), Color(0xff080809), accent.copy(alpha = .17f))))
-            .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Surface(onClick = action, enabled = available && live == null, modifier = modifier.height(124.dp),
+        color = Color.Transparent, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.2.dp, accent)) {
+        Column(Modifier.background(Brush.verticalGradient(listOf(accent.copy(alpha = .30f), Color(0xff0c0e14))))
+            .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (live == null) {
-                Icon(icon, null, Modifier.size(40.dp), tint = accent)
-                Spacer(Modifier.height(8.dp))
-                Text(label, color = if (available) Color.White else Color.LightGray, style = MaterialTheme.typography.titleMedium)
-                Text(note ?: " ", color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+                Icon(icon, null, Modifier.size(34.dp), tint = accent)
+                Spacer(Modifier.height(6.dp))
+                Text(label, color = if (available) Color.White else Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                Text(note, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
             } else {
                 val dot = if (live.red) Color(0xFFFF4D5E) else Color(0xFF9FE7F5)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (live.red) "●" else "◆", color = dot.copy(alpha = if (live.paused) .45f else 1f))
-                    Text((if (live.red) " REC " else " TRACE ") + live.clock + if (live.paused) " · paused" else "",
-                        color = Color.White, style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = live.onPause, contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text(if (live.paused) "Resume" else "Pause", color = Color.White) }
-                    OutlinedButton(onClick = live.onStop, contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop", color = Color.White) }
+                Text((if (live.red) "● " else "◆ ") + live.clock, color = dot.copy(alpha = if (live.paused) .6f else 1f),
+                    fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(if (live.paused) "Paused" else label, color = Color.White, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
+                Row {
+                    IconButton(onClick = live.onPause) {
+                        Icon(if (live.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, if (live.paused) "Resume" else "Pause", tint = Color.White)
+                    }
+                    IconButton(onClick = live.onStop) { Icon(Icons.Outlined.Stop, "Stop", tint = Color.White) }
                 }
             }
         }
@@ -228,21 +231,6 @@ private fun CaptureSettings(state: GlassesCapture, directory: File, connected: B
                             logs: Boolean, onLogs: (Boolean) -> Unit) {
     val context = LocalContext.current
     val idle = state.active == null
-    if (connected && Build.VERSION.SDK_INT >= 26) {
-        Text("Capture mode" + if (!idle) " · locked while recording" else "")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CaptureAction("Full Experience", state.view == CaptureView.FULL) { if (idle) state.view = CaptureView.FULL }
-            CaptureAction("Clean Movie", state.view == CaptureView.CLEAN) { if (idle) state.view = CaptureView.CLEAN }
-            if (com.sole.cinevault.glasses.display.GlassesDisplay3d.active) StereoView.entries.forEach { option ->
-                CaptureAction(when (option) {
-                    StereoView.PACKED -> "Packed 3D"; StereoView.LEFT -> "Left eye"; StereoView.RIGHT -> "Right eye"
-                }, state.view == CaptureView.FULL && state.eye == option) {
-                    // Picking an eye switches to Full Experience, the view that can crop one.
-                    if (idle) { state.view = CaptureView.FULL; state.eye = option }
-                }
-            }
-        }
-    }
     if (connected) com.sole.cinevault.glasses.PadBrightnessSetting()
     val options = remember(directory) { gallerySettings(context) }
     var extended by remember(directory) { mutableStateOf(options.getBoolean("extended", false)) }
@@ -404,22 +392,22 @@ private fun Gallery() {
                 }
             }
             FlowRow {
-                TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
+                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { rename = file; input = file.nameWithoutExtension }) { Text("Rename") }
                 if (Build.VERSION.SDK_INT >= 29)
-                    TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
+                    TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = busy[zip] != true, onClick = { change(true) }) { Text("Save to Gallery") }
             }
             if (rename == file) {
                 OutlinedTextField(value = input, onValueChange = { input = it.take(64) }, singleLine = true)
                 FlowRow {
-                    TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
-                    TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { rename = null }) { Text("Cancel") }
+                    TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = captureBase(input) != null && busy[zip] != true, onClick = { change(false) }) { Text("Apply") }
+                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { rename = null }) { Text("Cancel") }
                 }
             }
         }
         FlowRow {
-            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { openFile(context, file, false) }) { Text("View") }
-            TextButton(modifier = Modifier.heightIn(min = 56.dp), onClick = { openFile(context, file, true) }) { Text("Share") }
-            if (trace != null && file != trace) TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = {
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { openFile(context, file, false) }) { Text("View") }
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { openFile(context, file, true) }) { Text("Share") }
+            if (trace != null && file != trace) TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = busy[zip] != true, onClick = {
                 scope.launch {
                     if (!CaptureArchives.claim(zip)) return@launch
                     busy[zip] = true
@@ -434,7 +422,7 @@ private fun Gallery() {
                     }
                 }
             }) { Text(if (busy[zip] == true) "Saving…" else "ZIP") }
-            TextButton(modifier = Modifier.heightIn(min = 56.dp), enabled = busy[zip] != true, onClick = {
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), enabled = busy[zip] != true, onClick = {
                 if (confirm == file) {
                     if (ParentalPolicy.isKids || dir != GlassesCapture.directory(context)) return@TextButton
                     if (!CaptureArchives.claim(zip)) return@TextButton
@@ -491,8 +479,8 @@ private fun openFile(context: Context, file: File, share: Boolean) {
 
 @Composable
 private fun CaptureAction(label: String, selected: Boolean, onClick: () -> Unit) {
-    OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), onClick = onClick, modifier = Modifier.heightIn(min = 56.dp)) {
-        Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.titleMedium)
+    OutlinedButton(colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(if (selected) "✓ $label" else label, fontSize = 13.sp)
     }
 }
 

@@ -138,21 +138,18 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                 // B12-14: two panels. Every b11 control is still here; see the roadmap inventory.
                 if (formats) {
                     if (externalFilmPlaying) {
-                        if (StereoModePrefs.needsReconfirmation) Text("Earlier choice has no matching revision. Confirm this file again.", color = AmberCore)
-                        Text("Auto clears this film’s manual layout. Suggestions are never saved as confirmations.", color = androidx.compose.ui.graphics.Color.White)
+                        if (StereoModePrefs.needsReconfirmation) Text("This file has changed since you chose. Please pick again.", color = AmberCore)
+                        Text("Pick the drawing that looks like this film. Your choice is remembered for this film; Auto forgets it.", color = androidx.compose.ui.graphics.Color.White)
                         StereoModePrefs.evidence?.let { found ->
                             // B12-16: source evidence, separate from the glasses' hardware 2D/3D mode.
                             Text("Source · " + found.status + if (GlassesDisplay3d.active) " · glasses in 3D" else " · glasses in 2D",
                                 color = if (found.kind.needsConfirmation) AmberCore else androidx.compose.ui.graphics.Color.White)
                         }
-                        PackingChoice.entries.forEach { choice ->
-                            GlassPill(choice.label, selected = if (StereoModePrefs.autoSelected)
-                                choice == PackingChoice.AUTO else choice == StereoModePrefs.packing) {
-                                StereoModePrefs.selectPacking(traceContext, choice)
-                                ExternalViewportSessionState.reset()
-                                // B12-16: a harmless setting change keeps the panel open.
-                            }
-                        }
+                        LayoutPicker({ choice ->
+                            StereoModePrefs.selectPacking(traceContext, choice)
+                            ExternalViewportSessionState.reset()
+                            // B12-16: a harmless setting change keeps the panel open.
+                        }, Modifier.width(320.dp))
                         if (StereoModePrefs.packing != PackingChoice.AUTO) {
                             GlassPill("Forget saved ${StereoModePrefs.packing.label}", selected = false) {
                                 StereoModePrefs.forgetPacking(traceContext)
@@ -160,14 +157,14 @@ internal fun AppCinemaVoidPad(tablet: TabletNavigation, selectTablet: (Boolean) 
                             }
                         }
                         if (ExternalPlayerHudState.swapAvailable) {
-                            GlassPill("Eye Swap", selected = StereoModePrefs.swapEyesSelected) {
+                            GlassPill("Swap Eyes", selected = StereoModePrefs.swapEyesSelected) {
                                 if (ExternalPlayerHudState.swapAvailable) StereoModePrefs.setSwapEyes(traceContext, !StereoModePrefs.swapEyesSelected)
                             }
                         } else Text(when {
-                            !GlassesDisplay3d.active -> "Eye Swap · switch glasses to hardware 3D first"
+                            !GlassesDisplay3d.active -> "Swap Eyes works when the glasses are in 3D."
                             ExternalPlayerHudState.sourceMode == com.sole.cinevault.glasses.stereo.StereoPlaybackMode.NORMAL_2D ->
-                                "Eye Swap · select an SBS or top/bottom layout"
-                            else -> "Eye Swap requires an active, compatible SDR stereo processor. HDR stays protected."
+                                "Swap Eyes needs a 3D layout."
+                            else -> "Swap Eyes is not available for this film."
                         }, color = AmberCore)
                     }
                     Text("Glasses hardware mode", color = androidx.compose.ui.graphics.Color.LightGray)

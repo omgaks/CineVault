@@ -84,13 +84,14 @@ internal fun PlatinumPad(
                     RailPill("Screen Size", Icons.Outlined.AspectRatio, RailAmber, zoom, sizeStatus) {
                         manual = false; onZoom()
                     }
-                    RailPill("3D Cinema", Icons.Outlined.ViewInAr, RailViolet, stereo,
+                    RailPill("3D Layout", Icons.Outlined.ViewInAr, RailViolet, stereo,
                         if (movie) com.sole.cinevault.glasses.stereo.StereoModePrefs.packing.label
                         else if (GlassesDisplay3d.active) "Glasses 3D" else "Glasses 2D") { manual = false; onStereo() }
                     if (!ParentalPolicy.isKids) {
                         val recording = GlassesCapture.active != null || GlassesCapture.tracing
                         RailPill("Capture Studio", Icons.Outlined.CameraAlt, if (recording) RailRec else RailCyan,
                             recording, if (recording) GlassesCapture.indicator else null) { session?.openCapture() }
+                        RailPill("Test Lab", Icons.Outlined.Science, RailCyan, false, null) { session?.openCapture(lab = true) }
                     }
                     RailPill("Keyboard", Icons.Outlined.Keyboard, RailMint, false, null) { GlassesKeyboardState.toggleManual() }
                     RailPill(if (phone) "Use Phone" else "Use Tablet", if (phone) Icons.Outlined.PhoneAndroid else Icons.Outlined.Tablet,

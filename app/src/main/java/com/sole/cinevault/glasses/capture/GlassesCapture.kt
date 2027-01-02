@@ -165,6 +165,8 @@ internal object GlassesCapture {
         private set
     /** Capture Studio and Test Lab are two separate windows over the same capture engine. */
     var page by mutableStateOf(CapturePage.STUDIO)
+    /** A running test, or answers not saved yet: a stray tap outside must not throw them away. */
+    var labBusy by mutableStateOf(false)
     private var showing by mutableStateOf(false)
     var open: Boolean
         get() = showing

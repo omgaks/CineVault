@@ -25,7 +25,6 @@ import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import com.sole.cinevault.glasses.display.ExternalViewportSessionState
 import com.sole.cinevault.glasses.display.GlassesDisplay3d
 import com.sole.cinevault.glasses.display.ScreenFit
-import com.sole.cinevault.glasses.stereo.PackingChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import com.sole.cinevault.ui.theme.TextMuted
 
@@ -78,13 +77,12 @@ internal fun BoxScope.PlayerGlassesPanels(isLandscape: Boolean, bottomInset: Dp)
         icon = Icons.Rounded.ViewInAr, size = LumenSize.L, isLandscape = isLandscape, bottomInset = bottomInset, onClose = close,
     ) {
         StereoModePrefs.evidence?.let { Text(it.status, color = TextMuted, fontSize = LumenType.body) }
-        PackingChoice.entries.forEach { choice ->
-            val selected = if (StereoModePrefs.autoSelected) choice == PackingChoice.AUTO else choice == StereoModePrefs.packing
-            LumenOptionRow(choice.label, selected, LumenViolet) {
-                StereoModePrefs.selectPacking(context, choice)
-                view.reset()
-            }
-        }
+        Text("Pick the drawing that looks like this film.", color = TextMuted, fontSize = LumenType.caption,
+            modifier = Modifier.padding(bottom = 6.dp))
+        com.sole.cinevault.glasses.LayoutPicker({ choice ->
+            StereoModePrefs.selectPacking(context, choice)
+            view.reset()
+        })
         if (ExternalPlayerHudState.swapAvailable) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Swap Eyes", color = com.sole.cinevault.ui.theme.TextBright, fontSize = LumenType.body, modifier = Modifier.weight(1f))
             LumenSwitch(StereoModePrefs.swapEyesSelected, { StereoModePrefs.setSwapEyes(context, it) })

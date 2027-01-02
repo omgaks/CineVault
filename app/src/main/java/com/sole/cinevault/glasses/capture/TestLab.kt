@@ -54,7 +54,7 @@ internal fun TestLab() {
     var runTime by remember { mutableStateOf(0L) }
     var restoration by remember { mutableStateOf("not requested") }
     var run by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Choose a plan, then start explicitly.") }
+    var status by remember { mutableStateOf("Choose a test, then press Start.") }
     var paused by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf<Job?>(null) }
     val observations = remember { mutableStateMapOf<String, String>() }
@@ -78,9 +78,9 @@ internal fun TestLab() {
                 check(owner == ProfileStore.activeProfileId() && !ParentalPolicy.isKids)
                 prefs.edit().putStringSet(owner, imported).apply()
                 keys = imported
-                status = "Reference hints replaced. Open a matching public film before starting."
+                status = "Test film list opened. Play one of its films, then start."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Invalid reference register. Previous hints retained." }
+            catch (_: Exception) { status = "That file is not a test film list. Nothing changed." }
         }
     }
     var binding by remember(owner, plan) { mutableStateOf(false) }
@@ -103,9 +103,9 @@ internal fun TestLab() {
                 plan = withContext(Dispatchers.IO) {
                     checkNotNull(context.contentResolver.openInputStream(uri)).use { LabPlan.read(it) }
                 }
-                status = "Review the plan before starting."
+                status = "Plan opened. Press Start when the film is playing."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Plan rejected. Unsupported or invalid plan inputs. Previous plan retained." }
+            catch (_: Exception) { status = "That file is not a test plan. Nothing changed." }
         }
     }
     fun exportReport(uri: android.net.Uri?) {
@@ -143,7 +143,7 @@ internal fun TestLab() {
                     }
                     status = "Report saved"
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { status = "Export failed. Check free space and retry." }
+                catch (_: Exception) { status = "Export failed. Check free space and try again." }
             }
         }
     }
@@ -168,131 +168,7 @@ internal fun TestLab() {
                 value = itemNow.mediaMetadata.title?.toString()
         }
     }
-    val cards: @Composable () -> Unit = {
-        val icons = listOf(Icons.Rounded.PlayArrow, Icons.Rounded.Image, Icons.Rounded.VolumeUp,
-            Icons.Rounded.Subtitles, Icons.Rounded.CameraAlt, Icons.Rounded.Science)
-        LabPlan.presets.forEachIndexed { index, (label, preset) ->
-            OutlinedButton(onClick = { plan = preset; trial = false; trialTier = null }, enabled = selecting && !binding,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor =
-                    if (plan == preset) Color(0xff18446a) else Color(0xff14171e), contentColor = Color.White)) {
-                Icon(icons[index], null)
-                Spacer(Modifier.width(8.dp))
-                Text(label)
-            }
-        }
-    }
-    val monitor: @Composable () -> Unit = {
-        title?.takeIf { owner == ProfileStore.activeProfileId() && visibleRevision == secretVisibilityRevision.get() }?.let {
-            Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        if (selecting && sourceNow != null) {
-            val stereo = !sourceNow.localScreen && com.sole.cinevault.glasses.display.GlassesDisplay3d.active
-            val mode = when { sourceNow.localScreen -> "On device"; stereo -> "Glasses 3D"; else -> "Glasses 2D" }
-            val suggested = when {
-                stereo -> "Picture Quality"
-                !sourceNow.localScreen -> "Playback & Glasses"
-                sourceNow.filmEligible() -> "Capture Studio"
-                else -> "Audio Studio"
-            }
-            Text("$mode · Suggested: $suggested")
-        }
-        val label = LabPlan.presets.firstOrNull { it.second == plan }?.first ?: plan.reference ?: "Imported plan"
-        Text("$label · $status", color = Color(0xff9adfff))
-        if (!probing && active != null && valid() && "audio.route" in plan.steps && sourceNow != null &&
-            "picture.rebuild" !in plan.steps) LabWave(sourceNow)
-        if (!probing) LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size }, modifier = Modifier.fillMaxWidth())
-        sampleNow?.let { live ->
-            Text("${live.width}×${live.height} · ${live.position} ms · drops ${live.dropped ?: "?"}")
-            Text("Rebuilt ${live.reconstructed ?: "?"} · ${live.tier ?: "off"} · thermal ${live.thermal ?: "?"}")
-        }
-        for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}")
-        results["comparison.images"]?.let { Text(it) }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 620.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(.42f)) { cards() }
-            Column(Modifier.weight(.58f)) { monitor() }
-        } else Column { if (selecting) cards(); monitor() }
-    }
-    if (selecting) {
-        Text("Start while playing. Route and track checks do not measure audible quality. Rebuild may rebuffer.")
-        if ("capture.eligible" in plan.steps && android.os.Build.VERSION.SDK_INT >= 29) {
-            TextButton(onClick = { consent = !consent }) {
-                Text(if (consent) "Recording authorized · tap to cancel" else "Allow 5 s video with audio + screenshot in private Gallery and exported ZIP")
-            }
-        }
-        if ("picture.rebuild" in plan.steps) {
-            TextButton(onClick = { allowComparison = !allowComparison }) {
-                Text(if (allowComparison) "Five movie frames authorized · cancel" else "Allow five same-frame PNGs in ZIP · Half SBS with Picture enabled")
-            }
-            TextButton(onClick = { sustained = !sustained }) {
-                Text(if (sustained) "60 s observation · switch to short" else "Short observation · extend to 60 s")
-            }
-            if (trial) TextButton(onClick = {
-                val tiers = com.sole.cinevault.picture.stereo.StereoTier.entries
-                trialTier = tiers.getOrNull((trialTier?.ordinal ?: -1) + 1)
-            }) { Text("Trial tier · ${trialTier?.label ?: "Adaptive"} · change") }
-            TextButton(onClick = { trial = !trial }) {
-                Text(if (trial) "Rebuild trial enabled for this run · turn off" else "Allow temporary Half SBS trial · pauses briefly for first GPU check")
-            }
-        }
-        TextButton(onClick = { advanced = !advanced }) { Text("Advanced Engineering") }
-        if (advanced) {
-        Button(onClick = { load.launch(arrayOf("*/*")) }) { Text("Import .cvtest") }
-        Button(onClick = { references.launch(arrayOf("*/*")) }) {
-            Text("Replace reference hints · ${keys.size} · JSON")
-        }
-        if (keys.isNotEmpty()) TextButton(onClick = {
-            prefs.edit().remove(owner).apply()
-            keys = emptySet()
-        }) { Text("Forget hints and allow any eligible local film") }
-        TextButton(onClick = { exportPlan.launch("CineVault.cvtest") }) { Text("Export plan") }
-        }
-        plan.reference?.let { slot ->
-            Text("$slot · ${plan.setup} · seek ${plan.positionMs} ms if playback.cycle is listed · minimum ${plan.minFrames} frames")
-            if (history.isNotEmpty()) {
-                Text("Recent checks for $slot · automatic results only")
-                history.lines().forEach { row ->
-                    val stamp = row.substringBefore(" ·").toLongOrNull()
-                    if (stamp != null) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(stamp)) +
-                        " · " + row.substringAfter(" · "))
-                }
-                TextButton(onClick = {
-                    prefs.edit().remove(historyKey).apply()
-                    history = ""
-                }) { Text("Clear $slot results") }
-            }
-            TextButton(enabled = !binding, onClick = {
-                binding = true
-                ready = false
-                val player = CineVaultPlayerHolder.currentPlayer
-                val item = player?.currentMediaItem
-                scope.launch {
-                    try {
-                        val uri = checkNotNull(item?.localConfiguration).uri
-                        check(uri.scheme == null || uri.scheme == "file")
-                        val path = checkNotNull(uri.path)
-                        val rev = checkNotNull(publicRevision(context, path))
-                        check(owner == ProfileStore.activeProfileId() && !ParentalPolicy.isKids &&
-                            player === CineVaultPlayerHolder.currentPlayer && player?.currentMediaItem === item)
-                        val key = "ref:$owner:$slot"
-                        val hint = revisionHint(path, rev)
-                        if (prefs.getString(key, null) != hint) {
-                            prefs.edit().putString(key, hint).remove(historyKey).apply()
-                            history = ""
-                        }
-                        status = "$slot linked to current revision"
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { status = "Open an eligible local film first" }
-                    finally { binding = false }
-                }
-            }) { Text("Bind or replace $slot with current film") }
-            TextButton(onClick = { ready = !ready }) {
-                Text(if (ready) "Setup confirmed · undo" else "Confirm setup and allow listed playback changes")
-            }
-        }
-        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !binding && (plan.reference == null || ready), onClick = {
+    val begin: () -> Unit = {
             ready = false
             offsets.clear()
             telemetry.clear(); picture.clear()
@@ -318,6 +194,7 @@ internal fun TestLab() {
             runTime = System.currentTimeMillis()
             restoration = "not requested"
             run = UUID.randomUUID().toString()
+            status = "session.preflight"
             active = scope.launch(start = CoroutineStart.LAZY) {
                 var restorePosition: (() -> Boolean)? = null
                 var monitor: Job? = null
@@ -577,7 +454,7 @@ internal fun TestLab() {
                             dimensions.width, dimensions.height, results.values)
                         prefs.edit().putString(historyKey, history).apply()
                     }
-                    status = "Confirm eye alignment and audio sync separately from decoder results."
+                    status = "The checks are finished."
                 } catch (e: CancellationException) {
                     status = "Cancelled"
                     throw e
@@ -585,7 +462,7 @@ internal fun TestLab() {
                     telemetry.clear(); picture.clear()
                     offsets.clear()
                     results.clear()
-                    status = "Blocked. Check film revision, setup, playback owner and profile."
+                    status = "The test could not run. Play a film stored on this device, then try again."
                 } finally {
                     monitor?.cancel()
                     restorePosition?.let { restore ->
@@ -599,34 +476,223 @@ internal fun TestLab() {
                 }
             }
             active?.start()
-        }) { Text("Start Test") }
-    } else if (active != null) {
-        Button(onClick = { paused = !paused }) { Text(if (paused) "Resume" else "Pause after step") }
-        Button(onClick = { active?.cancel() }) { Text("Stop") }
+    }
+    DisposableEffect(run.isNotEmpty() || active != null) {
+        GlassesCapture.labBusy = run.isNotEmpty() || active != null
+        onDispose { GlassesCapture.labBusy = false }
+    }
+    val stepAccent = com.sole.cinevault.LumenSky
+    val label = LabPlan.presets.firstOrNull { it.second == plan }?.first ?: plan.reference ?: "Imported plan"
+    var engineer by remember { mutableStateOf(false) }
+
+    if (selecting) {
+        // B12-16: say where the film is and what suits it, without choosing for the person.
+        title?.takeIf { owner == ProfileStore.activeProfileId() && visibleRevision == secretVisibilityRevision.get() }?.let {
+            Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 14.sp)
+        }
+        val suggested = sourceNow?.let {
+            val stereo = !it.localScreen && com.sole.cinevault.glasses.display.GlassesDisplay3d.active
+            when {
+                stereo -> "Picture Quality"
+                !it.localScreen -> "Playback & Glasses"
+                it.filmEligible() -> "Capture Studio"
+                else -> "Audio Studio"
+            }
+        }
+        Text(if (sourceNow == null) "Play a film first, then choose a test." else status, color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        val icons = listOf(Icons.Rounded.PlayCircle, Icons.Rounded.Palette, Icons.Rounded.VolumeUp,
+            Icons.Rounded.Subtitles, Icons.Rounded.Videocam, Icons.Rounded.Verified)
+        LabPlan.presets.withIndex().chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (index, preset) ->
+                    LabCard(preset.first, when {
+                        preset.first == suggested -> "Suggested now"
+                        else -> "${preset.second.steps.size - 1} checks"
+                    }, icons[index], plan == preset.second, selecting && !binding, Modifier.weight(1f)) {
+                        plan = preset.second; trial = false; trialTier = null
+                    }
+                }
+            }
+        }
+        plan.reference?.let { slot ->
+            Text("$slot · needs ${when (plan.setup) { "local" -> "this screen"; "external2d" -> "glasses in 2D"; else -> "glasses in 3D" }}", fontSize = 13.sp)
+            com.sole.cinevault.LumenOptionRow(if (ready) "Setup confirmed" else "Confirm the setup", ready, stepAccent) { ready = !ready }
+        }
+        com.sole.cinevault.LumenActionButton("Start · $label", com.sole.cinevault.LumenGold,
+            enabled = !binding && (plan.reference == null || ready), onClick = begin)
+        TextButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = { advanced = !advanced }) {
+            Text(if (advanced) "Fewer options" else "More options", color = Color.White)
+        }
+        if (advanced) {
+            if ("capture.eligible" in plan.steps && android.os.Build.VERSION.SDK_INT >= 29)
+                LabSwitch("Record a 5 second sample", "Video with sound and one picture, kept private and added to the report", consent) { consent = it }
+            if ("picture.rebuild" in plan.steps) {
+                LabSwitch("Five-picture comparison", "The same frame five ways, for a 3D film with Picture Studio on", allowComparison) { allowComparison = it }
+                LabSwitch("Watch for 60 seconds", "Instead of a short look", sustained) { sustained = it }
+                LabSwitch("StereoVision trial", "Turns it on for this test only. Half SBS films; pauses briefly first", trial) { trial = it }
+                if (trial) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf(null) + com.sole.cinevault.picture.stereo.StereoTier.entries).forEach { tier ->
+                        com.sole.cinevault.LumenChip(tier?.label ?: "Adaptive", trialTier == tier, stepAccent, Modifier.weight(1f)) { trialTier = tier }
+                    }
+                }
+            }
+            plan.reference?.let { slot ->
+                com.sole.cinevault.LumenOptionRow("Use this film for $slot", false, stepAccent) { if (!binding) {
+                binding = true
+                ready = false
+                val player = CineVaultPlayerHolder.currentPlayer
+                val item = player?.currentMediaItem
+                scope.launch {
+                    try {
+                        val uri = checkNotNull(item?.localConfiguration).uri
+                        check(uri.scheme == null || uri.scheme == "file")
+                        val path = checkNotNull(uri.path)
+                        val rev = checkNotNull(publicRevision(context, path))
+                        check(owner == ProfileStore.activeProfileId() && !ParentalPolicy.isKids &&
+                            player === CineVaultPlayerHolder.currentPlayer && player?.currentMediaItem === item)
+                        val key = "ref:$owner:$slot"
+                        val hint = revisionHint(path, rev)
+                        if (prefs.getString(key, null) != hint) {
+                            prefs.edit().putString(key, hint).remove(historyKey).apply()
+                            history = ""
+                        }
+                        status = "$slot now uses this film"
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status = "Open a film from this device first" }
+                    finally { binding = false }
+                }
+                } }
+                if (history.isNotEmpty()) {
+                    com.sole.cinevault.LumenSectionLabel("Past results", stepAccent)
+                    history.lines().forEach { row ->
+                        val stamp = row.substringBefore(" ·").toLongOrNull()
+                        if (stamp != null) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(stamp)) +
+                            " · " + row.substringAfter(" · "), fontSize = 12.sp, color = Color.LightGray)
+                    }
+                    com.sole.cinevault.LumenOptionRow("Clear past results", false, stepAccent) {
+                        prefs.edit().remove(historyKey).apply()
+                        history = ""
+                    }
+                }
+            }
+            com.sole.cinevault.LumenSectionLabel("Plans and test films", stepAccent)
+            com.sole.cinevault.LumenOptionRow("Open a test plan", false, stepAccent) { load.launch(arrayOf("*/*")) }
+            com.sole.cinevault.LumenOptionRow("Save this plan", false, stepAccent) { exportPlan.launch("CineVault.cvtest") }
+            com.sole.cinevault.LumenOptionRow("Open a test film list", false, stepAccent,
+                if (keys.isEmpty()) null else "${keys.size} films") { references.launch(arrayOf("*/*")) }
+            if (keys.isNotEmpty()) com.sole.cinevault.LumenOptionRow("Forget the list", false, stepAccent, "Any film is fine") {
+                prefs.edit().remove(owner).apply()
+                keys = emptySet()
+            }
+        }
     } else {
-        if (valid()) {
-            if (results["session.preflight"]?.startsWith("PASS") == true && "CANCELLED" !in results.values) {
-                Text("Human review · skip only if unavailable or not applicable")
-                for ((id, prompt) in labObservations) {
-                    Text("$prompt · ${observations[id] ?: "PENDING"}")
-                    Row(Modifier.fillMaxWidth()) {
-                        for (answer in listOf("PASS", "FAIL", "SKIP")) {
-                            TextButton(modifier = Modifier.weight(1f), onClick = {
-                                observations[id] = answer
-                                verdict = humanVerdict(observations)
-                                results["checkpoint.manual"] = "Human · $verdict"
-                                picture["humanChecks"] = labObservations.keys.associateWith { observations[it] ?: "PENDING" }
-                            }) { Text(answer) }
+        val running = active != null
+        val waiting = if (!running && valid() && results["session.preflight"]?.startsWith("PASS") == true &&
+            "CANCELLED" !in results.values) nextLabQuestion(observations) else null
+        when {
+            running -> {
+                Text(if (probing) "Checking the graphics, film paused for a moment" else if (paused) "Paused" else "Checking: " + labStepName(status),
+                    fontSize = 15.sp, color = Color.White)
+                LinearProgressIndicator(progress = { results.size.toFloat() / plan.steps.size },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), color = com.sole.cinevault.LumenGold, trackColor = Color.White.copy(alpha = .15f))
+                if (!probing && valid() && "audio.route" in plan.steps && sourceNow != null && "picture.rebuild" !in plan.steps) LabWave(sourceNow)
+            }
+            waiting != null -> {
+                Text("Question ${observations.size + 1} of ${labQuestions.size}", color = Color.LightGray, fontSize = 12.sp)
+                Text(labQuestions.getValue(waiting), fontSize = 18.sp, lineHeight = 23.sp, modifier = Modifier.padding(vertical = 10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Triple("Good", "PASS", Icons.Rounded.ThumbUp), Triple("Problem", "FAIL", Icons.Rounded.ThumbDown),
+                        Triple("Not sure", "SKIP", Icons.Rounded.HelpOutline)).forEach { (word, answer, icon) ->
+                        LabCard(word, null, icon, false, true, Modifier.weight(1f)) {
+                            observations[waiting] = answer
+                            verdict = humanVerdict(observations)
+                            results["checkpoint.manual"] = "Human · $verdict"
+                            picture["humanChecks"] = labObservations.keys.associateWith { observations[it] ?: "PENDING" }
                         }
                     }
                 }
             }
-            Button(onClick = {
+            else -> {
+                Text(if (results["session.preflight"]?.startsWith("PASS") != true) status else labSummary(results, verdict), fontSize = 16.sp)
+                if (status == "Report saved" || status.startsWith("Export failed")) Text(status, color = com.sole.cinevault.LumenGold, fontSize = 13.sp)
+            }
+        }
+        if (waiting == null) Column(Modifier.padding(vertical = 8.dp)) {
+            for (step in plan.steps) if (running || step != "checkpoint.manual") LabStepRow(step, results[step])
+        }
+        if (running) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.sole.cinevault.LumenActionButton(if (paused) "Resume" else "Pause after this", stepAccent, Modifier.weight(1f)) { paused = !paused }
+            com.sole.cinevault.LumenActionButton("Stop", com.sole.cinevault.LumenRose, Modifier.weight(1f)) { active?.cancel() }
+        } else if (waiting == null) {
+            if (valid()) com.sole.cinevault.LumenActionButton(
+                if (comparison != null || evidence != null) "Save report with pictures" else "Save report", com.sole.cinevault.LumenGold) {
                 if (android.os.Build.VERSION.SDK_INT >= 29) exportReport(null)
                 else save.launch("CineVault-Lab-$run.zip")
-            }) { Text(if (comparison != null) "Export ZIP with movie images and authorized media" else if (evidence == null) "Export results ZIP to Downloads" else "Export ZIP including movie and audio to Downloads") }
+            }
+            if (valid()) Text(if (comparison != null || evidence != null)
+                "Goes to Downloads and includes pictures or sound from your film. Share it only with people you trust."
+                else "Goes to Downloads, without film names.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+            com.sole.cinevault.LumenActionButton("Done", stepAccent) {
+                results.clear(); run = ""; comparison = null; evidence = null; sampleNow = null; consent = false
+                status = "Choose a test, then press Start."
+            }
         }
-        TextButton(onClick = { results.clear(); run = ""; comparison = null; evidence = null; sampleNow = null; consent = false }) { Text("Discard run") }
+        TextButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = { engineer = !engineer }) {
+            Text(if (engineer) "Hide engineer details" else "For the engineers", color = Color.White)
+        }
+        if (engineer) {
+            sampleNow?.let { live ->
+                Text("${live.width}×${live.height} · ${live.position} ms · drops ${live.dropped ?: "?"}", fontSize = 12.sp)
+                Text("Rebuilt ${live.reconstructed ?: "?"} · ${live.tier ?: "off"} · thermal ${live.thermal ?: "?"}", fontSize = 12.sp)
+            }
+            for (step in plan.steps) Text("$step   ${results[step] ?: "PENDING"}", fontSize = 12.sp, color = Color.LightGray)
+            results["comparison.images"]?.let { Text(it, fontSize = 12.sp, color = Color.LightGray) }
+            Text("Sound output and track checks do not measure how it sounds.", fontSize = 12.sp, color = Color.LightGray)
+        }
+    }
+}
+
+/** A choice with a picture; used for the tests and for the answers. */
+@Composable
+private fun LabCard(title: String, note: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean,
+                    enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val accent = if (selected) com.sole.cinevault.LumenGold else com.sole.cinevault.LumenSky
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 84.dp), color = accent.copy(alpha = if (selected) .22f else .08f),
+        contentColor = Color.White, shape = com.sole.cinevault.LumenCardShape,
+        border = androidx.compose.foundation.BorderStroke(1.3.dp, accent.copy(alpha = if (selected) 1f else .5f))) {
+        Column(Modifier.padding(8.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(title, fontSize = 13.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (note != null) Text(note, fontSize = 12.sp, color = Color.LightGray, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun LabSwitch(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontSize = 13.sp, color = Color.White)
+            Text(detail, fontSize = 12.sp, lineHeight = 15.sp, color = Color.LightGray)
+        }
+        com.sole.cinevault.LumenSwitch(checked, onChange)
+    }
+}
+
+@Composable
+private fun LabStepRow(step: String, result: String?) {
+    val (icon, tint, word) = when (labOutcome(result)) {
+        LabOutcome.GOOD -> Triple(Icons.Rounded.CheckCircle, com.sole.cinevault.LumenMint, "Good")
+        LabOutcome.PROBLEM -> Triple(Icons.Rounded.Error, com.sole.cinevault.LumenRose, "Problem")
+        LabOutcome.NOT_TESTED -> Triple(Icons.Rounded.RemoveCircleOutline, Color.LightGray, "Not tested")
+        LabOutcome.WAITING -> Triple(Icons.Rounded.RadioButtonUnchecked, Color.Gray, "")
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(labStepName(step), fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        Text(word, fontSize = 12.sp, color = tint)
     }
 }
 

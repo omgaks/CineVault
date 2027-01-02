@@ -207,6 +207,7 @@ internal fun BoxScope.LumenWindow(
     isLandscape: Boolean,
     bottomInset: Dp,
     onClose: (() -> Unit)? = LumenRailState.onClose,
+    action: (@Composable () -> Unit)? = null,
     tabs: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -279,7 +280,7 @@ internal fun BoxScope.LumenWindow(
                     }
                     .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
             ) {
-                LumenHeader(title = title, icon = icon, accent = accent, onClose = onClose)
+                LumenHeader(title = title, icon = icon, accent = accent, action = action, onClose = onClose)
                 Spacer(Modifier.size(6.dp))
                 if (tabs != null) tabs()
                 Column(
@@ -293,7 +294,7 @@ internal fun BoxScope.LumenWindow(
 }
 
 @Composable
-private fun LumenHeader(title: String, icon: ImageVector?, accent: Color, onClose: (() -> Unit)?) {
+private fun LumenHeader(title: String, icon: ImageVector?, accent: Color, action: (@Composable () -> Unit)?, onClose: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Box(
@@ -317,6 +318,7 @@ private fun LumenHeader(title: String, icon: ImageVector?, accent: Color, onClos
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        action?.invoke()
         if (onClose != null) Box(
             Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClose)
                 .semantics { contentDescription = "Close $title" },

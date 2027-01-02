@@ -55,11 +55,9 @@ import com.sole.cinevault.ui.theme.glassPanel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private enum class PicturePage(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    MAIN("Auto", Icons.Rounded.AutoAwesome), LOOKS("Looks", Icons.Rounded.Palette),
-    QUALITY("Quality", Icons.Rounded.HighQuality),
-    FINE("Fine Tune", Icons.Rounded.Tune), COMPARE("Compare", Icons.Rounded.Compare),
-    INFO("Intelligence", Icons.Rounded.Info), LAB("Lab", Icons.Rounded.Science)
+/** Everything Picture Studio had, in four places. StereoVision has its own pill and window. */
+private enum class PicturePage(val title: String) {
+    LOOKS("Looks"), QUALITY("Quality"), FINE("Fine tune"), ANALYSIS("Analysis")
 }
 
 @Composable
@@ -80,17 +78,14 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
     }
     if (!controller.panelOpen && !controller.splitView && !controller.comparing) return
 
-    var page by remember(controller) { mutableStateOf(PicturePage.MAIN) }
-    var panelOffset by remember { mutableStateOf(Offset.Zero) }
-    var panelSize by remember { mutableStateOf(IntSize.Zero) }
-
+    var page by remember(controller) { mutableStateOf(PicturePage.LOOKS) }
     fun closePanelOnly() {
         // Closing settings must not cancel the explicit Split viewing mode.
         controller.panelOpen = false
     }
 
     BackHandler(enabled = controller.panelOpen) {
-        if (page == PicturePage.FINE) page = PicturePage.MAIN else closePanelOnly()
+        closePanelOnly()
     }
 
     LaunchedEffect(controller) {
@@ -132,40 +127,41 @@ fun PicturePanelHost(controller: PictureEnhanceController, railBottomInset: Dp =
             )
         }
 
-        if (controller.panelOpen) {
-            PicturePanel(
-                controller = controller,
-                page = page,
-                onPage = { page = it },
-                maxPanelHeight = (maxHeight - railBottomInset - 12.dp).coerceAtLeast(160.dp),
-                dragHandle = Modifier.pointerInput(containerW, containerH, panelSize) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        val minX = -(containerW - panelSize.width - marginPx).coerceAtLeast(0f)
-                        val maxUp = (containerH - panelSize.height - marginPx).coerceAtLeast(0f)
-                        panelOffset = Offset(
-                            (panelOffset.x + drag.x).coerceIn(minX, marginPx),
-                            (panelOffset.y + drag.y).coerceIn(-maxUp, 0f),
-                        )
-                    }
+        val settings = controller.settings
+        val available = controller.availability is PictureAvailability.Available
+        val on = settings.preset != PicturePreset.OFF
+        // While the original is shown, the window steps back so nothing covers the comparison.
+        Box(Modifier.fillMaxSize().graphicsLayer(alpha = panelAlpha)) {
+            LumenWindow(
+                visible = controller.panelOpen,
+                accent = com.sole.cinevault.LumenRose,
+                title = "Picture Studio",
+                icon = Icons.Rounded.Tune,
+                size = com.sole.cinevault.LumenSize.L,
+                isLandscape = maxWidth > maxHeight,
+                bottomInset = railBottomInset,
+                onClose = ::closePanelOnly,
+                action = { com.sole.cinevault.LumenSwitch(on, { if (available) controller.setEnabled(it) }) },
+                tabs = {
+                    com.sole.cinevault.LumenTabs(PicturePage.entries.map { it.title }, page.ordinal,
+                        com.sole.cinevault.LumenRose) { page = PicturePage.entries[it] }
                 },
-                onClose = { closePanelOnly() },
-                onToggleSplit = { controller.toggleSplit() },
-                onResetAll = { controller.resetAll() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = com.sole.cinevault.lumenRailEndInset().coerceAtMost((maxWidth - 300.dp).coerceAtLeast(0.dp)), bottom = railBottomInset)
-                    .offset { IntOffset(panelOffset.x.roundToInt(), panelOffset.y.roundToInt()) }
-                    .onSizeChanged { panelSize = it }
-                    .graphicsLayer(alpha = panelAlpha),
-            )
+            ) {
+                key(page) {
+                    when (page) {
+                        PicturePage.FINE -> FinePage(controller, settings, available && on)
+                        else -> MainPage(controller, settings, available, on, page,
+                            { controller.toggleSplit() }, { controller.resetAll() })
+                    }
+                }
+            }
         }
 
         if (controller.comparing) {
             Text(
                 "ORIGINAL",
                 color = TextBright,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
                     .glassPanel(cornerRadius = 50.dp, fill = GlassSurfaceStrong)
@@ -233,65 +229,10 @@ private fun BoxScope.SplitViewOverlay(
 private fun SplitLabel(text: String, highlighted: Boolean, modifier: Modifier) {
     Text(
         text, color = if (highlighted) AmberCore else TextBright,
-        fontSize = 10.5.sp, fontWeight = FontWeight.Black,
+        fontSize = 12.sp, fontWeight = FontWeight.Black,
         modifier = modifier.glassPanel(cornerRadius = 50.dp, fill = GlassSurfaceStrong)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
-}
-
-@Composable
-private fun PicturePanel(
-    controller: PictureEnhanceController,
-    page: PicturePage,
-    onPage: (PicturePage) -> Unit,
-    maxPanelHeight: Dp,
-    dragHandle: Modifier,
-    onClose: () -> Unit,
-    onToggleSplit: () -> Unit,
-    onResetAll: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val settings = controller.settings
-    val available = controller.availability is PictureAvailability.Available
-    val on = settings.preset != PicturePreset.OFF
-
-    BoxWithConstraints(modifier.widthIn(max = 458.dp).fillMaxWidth().heightIn(max = maxPanelHeight)
-        .lumenFrame(com.sole.cinevault.LumenRose).blockTaps().padding(8.dp)) {
-        val compact = maxWidth < 420.dp || maxHeight < 270.dp
-        val rail: @Composable () -> Unit = {
-            PicturePage.entries.forEach { tab ->
-                val selected = page == tab
-                val shape = RoundedCornerShape(13.dp)
-                Column(Modifier.width(94.dp).heightIn(min = 58.dp).clip(shape)
-                    .background(if (selected) Color(0xff423442) else Color(0xff191b20))
-                    .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .2f), shape)
-                    .clickable { onPage(tab) }.padding(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(tab.icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(24.dp))
-                    Text(tab.title, fontSize = 12.sp, color = TextBright)
-                }
-            }
-        }
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).then(dragHandle)) { PictureReferenceRow(controller, Modifier.fillMaxWidth()) }
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = TextBright) }
-            }
-            if (compact) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) { rail() }
-            Row(Modifier.weight(1f, fill = false)) {
-                if (!compact) Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) { rail() }
-                key(page) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(8.dp)) {
-                        when (page) {
-                            PicturePage.FINE -> FinePage(controller, settings, available && on, dragHandle) { onPage(PicturePage.MAIN) }
-                            PicturePage.LAB -> PictureLabSection(controller, false)
-                            else -> MainPage(controller, settings, available, on, page, onToggleSplit, onResetAll)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -305,53 +246,9 @@ private fun MainPage(
     onResetAll: () -> Unit,
 ) {
     val unavailable = controller.availability as? PictureAvailability.Unavailable
-    if (page != PicturePage.MAIN) Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-    ) {
-        Box(
-            Modifier.size(7.dp).clip(CircleShape)
-                .background(if (controller.statusLive) AmberCore else TextMuted.copy(alpha = .5f))
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            controller.statusLine,
-            color = if (controller.statusLive) AmberCore else TextMuted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-
-    if (page == PicturePage.INFO) Text(
-        controller.enlargeStatus,
-        color = if (controller.statusLive) AmberCore else TextMuted,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-        maxLines = 2,
-    )
-
     val message = unavailable?.reason ?: controller.note ?: controller.suggestionText
-    if (message != null) {
-        Text(message, color = AmberCore, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
-    }
-    controller.lastError?.let {
-        Text("Reason: $it", color = TextMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp))
-    }
-
-    Spacer(Modifier.height(10.dp))
-    if (page == PicturePage.MAIN) PictureMasterPill(on, available, controller.statusLine) { controller.setEnabled(it) }
-
-    if (page == PicturePage.INFO) {
-        controller.labReport().facts.forEach { (label, value) ->
-            Text("$label · $value", color = TextBright, fontSize = 13.sp)
-        }
-        return
-    }
-    if (page == PicturePage.MAIN) {
+    if (message != null) Text(message, color = AmberCore, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+    controller.lastError?.let { Text("Reason: $it", color = TextMuted, fontSize = 12.sp) }
     val selectedFamily = PictureExperienceBridge.selectedFamily(settings)
     val quality = controller.sourceQuality
     val sourceProfile = remember(controller.detected, quality) {
@@ -367,68 +264,72 @@ private fun MainPage(
         PictureExperienceBridge.qualityFor(settings),
     )
 
-    SectionLabel("EXPERIENCE")
-    PictureSourceBadgeView(sourceProfile.toSourceBadge(), Modifier.fillMaxWidth())
-    Spacer(Modifier.height(8.dp))
-    PictureExperienceGallery(
-        cards = PictureExperiencePresentation.cards(selectedFamily, recommendation),
-        enabled = available,
-        onSelect = { family ->
-            controller.setContent(PictureExperienceBridge.contentFor(family))
-            if (!on) controller.setEnabled(true)
-        },
-    )
-    PictureSeriesScopeRow(controller)
 
-    }
-    if (page == PicturePage.QUALITY) {
-    SectionLabel("QUALITY")
-    PictureQualityRail(
-        choices = PictureQualityPresentation.choices(PictureExperienceBridge.qualityFor(settings)),
-        enabled = available && on,
-        onSelect = { tier ->
-            controller.setIntensity(PictureExperienceBridge.intensityFor(tier))
-            controller.commit()
-        },
-    )
+    when (page) {
+        PicturePage.LOOKS -> {
+            PictureGrid(controller.offeredLooks) { look, cell ->
+                val selected = settings.preset == look.preset
+                val icon = when (look.preset) {
+                    PicturePreset.ADAPTIVE -> Icons.Rounded.AutoAwesome
+                    PicturePreset.NATURAL -> Icons.Rounded.Visibility
+                    PicturePreset.CINEMA -> Icons.Rounded.Movie
+                    PicturePreset.SHARP -> Icons.Rounded.Diamond
+                    PicturePreset.COMFORT -> Icons.Rounded.NightsStay
+                    PicturePreset.RESTORE -> Icons.Rounded.Restore
+                    else -> Icons.Rounded.Tune
+                }
+                val shape = RoundedCornerShape(14.dp)
+                Column(cell.heightIn(min = 58.dp).clip(shape)
+                    .background(if (selected) AmberGlow.copy(alpha = .14f) else Color.Transparent)
+                    .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .13f), shape)
+                    .clickable(enabled = available) { controller.selectPreset(look.preset) }.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(22.dp))
+                    Text(look.label, color = if (selected) AmberCore else TextBright, fontSize = 14.sp)
+                }
+            }
 
-    }
-    if (page == PicturePage.LOOKS) {
-    SectionLabel("LOOK")
-    PictureGrid(controller.offeredLooks) { look, cell ->
-        val selected = settings.preset == look.preset
-        val icon = when (look.preset) {
-            PicturePreset.ADAPTIVE -> Icons.Rounded.AutoAwesome
-            PicturePreset.NATURAL -> Icons.Rounded.Visibility
-            PicturePreset.CINEMA -> Icons.Rounded.Movie
-            PicturePreset.SHARP -> Icons.Rounded.Diamond
-            PicturePreset.COMFORT -> Icons.Rounded.NightsStay
-            PicturePreset.RESTORE -> Icons.Rounded.Restore
-            else -> Icons.Rounded.Tune
+            controller.appliedLine?.let { Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+            SectionLabel("Strength · ${(settings.intensity * 100).toInt()}%")
+            PictureSlider(settings.intensity, available && on, { controller.setIntensity(it) }, { controller.commit() })
+            HoldToCompareButton(available && on, controller)
+            if (!controller.stereoLooks) {
+                Spacer(Modifier.height(6.dp))
+                Chip("Split the screen", controller.splitView, available && on, Modifier.fillMaxWidth(), onToggleSplit)
+            }
+            SectionLabel("What kind of film is it?")
+            PictureExperienceGallery(
+                cards = PictureExperiencePresentation.cards(selectedFamily, recommendation),
+                enabled = available,
+                onSelect = { family ->
+                    controller.setContent(PictureExperienceBridge.contentFor(family))
+                    if (!on) controller.setEnabled(true)
+                },
+            )
+            PictureSeriesScopeRow(controller)
+            Spacer(Modifier.height(8.dp))
+            Chip("Reset everything", false, available, Modifier.fillMaxWidth(), onResetAll)
         }
-        val shape = RoundedCornerShape(14.dp)
-        Column(cell.heightIn(min = 58.dp).clip(shape)
-            .background(if (selected) AmberGlow.copy(alpha = .14f) else Color.Transparent)
-            .border(1.dp, if (selected) AmberCore else Color.White.copy(alpha = .13f), shape)
-            .clickable(enabled = available) { controller.selectPreset(look.preset) }.padding(9.dp)) {
-            Icon(icon, null, tint = if (selected) AmberCore else TextBright, modifier = Modifier.size(22.dp))
-            Text(look.label, color = if (selected) AmberCore else TextBright, fontSize = 14.sp)
+        PicturePage.QUALITY -> PictureQualityRail(
+            choices = PictureQualityPresentation.choices(PictureExperienceBridge.qualityFor(settings)),
+            enabled = available && on,
+            onSelect = { tier ->
+                controller.setIntensity(PictureExperienceBridge.intensityFor(tier))
+                controller.commit()
+            },
+        )
+        else -> {
+            var details by remember { mutableStateOf(false) }
+            PictureReferenceRow(controller, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            PictureSourceBadgeView(sourceProfile.toSourceBadge(), Modifier.fillMaxWidth())
+            Text(controller.statusLine, color = if (controller.statusLive) AmberCore else TextMuted, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp))
+            Text(controller.enlargeStatus, color = TextMuted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Chip(if (details) "Hide engineer details" else "For the engineers", details, true, Modifier.fillMaxWidth()) { details = !details }
+            if (details) PictureLabSection(controller, false)
         }
     }
-    controller.appliedLine?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
-
-    SectionLabel("INTENSITY · ${(settings.intensity * 100).toInt()}%")
-    PictureSlider(
-        settings.intensity, available && on,
-        { controller.setIntensity(it) }, { controller.commit() }
-    )
-
-    }
-    if (page == PicturePage.COMPARE) {
-        if (!controller.stereoLooks) Chip("Split", controller.splitView, available && on, Modifier.fillMaxWidth(), onToggleSplit)
-        HoldToCompareButton(available && on, controller)
-    }
-    if (page == PicturePage.MAIN) Chip("Reset", false, available, Modifier.width(96.dp), onResetAll)
 }
 
 /** Rebuilds detail in 3D films. Shown only for films known, marked or chosen as 3D. */
@@ -439,6 +340,11 @@ internal fun androidx.compose.foundation.layout.BoxScope.StereoVisionWindow(
     LumenWindow(
         visible = controller.stereoOpen, accent = Color(0xFFFFB74D), title = "StereoVision", icon = Icons.Rounded.ViewInAr,
         size = com.sole.cinevault.LumenSize.L, isLandscape = isLandscape, bottomInset = bottomInset,
+        action = {
+            com.sole.cinevault.LumenSwitch(StereoRebuildFlag.requested, {
+                if (!controller.rebuildState().temporary) controller.setRebuild(it)
+            })
+        },
     ) { PictureLabSection(controller, true) }
 }
 
@@ -454,18 +360,7 @@ private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage:
             val live = controller.rebuildState()
             var details by remember { mutableStateOf(false) }
             var confirm by remember(controller.titlePath) { mutableStateOf(false) }
-            val shape = RoundedCornerShape(10.dp)
-            Row(Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = .06f))
-                .border(1.dp, if (requested) AmberCore else TextMuted, shape)
-                .clickable(enabled = !live.temporary) { controller.setRebuild(!requested) }
-                .heightIn(min = 56.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.ViewInAr, null, tint = if (requested) AmberCore else TextMuted)
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text("StereoVision", color = TextBright, fontWeight = FontWeight.Bold)
-                    Text("Rebuild 3D details", color = TextMuted, fontSize = 12.sp)
-                }
-                Text(if (requested) "ON" else "OFF", color = if (requested) AmberCore else TextMuted)
-            }
+            Text("Rebuilds the detail a 3D film loses when both eyes share one frame.", color = TextMuted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 listOf(null, StereoTier.LITE, StereoTier.BALANCED).forEach { tier ->
                     Chip(tier?.label ?: "Adaptive", tier == StereoRebuildFlag.preferred, !live.temporary,
@@ -479,7 +374,7 @@ private fun PictureLabSection(controller: PictureEnhanceController, rebuildPage:
                 live.effective && live.frames > 0 -> "${live.tier?.label} · ${live.frames} frames rebuilt"
                 else -> "Starting"
             }
-            Text("$mode → $status", color = TextBright, fontSize = 13.sp)
+            Text("$mode · $status", color = TextBright, fontSize = 13.sp)
             val path = controller.titlePath
             if (path != null && StereoModePrefs.owns(path) && !StereoModePrefs.confirmsHalfSbs(path)) {
                 if (confirm) Text("Confirm only if the source has two horizontally squeezed views side by side. Never select for 2D or Full SBS.", color = TextBright)
@@ -518,24 +413,11 @@ private fun FinePage(
     controller: PictureEnhanceController,
     settings: PictureSettings,
     enabled: Boolean,
-    dragHandle: Modifier,
-    onBack: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = AmberCore)
-        }
-        TitlePill("FINE TUNE", Modifier.weight(1f).then(dragHandle))
-        Spacer(Modifier.width(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(controller.statusLine, color = if (controller.statusLive) AmberCore else TextMuted, fontSize = 12.sp,
+            modifier = Modifier.weight(1f).padding(end = 8.dp))
         Chip("Reset", false, enabled, Modifier.width(72.dp)) { controller.resetFineTune() }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        Box(
-            Modifier.size(8.dp).clip(CircleShape)
-                .background(if (controller.statusLive) AmberCore else TextMuted.copy(alpha = .5f))
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(controller.statusLine, color = if (controller.statusLive) AmberCore else TextMuted, fontSize = 11.sp)
     }
     val tone = settings.tone
     ControlGroup(controller, PictureControlGroup.DETAIL, enabled, startOpen = true) {
@@ -594,24 +476,9 @@ private fun ToneSlider(label: String, value: Float, enabled: Boolean, controller
 }
 
 @Composable
-private fun TitlePill(text: String, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.clip(RoundedCornerShape(50))
-            .background(AmberCore.copy(alpha = .12f))
-            .border(1.dp, AmberCore.copy(alpha = .30f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    ) {
-        Icon(Icons.Rounded.Tune, null, tint = AmberCore, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 private fun SectionLabel(text: String) {
     Text(
-        text, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+        text, color = com.sole.cinevault.LumenRose, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
     )
 }
@@ -646,41 +513,6 @@ private fun Chip(
 }
 
 @Composable
-private fun PictureMasterPill(enabled: Boolean, usable: Boolean, status: String, onToggle: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val dark = Color(0xFF1A1206)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().graphicsLayer(alpha = if (usable) 1f else .5f)
-            .clip(shape)
-            .background(if (enabled) AmberGlow.copy(alpha = .26f) else Color.Transparent)
-            .border(1.dp, if (enabled) AmberCore.copy(alpha = .85f) else Color.White.copy(alpha = .18f), shape)
-            .clickable(enabled = usable) { onToggle(!enabled) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = if (enabled) AmberCore else TextMuted)
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text("Picture Enhance", color = if (enabled) AmberCore else TextMuted,
-                fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(if (enabled) status else "Off · original picture", color = TextMuted, fontSize = 12.sp)
-        }
-        Box(
-            Modifier.width(42.dp).height(24.dp).clip(shape)
-                .background(if (enabled) AmberCore else Color.Transparent)
-                .border(1.5.dp, if (enabled) AmberCore else TextMuted.copy(alpha = .6f), shape)
-                .padding(3.dp)
-        ) {
-            Box(
-                Modifier.size(16.dp).align(if (enabled) Alignment.CenterEnd else Alignment.CenterStart)
-                    .clip(CircleShape)
-                    .background(if (enabled) dark else Color.Transparent)
-                    .border(1.5.dp, if (enabled) dark else TextMuted.copy(alpha = .6f), CircleShape)
-            )
-        }
-    }
-}
-
-@Composable
 private fun PictureSlider(
     value: Float,
     enabled: Boolean,
@@ -702,7 +534,7 @@ private fun PictureSlider(
         )
         val shown = (value * 100).roundToInt()
         Text(if (range.start < 0f) "%+d".format(java.util.Locale.ROOT, shown).takeIf { shown != 0 } ?: "0" else "$shown%", color = if (enabled) AmberCore else TextMuted,
-            fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.width(38.dp), textAlign = TextAlign.End)
     }
 }
@@ -745,12 +577,4 @@ private fun HoldToCompareButton(enabled: Boolean, controller: PictureEnhanceCont
             fontSize = 12.sp, fontWeight = FontWeight.Black,
         )
     }
-}
-
-private fun Modifier.blockTaps(): Modifier = composed {
-    clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        onClick = {},
-    )
 }

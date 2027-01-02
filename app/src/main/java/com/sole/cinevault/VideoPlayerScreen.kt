@@ -1367,7 +1367,7 @@ fun VideoPlayerScreen(
 
         // On a phone an open window takes the place of the transport bar (upright) or of all pills (sideways).
         val windowTakeover = if (chromeUi.showAudioSelector || showAudioFxDashboard || PlayerConnectUi.visible ||
-            chromeUi.showSpeedMenu || chromeUi.showSleepMenu || pictureController.stereoOpen || GlassesPanelState.open != null)
+            chromeUi.showSpeedMenu || chromeUi.showSleepMenu || pictureController.stereoOpen || pictureController.panelOpen || GlassesPanelState.open != null)
             LumenPlacer.takeover(playerMaxWidth.value, playerMaxHeight.value,
                 com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination.current ==
                     com.sole.cinevault.glasses.display.CineVaultRenderDestination.EXTERNAL_DISPLAY)
@@ -2057,17 +2057,15 @@ fun VideoPlayerScreen(
                 icon = androidx.compose.material.icons.Icons.Filled.Equalizer,
                 size = LumenSize.L,
                 isLandscape = playerLayout.isLandscape,
-                bottomInset = playerLayout.bottomDockPadding + playerLayout.playButton + 64.dp,
-            ) {
-                AudioFxDashboard(
-                    controller = audioFxController,
-                    onDismiss = {
-                        showAudioFxDashboard = false
-                        chromeUi.showControls = true
-                        chromeUi.showTopBar = true
-                    },
-                )
-            }
+                bottomInset = lumenBottomInset,
+                action = { LumenSwitch(audioFxController.enabled, { audioFxController.updateEnabled(it) }) },
+                tabs = {
+                    LumenTabs(com.sole.cinevault.audiofx.SoundTab.entries.map { it.label },
+                        com.sole.cinevault.audiofx.SoundFxUi.tab.ordinal, LumenViolet) {
+                        com.sole.cinevault.audiofx.SoundFxUi.tab = com.sole.cinevault.audiofx.SoundTab.entries[it]
+                    }
+                },
+            ) { AudioFxDashboard(audioFxController) }
 
             PlayerConnectWindow(
                 hostPlayer = exoPlayer,

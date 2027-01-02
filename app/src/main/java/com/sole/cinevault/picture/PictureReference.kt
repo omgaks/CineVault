@@ -186,10 +186,10 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val second = listOfNotNull(reference?.detail?.takeIf { it.isNotBlank() }, facts).joinToString(" · ")
             if (second.isNotEmpty()) {
-                Text(second, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(second, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
-            Text(profileLine, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+            Text(profileLine, color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             // "Look at the film" (experimental): one quiet line, a spinner only while it works.
             controller.visualStatus?.let { status ->
@@ -198,13 +198,13 @@ internal fun PictureReferenceRow(controller: PictureEnhanceController, modifier:
                         CircularProgressIndicator(color = AmberCore, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(status.label, color = TextMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    Text(status.label, color = TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     val path = controller.titlePath
                     if (!status.busy && status !is com.sole.cinevault.picture.visual.PictureVisualStatus.Off &&
                         path != null && controller.canReanalyse(path)) {
                         Spacer(Modifier.width(6.dp))
-                        Text("Look again", color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                        Text("Look again", color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable { controller.requestReanalysis(path) })
                     }
                 }
@@ -226,14 +226,14 @@ internal fun PictureSeriesScopeRow(controller: PictureEnhanceController, modifie
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(top = 6.dp),
     ) {
-        Text("Saved for this episode.", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Text("Saved for this episode.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Box(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(AmberCore.copy(alpha = 0.14f))
                 .clickable(role = Role.Button) { controller.applyContentToSeries() }
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = AmberCore, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = AmberCore, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

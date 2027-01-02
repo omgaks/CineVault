@@ -67,7 +67,9 @@ internal class AppGlassesSession(
      * (b9 031057 lines 73-79: Studio closed ~1.5 s before every Full capture), so that Studio
      * is what the screenshot shows. The tablet's own Output sheet still closes.
      */
-    fun openCapture() {
+    fun openCapture(lab: Boolean = false) {
+        com.sole.cinevault.glasses.capture.GlassesCapture.page =
+            if (lab) com.sole.cinevault.glasses.capture.CapturePage.LAB else com.sole.cinevault.glasses.capture.CapturePage.STUDIO
         // A selector open in the glasses stays open, like any projected Studio.
         if (!outputProjected) audioOpen = false
         panelRevision++
