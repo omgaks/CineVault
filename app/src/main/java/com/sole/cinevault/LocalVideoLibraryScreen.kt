@@ -768,6 +768,18 @@ fun LocalVideoLibraryScreen(
                 selectedCategory == "Secret" -> FilmOrigin.EXACT_FILE
                 else -> FilmOrigin.FILM
             }
+            val cinemaTile: @Composable (Modifier?) -> Unit = { fill ->
+                val open = {
+                    cinemaOpenedFrom = shownCategory
+                    selectedCategory = CATEGORY_3D
+                    scope.launch { gridState.scrollToItem(0) }
+                    Unit
+                }
+                com.sole.cinevault.tvmode.TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(10.dp), onActivate = open) {
+                    if (fill != null) Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = false, modifier = fill, height = null, onClick = open)
+                    else Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode == LibraryViewMode.List, onClick = open)
+                }
+            }
             LocalLibraryVideoItemsSection(
                 selectedCategory = shownCategory,
                 filteredVideos = filteredVideos,
@@ -775,20 +787,7 @@ fun LocalVideoLibraryScreen(
                 onItemClick = { onFilmClick(it, origin) },
                 onPlayClick = { onFilmPlay(it, origin) },
                 widthDp = this@BoxWithConstraints.maxWidth.value - 32f,
-                leadingTile = if (showsCinemaTile(shownCategory, cinemaAll.size)) {
-                    { fill: Modifier? ->
-                        val open = {
-                            cinemaOpenedFrom = shownCategory
-                            selectedCategory = CATEGORY_3D
-                            scope.launch { gridState.scrollToItem(0) }
-                            Unit
-                        }
-                        com.sole.cinevault.tvmode.TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(10.dp), onActivate = open) {
-                            if (fill != null) Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = false, modifier = fill, height = null, onClick = open)
-                            else Cinema3dTile(cinema3d.map { it.item }, cinemaCandidates, wide = viewMode == LibraryViewMode.List, onClick = open)
-                        }
-                    }
-                } else null,
+                leadingTile = if (showsCinemaTile(shownCategory, cinemaAll.size)) cinemaTile else null,
                 onItemLongPress = { openContextSheet(it) },
                 isTelevision = isTelevision,
                 copyCounts = copyCounts,

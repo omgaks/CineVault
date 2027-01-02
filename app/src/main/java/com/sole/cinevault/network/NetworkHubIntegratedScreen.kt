@@ -12,6 +12,7 @@ import com.sole.cinevault.ui.theme.TextMuted
 fun NetworkHubIntegratedScreen(
     onBack: () -> Unit,
     onShareLibrary: () -> Unit,
+    onPlayLink: (String) -> Unit = {},
     onOpenSource: (NetworkSource) -> Unit,
     onCineVaultPeer: (DiscoveredNetworkDevice, CineVaultQrPayload?) -> Unit = { _, _ -> },
 ) {
@@ -27,6 +28,7 @@ fun NetworkHubIntegratedScreen(
     var setupType by remember { mutableStateOf(NetworkType.WEBDAV) }
     var setupAddress by remember { mutableStateOf("") }
     var showMediaServerSetup by remember { mutableStateOf(false) }
+    var showLink by remember { mutableStateOf(false) }
     var localMessage by remember { mutableStateOf<String?>(null) }
 
     fun handleDevice(device: DiscoveredNetworkDevice, qr: CineVaultQrPayload? = null) {
@@ -85,8 +87,14 @@ fun NetworkHubIntegratedScreen(
         onAddMediaServer = { showMediaServerSetup = true },
         onAddWebSource = { setupType = NetworkType.HTTP_DIRECTORY; setupAddress = ""; showSetup = true },
         onShareLibrary = onShareLibrary,
+        onPlayLink = { showLink = true },
         onSourceClick = { id -> integration.resolve(id)?.let(onOpenSource) },
         onDiscoveredDeviceClick = { handleDevice(it) },
+    )
+
+    if (showLink) com.sole.cinevault.StreamUrlDialog(
+        onDismiss = { showLink = false },
+        onPlayUrl = { url -> showLink = false; onPlayLink(url) },
     )
 
     if (showSetup) EffortlessSourceSheet(

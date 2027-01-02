@@ -73,68 +73,13 @@ import com.sole.cinevault.tvmode.TvFocusableSlot
 import com.sole.cinevault.ui.theme.*
 
 // ── Hero card with a slow-breathing amber halo around the logo ─────────────
-@Composable
-internal fun HeroCard() {
-    val pulse = rememberInfiniteTransition(label = "hero_pulse")
-    val glowAlpha by pulse.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "hero_glow_alpha"
-    )
-    val glowScale by pulse.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "hero_glow_scale"
-    )
-
-    // Height and internal spacing both tightened — text sat noticeably far
-    // from the logo before, with more empty vertical space than the content
-    // actually needed.
-    Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp)
-            .shadow(28.dp, RoundedCornerShape(28.dp), ambientColor = AmberCore.copy(alpha = 0.35f), spotColor = AmberCore.copy(alpha = 0.5f))
-            .glassPanel(cornerRadius = 28.dp, fill = SpaceMid)
-            .border(1.dp, Brush.linearGradient(listOf(AmberCore.copy(alpha = 0.55f), Color.Transparent, AmberCore.copy(alpha = 0.25f))), RoundedCornerShape(28.dp))
-            .padding(16.dp)
-    ) {
-        Column(modifier = Modifier.align(Alignment.CenterStart).padding(end = 86.dp)) {
-            Text(text = "CineVault", color = TextBright, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(text = "Premium Media Experience", color = AmberCore, fontSize = CineType.Caption, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Your personal cinema archive.", color = TextMuted, fontSize = CineType.Caption)
-        }
-        Box(
-            modifier = Modifier.align(Alignment.CenterEnd).size(78.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // Breathing glow ring behind the logo
-            Box(
-                modifier = Modifier
-                    .size(78.dp)
-                    .scale(glowScale)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(AmberCore.copy(alpha = glowAlpha * 0.55f), Color.Transparent),
-                            radius = 115f
-                        ),
-                        CircleShape
-                    )
-            )
-            Box(
-                modifier = Modifier.size(68.dp).clip(CircleShape).background(GlassSurface),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(painter = painterResource(id = R.drawable.cinevault_circle_logo), contentDescription = "CineVault Logo", modifier = Modifier.size(64.dp))
-            }
-        }
-    }
-}
-
 // ── Glass section card with a glowing accent icon chip in the header ────────
 @Composable
 internal fun GlassSectionCard(title: String, subtitle: String, icon: ImageVector, accent: Color, showHeader: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalPlainSection.current) {
+        Column(Modifier.fillMaxWidth()) { content() }
+        return
+    }
     Column(
         modifier = Modifier.fillMaxWidth()
             .shadow(14.dp, RoundedCornerShape(24.dp), ambientColor = accent.copy(alpha = 0.25f), spotColor = accent.copy(alpha = 0.35f))

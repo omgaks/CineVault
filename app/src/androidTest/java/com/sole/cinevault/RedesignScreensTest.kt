@@ -174,4 +174,25 @@ class RedesignScreensTest {
             FloatingNav(1, true) {}
         }
     }
+
+    @Test fun homeSettingsAndNetwork() {
+        val devices = listOf(Triple("tablet", 1067, 711), Triple("phone", 360, 780))
+        for ((device, w, h) in devices) shot("home-$device", w, h) {
+            Box(Modifier.padding(16.dp)) { HomeTonightSection(films, "EVENING", w > 600, {}, {}) }
+            FloatingNav(0, false) {}
+        }
+        for ((device, w, h) in devices) shot("settings-$device", w, h) {
+            SettingsScreen(onOpenScanSources = {}, onOpenNetworkHub = {}, onOpenStreamUrl = {}, onOpenGlassesGestureTutorial = {})
+            FloatingNav(3, false) {}
+        }
+        for ((device, w, h) in devices) shot("network-$device", w, h) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                com.sole.cinevault.network.NetworkMap(listOf("Living room TV", "Home NAS", "Phone", "Attic server", "Old tablet with a long name").mapIndexed { i, name ->
+                    val kind = com.sole.cinevault.network.NetworkDiscoveryKind.entries[i % com.sole.cinevault.network.NetworkDiscoveryKind.entries.size]
+                    com.sole.cinevault.network.MapNode(name, "Ready", com.sole.cinevault.network.deviceIcon(kind), com.sole.cinevault.network.deviceAccent(kind), i < 3, i == 0) {}
+                }, looking = false, sharing = true, onFind = {})
+                com.sole.cinevault.network.NetworkActions(w > 600, true, {}, {}, {}, false, {})
+            }
+        }
+    }
 }

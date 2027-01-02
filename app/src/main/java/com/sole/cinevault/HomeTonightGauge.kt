@@ -1,5 +1,17 @@
 package com.sole.cinevault
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +118,9 @@ internal fun HomeTonightSection(
                     budgetMinutes = budget,
                     dayPart = dayPart,
                     filmsFit = fits.size,
-                    bestRuntime = fits.firstOrNull()?.first?.minutes
+                    bestRuntime = fits.firstOrNull()?.first?.minutes,
+                    lengths = measured.map { it.minutes },
+                    onBudget = { budget = it }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TONIGHT_OPTIONS_MINUTES.forEach { option ->
@@ -262,8 +276,12 @@ private fun TonightGauge(
     budgetMinutes: Int,
     dayPart: String,
     filmsFit: Int,
-    bestRuntime: Int?
+    bestRuntime: Int?,
+    lengths: List<Int>,
+    onBudget: (Int) -> Unit
 ) {
+    val latest by rememberUpdatedState(onBudget)
+    val dots = remember(lengths) { lengths.filter { it in TONIGHT_MIN_MINUTES..TONIGHT_MAX_MINUTES }.distinct().take(60) }
     val fraction = tonightGaugeFraction(budgetMinutes)
     val frame = Brush.linearGradient(listOf(GelGold, GelRose, GelViolet))
     val shape = CutCornerShape(topStart = 22.dp, bottomEnd = 22.dp)
@@ -277,7 +295,26 @@ private fun TonightGauge(
             .background(Color(0xFF070912))
             .border(1.dp, frame, shape)
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
+        Canvas(modifier = Modifier.matchParentSize()
+            .semantics {
+                contentDescription = "Time you have tonight, $label"
+                progressBarRangeInfo = ProgressBarRangeInfo(budgetMinutes.toFloat(), TONIGHT_MIN_MINUTES.toFloat()..TONIGHT_MAX_MINUTES.toFloat())
+                setProgress { latest((it / 5f).roundToInt() * 5); true }
+            }
+            .pointerInput(Unit) {
+                // Only the ring itself turns; touches elsewhere still scroll the page.
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val center = Offset(size.width / 2f, size.height * 0.54f)
+                    val ring = minOf(size.width * 0.30f, size.height * 0.40f)
+                    val from = (down.position - center).getDistance()
+                    if (from < ring * 0.72f || from > ring * 1.5f) return@awaitEachGesture
+                    down.consume()
+                    fun turn(at: Offset) = latest(tonightMinutesAt(at.x - center.x, at.y - center.y))
+                    turn(down.position)
+                    drag(down.id) { change -> change.consume(); turn(change.position) }
+                }
+            }) {
             val cx = size.width / 2f
             val cy = size.height * 0.54f
             val radius = minOf(size.width * 0.30f, size.height * 0.40f)
@@ -316,6 +353,21 @@ private fun TonightGauge(
                     cap = StrokeCap.Round
                 )
             }
+            // One dot for each film whose length is known; the best fit glows green.
+            fun onRing(minutes: Int, far: Float): Offset {
+                val angle = Math.toRadians(tonightAngle(minutes).toDouble())
+                return Offset(cx + cos(angle).toFloat() * radius * far, cy + sin(angle).toFloat() * radius * far)
+            }
+            dots.forEach { minutes ->
+                val best = minutes == bestRuntime
+                if (best) drawCircle(GelMint.copy(alpha = 0.35f), 9.dp.toPx(), onRing(minutes, 0.92f))
+                drawCircle(if (best) GelMint else if (minutes <= budgetMinutes) GelGold.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.3f),
+                    (if (best) 5f else 3f).dp.toPx(), onRing(minutes, 0.92f))
+            }
+            val knob = onRing(budgetMinutes, 1.13f)
+            drawCircle(GelGold.copy(alpha = 0.30f), 20.dp.toPx(), knob)
+            drawCircle(GelGold, 13.dp.toPx(), knob)
+            drawCircle(Color(0xFF14100A), 5.dp.toPx(), knob)
         }
 
         Row(
@@ -368,7 +420,7 @@ private fun TonightGauge(
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Text(text = "BEST SYNC", color = TextFaint, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, letterSpacing = 1.2.sp)
+            Text(text = "BEST FIT", color = TextFaint, fontFamily = PlexMonoFamily, fontSize = CineType.Caption, letterSpacing = 1.2.sp)
             Text(
                 text = bestRuntime?.let { formatBudgetMinutes(it) } ?: "--",
                 color = GelRose,

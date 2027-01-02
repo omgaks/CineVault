@@ -700,6 +700,10 @@ fun CineVaultApp() {
         sessionAppState.onTabSelected(index)
         backStack = listOf(Destination.Tab(index))
     }
+    fun playLink(url: String) {
+        val name = url.substringAfterLast("/").substringBefore("?").ifBlank { "Stream" }
+        push(Destination.Player(VideoFile(path = url, name = name), "stream", emptyList()))
+    }
     fun replaceTop(dest: Destination) {
         when {
             dest is Destination.Player -> push(dest)
@@ -1273,6 +1277,7 @@ fun CineVaultApp() {
                     NetworkHubIntegratedScreen(
                         onBack = { pop() },
                         onShareLibrary = { push(Destination.ShareLibrary) },
+                        onPlayLink = { url -> playLink(url) },
                         onOpenSource = { source ->
                             push(Destination.RemoteLibrary(source))
                         },
@@ -1343,10 +1348,7 @@ fun CineVaultApp() {
                             // FIX: previously just switched to the Library tab and
                             // discarded the typed URL entirely — Play did nothing.
                             // Now it actually pushes a Player destination for it.
-                            onOpenStreamUrl = { url ->
-                                val streamName = url.substringAfterLast("/").substringBefore("?").ifBlank { "Stream" }
-                                push(Destination.Player(VideoFile(path = url, name = streamName), "stream", emptyList()))
-                            }
+                            onOpenStreamUrl = { url -> playLink(url) }
                         )
 
                         2 -> SearchScreen(
