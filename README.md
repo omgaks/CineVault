@@ -265,7 +265,7 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
 ## Requirements
 
 - Android 7.0 / API 24 or newer
-- ARM64 device currently required
+- ARM64 (default), ARM32 or Universal ARM package. See [device compatibility and Fire TV setup](DEVICE_COMPATIBILITY.md) for limits.
 - Storage access or user-selected folder access for local media
 - Internet connection for online metadata, subtitle, artwork, and internet-stream services
 - Local-network connectivity for LAN sources and CineVault Nearby
@@ -414,3 +414,19 @@ References indicate interoperability, data sources, or included open-source
 components and do not imply endorsement.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+### TV playback on the integration branch
+
+Open a local library movie and choose **Connect → Quick Connect**. Select the Cast device button for a compatible Google TV or Chromecast. Choose **Current movie**, **Selected movies**, **Selected folders** or **Entire library**, include the current title, then choose **Cast current movie**. Browse and switch eligible titles from the sending device. This does not install a TV library browser.
+
+For a compatible UPnP renderer, including some Samsung TVs, choose **DLNA televisions**, select the discovered renderer, then **Play current movie on TV**. DLNA shares only this file. Press Back while connected to browse, then **TV remote** to return. **Return to device** ends sharing. If the stop cannot be confirmed, check the TV before manually resuming.
+
+Use a trusted local network. Temporary receiver URLs use unencrypted HTTP. Client isolation, blocked multicast or missing internet can prevent discovery or startup. The receiver decodes the original file, so codecs, HDR and selectable tracks depend on the receiver. Local Audio FX, subtitle overlays and Picture Enhancement do not process the TV stream. See [integration status and physical checks](INTEGRATION.md) before testing.
+
+### Receiver integration preview
+
+The isolated [integration checklist](INTEGRATION.md) covers Quick Connect, Cast and compatible DLNA renderers. Use trusted local networks. The sender serves media over HTTP. Stop sharing before changing users or networks. Revocation cannot withdraw bytes already buffered on the TV.
+
+A DLNA renderer receives one movie and may lack seeking, mute or volume support. If the receiver disappears, check the TV before resuming locally. Android may terminate background streaming. Reconnect and authorize a new session after process loss. Hotspot and offline support depend on the receiver and network.
+
+See the [December integration register and device checklist](DECEMBER_ROADMAP.md) for the draft Cinema Void, Gallery and Smart Remote changes.

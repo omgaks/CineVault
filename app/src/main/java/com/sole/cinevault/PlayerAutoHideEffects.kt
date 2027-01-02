@@ -40,9 +40,17 @@ internal fun PlayerAutoHideEffects(
     onHideDualSubsWindow: () -> Unit,
     externalInteractionKey: Int = 0,
 ) {
-    val projected = com.sole.cinevault.glasses.LocalAppGlassesSession.current?.active == true
-    if (com.sole.cinevault.glasses.allowControlTimeout(projected)) {
+    val glassesSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    val projected = glassesSession?.active == true
+    // A Studio or window open on the glasses keeps the controls (WP6); on the tablet the
+    // existing menu rules below decide.
+    // Audio Output lives with the controls too: hiding them would close it after a few seconds.
+    val glassesPanelOpen = projected && (com.sole.cinevault.glasses.PlayerOutput.panelOpen ||
+        (glassesSession?.audioOpen == true && glassesSession.outputProjected))
+    // Controls and top bar hide after inactivity on the tablet and on the glasses alike.
+    run {
         LaunchedEffect(
+            glassesPanelOpen,
             showControls,
             showAudioSelector,
             coreUi.showSettings,
@@ -53,14 +61,17 @@ internal fun PlayerAutoHideEffects(
             showSrtBrowser,
             isDraggingSeekbar,
             externalInteractionKey,
+            PlayerRailState.open,
+            PlayerRailState.sizes,
+            menuTouchKey,
         ) {
             val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
                 searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
                 coreUi.dialogueSyncArmed || showSpeedMenu ||
                 showSleepMenu || showSrtBrowser
-            if (showControls && !anyMenuOpen && !isDraggingSeekbar) {
+            if (showControls && com.sole.cinevault.glasses.controlsMayAutoHide(isDraggingSeekbar, anyMenuOpen, glassesPanelOpen)) {
                 delay(9000)
-                if (!isDraggingSeekbar && !anyMenuOpen) onHideControls()
+                if (com.sole.cinevault.glasses.controlsMayAutoHide(isDraggingSeekbar, anyMenuOpen, glassesPanelOpen)) onHideControls()
             }
         }
 
@@ -72,6 +83,8 @@ internal fun PlayerAutoHideEffects(
         }
 
         LaunchedEffect(
+            glassesPanelOpen,
+            externalInteractionKey,
             showTopBar,
             showAudioSelector,
             coreUi.showSettings,
@@ -81,20 +94,26 @@ internal fun PlayerAutoHideEffects(
             showSleepMenu,
             showSrtBrowser,
             isDraggingSeekbar,
+            PlayerRailState.open,
+            PlayerRailState.sizes,
+            menuTouchKey,
         ) {
             val anyMenuOpen = showAudioSelector || coreUi.showSettings || trackUi.showSelector ||
                 searchUi.showSearch || driftUi.showDialog || coreUi.showAppearanceStudio ||
                 coreUi.dialogueSyncArmed || showSpeedMenu ||
                 showSleepMenu || showSrtBrowser
-            if (showTopBar && !anyMenuOpen && !isDraggingSeekbar) {
+            if (showTopBar && com.sole.cinevault.glasses.controlsMayAutoHide(isDraggingSeekbar, anyMenuOpen, glassesPanelOpen)) {
                 delay(9000)
-                if (!isDraggingSeekbar && !anyMenuOpen) onHideTopBar()
+                if (com.sole.cinevault.glasses.controlsMayAutoHide(isDraggingSeekbar, anyMenuOpen, glassesPanelOpen)) onHideTopBar()
             }
         }
+    }
+    // Menus close by themselves only on the tablet: projected Studios stay open while in use.
+    if (com.sole.cinevault.glasses.allowMenuTimeout(projected)) {
 
         LaunchedEffect(showAudioSelector, menuTouchKey) {
             if (showAudioSelector) {
-                delay(9000)
+                delay(20000)
                 onHideAudioSelector()
             }
         }

@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-3: shared surface routing for One-CineVault Display Mode.
+ * Shared surface routing for One-CineVault Display Mode.
  *
  * This is deliberately UI-agnostic. It tells the app which CineVault surface
  * belongs on each physical display; it does NOT create a second navigation

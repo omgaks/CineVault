@@ -8,6 +8,12 @@ import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
 import kotlinx.coroutines.delay
 
+/** Main thread only. The provider is removed with the corresponding playback owner. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal object LabMeter {
+    var read: ((ExoPlayer) -> ByteArray?)? = null
+}
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhanceController, audio: AudioFxController) {
@@ -15,10 +21,14 @@ internal fun PlaybackTrace(player: ExoPlayer, key: String, picture: PictureEnhan
     val external = LocalAppGlassesSession.current?.active == true
     val recording = com.sole.cinevault.glasses.capture.GlassesCapture.active
     DisposableEffect(id) {
+        LabMeter.read = { owner ->
+            if (owner === player && player.isPlaying) audio.liveLabWave(player.audioSessionId) else null
+        }
         GlassesTrace.playback = id
         GlassesTrace.event("playback owner created")
         onDispose {
             if (GlassesTrace.playback == id) {
+                LabMeter.read = null
                 GlassesTrace.event("playback owner disposed")
                 GlassesTrace.playback = "-"
             }

@@ -1,10 +1,11 @@
 package com.sole.cinevault.network
 
-enum class SharedLibraryScope { ENTIRE_LIBRARY, SELECTED_FOLDERS }
+enum class SharedLibraryScope { ENTIRE_LIBRARY, SELECTED_FOLDERS, SELECTED_MOVIES }
 
 data class ShareLibrarySelection(
     val scope: SharedLibraryScope,
     val folderIds: Set<String> = emptySet(),
+    val movieIds: Set<String> = emptySet(),
 )
 
 data class ShareableLibraryItem(
@@ -26,6 +27,7 @@ fun filterShareableLibrary(
         !item.isVaultOrSecret &&
             when (selection.scope) {
                 SharedLibraryScope.ENTIRE_LIBRARY -> true
+                SharedLibraryScope.SELECTED_MOVIES -> item.id.isNotBlank() && item.id in selection.movieIds
                 SharedLibraryScope.SELECTED_FOLDERS ->
                     item.folderId != null && item.folderId in selection.folderIds
             }

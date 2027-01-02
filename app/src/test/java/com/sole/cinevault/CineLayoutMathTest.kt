@@ -3,7 +3,6 @@ package com.sole.cinevault
 import com.sole.cinevault.ui.theme.CineWidthClass
 import com.sole.cinevault.ui.theme.adaptiveColumnCount
 import com.sole.cinevault.ui.theme.cineWidthClassFor
-import com.sole.cinevault.ui.theme.usesSideRail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,12 +34,5 @@ class CineLayoutMathTest {
         assertEquals(2, adaptiveColumnCount(-5f))
         assertEquals(2, adaptiveColumnCount(50f))
         assertEquals(4, adaptiveColumnCount(3000f, maxColumns = 4))
-    }
-
-    @Test fun sideRailForWideOrLandscapeWindows() {
-        assertFalse(usesSideRail(390, 844))
-        assertTrue(usesSideRail(844, 390))   // phone landscape
-        assertFalse(usesSideRail(800, 1280)) // tablet portrait keeps the bottom dock
-        assertTrue(usesSideRail(1280, 800))
     }
 }

@@ -25,12 +25,12 @@ internal fun PlayerPipWindowEffect(
     context: Context,
     isPlaying: Boolean
 ) {
+    val session = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    androidx.compose.runtime.DisposableEffect(session, isPlaying) {
+        session?.playback = isPlaying
+        onDispose { session?.playback = false }
+    }
     LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {

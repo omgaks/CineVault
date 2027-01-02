@@ -10,14 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,29 +45,19 @@ internal fun BoxScope.PlayerControlsLockLayer(
     }
 
     AnimatedVisibility(
-        visible = lockButtonVisible,
+        visible = controlsLocked && lockButtonVisible,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = Modifier.align(Alignment.TopEnd)
+        modifier = Modifier.align(Alignment.Center)
     ) {
-        // Same pill as the right-hand column; its place is reserved at the top of that column.
+        // Locking is one of the Playback pills; while locked this is the only control on screen.
         NeonPill(
-            icon = if (controlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            label = if (controlsLocked) "UNLOCK" else "LOCK",
+            icon = Icons.Rounded.Lock,
+            label = "Tap to unlock",
             accent = Color(0xFFFF9F6E),
-            contentDescription = if (controlsLocked) "Unlock controls" else "Lock controls",
+            contentDescription = "Unlock controls",
             compact = isLandscape,
-            highlighted = controlsLocked,
-            modifier = Modifier
-                .padding(
-                    top = PlayerPillMetrics.top(isLandscape),
-                    end = PlayerPillMetrics.end,
-                )
-                .then(
-                    if (PlayerPillMetrics.rightColumnWidth.isSpecified)
-                        Modifier.width(PlayerPillMetrics.rightColumnWidth)
-                    else Modifier
-                ),
+            highlighted = true,
             onClick = onToggleLock,
         )
     }

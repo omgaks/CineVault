@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "planId": "auto-migration",
+  "steps": [
+    {"action":"session.preflight"},
+    {"action":"player.ready"},
+    {"action":"video.frames"},
+    {"action":"display.external"},
+    {"action":"stereo.format"},
+    {"action":"checkpoint.manual"}
+  ]
+}

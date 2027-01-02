@@ -51,6 +51,9 @@ class VideoStreamProfileTest {
         )
 
         assertEquals("4K", profile.resolutionLabel)
+        assertEquals("1080p", profile.copy(height = 1080).resolutionLabel)
+        assertEquals("1440p", profile.copy(width = 2560, height = 1080).resolutionLabel)
+        assertEquals("8K", profile.copy(width = 7680, height = 4320).resolutionLabel)
         assertEquals(8_294_400L, profile.pixelCount)
     }
 

@@ -107,6 +107,9 @@ object ProfileStore {
     private const val KEY_LIST = "list"
     private const val KEY_ACTIVE = "active"
 
+    // In-memory only. A switch away and back invalidates a sharing grant even between HTTP reads.
+    @Volatile internal var receiverProfileRevision = 0L
+        private set
     @Volatile private var activeId: String = MAIN_PROFILE_ID
     @Volatile private var loaded = false
 
@@ -230,6 +233,7 @@ object ProfileStore {
 
     fun setActive(context: Context, id: String) {
         if (profiles(context).none { it.id == id }) return
+        if (activeId != id) receiverProfileRevision++
         activeId = id
         prefs(context).edit().putString(KEY_ACTIVE, id).apply()
         com.sole.cinevault.library.PlaybackProgressCache.reset()

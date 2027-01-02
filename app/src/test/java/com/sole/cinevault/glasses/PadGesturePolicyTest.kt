@@ -29,8 +29,21 @@ class PadGesturePolicyTest {
         }
     }
 
-    @Test fun onlyLocalControlsTimeOut() {
-        assertTrue(allowControlTimeout(false))
-        assertFalse(allowControlTimeout(true))
+    @Test fun onlyLocalMenusTimeOut() {
+        assertTrue(allowMenuTimeout(false))
+        assertFalse(allowMenuTimeout(true))
+    }
+
+    @Test fun controlsHideAfterInactivityUnlessSomethingIsInUse() {
+        assertTrue(controlsMayAutoHide(draggingSeekbar = false, menuOpen = false, glassesPanelOpen = false))
+        assertFalse(controlsMayAutoHide(draggingSeekbar = true, menuOpen = false, glassesPanelOpen = false))
+        assertFalse(controlsMayAutoHide(draggingSeekbar = false, menuOpen = true, glassesPanelOpen = false))
+        assertFalse(controlsMayAutoHide(draggingSeekbar = false, menuOpen = false, glassesPanelOpen = true))
+    }
+
+    @Test fun interactionCountsAtMostOncePerWindow() {
+        assertTrue(com.sole.cinevault.glasses.display.interactionShouldCount(Long.MIN_VALUE / 2, 1_000L))
+        assertFalse(com.sole.cinevault.glasses.display.interactionShouldCount(1_000L, 1_200L))
+        assertTrue(com.sole.cinevault.glasses.display.interactionShouldCount(1_000L, 1_400L))
     }
 }

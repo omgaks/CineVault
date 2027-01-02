@@ -400,9 +400,9 @@ internal fun BoxScope.VoiceTalkHost(
         val ringScale by androidx.compose.animation.core.animateFloatAsState(ringTarget, label = "micRing")
         Box(
             modifier = Modifier
-                .align(if (inPlayer) Alignment.CenterEnd else Alignment.BottomEnd)
+                .align(if (inPlayer) Alignment.CenterEnd else if (talkOnLeft()) Alignment.BottomStart else Alignment.BottomEnd)
                 .safeDrawingPadding()
-                .padding(end = 16.dp, bottom = if (inPlayer) 0.dp else 96.dp)
+                .padding(horizontal = 16.dp).padding(bottom = if (inPlayer) 0.dp else 24.dp)
                 .size(56.dp)
                 .drawBehind {
                     if (ringOn) {
@@ -416,9 +416,9 @@ internal fun BoxScope.VoiceTalkHost(
         ) {} 
         Box(
             modifier = Modifier
-                .align(if (inPlayer) Alignment.CenterEnd else Alignment.BottomEnd)
+                .align(if (inPlayer) Alignment.CenterEnd else if (talkOnLeft()) Alignment.BottomStart else Alignment.BottomEnd)
                 .safeDrawingPadding()
-                .padding(end = 16.dp, bottom = if (inPlayer) 0.dp else 96.dp)
+                .padding(horizontal = 16.dp).padding(bottom = if (inPlayer) 0.dp else 24.dp)
                 .size(56.dp)
                 .then(
                     if (inPlayer) Modifier.shadow(
@@ -444,3 +444,6 @@ internal fun BoxScope.VoiceTalkHost(
         }
     }
 }
+
+/** The talk button keeps to the side of the screen where the floating buttons are not. */
+private fun talkOnLeft(): Boolean = (FloatingNavState.spot?.x ?: 1f) > 0.5f

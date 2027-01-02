@@ -25,34 +25,6 @@ object PictureExperienceBridge {
             PictureExperienceFamily.MOVIE -> PictureContent.FILM
         }
 
-    /**
-     * Keep the current renderer honest: premium families select content policy,
-     * while the existing preset engine continues to own the actual shader tune.
-     */
-    fun applyFamily(
-        settings: PictureSettings,
-        family: PictureExperienceFamily,
-        detected: PictureContent,
-    ): PictureSettings {
-        val content = contentFor(family)
-        val resolved = PictureProfiles.resolveContent(content, detected)
-        val preset = usablePreset(settings.preset)
-        return PictureProfiles.withPreset(
-            settings = settings.copy(content = content),
-            preset = preset,
-            resolvedContent = resolved,
-        )
-    }
-
-    /**
-     * P2 quality is expressed through the existing intensity control for now.
-     * No unsupported decoder/GPU claim is introduced by the UX.
-     */
-    fun applyQuality(
-        settings: PictureSettings,
-        tier: PictureQualityTier,
-    ): PictureSettings = settings.copy(intensity = intensityFor(tier))
-
     fun qualityFor(settings: PictureSettings): PictureQualityTier =
         when {
             settings.intensity < 0.72f -> PictureQualityTier.ECO
@@ -65,12 +37,5 @@ object PictureExperienceBridge {
             PictureQualityTier.ECO -> 0.62f
             PictureQualityTier.BALANCED -> 0.90f
             PictureQualityTier.MAX -> 1.00f
-        }
-
-    private fun usablePreset(preset: PicturePreset): PicturePreset =
-        when (preset) {
-            PicturePreset.OFF -> PicturePreset.NATURAL
-            PicturePreset.CUSTOM -> PicturePreset.NATURAL
-            else -> preset
         }
 }

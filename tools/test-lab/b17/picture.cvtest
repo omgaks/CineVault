@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 3,
+  "planId": "preset-1",
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "picture.active"
+    },
+    {
+      "action": "picture.compare"
+    },
+    {
+      "action": "picture.rebuild"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

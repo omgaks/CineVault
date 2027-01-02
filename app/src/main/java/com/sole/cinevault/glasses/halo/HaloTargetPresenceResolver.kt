@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-12 — canonical target-presence gate.
+ * Canonical target-presence gate.
  *
  * Converts a normalized Halo position into an adaptive-window target probe.
  * This does not identify or register individual CineVault controls. It only

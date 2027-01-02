@@ -12,21 +12,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,14 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sole.cinevault.ui.theme.AmberCore
+import com.sole.cinevault.ui.theme.GelRose
 import com.sole.cinevault.ui.theme.GlassSurfaceStrong
 import com.sole.cinevault.ui.theme.TextBright
-import com.sole.cinevault.ui.theme.TextMuted
 import com.sole.cinevault.ui.theme.glassPanel
 import java.io.File
 
@@ -80,61 +75,17 @@ internal fun BoxScope.PlayerSubtitleDeleteFeedback(
                         animationSpec = tween(180)
                     ) + fadeOut(tween(140))
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = 320.dp)
-                            .glassPanel(cornerRadius = 24.dp, fill = GlassSurfaceStrong)
-                            .pointerInput(Unit) { detectTapGestures { } }
-                            .padding(horizontal = 22.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = null,
-                            tint = Color(0xFFFF6B6B),
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.size(10.dp))
-                        Text(
-                            text = "Delete subtitle file?",
-                            color = TextBright,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(
-                            text = file.name,
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2
-                        )
-                        Spacer(modifier = Modifier.size(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Cancel",
-                                color = TextBright,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.12f))
-                                    .clickable(onClick = onDismissDelete)
-                                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                            )
-                            Text(
-                                text = "Delete",
-                                color = Color.Black,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(AmberCore)
-                                    .clickable { onConfirmDelete(file) }
-                                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
+                    CineExperiencePanel(
+                        icon = Icons.Rounded.Delete,
+                        accent = GelRose,
+                        title = "Delete this subtitle?",
+                        body = file.name + "\n\nThe subtitle file is removed from CineVault. Your film isn't touched.",
+                        modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
+                        actions = listOf(
+                            ExperienceAction("Cancel", onClick = onDismissDelete),
+                            ExperienceAction("Delete", danger = true) { onConfirmDelete(file) },
+                        ),
+                    )
                 }
             }
         }

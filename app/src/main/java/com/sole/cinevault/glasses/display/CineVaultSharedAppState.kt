@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-12: shared app-state ownership contract.
+ * Shared app-state ownership contract.
  *
  * The current CineVaultApp() keeps navigation selections in local remember
  * state. If host and external CineVaultRoot() compositions each own those

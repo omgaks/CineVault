@@ -11,8 +11,9 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
  * stay outside the app process.
  */
 class CineVaultQrScanner(context: Context) {
-    private val scanner = GmsBarcodeScanning.getClient(
-        context.applicationContext,
+    private val app = context.applicationContext
+    private fun scanner() = GmsBarcodeScanning.getClient(
+        app,
         GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .enableAutoZoom()
@@ -24,7 +25,16 @@ class CineVaultQrScanner(context: Context) {
         onCancelled: () -> Unit = {},
         onError: (String) -> Unit,
     ) {
-        scanner.startScan()
+        val fallback = "QR scanner unavailable. Use Network → Find Devices on the same network."
+        if (!com.sole.cinevault.DeviceCapabilities.googleServices(app)) return onError(fallback)
+        val scan = try {
+            scanner().startScan()
+        } catch (_: RuntimeException) {
+            return onError(fallback)
+        } catch (_: LinkageError) {
+            return onError(fallback)
+        }
+        scan
             .addOnSuccessListener { barcode ->
                 val value = barcode.rawValue
                 if (value.isNullOrBlank()) onError("The QR code did not contain a connection invite.")

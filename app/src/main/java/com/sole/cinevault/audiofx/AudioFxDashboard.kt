@@ -4,46 +4,49 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import com.sole.cinevault.LumenSwitch
-import com.sole.cinevault.LumenSlider
-import com.sole.cinevault.LumenChip
-import com.sole.cinevault.LumenSectionLabel
-import com.sole.cinevault.LumenViolet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sole.cinevault.ui.responsive.CineResponsive
-import com.sole.cinevault.ui.responsive.cineAdaptiveTokens
-import com.sole.cinevault.ui.responsive.rememberCineWindowSizeInfo
+import com.sole.cinevault.LumenChip
+import com.sole.cinevault.LumenSectionLabel
+import com.sole.cinevault.LumenSlider
+import com.sole.cinevault.LumenSwitch
+import com.sole.cinevault.LumenViolet
 import com.sole.cinevault.ui.theme.*
+import kotlin.math.roundToInt
 
 /*
  * AudioFxDashboard.kt
@@ -69,264 +72,229 @@ private fun AmberSectionPill(text: String) {
     LumenSectionLabel(text, NightCityEnvironment.signatureAmber)
 }
 
+/** The pages of Sound FX Studio. Everything about how the film sounds lives in this one window. */
+internal enum class SoundTab(val label: String) { SOUND("Sound"), TUNE("Fine tune"), LUFS("LUFS"), PRESETS("Presets") }
+
+internal object SoundFxUi {
+    var tab by mutableStateOf(SoundTab.SOUND)
+}
+
+/** Where a loudness sits on the Quiet to Loud meter: -40 LUFS at the left end, -5 at the right. */
+internal fun lufsMeterFraction(lufs: Double): Float = ((lufs + 40.0) / 35.0).toFloat().coerceIn(0f, 1f)
+
 @Composable
-internal fun AudioFxDashboard(
-    controller: AudioFxController,
-    onDismiss: () -> Unit,
-    popupWidth: Dp? = null,
-    popupMaxHeight: Dp? = null
-) {
-    val windowInfo = rememberCineWindowSizeInfo()
-    val tokens = cineAdaptiveTokens(windowInfo)
-    val resolvedWidth = popupWidth ?: CineResponsive.popupMaxWidth(windowInfo)
-    val resolvedMaxHeight = popupMaxHeight ?: CineResponsive.popupMaxHeight(windowInfo)
-
-    // The frame, title and close behaviour now come from LumenWindow; this is just the content.
+internal fun AudioFxDashboard(controller: AudioFxController) {
+    var comparing by remember { mutableStateOf(false) }
+    val locked = !controller.enabled && !comparing
     Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        AudioStudioAmberHeader(enabled = controller.enabled)
-        val path = androidx.compose.runtime.produceState(
-            controller.pathStatus(), controller, controller.attachedSessionId, controller.enabled
-        ) {
-            while (true) {
-                value = controller.pathStatus()
-                kotlinx.coroutines.delay(1000)
-            }
-        }
-        Text(path.value, color = TextBright, fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "Enabled", color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            LumenSwitch(
-                checked = controller.enabled,
-                onCheckedChange = { controller.updateEnabled(it) }
-            )
-        }
-
-        if (!controller.enabled) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Turn Enabled on to adjust the sound for this file.",
-                color = TextMuted,
-                fontSize = 10.sp,
-            )
-        }
-
-        // Everything below is locked until the master switch is on: dimmed, and every touch is
-        // swallowed before it can reach a switch or slider.
-        Column(
-            modifier = Modifier
-                .alpha(if (controller.enabled) 1f else 0.38f)
-                .pointerInput(controller.enabled) {
-                    if (!controller.enabled) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-                }
-        ) {
-        Spacer(modifier = Modifier.height(14.dp))
         NightCitySkyline(
             fft = controller.fft,
             modifier = Modifier
-                .background(
-                    NightCityEnvironment.glassBase.copy(alpha = 0.86f),
-                    RoundedCornerShape(22.dp),
-                )
-                .border(
-                    1.dp,
-                    NightCityEnvironment.signatureAmber.copy(alpha = 0.15f),
-                    RoundedCornerShape(22.dp),
-                )
-                .padding(12.dp),
+                .background(NightCityEnvironment.glassBase.copy(alpha = 0.86f), RoundedCornerShape(14.dp))
+                .border(1.dp, NightCityEnvironment.signatureAmber.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                .padding(8.dp),
         )
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AmberSectionPill("Loudness Normalization")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Auto LUFS", color = TextBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                val status = when {
-                    controller.isAnalyzingLoudness -> "Analyzing…"
-                    controller.lastMeasuredLufs != null -> String.format(
-                        "Measured %.1f LUFS · %+.1f dB",
-                        controller.lastMeasuredLufs,
-                        controller.lastAppliedGainDb ?: 0.0,
-                    )
-                    else -> "Analyze once when the video is ready"
+        Text(
+            when {
+                comparing -> "You are hearing the original"
+                locked -> "Off for this film. Switch it on to change the sound."
+                else -> controller.currentExperience?.name ?: "Your own sound"
+            },
+            color = if (locked || comparing) TextMuted else TextBright, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+        )
+        // Greyed and shielded while the master switch is off. The shield takes touches but lets
+        // drags carry on to the window's own scroll.
+        Box {
+            Column(Modifier.fillMaxWidth().alpha(if (locked) 0.38f else 1f)) {
+                when (SoundFxUi.tab) {
+                    SoundTab.SOUND -> SoundPage(controller) { comparing = it }
+                    SoundTab.TUNE -> TunePage(controller)
+                    SoundTab.LUFS -> LufsPage(controller)
+                    SoundTab.PRESETS -> {
+                        PresetsSection(controller)
+                        Spacer(Modifier.height(10.dp))
+                        AutoSwitchSection(controller)
+                    }
                 }
-                Text(status, color = TextMuted, fontSize = 9.5.sp)
             }
-            LumenSwitch(
-                checked = controller.loudnessNormalizationEnabled,
-                onCheckedChange = controller::updateLoudnessNormalizationEnabled,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AdaptiveAudioSection(controller)
-
-        if (controller.bandCount > 0) {
-            Spacer(modifier = Modifier.height(14.dp))
-            AmberSectionPill("Equalizer")
-            Spacer(modifier = Modifier.height(6.dp))
-            controller.bandCenterFreqHz.forEachIndexed { index, freqHz ->
-                val db = controller.bandLevelsDb.getOrElse(index) { 0 }
-                EqBandRow(
-                    label = formatFreqLabel(freqHz),
-                    valueDb = db,
-                    rangeDb = controller.bandLevelRangeDb,
-                    onValueChange = { controller.setBandLevel(index, it) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AmberSectionPill("Bass Boost")
-        FxSliderRow(
-            valueText = "${(controller.bassBoostStrength / 10)}%",
-            value = controller.bassBoostStrength.toFloat(),
-            range = 0f..1000f,
-            onValueChange = { controller.updateBassBoostStrength(it.toInt()) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        AmberSectionPill("Virtualizer (Surround Width)")
-        FxSliderRow(
-            valueText = "${(controller.virtualizerStrength / 10)}%",
-            value = controller.virtualizerStrength.toFloat(),
-            range = 0f..1000f,
-            onValueChange = { controller.updateVirtualizerStrength(it.toInt()) }
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        AmberSectionPill("Loudness Enhancer")
-        Text(
-            text = "Boosts overall loudness beyond 0dB — useful for quiet source material, but can introduce clipping distortion at high settings.",
-            color = TextMuted, fontSize = 9.5.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-        )
-        FxSliderRow(
-            valueText = "+${controller.loudnessGainMillibels / 100}dB",
-            value = controller.loudnessGainMillibels.toFloat(),
-            range = 0f..2000f,
-            onValueChange = { controller.setLoudnessGain(it.toInt()) }
-        )
-
-        if (controller.dynamicsProcessingAvailable) {
-            Spacer(modifier = Modifier.height(10.dp))
-            AmberSectionPill("Compressor / Limiter")
-            Text(
-                text = "Multi-band mastering chain (Android's DynamicsProcessing, API 28+) — evens out quiet/loud passages and catches peaks before clipping.",
-                color = TextMuted, fontSize = 9.5.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-            FxSliderRow(
-                valueText = "${controller.compressorAmount}%",
-                value = controller.compressorAmount.toFloat(),
-                range = 0f..100f,
-                onValueChange = { controller.updateCompressorAmount(it.toInt()) }
-            )
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Peak limiter", color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                LumenSwitch(
-                    checked = controller.limiterEnabled,
-                    onCheckedChange = { controller.updateLimiterEnabled(it) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AmberSectionPill("Spectrum")
-        SpectrumVisualizer(fft = controller.fft, waveform = controller.waveform)
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AmberSectionPill("Reverb")
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(top = 6.dp)
-        ) {
-            AudioFxController.REVERB_PRESETS.forEach { (value, label) ->
-                LumenChip(label, controller.reverbPreset == value) { controller.updateReverbPreset(value) }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        PresetsSection(controller)
-
-        Spacer(modifier = Modifier.height(14.dp))
-        AutoSwitchSection(controller)
-
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "↺  Reset All",
-            color = LumenViolet,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(LumenViolet.copy(alpha = 0.10f))
-                .border(1.dp, LumenViolet.copy(alpha = 0.30f), RoundedCornerShape(50))
-                .clickable { controller.resetAll() }
-                .padding(vertical = 8.dp)
-        )
+            if (locked) LockedControlsShield(Modifier.matchParentSize())
         }
     }
 }
 
-// Adaptive Audio (Beta) — see AudioFxController.kt / AudioSceneAnalyzer.kt
-// for the full design reasoning. This section's job is honesty: it's
-// labeled Beta, it shows exactly what's currently detected and WHY (the
-// debug readout), rather than presenting a black-box "smart" toggle that
-// gives no way to judge whether it's actually helping.
 @Composable
-private fun AdaptiveAudioSection(controller: AudioFxController) {
-    AmberSectionPill("Adaptive Audio (Beta)")
-    Text(
-        text = "Automatically nudges dialogue presence, compression, and the limiter based on what's playing right now — real-time signal analysis, not scene recognition. A heuristic, not AI; it can be wrong. Your own EQ/FX settings above are the baseline this adjusts on top of, never overwritten. Privacy: it only listens to the movie's own sound inside CineVault. It never uses your microphone and asks for no permission.",
-        color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
-    )
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = "Enable adaptive audio", color = TextBright, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        LumenSwitch(
-            checked = controller.adaptiveAudioEnabled,
-            onCheckedChange = { controller.updateAdaptiveAudioEnabled(it) }
-        )
+private fun SoundPage(controller: AudioFxController, onCompare: (Boolean) -> Unit) {
+    SOUND_EXPERIENCES.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pair.forEach { e ->
+                LumenChip(e.name, controller.currentExperience == e, LumenViolet, Modifier.weight(1f)) { controller.applyExperience(e) }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
     }
-    if (controller.adaptiveAudioEnabled) {
-        Spacer(modifier = Modifier.height(6.dp))
-        val sceneColor = when (controller.detectedScene) {
-            AudioScene.DIALOGUE -> LumenViolet
-            AudioScene.ACTION -> Color(0xFFFF6B5B)
-            AudioScene.MUSIC -> Color(0xFF7FB8FF)
-            AudioScene.NEUTRAL -> TextMuted
+    Note(controller.currentExperience?.note ?: "Each one sets tone, bass, width and echo together. You can change any of them after.")
+
+    AmberSectionPill("Room echo")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AudioFxController.REVERB_PRESETS.forEach { (value, label) ->
+            LumenChip(label, controller.reverbPreset == value) { controller.updateReverbPreset(value) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Now: ${controller.detectedScene.label}",
-                color = sceneColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(sceneColor.copy(alpha = 0.14f))
-                    .border(1.dp, sceneColor.copy(alpha = 0.35f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            )
+    }
+    // What is really happening to the sound, not just the chip that was tapped.
+    if (controller.reverbPreset != android.media.audiofx.PresetReverb.PRESET_NONE) Text(
+        RoomReverb.label(controller.reverbState),
+        color = if (controller.reverbState == ReverbState.APPLIED) TextMuted else AmberCore,
+        fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+    )
+
+    AmberSectionPill("Surround width")
+    FxSliderRow("${controller.virtualizerStrength / 10}%", controller.virtualizerStrength.toFloat(), 0f..1000f) {
+        controller.updateVirtualizerStrength(it.toInt())
+    }
+    val latestCompare by rememberUpdatedState(onCompare)
+    WideAction("Hold to hear the original", Modifier.pointerInput(controller) {
+        detectTapGestures(onPress = {
+            if (controller.enabled) {
+                latestCompare(true)
+                controller.updateEnabled(false)
+                try { tryAwaitRelease() } finally {
+                    controller.updateEnabled(true)
+                    latestCompare(false)
+                }
+            }
+        })
+    })
+}
+
+@Composable
+private fun TunePage(controller: AudioFxController) {
+    if (controller.bandCount > 0) EqColumns(controller)
+    AmberSectionPill("Bass")
+    FxSliderRow("${controller.bassBoostStrength / 10}%", controller.bassBoostStrength.toFloat(), 0f..1000f) {
+        controller.updateBassBoostStrength(it.toInt())
+    }
+    AmberSectionPill("What is playing")
+    SpectrumVisualizer(fft = controller.fft)
+    Spacer(Modifier.height(10.dp))
+    WideAction("Reset all", Modifier.clickable(role = Role.Button) { controller.resetAll() })
+}
+
+@Composable
+private fun LufsPage(controller: AudioFxController) {
+    val measured = controller.lastMeasuredLufs
+    val on = controller.loudnessNormalizationEnabled
+    Text(if (on) "Every film at the same loudness" else "Films keep their own loudness",
+        color = TextBright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+    if (measured != null) LoudnessMeter(measured, measured + (controller.lastAppliedGainDb ?: 0.0))
+    SwitchRow("Auto LUFS", when {
+        controller.isAnalyzingLoudness -> "Measuring this film…"
+        measured != null -> String.format(java.util.Locale.ROOT, "Measured %.1f LUFS, changed by %+.1f dB", measured, controller.lastAppliedGainDb ?: 0.0)
+        else -> "Measures the film once, then levels it"
+    }, on, controller::updateLoudnessNormalizationEnabled)
+
+    AmberSectionPill("Extra loud")
+    FxSliderRow("+${controller.loudnessGainMillibels / 100} dB", controller.loudnessGainMillibels.toFloat(), 0f..2000f) {
+        controller.setLoudnessGain(it.toInt())
+    }
+    Note("For films that are too quiet. Very high can crackle.")
+
+    if (controller.dynamicsProcessingAvailable) {
+        AmberSectionPill("Even out")
+        FxSliderRow("${controller.compressorAmount}%", controller.compressorAmount.toFloat(), 0f..100f) {
+            controller.updateCompressorAmount(it.toInt())
         }
-        if (controller.sceneDebugText.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = controller.sceneDebugText, color = TextFaint, fontSize = 9.sp)
+        Note("Brings quiet voices and loud action closer together.")
+        SwitchRow("Peak limiter", "Stops sudden loud peaks", controller.limiterEnabled) { controller.updateLimiterEnabled(it) }
+    }
+    SwitchRow("Adaptive audio (beta)", "Lifts quiet voices as you watch", controller.adaptiveAudioEnabled) {
+        controller.updateAdaptiveAudioEnabled(it)
+    }
+    if (controller.adaptiveAudioEnabled) Text("Now: ${controller.detectedScene.label}", color = LumenViolet, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Note("It listens only to the film inside CineVault, never to the microphone, and can sometimes guess wrong. Your own settings stay as they are.")
+}
+
+@Composable
+private fun Note(text: String) = Text(text, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(vertical = 4.dp))
+
+@Composable
+private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = TextMuted, fontSize = 12.sp, lineHeight = 15.sp)
+        }
+        LumenSwitch(checked, onChange)
+    }
+}
+
+@Composable
+private fun WideAction(text: String, gesture: Modifier) {
+    Text(
+        text, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+            .background(LumenViolet.copy(alpha = 0.16f)).border(1.2.dp, LumenViolet.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            .then(gesture).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+    )
+}
+
+/** This film's loudness before and after, from the real measurement. */
+@Composable
+private fun LoudnessMeter(before: Double, after: Double) {
+    val from = lufsMeterFraction(before)
+    val to = lufsMeterFraction(after)
+    Canvas(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 6.dp)) {
+        val y = size.height / 2
+        drawLine(Color.White.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
+        drawLine(LumenViolet, Offset(size.width * from, y), Offset(size.width * to, y), 6.dp.toPx(), StrokeCap.Round)
+        drawCircle(TextMuted, 6.dp.toPx(), Offset(size.width * from, y))
+        drawCircle(AmberCore, 9.dp.toPx(), Offset(size.width * to, y))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Quiet", color = TextMuted, fontSize = 12.sp)
+        Text("Loud", color = TextMuted, fontSize = 12.sp)
+    }
+}
+
+/** The equaliser as it looks on a real desk: one upright slider for each band. */
+@Composable
+private fun EqColumns(controller: AudioFxController) {
+    val range = controller.bandLevelRangeDb
+    val span = (range.last - range.first).coerceAtLeast(1).toFloat()
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        controller.bandCenterFreqHz.forEachIndexed { index, hz ->
+            val db = controller.bandLevelsDb.getOrElse(index) { 0 }
+            val label = formatFreqLabel(hz)
+            fun set(y: Float, height: Float) {
+                if (height > 0f) controller.setBandLevel(index, (range.last - (y / height).coerceIn(0f, 1f) * span).roundToInt())
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$db", color = LumenViolet, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Canvas(
+                    Modifier.fillMaxWidth().height(128.dp)
+                        .semantics {
+                            contentDescription = "$label hertz"
+                            progressBarRangeInfo = ProgressBarRangeInfo(db.toFloat(), range.first.toFloat()..range.last.toFloat())
+                            setProgress { controller.setBandLevel(index, it.roundToInt().coerceIn(range)); true }
+                        }
+                        .pointerInput(index, range) { detectTapGestures { set(it.y, size.height.toFloat()) } }
+                        .pointerInput(index, range) {
+                            detectVerticalDragGestures { change, _ ->
+                                change.consume()
+                                set(change.position.y, size.height.toFloat())
+                            }
+                        },
+                ) {
+                    val x = size.width / 2
+                    val zero = size.height * (range.last / span)
+                    val y = size.height * ((range.last - db) / span)
+                    drawLine(Color.White.copy(alpha = 0.18f), Offset(x, 0f), Offset(x, size.height), 4.dp.toPx(), StrokeCap.Round)
+                    drawLine(LumenViolet, Offset(x, zero), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+                    drawCircle(TextBright, 8.dp.toPx(), Offset(x, y.coerceIn(8.dp.toPx(), size.height - 8.dp.toPx())))
+                    drawCircle(LumenViolet, 4.dp.toPx(), Offset(x, y.coerceIn(8.dp.toPx(), size.height - 8.dp.toPx())))
+                }
+                Text(label, color = TextMuted, fontSize = 12.sp, maxLines = 1)
+            }
         }
     }
 }
@@ -338,15 +306,14 @@ private fun AdaptiveAudioSection(controller: AudioFxController) {
 private fun PresetsSection(controller: AudioFxController) {
     var newPresetName by remember { mutableStateOf("") }
 
-    AmberSectionPill("Presets")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = newPresetName,
             onValueChange = { newPresetName = it },
-            placeholder = { Text("Preset name", fontSize = 10.sp, color = TextFaint) },
+            placeholder = { Text("Name this sound", fontSize = 13.sp, color = TextMuted) },
             singleLine = true,
-            textStyle = TextStyle(fontSize = 12.sp, color = TextBright),
-            modifier = Modifier.weight(1f).height(52.dp),
+            textStyle = TextStyle(fontSize = 14.sp, color = TextBright),
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = LumenViolet.copy(alpha = 0.6f),
                 unfocusedBorderColor = LumenViolet.copy(alpha = 0.25f)
@@ -362,7 +329,7 @@ private fun PresetsSection(controller: AudioFxController) {
         Text(
             text = "Save",
             color = Color.Black,
-            fontSize = 10.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Black,
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
@@ -377,23 +344,16 @@ private fun PresetsSection(controller: AudioFxController) {
         controller.presets.forEach { preset ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.03f))
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
                     .clickable { controller.applyPreset(preset.name) }
-                    .padding(horizontal = 9.dp, vertical = 8.dp)
+                    .padding(start = 12.dp),
             ) {
-                Text(text = preset.name, color = TextBright, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Text(
-                    text = "✕",
-                    color = TextFaint,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clickable(onClick = { controller.deletePreset(preset.name) })
-                        .padding(6.dp)
-                )
+                Text(preset.name, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Box(Modifier.size(48.dp).clickable(role = Role.Button) { controller.deletePreset(preset.name) },
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, "Delete ${preset.name}", tint = TextMuted, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
@@ -405,14 +365,14 @@ private fun PresetsSection(controller: AudioFxController) {
 // active so the mapping below isn't a guess in the dark.
 @Composable
 private fun AutoSwitchSection(controller: AudioFxController) {
-    AmberSectionPill("Auto-Switch by Output")
+    AmberSectionPill("Switch by itself")
     Text(
-        text = "Automatically loads a preset when a matching output connects. " +
-            (controller.currentOutputProfile?.let { "Currently: ${it.label}." } ?: "No known output detected yet."),
-        color = TextMuted, fontSize = 9.5.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 6.dp)
+        text = "A sound for each output, loaded when it connects. " +
+            (controller.currentOutputProfile?.let { "Now: ${it.label}." } ?: "No known output yet."),
+        color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 6.dp)
     )
     if (controller.presets.isEmpty()) {
-        Text(text = "Save a preset above first.", color = TextFaint, fontSize = 10.sp)
+        Text(text = "Save a sound above first.", color = TextMuted, fontSize = 12.sp)
         return
     }
     AudioOutputProfile.entries.forEach { profile ->
@@ -420,7 +380,7 @@ private fun AutoSwitchSection(controller: AudioFxController) {
         Text(
             text = profile.label,
             color = if (profile == controller.currentOutputProfile) LumenViolet else Color(0xFFC9A765),
-            fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 6.dp, bottom = 3.dp)
         )
         androidx.compose.foundation.layout.FlowRow(
@@ -429,20 +389,9 @@ private fun AutoSwitchSection(controller: AudioFxController) {
         ) {
             controller.presets.forEach { preset ->
                 val selected = assigned == preset.name
-                val onToggle = {
+                LumenChip(preset.name, selected) {
                     controller.assignPresetToProfile(profile, if (selected) null else preset.name)
                 }
-                Text(
-                    text = preset.name,
-                    color = if (selected) Color.Black else TextBright,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (selected) LumenViolet else GlassSurface)
-                        .clickable(onClick = onToggle)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
             }
         }
     }
@@ -455,7 +404,7 @@ private fun AutoSwitchSection(controller: AudioFxController) {
 // pairs for each subsequent bin — magnitude per bin is sqrt(re² + im²),
 // the standard way to turn that packed format into bar heights.
 @Composable
-private fun SpectrumVisualizer(fft: ByteArray, waveform: ByteArray) {
+private fun SpectrumVisualizer(fft: ByteArray) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -468,7 +417,7 @@ private fun SpectrumVisualizer(fft: ByteArray, waveform: ByteArray) {
             Text(
                 text = "Waiting for playback…",
                 color = TextFaint,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center)
             )
             return@Box
@@ -500,34 +449,16 @@ private fun SpectrumVisualizer(fft: ByteArray, waveform: ByteArray) {
 }
 
 @Composable
-private fun EqBandRow(label: String, valueDb: Int, rangeDb: IntRange, onValueChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(text = label, color = TextMuted, fontSize = 9.5.sp, modifier = Modifier.width(42.dp))
-        LumenSlider(
-            value = valueDb.toFloat(),
-            onValueChange = { onValueChange(it.toInt()) },
-            valueRange = rangeDb.first.toFloat()..rangeDb.last.toFloat(),
-            modifier = Modifier.weight(1f).height(28.dp)
-        )
-        Text(
-            text = "${if (valueDb >= 0) "+" else ""}$valueDb",
-            color = LumenViolet, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(28.dp), textAlign = TextAlign.End
-        )
-    }
-}
-
-@Composable
 private fun FxSliderRow(valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, onValueChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         LumenSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,
-            modifier = Modifier.weight(1f).height(28.dp)
+            modifier = Modifier.weight(1f)
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = valueText, color = LumenViolet, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
+        Text(text = valueText, color = LumenViolet, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp), textAlign = TextAlign.End)
     }
 }
 
@@ -542,3 +473,23 @@ private fun formatFreqLabel(hz: Int): String =
         "$hz"
     }
 
+
+/**
+ * Sits over locked controls: it is the top-most hit target, so the controls underneath receive
+ * nothing, and it consumes nothing, so the enclosing scroll still sees every drag and fling.
+ */
+@Composable
+private fun LockedControlsShield(modifier: Modifier) {
+    Box(
+        modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (event.changes.any { it.pressed && !it.previousPressed }) {
+                        com.sole.cinevault.glasses.GlassesTrace.event("audio locked shield touch")
+                    }
+                }
+            }
+        }
+    )
+}

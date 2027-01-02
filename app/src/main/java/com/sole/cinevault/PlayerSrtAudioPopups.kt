@@ -1,5 +1,7 @@
 package com.sole.cinevault
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -80,17 +82,27 @@ fun BoxScope.SrtAndAudioTrackPopups(
         )
     }
 
-    // Audio now uses the shared Lumen window on the right rail (sky blue, same as the AUDIO pill).
+    // Tracks and delay on one tab, where the sound plays on the other. Effects live in Sound FX Studio.
     LumenWindow(
         visible = showAudioSelector,
         accent = LumenSky,
         title = "Audio",
         icon = androidx.compose.material.icons.Icons.Rounded.MusicNote,
-        size = LumenSize.M,
+        size = LumenSize.L,
         isLandscape = isLandscape,
         bottomInset = railBottomInset,
+        tabs = {
+            LumenTabs(AudioWindowTab.entries.map { it.label }, AudioWindowState.tab.ordinal, LumenSky) {
+                onAudioMenuInteraction()
+                AudioWindowState.tab = AudioWindowTab.entries[it]
+            }
+        },
     ) {
-        LumenSectionLabel("Tracks", LumenSky)
+        if (AudioWindowState.tab == AudioWindowTab.OUTPUT) {
+            com.sole.cinevault.glasses.audio.OutputChoices(
+                com.sole.cinevault.glasses.LocalAppGlassesSession.current?.output, onAudioMenuInteraction)
+            return@LumenWindow
+        }
         audioTracks.forEach { row ->
             LumenOptionRow(
                 label = row.title,
@@ -120,4 +132,11 @@ fun BoxScope.SrtAndAudioTrackPopups(
             }
         }
     }
+}
+
+/** The two halves of the Audio pill open the matching tab of the same window. */
+internal enum class AudioWindowTab(val label: String) { TRACK("Track"), OUTPUT("Output") }
+
+internal object AudioWindowState {
+    var tab by androidx.compose.runtime.mutableStateOf(AudioWindowTab.TRACK)
 }

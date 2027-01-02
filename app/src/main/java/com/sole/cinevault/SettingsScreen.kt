@@ -2,6 +2,7 @@ package com.sole.cinevault
 
 import com.sole.cinevault.glasses.stereo.StereoModeChoice
 import com.sole.cinevault.glasses.stereo.StereoModePrefs
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Collections
 import com.sole.cinevault.collections.loadCollectionPageV2Enabled
 import com.sole.cinevault.collections.saveCollectionPageV2Enabled
@@ -58,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import com.sole.cinevault.subtitles.WhisperModelManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,12 +95,9 @@ internal val AshSignatureFont = FontFamily(
 )
 
 // ── Accent palette for section icon chips (keeps amber as the anchor, adds variety) ──
-internal val AccentNetwork = GelSky
-private val AccentStream = GelViolet
 private val AccentSupport = GelRose
 private val AccentAbout = GelGold
 private val AccentPrivacy = GelMint
-private val AccentReset = GelCoral
 
 // Distinct color per folder pill — cycled by position so every added folder
 // reads as visually its own thing rather than a uniform list.
@@ -128,13 +127,13 @@ internal fun settingsFolderIconFor(displayName: String): ImageVector {
 }
 
 
-private enum class SettingsGroup(val title: String, val icon: ImageVector, val gel: Color) {
-    Library("Library", Icons.Rounded.Folder, GelRose),
-    Network("Network", Icons.Rounded.Dns, GelSky),
-    Playback("Playback", Icons.Filled.MusicNote, GelViolet),
-    Tutorial("Tutorial", Icons.Filled.Info, GelGold),
-    You("You & app", Icons.Filled.Favorite, GelMint)
+/** Last Settings section for this app process. Names only; no user data. */
+internal object SettingsSectionMemory {
+    @Volatile var lastSection: String? = null
 }
+
+internal fun restoreSettingsSection(stored: String?, available: List<String>, default: String): String =
+    stored?.takeIf { it in available } ?: default
 
 @Composable
 fun SettingsScreen(
@@ -146,6 +145,7 @@ fun SettingsScreen(
     onOpenStreamUrl: (String) -> Unit,
     onOpenGlassesGestureTutorial: () -> Unit,
     onOpenLibraryTools: () -> Unit = {},
+    onFolderGranted: (RestrictedFolder) -> Unit = {},
     onReplayWelcome: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -154,7 +154,13 @@ fun SettingsScreen(
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
     var showTutorial by remember { mutableStateOf(false) }
     var showNameDialog by remember { mutableStateOf(false) }
-    var selectedGroup by remember { mutableStateOf(SettingsGroup.You) }
+    // Survives the Settings screen being rebuilt (glasses window, picker return, navigation),
+    // not only saved-state restoration. You & app remains the first-visit default.
+    var selectedGroup by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(SettingsGroup.valueOf(restoreSettingsSection(
+            SettingsSectionMemory.lastSection, SettingsGroup.values().map { it.name }, SettingsGroup.You.name)))
+    }
+    SideEffect { SettingsSectionMemory.lastSection = selectedGroup.name }
 
     var smbShares by remember { mutableStateOf(loadSmbShares(context)) }
     var showSmbDialog by remember { mutableStateOf(false) }
@@ -180,11 +186,27 @@ fun SettingsScreen(
     val restrictedFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name?.takeIf { it.isNotBlank() } ?: "Folder"
-            addRestrictedFolder(context, name, uri.toString())
-            restrictedFolders = loadRestrictedFolders(context)
+        selectedGroup = SettingsGroup.Library
+        // WP10 evidence: outcome and counts only, never the folder name or URI.
+        com.sole.cinevault.glasses.GlassesTrace.event("folder picker result=${if (uri == null) "cancelled" else "chosen"} kids=${com.sole.cinevault.profiles.ParentalPolicy.isKids}")
+        if (uri != null && !com.sole.cinevault.profiles.ParentalPolicy.isKids) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                com.sole.cinevault.glasses.GlassesTrace.event("folder permission persisted")
+                val name = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)?.name
+                    ?.takeIf { it.isNotBlank() } ?: "Folder"
+                addRestrictedFolder(context, name, uri.toString())
+                restrictedFolders = loadRestrictedFolders(context)
+                val added = restrictedFolders.firstOrNull { it.treeUri == uri.toString() }
+                com.sole.cinevault.glasses.GlassesTrace.event("folder saved=${added != null} folders=${restrictedFolders.size} scan=${added != null}")
+                added?.let(onFolderGranted)
+            } catch (failure: SecurityException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
+                Toast.makeText(context, "Read access was not retained. Choose the folder again.", Toast.LENGTH_LONG).show()
+            } catch (failure: IllegalArgumentException) {
+                com.sole.cinevault.glasses.GlassesTrace.nonFatal("folder permission", failure)
+                Toast.makeText(context, "Choose a folder from a supported storage provider.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     BackHandler(enabled = folderPendingRemoval != null) { folderPendingRemoval = null }
@@ -208,187 +230,8 @@ fun SettingsScreen(
         Modifier
     }
 
-    // ── Sections. Each is one card; the layout below decides where they go. ──
-
-    val quickSwitchesSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Quick switches",
-            subtitle = "Two common choices, one tap each.",
-            icon = Icons.Rounded.Lock,
-            accent = AccentPrivacy
-        ) {
-            SettingsSwitchRow(
-                title = "Fetch online metadata",
-                description = "Posters, ratings, cast and genres from TMDB/OMDB. Off uses only what is already saved. Nothing new is looked up.",
-                checked = metadataFetchEnabled,
-                isTelevision = isTelevision,
-                onCheckedChange = {
-                    metadataFetchEnabled = it
-                    saveMetadataFetchEnabled(context, it)
-                }
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            SettingsSwitchRow(
-                title = "New collection page",
-                description = "Shows films in a franchise you don't own yet, in release order, with progress and a next-up. Off gives the classic grid.",
-                checked = collectionPageV2,
-                isTelevision = isTelevision,
-                onCheckedChange = {
-                    collectionPageV2 = it
-                    saveCollectionPageV2Enabled(context, it)
-                }
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            var reducePlayerMotion by remember { mutableStateOf(loadReduceMotion(context)) }
-            SettingsSwitchRow(
-                title = "Reduce player motion",
-                description = "Stops the floating, pulsing and animated pills in the player. They stay put and still work.",
-                checked = reducePlayerMotion,
-                isTelevision = isTelevision,
-                onCheckedChange = {
-                    reducePlayerMotion = it
-                    saveReduceMotion(context, it)
-                }
-            )
-        }
-    }
-
-    val nameSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Your name",
-            subtitle = "Used in the Home greeting. Stays on this device.",
-            icon = Icons.Rounded.Edit,
-            accent = AccentAbout
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showNameDialog = true }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit,
-                    iconTint = AccentAbout,
-                    title = if (displayName.isBlank()) "Add your name" else displayName,
-                    subtitle = if (displayName.isBlank()) "Optional" else "Tap to change",
-                    action = "EDIT"
-                ) { showNameDialog = true }
-            }
-        }
-    }
-
     var showProfiles by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
-    val profilesSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Profiles",
-            subtitle = "Separate history, favourites and settings for each person. Stays on this device.",
-            icon = Icons.Rounded.Edit,
-            accent = AccentAbout
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { com.sole.cinevault.profiles.ProfileSession.showPicker() }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit,
-                    iconTint = AccentAbout,
-                    title = "Switch profile",
-                    subtitle = com.sole.cinevault.profiles.ProfileStore.active(context).name,
-                    action = "SWITCH"
-                ) { com.sole.cinevault.profiles.ProfileSession.showPicker() }
-            }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showProfiles = true }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit,
-                    iconTint = AccentAbout,
-                    title = "Manage profiles",
-                    subtitle = "Add, rename, PIN and fingerprint",
-                    action = "OPEN"
-                ) { showProfiles = true }
-            }
-        }
-    }
-
-    val backupSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Backup and sync",
-            subtitle = "No account. Everything is encrypted with a passphrase only you know.",
-            icon = Icons.Rounded.Edit,
-            accent = AccentAbout
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showSync = true }) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Edit, iconTint = AccentAbout,
-                    title = "Backup and sync",
-                    subtitle = "Backup file, folder or NAS, Wi-Fi pairing",
-                    action = "OPEN"
-                ) { showSync = true }
-            }
-        }
-    }
-
-    val tutorialSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Tutorial",
-            subtitle = "Short guides to every part of CineVault.",
-            icon = Icons.Filled.Info,
-            accent = AccentAbout,
-            showHeader = false
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showTutorial = true }) {
-                GlassActionRow(
-                    icon = Icons.Filled.Info,
-                    iconTint = AccentAbout,
-                    title = "Tutorial",
-                    subtitle = "${TUTORIAL_GUIDES.size} guides: gestures, studios, glasses, network, TV and more",
-                    action = "OPEN"
-                ) { showTutorial = true }
-            }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = onReplayWelcome) {
-                GlassActionRow(
-                    icon = Icons.Filled.Info,
-                    iconTint = AccentAbout,
-                    title = "Replay welcome tour",
-                    subtitle = "See the first-run welcome and feature tour again",
-                    action = "PLAY"
-                ) { onReplayWelcome() }
-            }
-        }
-    }
-
-    val networkSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Network",
-            subtitle = "Sources, nearby devices and private library sharing.",
-            icon = Icons.Rounded.Dns,
-            accent = AccentNetwork,
-            showHeader = false
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = onOpenNetworkHub) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Dns,
-                    iconTint = AccentNetwork,
-                    title = "Network Hub",
-                    subtitle = "SMB, nearby devices, media servers, web sources & sharing",
-                    action = "OPEN",
-                    onClick = onOpenNetworkHub
-                )
-            }
-            if (smbShares.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "${smbShares.size} SMB share${if (smbShares.size == 1) "" else "s"} already saved.",
-                    color = TextFaint,
-                    fontSize = CineType.Caption,
-                    lineHeight = 17.sp
-                )
-            }
-        }
-    }
-
-    val streamSection: @Composable () -> Unit = {
-        GlassSectionCard(title = "Stream a link", subtitle = "Play direct online video links.", icon = Icons.Rounded.Language, accent = AccentStream, showHeader = false) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showStreamDialog = true }) {
-                GlassActionRow(icon = Icons.Rounded.Language, iconTint = AccentStream, title = "Stream a link", subtitle = "Play MP4 / M3U8 / WEBM links instantly", action = "OPEN") { showStreamDialog = true }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = "For direct video links only. Torrent/magnet links are not supported.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
-        }
-    }
-
     val glassesSection: @Composable () -> Unit = {
         GlassSectionCard(
             title = "Glasses Mode",
@@ -397,18 +240,8 @@ fun SettingsScreen(
             accent = AccentAbout,
             showHeader = false
         ) {
-            GlassActionRow(
-                icon = Icons.Filled.Info,
-                iconTint = AccentAbout,
-                title = "Glasses Mode",
-                subtitle = "Learn the controls, practise nod and shake gestures",
-                action = "OPEN"
-            ) { onOpenGlassesGestureTutorial() }
-
-            Spacer(modifier = Modifier.height(12.dp))
             val settingsContext = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { StereoModePrefs.load(settingsContext) }
-            com.sole.cinevault.glasses.capture.CaptureButton()
             Text(text = "Glasses screen size", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -455,15 +288,15 @@ fun SettingsScreen(
             Text(text = "Glasses in their own 3D display mode", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "When the glasses are switched into their own 3D mode the screen looks split in two. CineVault notices that by itself and draws the app once per eye so it stays usable, while 3D films still get the full frame. If it ever misses it, turn this On by hand. Also on the tablet touchpad.",
+                text = "When the glasses are switched into their own 3D mode the screen looks split in two. CineVault notices that by itself and draws the app once per eye so it stays usable, while 3D films still get the full frame. If it ever misses it, turn this On for the current connection. Also on the tablet touchpad.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CineChip(text = "Off", selected = !com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(settingsContext, false) })
-                CineChip(text = "On", selected = com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(settingsContext, true) })
+                CineChip(text = "Off", selected = !com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(false) })
+                CineChip(text = "On", selected = com.sole.cinevault.glasses.display.GlassesDisplay3d.enabled, onClick = { com.sole.cinevault.glasses.display.GlassesDisplay3d.set(true) })
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = "Detect the glasses' 3D mode automatically", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
@@ -482,6 +315,9 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = "Glasses intro and set-up", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
+            com.sole.cinevault.glasses.LocalAppGlassesSession.current?.let { connected ->
+                if (connected.display.isConnected) CineChip("Change display type", false, { connected.reclassify = true })
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Show the welcome tile again, or run the glasses size check again (it appears on the glasses).",
@@ -498,7 +334,7 @@ fun SettingsScreen(
             Text(text = "3D video on glasses", color = TextBright, fontSize = CineType.Label, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Auto detects 3D from the file name. Choose Side-by-side or Top/bottom to override detection, or Off to disable it. Top/bottom conversion requires hardware 3D and supported SDR playback.",
+                text = "Auto checks the source. Choose a layout for a film in 3D Layout. Off keeps every film flat.",
                 color = TextMuted,
                 fontSize = CineType.Caption,
                 lineHeight = 17.sp
@@ -508,7 +344,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StereoModeChoice.entries.forEach { option ->
+                listOf(StereoModeChoice.AUTO, StereoModeChoice.OFF).forEach { option ->
                     CineChip(
                         text = option.label,
                         selected = StereoModePrefs.choice == option,
@@ -530,26 +366,18 @@ fun SettingsScreen(
         }
     }
 
-    val playerPointerSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Player settings",
-            subtitle = "Subtitles, audio and picture live in the player.",
-            icon = Icons.Filled.MusicNote,
-            accent = GelViolet
-        ) {
-            Text(
-                text = "Open any film and use the controls inside the player to change subtitles, audio and picture. Reset below puts those choices back to defaults.",
-                color = TextMuted,
-                fontSize = CineType.Label,
-                lineHeight = 19.sp
-            )
-        }
-    }
-
     val foldersSection: @Composable () -> Unit = {
         GlassSectionCard(title = "Select folders", subtitle = "Kept out of Home & Continue Watching. Still visible in Library and Search.", icon = Icons.Rounded.Folder, accent = AccentSupport) {
             TvFocusableSlot(isTelevision = isTelevision, shape = CircleShape, onActivate = { restrictedFolderPicker.launch(null) }) {
-                AddFolderGlowPill { restrictedFolderPicker.launch(null) }
+                AddFolderGlowPill {
+                    selectedGroup = SettingsGroup.Library
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder picker launch")
+                    try {
+                        restrictedFolderPicker.launch(null)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, "No system folder picker is available.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             if (restrictedFolders.isEmpty()) {
@@ -568,28 +396,7 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(text = "Touch and hold a folder to remove it. After adding a folder, go to Library and rescan to pull its files in.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
-            }
-        }
-    }
-
-    val libraryToolsSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Library tools",
-            subtitle = "Local artwork and match review.",
-            icon = Icons.Rounded.Collections,
-            accent = AccentAbout,
-            showHeader = false
-        ) {
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = onOpenLibraryTools) {
-                GlassActionRow(
-                    icon = Icons.Rounded.Collections,
-                    iconTint = AccentAbout,
-                    title = "Library tools",
-                    subtitle = "Import artwork kept beside your films, and fix doubtful matches",
-                    action = "OPEN",
-                    onClick = onOpenLibraryTools
-                )
+                Text(text = "Tap a folder to remove it (you confirm first; files are never deleted). Added folders scan automatically, including short clips.", color = TextFaint, fontSize = CineType.Caption, lineHeight = 17.sp)
             }
         }
     }
@@ -602,7 +409,7 @@ fun SettingsScreen(
             accent = AccentPrivacy
         ) {
             Text(
-                text = "Open Library and choose the Secret category. It opens with your fingerprint or PIN and locks again when you leave. This is different from Select folders above, which only hides a folder from Home.",
+                text = "Open Library and choose the Secret category. It opens with your fingerprint or PIN and locks again when you leave. This is different from Folders, which only hides a folder from Home.",
                 color = TextMuted,
                 fontSize = CineType.Label,
                 lineHeight = 19.sp
@@ -824,37 +631,6 @@ fun SettingsScreen(
         }
     }
 
-    val resetSection: @Composable () -> Unit = {
-        GlassSectionCard(
-            title = "Reset Settings",
-            subtitle = "Restore CineVault preferences to their defaults.",
-            icon = Icons.Rounded.RestartAlt,
-            accent = AccentReset,
-            showHeader = false
-        ) {
-            val onResetClick = { showResetSettingsConfirm = true }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = onResetClick) {
-                GlassActionRow(
-                    icon = Icons.Rounded.RestartAlt,
-                    iconTint = AccentReset,
-                    title = "Reset settings",
-                    subtitle = "Keeps your library, history, favourites, folders and subtitle files",
-                    action = "RESET",
-                    onClick = onResetClick
-                )
-            }
-        }
-    }
-
-    val supportSection: @Composable () -> Unit = {
-        GlassSectionCard(title = "Support CineVault", subtitle = "A small thank you keeps the vault alive.", icon = Icons.Filled.Favorite, accent = AccentSupport, showHeader = false) {
-            val onCoffeeClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.buymeacoffee.com/"))) }
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = onCoffeeClick) {
-                GlassActionRow(icon = Icons.Filled.Favorite, iconTint = AccentSupport, title = "Buy me a coffee", subtitle = "A small thank you keeps the vault alive", action = "♥", onClick = onCoffeeClick)
-            }
-        }
-    }
-
     val aboutSection: @Composable () -> Unit = {
         GlassSectionCard(title = "About", subtitle = "Premium local cinema experience.", icon = Icons.Filled.Info, accent = AccentAbout) {
             val details = "CineVault ${BuildConfig.VERSION_NAME} b${BuildConfig.VERSION_CODE} · ${BuildConfig.BUILD_TYPE} · ${BuildConfig.BUILD_CHANNEL}\n${BuildConfig.BUILD_SHA}\n${android.os.Build.SUPPORTED_ABIS.firstOrNull()} · Android ${android.os.Build.VERSION.RELEASE} API ${android.os.Build.VERSION.SDK_INT}"
@@ -874,80 +650,151 @@ fun SettingsScreen(
                 text = "Your personal cinema, built from the ground up. Play straight from local storage, a USB drive, or a NAS over SMB, with real decoding for DTS, TrueHD and the formats most players choke on. TMDB and OMDB automatically bring in posters, cast, genres, collections, and IMDb/Rotten Tomatoes ratings for everything you own. A cinematic glass-and-amber design throughout, gesture-driven playback, and a private Select Folder space that stays exactly that.",
                 color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
             )
-            Spacer(modifier = Modifier.height(14.dp))
-            com.sole.cinevault.glasses.capture.CaptureButton()
-            TvFocusableSlot(isTelevision = isTelevision, onActivate = { showCrashLog = true }) {
-                GlassActionRow(
-                    icon = Icons.Filled.Info, iconTint = AccentAbout,
-                    title = "View Crash Log", subtitle = "Copy it or share it with the developer",
-                    action = "OPEN"
-                ) { showCrashLog = true }
-            }
         }
     }
 
-    val sectionsByGroup: Map<SettingsGroup, List<@Composable () -> Unit>> = mapOf(
-        SettingsGroup.Library to listOf(foldersSection, libraryToolsSection, secretHelpSection),
-        SettingsGroup.Network to listOf(networkSection, streamSection),
-        SettingsGroup.Playback to listOf(glassesSection, playerPointerSection, voiceSection),
-        SettingsGroup.Tutorial to listOf(tutorialSection),
-        SettingsGroup.You to listOf(quickSwitchesSection, nameSection, profilesSection, backupSection, resetSection, supportSection, aboutSection)
-    )
-    val phoneOrder: List<@Composable () -> Unit> = listOf(
-        quickSwitchesSection, nameSection, profilesSection, backupSection, tutorialSection, networkSection, streamSection,
-        foldersSection, libraryToolsSection, secretHelpSection, glassesSection, playerPointerSection, voiceSection,
-        resetSection, supportSection, aboutSection
-    )
+    var reducePlayerMotion by remember { mutableStateOf(loadReduceMotion(context)) }
+    var visualPictureCheck by remember { mutableStateOf(com.sole.cinevault.picture.visual.PictureVisualGate.isEnabled(context)) }
+    var libraryStyle by remember { mutableStateOf(LibraryStyleStore.load(context)) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val glassesSession = com.sole.cinevault.glasses.LocalAppGlassesSession.current
+    val kids = com.sole.cinevault.profiles.ParentalPolicy.isKids
+    val frameRate = if (android.os.Build.VERSION.SDK_INT >= 30) refreshPreference() else null
+
+    // Every setting once, in five groups. The handlers are the ones each setting always had.
+    val items = buildList {
+        val library = SettingsGroup.Library
+        add(SettingItem(library, "Folders", "Where CineVault looks for films", when (restrictedFolders.size) {
+            0 -> "None added"; 1 -> "1 folder"; else -> "${restrictedFolders.size} folders" }, "select add remove storage", body = foldersSection))
+        add(SettingItem(library, "Library style", "How your films are shown", libraryStyle.label, "classic mosaic list view grid") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LibraryViewMode.entries.forEach { mode ->
+                    CineChip(mode.label.removePrefix("CV "), libraryStyle == mode, { libraryStyle = mode; LibraryStyleStore.save(context, mode) })
+                }
+            }
+        })
+        add(SettingItem(library, "Posters and details online", "From TMDB and OMDb. Off uses only what is saved", words = "metadata ratings cast genre fetch",
+            checked = metadataFetchEnabled, onCheck = { metadataFetchEnabled = it; saveMetadataFetchEnabled(context, it) }))
+        add(SettingItem(library, "Show missing films in a series", "Films you don't own yet, in release order", words = "collection franchise",
+            checked = collectionPageV2, onCheck = { collectionPageV2 = it; saveCollectionPageV2Enabled(context, it) }))
+        add(SettingItem(library, "Artwork and matches", "Use pictures kept beside your films, and fix doubtful matches", words = "library tools nfo poster", onOpen = onOpenLibraryTools))
+        add(SettingItem(library, "Secret folder", "Opens with your fingerprint or PIN", words = "private lock hide", body = secretHelpSection))
+
+        val network = SettingsGroup.Network
+        add(SettingItem(network, "Network", "Devices, servers and sharing", if (smbShares.isEmpty()) "Open" else "${smbShares.size} saved",
+            "smb nas webdav sftp jellyfin emby dlna tv cast share qr", onOpen = onOpenNetworkHub))
+        add(SettingItem(network, "Play a link", "A direct MP4, M3U8 or WEBM address", words = "stream url web", onOpen = { showStreamDialog = true }))
+        if (!kids) add(SettingItem(network, "Remote control", "Control a TV or a receiver from here", words = "infrared ir volume", body = { SessionRemote() }))
+
+        val playback = SettingsGroup.Playback
+        add(SettingItem(playback, "Sound output", "Where the film's sound plays", words = "speaker bluetooth headphones audio hdmi", body = { com.sole.cinevault.glasses.audio.AudioOutputButton() }))
+        if (frameRate != null) add(SettingItem(playback, "Match the film's frame rate", "Only when the screen can do it without going black", words = "refresh hz smooth seamless",
+            checked = frameRate.first, onCheck = { frameRate.second(it) }))
+        add(SettingItem(playback, "Look at the film for Auto picture", "Studies six small frames on this device. Starts with the next film", words = "enhance anime experimental visual",
+            checked = visualPictureCheck, onCheck = { visualPictureCheck = it; com.sole.cinevault.picture.visual.PictureVisualGate.setEnabled(context, it) }))
+        add(SettingItem(playback, "Less motion", "Pills and buttons appear without rolling or floating", words = "reduce animation",
+            checked = reducePlayerMotion, onCheck = { reducePlayerMotion = it; saveReduceMotion(context, it) }))
+        add(SettingItem(playback, "Subtitles, sound effects and picture", "These live in the player, under Studios", words = "sub studio sound fx equaliser audio") {
+            Text("Open a film and tap Studios. Your choices are remembered there.", color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp)
+        })
+
+        val glasses = SettingsGroup.Glasses
+        add(SettingItem(glasses, "Glasses", "Screen size, 3D, scrolling, calibration", if (glassesSession?.display?.isConnected == true) "Connected" else "Not connected",
+            "rayneo xreal swap eyes stereo scroll direction calibrate intro", body = glassesSection))
+        if (glassesSession != null) add(SettingItem(glasses, "Nod to play and pause", "Nod twice while the glasses are on", words = "head gesture double",
+            checked = glassesSession.nodEnabled, onCheck = {
+                glassesSession.nodEnabled = it
+                context.getSharedPreferences("cinema_input", 0).edit().putBoolean("double_nod", it).apply()
+            }))
+        add(SettingItem(glasses, "Gesture practice", "Learn the touchpad, nod and shake", words = "tutorial pointer pad", onOpen = onOpenGlassesGestureTutorial))
+        add(SettingItem(glasses, "Voice", "Tap the microphone or say \u201CHey CineVault\u201D", if (VoiceRuntime.enabled) "On" else "Off", "microphone wake word whisper speech hey", body = voiceSection))
+        if (!kids && glassesSession != null) {
+            add(SettingItem(glasses, "Capture Studio", "Pictures, videos and traces", words = "screenshot record gallery history trace", onOpen = { glassesSession.openCapture() }))
+            add(SettingItem(glasses, "Test Lab", "Check that everything works, step by step", words = "test diagnose", onOpen = { glassesSession.openCapture(lab = true) }))
+        }
+
+        val you = SettingsGroup.You
+        add(SettingItem(you, "Your name", "Used in the Home greeting", displayName.ifBlank { "Add" }, "greeting", onOpen = { showNameDialog = true }))
+        add(SettingItem(you, "Profiles", "PIN, fingerprint and Kids limits", com.sole.cinevault.profiles.ProfileStore.active(context).name, "children parental user", onOpen = { showProfiles = true }))
+        add(SettingItem(you, "Backup and sync", "Always encrypted with your own passphrase", words = "restore export wifi pairing nas", onOpen = { showSync = true }))
+        if (BuildConfig.TRAKT_CLIENT_ID.isNotBlank() && !kids) add(SettingItem(you, "Trakt", "Send your progress, only when you choose", words = "watchlist account", body = { TraktPanel() }))
+        add(SettingItem(you, "Problem reports", "View, copy, save or share", words = "crash log diagnostics session error", onOpen = { showCrashLog = true }))
+        add(SettingItem(you, "Guides", "Short help for every part", "${TUTORIAL_GUIDES.size} guides", "tutorial help how", onOpen = { showTutorial = true }))
+        add(SettingItem(you, "Welcome tour", "See the first-run tour again", words = "replay intro onboarding", onOpen = onReplayWelcome))
+        add(SettingItem(you, "About", "Version and licences", "v${appVersionName(context)}", "build licence", body = aboutSection))
+        add(SettingItem(you, "Support CineVault", "Buy me a coffee", words = "donate thank", onOpen = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.buymeacoffee.com/")))
+        }))
+        add(SettingItem(you, "Reset settings", "Films, history, favourites and folders stay", words = "default restore", onOpen = { showResetSettingsConfirm = true }))
+    }
+    val found = if (query.isBlank()) null else items.filter { settingMatches(it.title, it.detail, it.words, query) }
+    // On a phone the five groups come first and one tap opens a group; a tablet shows both side by side.
+    var pageOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = !twoPane && pageOpen && query.isBlank()) { pageOpen = false }
 
     Box(modifier = Modifier.fillMaxSize().background(SpaceBlack)) {
+        val results: @Composable () -> Unit = {
+            if (found != null) {
+                if (found.isEmpty()) Text("No setting has that word. Try \u201Csound\u201D or \u201C3D\u201D.", color = TextMuted, fontSize = CineType.Label)
+                else SettingsRows(found)
+            }
+        }
+        val header: @Composable () -> Unit = {
+            Text(text = "Settings", color = TextBright, fontFamily = NewsreaderFamily, fontSize = CineType.Display)
+            val profile = com.sole.cinevault.profiles.ProfileStore.active(context)
+            Row(Modifier.fillMaxWidth().cineCard(radius = 18.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text(profile.name, color = TextBright, fontSize = CineType.Body, fontWeight = FontWeight.Bold)
+                    Text("Watching now", color = TextMuted, fontSize = CineType.Caption)
+                }
+                CineChip("Switch", false, { com.sole.cinevault.profiles.ProfileSession.showPicker() })
+            }
+            SettingsSearchField(query) { query = it }
+        }
         if (twoPane) {
             Row(modifier = Modifier.fillMaxSize().then(tvKeys)) {
                 Column(
-                    modifier = Modifier
-                        .width(260.dp)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, top = 20.dp, end = 8.dp),
+                    modifier = Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, top = 20.dp, end = 8.dp, bottom = 90.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(text = "Settings", color = TextBright, fontFamily = NewsreaderFamily, fontSize = CineType.Display)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SettingsGroup.values().forEach { group ->
-                        SettingsGroupItem(
-                            group = group,
-                            selected = group == selectedGroup,
-                            onClick = { selectedGroup = group }
-                        )
+                    header()
+                    SettingsGroup.entries.forEach { group ->
+                        SettingsGroupTile(group, found == null && group == selectedGroup) { query = ""; selectedGroup = group }
                     }
                 }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 12.dp, top = 20.dp, end = 24.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    sectionsByGroup[selectedGroup].orEmpty().forEach { section -> section() }
-                    Spacer(modifier = Modifier.height(90.dp))
+                androidx.compose.runtime.key(found == null, selectedGroup) {
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                            .padding(start = 12.dp, top = 24.dp, end = 24.dp, bottom = 90.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (found != null) results() else {
+                            Text(selectedGroup.title, color = TextBright, fontSize = CineType.Section, fontWeight = FontWeight.Bold)
+                            SettingsRows(items.filter { it.group == selectedGroup })
+                        }
+                    }
                 }
             }
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 720.dp)
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp)
-                        .then(tvKeys),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    HeroCard()
-                    phoneOrder.forEach { section -> section() }
-                    SignatureFooter()
-                    // Room for the floating dock.
-                    Spacer(modifier = Modifier.height(110.dp))
+                androidx.compose.runtime.key(found == null && pageOpen) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).then(tvKeys),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (found == null && pageOpen) {
+                            SettingsBackRow(selectedGroup.title) { pageOpen = false }
+                            SettingsRows(items.filter { it.group == selectedGroup })
+                        } else {
+                            header()
+                            if (found != null) results() else {
+                                SettingsGroup.entries.forEach { group -> SettingsGroupTile(group, false) { selectedGroup = group; pageOpen = true } }
+                                SignatureFooter()
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(90.dp))
+                    }
                 }
             }
         }
@@ -980,6 +827,7 @@ fun SettingsScreen(
         // Crash log: Copy and Share keep it open. Clear asks twice.
         if (showCrashLog) {
             var section by remember { mutableStateOf("Crashes") }
+            val scope = rememberCoroutineScope()
             val trace = com.sole.cinevault.glasses.GlassesTrace
             val logText by androidx.compose.runtime.produceState("", section) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1011,9 +859,16 @@ fun SettingsScreen(
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Crash Log", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(text = "Diagnostics", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         CineCloseButton(onClick = { showCrashLog = false })
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // B12-06: the latest manual trace, findable on the tablet without glasses.
+                    LaunchedEffect(showCrashLog) {
+                        com.sole.cinevault.glasses.capture.GlassesCapture.recoverInterruptedTraces(context)
+                    }
+                    com.sole.cinevault.glasses.capture.TraceControls()
+                    com.sole.cinevault.glasses.capture.LatestTraceActions()
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Crashes", "Session", "History").forEach { label ->
@@ -1025,7 +880,7 @@ fun SettingsScreen(
                     }
                     Box(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                         Text(
-                            text = logText.ifBlank { "No crashes logged yet." },
+                            text = logText.ifBlank { if (section == "Crashes") "No crashes logged yet." else "Nothing recorded yet." },
                             color = TextMuted, fontSize = CineType.Caption, lineHeight = 16.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                         )
@@ -1033,16 +888,39 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     val onCopyClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault Crash Log", logText.ifBlank { "No crashes logged yet." }))
-                        Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
+                        clipboard.setPrimaryClip(ClipData.newPlainText("CineVault $section", logText.ifBlank { "Nothing recorded yet." }))
+                        Toast.makeText(context, "$section copied", Toast.LENGTH_SHORT).show()
+                    }
+                    // Saves the visible section as a text file in Downloads/CineVault/Traces.
+                    val onExportClick: () -> Unit = {
+                        val text = logText
+                        if (android.os.Build.VERSION.SDK_INT < 29) {
+                            Toast.makeText(context, "Export needs Android 10 or newer · use Share", Toast.LENGTH_LONG).show()
+                        } else if (text.isBlank()) {
+                            Toast.makeText(context, "Nothing to export yet", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val name = com.sole.cinevault.glasses.capture.traceFileName(
+                                BuildConfig.VERSION_CODE, section, System.currentTimeMillis())
+                            scope.launch {
+                                val message = try {
+                                    val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.sole.cinevault.glasses.capture.exportTraceToDownloads(context.applicationContext, name, text)
+                                    }
+                                    "Saved to ${saved.location} · ${saved.name}"
+                                } catch (failure: Exception) {
+                                    com.sole.cinevault.glasses.GlassesTrace.nonFatal("diagnostics export", failure)
+                                    "Export failed · check free space, or use Share"
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                     val onShareClick = { shareCrashReport(context, logText) }
                     val onClearLogClick = {
                         if (confirmClear) {
                             when (section) {
                                 "Session" -> trace.clear()
-                                "History" -> java.io.File(context.noBackupFilesDir, "display-events")
-                                    .listFiles()?.filter { it.name != "${trace.session}.txt" }?.forEach { it.delete() }
+                                "History" -> trace.clearHistory(context)
                                 else -> clearCrashLog(context)
                             }
                             showCrashLog = false
@@ -1072,6 +950,9 @@ fun SettingsScreen(
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onCopyClick) {
                             CineButton(text = "Copy", onClick = onCopyClick, style = CineButtonStyle.Secondary)
+                        }
+                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onExportClick) {
+                            CineButton(text = "Export", onClick = onExportClick, style = CineButtonStyle.Secondary)
                         }
                         TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onClearLogClick) {
                             CineButton(
@@ -1133,61 +1014,25 @@ fun SettingsScreen(
         // Folder removal: risky, so buttons only.
         val target = folderPendingRemoval
         if (target != null) {
-            val cancelFocusRequester = remember { FocusRequester() }
-            if (isTelevision) {
-                LaunchedEffect(target.id) {
-                    cancelFocusRequester.requestFocus()
-                }
-            }
             Box(
                 modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(enabled = false) { },
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 340.dp)
-                        .glassPanel(cornerRadius = 24.dp, fill = SpaceMid.copy(alpha = 0.98f))
-                        .padding(20.dp)
-                ) {
-                    Text(text = "Remove this folder?", color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "\"${target.displayName}\" will be removed from Select folders. The files themselves aren't touched.",
-                        color = TextMuted, fontSize = CineType.Label, lineHeight = 19.sp
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-                    val onCancelClick = { folderPendingRemoval = null }
-                    val onRemoveClick = {
-                        removeRestrictedFolder(context, target.id)
-                        restrictedFolders = loadRestrictedFolders(context)
-                        folderPendingRemoval = null
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.then(
-                            if (isTelevision) {
-                                Modifier.onKeyEvent { keyEvent ->
-                                    if (keyEvent.type != KeyEventType.KeyUp) return@onKeyEvent false
-                                    when (keyEvent.key) {
-                                        Key.DirectionLeft -> { focusManager.moveFocus(FocusDirection.Left); true }
-                                        Key.DirectionRight -> { focusManager.moveFocus(FocusDirection.Right); true }
-                                        else -> false
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                    ) {
-                        TvFocusableSlot(isTelevision = isTelevision, focusRequester = cancelFocusRequester, shape = RoundedCornerShape(50), onActivate = onCancelClick) {
-                            CineButton(text = "Cancel", onClick = onCancelClick, style = CineButtonStyle.Secondary)
-                        }
-                        TvFocusableSlot(isTelevision = isTelevision, shape = RoundedCornerShape(50), onActivate = onRemoveClick) {
-                            CineButton(text = "Remove", onClick = onRemoveClick, style = CineButtonStyle.Danger)
-                        }
-                    }
-                }
+                CineExperiencePanel(
+                    icon = androidx.compose.material.icons.Icons.Rounded.FolderOff,
+                    accent = GelGold,
+                    title = "Remove this folder?",
+                    body = "“${target.displayName}” will no longer appear in CineVault. The files inside it stay where they are.",
+                    modifier = Modifier.padding(16.dp),
+                    actions = listOf(
+                        ExperienceAction("Cancel") { folderPendingRemoval = null },
+                        ExperienceAction("Remove", danger = true) {
+                            removeRestrictedFolder(context, target.id)
+                            restrictedFolders = loadRestrictedFolders(context)
+                            folderPendingRemoval = null
+                        },
+                    ),
+                )
             }
         }
 
@@ -1253,29 +1098,6 @@ private fun SettingsSwitchRow(
         ) {
             CineToggle(checked = checked, onCheckedChange = onCheckedChange, showLabel = true)
         }
-    }
-}
-
-@Composable
-private fun SettingsGroupItem(group: SettingsGroup, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .cineCard(radius = 26.dp, gel = if (selected) group.gel else null)
-            .background(if (selected) group.gel.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(imageVector = group.icon, contentDescription = null, tint = group.gel, modifier = Modifier.size(22.dp))
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = group.title,
-            color = if (selected) group.gel else TextBright,
-            fontSize = CineType.Body,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 

@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.display
 
 /**
- * D1-9: identity contract for the real CineVault render entry point.
+ * Identity contract for the real CineVault render entry point.
  *
  * MainActivity currently enters the app through CineVaultRoot(). The external
  * display must ultimately enter that SAME CineVault tree/state architecture,

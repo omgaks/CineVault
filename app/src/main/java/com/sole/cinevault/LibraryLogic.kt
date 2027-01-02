@@ -4,43 +4,103 @@ package com.sole.cinevault
  * Plain, testable rules for the Library screen. No Android types here.
  */
 
-/** Three ways to show the films. */
+/** Three ways to show the films. Classic is the normal look. */
 enum class LibraryViewMode(val label: String) {
-    Grid("Grid"),
-    Details("Details"),
-    Compact("Compact")
+    Classic("CV Classic"),
+    Mosaic("CV Mosaic"),
+    /** Full rows with the whole name, file facts and size; best for long names. */
+    List("CV List")
 }
 
-/** Each button in the floating pill opens one of these cards. */
-enum class LibraryPanel(val title: String) {
-    Search("Search"),
-    Category("Category"),
-    Genre("Genre"),
-    Sort("Sort"),
-    View("View"),
-    Refresh("Refresh"),
-    Scan("Scan")
+/** How the films are ordered. [first] says what comes first; choosing the same one again turns it round. */
+enum class LibrarySort(val label: String, val first: String) {
+    TITLE("Title", "A to Z"),
+    ADDED("Just added", "Newest first"),
+    YEAR("Year", "Latest first"),
+    RATING("Rating", "Best first"),
+    LENGTH("Length", "Shortest first"),
+    SIZE("Size", "Biggest first")
 }
+
+/** What sorting needs to know about one film. Unknown values always go last, whichever way round. */
+internal data class SortFacts(val title: String, val addedMs: Long, val year: Int?, val rating: Double?, val lengthMs: Long, val sizeBytes: Long)
+
+private val leadingArticle = Regex("^(the|a|an) ", RegexOption.IGNORE_CASE)
+internal fun sortTitle(title: String): String = title.trim().replace(leadingArticle, "").lowercase()
+
+internal fun <T> sortLibrary(items: List<T>, sort: LibrarySort, reversed: Boolean, facts: (T) -> SortFacts): List<T> {
+    val rows = items.map { it to facts(it) }
+    val byTitle = compareBy<Pair<T, SortFacts>> { sortTitle(it.second.title) }
+    if (sort == LibrarySort.TITLE) return rows.sortedWith(if (reversed) byTitle.reversed() else byTitle).map { it.first }
+    fun value(f: SortFacts): Double? = when (sort) {
+        LibrarySort.ADDED -> f.addedMs.takeIf { it > 0 }?.toDouble()
+        LibrarySort.YEAR -> f.year?.toDouble()
+        LibrarySort.RATING -> f.rating?.takeIf { it > 0.0 }
+        LibrarySort.LENGTH -> f.lengthMs.takeIf { it > 0 }?.toDouble()
+        LibrarySort.SIZE -> f.sizeBytes.takeIf { it > 0 }?.toDouble()
+        LibrarySort.TITLE -> null
+    }
+    val ascending = (sort == LibrarySort.LENGTH) != reversed
+    val (known, unknown) = rows.partition { value(it.second) != null }
+    val ordered = known.sortedWith(
+        (if (ascending) compareBy<Pair<T, SortFacts>> { value(it.second)!! } else compareByDescending { value(it.second)!! }).then(byTitle))
+    return (ordered + unknown.sortedWith(byTitle)).map { it.first }
+}
+
+// TMDB uses slightly different genre names for films and shows; known synonyms share one name.
+private val genreNormalizationMap = mapOf(
+    "science fiction" to "Sci-Fi & Fantasy",
+    "sci-fi" to "Sci-Fi & Fantasy",
+    "sci fi" to "Sci-Fi & Fantasy",
+    "war & politics" to "War"
+)
+
+internal fun normalizeGenreName(raw: String): String = genreNormalizationMap[raw.trim().lowercase()] ?: raw.trim()
+
+/** B12-02: the 3D Cinema collection, opened from this chip or from the first Movies tile. */
+internal const val CATEGORY_3D = "3D Movies"
+
+/** B13-06: first tile wherever films are browsed. It used to appear only under Movies, never in All. */
+internal fun showsCinemaTile(category: String, films: Int): Boolean = films > 0 && (category == "All" || category == "Movies")
 
 internal val LIBRARY_CATEGORIES: List<String> = listOf(
-    "All", "Continue Watching", "Movies", "TV Shows", "Folders", "Favorites", "Secret"
+    "All", "Movies", "TV Shows", CATEGORY_3D, CATEGORY_ANIME, CATEGORY_ANIMATION, "Continue Watching", "Favorites", "Folders", "Secret"
 )
+
+internal const val CATEGORY_ANIME = "Anime"
+internal const val CATEGORY_ANIMATION = "Animation"
+
+/** The saved keys stay as they always were; only the words on screen are shorter. */
+internal fun categoryLabel(category: String): String = when (category) {
+    "TV Shows" -> "Shows"
+    CATEGORY_3D -> "3D"
+    "Favorites" -> "Favourites"
+    else -> category
+}
+
+/** The ones that fit on a single line; the rest are under More. */
+internal fun frontCategories(upright: Boolean): List<String> =
+    if (upright) listOf("All", "Movies", CATEGORY_3D) else listOf("All", "Movies", "TV Shows", CATEGORY_3D)
+
+internal fun isAnimeFilm(genres: List<String>, language: String?, keywords: List<String>): Boolean {
+    val tags = genres.map { it.lowercase() }
+    val animated = tags.any { it == "animation" || it == "anime" }
+    return "anime" in tags || (animated && (language.equals("ja", true) || keywords.any { it.equals("anime", true) }))
+}
+
+internal fun isAnimationFilm(genres: List<String>, language: String?, keywords: List<String>): Boolean =
+    genres.any { it.equals("Animation", true) } && !isAnimeFilm(genres, language, keywords)
+
+/** "3D · Drama · 4K or HDR", or null when nothing narrows the Library. */
+internal fun filterLabel(category: String, genre: String?, filters: SearchFilters, query: String): String? = listOfNotNull(
+    categoryLabel(category).takeIf { category != "All" }, genre,
+    "Not watched".takeIf { filters.unwatched }, "4K or HDR".takeIf { filters.fourKOrHdr }, "7 or more".takeIf { filters.rating7 },
+    query.trim().takeIf { it.isNotEmpty() }?.let { "“$it”" },
+).joinToString(" · ").ifEmpty { null }
 
 /** A remembered category that no longer exists (for example Downloads) falls back to All. */
 internal fun normalizeLibraryCategory(saved: String): String =
     if (saved in LIBRARY_CATEGORIES) saved else "All"
-
-/**
- * Risky panels (Refresh) only respond to their buttons. Everything else
- * closes when you tap outside.
- */
-internal fun panelClosesOnOutsideTap(panel: LibraryPanel): Boolean = panel != LibraryPanel.Refresh
-
-/** Panels where picking one option is the whole job, so the card closes itself. */
-internal fun panelClosesAfterChoice(panel: LibraryPanel): Boolean = when (panel) {
-    LibraryPanel.Category, LibraryPanel.Genre, LibraryPanel.Sort, LibraryPanel.View -> true
-    LibraryPanel.Search, LibraryPanel.Refresh, LibraryPanel.Scan -> false
-}
 
 /** Best-effort year taken from a file name, or null when there isn't one. */
 internal fun extractYearFromName(fileName: String): String? =

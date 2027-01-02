@@ -47,3 +47,7 @@ object ExternalDisplayLifecyclePolicy {
             state.copy(disabledDisplayId = state.connectedDisplayId)
         }
 }
+
+// A retained Android display during a Presentation recreation is not a physical loss.
+internal fun lostLocalDisplay(previous: Int?, current: Int?, remote: Boolean, playing: Boolean) =
+    previous != null && previous != current && !remote && playing

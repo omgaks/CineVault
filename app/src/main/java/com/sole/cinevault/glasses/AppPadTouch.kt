@@ -8,9 +8,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.util.fastAny
 import com.sole.cinevault.glasses.halo.HaloPointerMapper
+import com.sole.cinevault.glasses.halo.HaloSeekGeometry
+import com.sole.cinevault.glasses.halo.padHoldMs
 import com.sole.cinevault.glasses.halo.HaloRemoteInputSession
 import com.sole.cinevault.glasses.halo.PAD_HOLD_SLOP_FRACTION
-import com.sole.cinevault.glasses.halo.PAD_HOLD_TO_DRAG_MS
 import com.sole.cinevault.glasses.halo.PAD_SECOND_FINGER_WAIT_MS
 import com.sole.cinevault.glasses.halo.PAD_TWO_FINGER_TAP_MS
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +53,11 @@ internal fun Modifier.appPadTouch(
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
             onActivity()
             var pos = first.position
+            fun release(position: Offset, moveOnly: Boolean) {
+                PadTapSide.duringRelease(if (playerPad && moveOnly) first.position.x / w else null) {
+                    send(position, pressed = false, moveOnly = moveOnly)
+                }
+            }
 
             // Give a second finger a moment to land before treating this as a pointer press.
             var early: Int? = null
@@ -83,7 +89,7 @@ internal fun Modifier.appPadTouch(
                 }
                 2 -> { // quick tap
                     send(first.position, pressed = true, moveOnly = true)
-                    send(pos, pressed = false, moveOnly = true)
+                    release(pos, true)
                     return@awaitEachGesture
                 }
             }
@@ -97,7 +103,7 @@ internal fun Modifier.appPadTouch(
                 val event = if (held) {
                     awaitPointerEvent(PointerEventPass.Final)
                 } else {
-                    val left = PAD_HOLD_TO_DRAG_MS - (System.currentTimeMillis() - anchorTime)
+                    val left = padHoldMs(HaloSeekGeometry.pointerOnTrack) - (System.currentTimeMillis() - anchorTime)
                     withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent(PointerEventPass.Final) }
                 }
 
@@ -122,7 +128,7 @@ internal fun Modifier.appPadTouch(
                 }
                 pos = mine.position
                 if (down == 0 || !mine.pressed) {
-                    send(pos, pressed = false, moveOnly = !held)
+                    release(pos, !held)
                     break
                 }
                 if (!held) {
@@ -135,6 +141,7 @@ internal fun Modifier.appPadTouch(
                 send(pos, pressed = true, moveOnly = !held)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            GlassesTrace.event("halo gesture cancelled")
             HaloRemoteInputSession.publishCancelPress()
             throw cancelled
         }
@@ -159,6 +166,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
     val policy = PadGesturePolicy(start.x / w)
     val ids = initial.map { it.id }
     var level = false
+    var invalidated = false
     var previousSpread = if (playerPad) initialSpread else 0f
     var pinchStarted = false
     val startTime = System.currentTimeMillis()
@@ -177,6 +185,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
         val pressed = event.changes.filter { it.pressed }
         if (playerPad && (initial.size != 2 || pressed.any { it.id !in ids })) {
             scrolling = false
+            invalidated = true
             level = true
         }
         if (scrolling && pressed.size >= 2) {
@@ -231,7 +240,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
         }
     } while (event.changes.fastAny { it.pressed })
 
-    if (level) return
+    if (level) {
+        if (!invalidated) PlayerOutput.commitLevel()
+        return
+    }
     if (started) {
         HaloRemoteInputSession.publishScroll(HaloRemoteInputSession.ScrollPhase.END, 0f, 0f)
     } else if (pinchStarted) {

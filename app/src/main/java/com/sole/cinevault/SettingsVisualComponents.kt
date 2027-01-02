@@ -73,68 +73,13 @@ import com.sole.cinevault.tvmode.TvFocusableSlot
 import com.sole.cinevault.ui.theme.*
 
 // ── Hero card with a slow-breathing amber halo around the logo ─────────────
-@Composable
-internal fun HeroCard() {
-    val pulse = rememberInfiniteTransition(label = "hero_pulse")
-    val glowAlpha by pulse.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "hero_glow_alpha"
-    )
-    val glowScale by pulse.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
-        label = "hero_glow_scale"
-    )
-
-    // Height and internal spacing both tightened — text sat noticeably far
-    // from the logo before, with more empty vertical space than the content
-    // actually needed.
-    Box(
-        modifier = Modifier.fillMaxWidth().height(120.dp)
-            .shadow(28.dp, RoundedCornerShape(28.dp), ambientColor = AmberCore.copy(alpha = 0.35f), spotColor = AmberCore.copy(alpha = 0.5f))
-            .glassPanel(cornerRadius = 28.dp, fill = SpaceMid)
-            .border(1.dp, Brush.linearGradient(listOf(AmberCore.copy(alpha = 0.55f), Color.Transparent, AmberCore.copy(alpha = 0.25f))), RoundedCornerShape(28.dp))
-            .padding(16.dp)
-    ) {
-        Column(modifier = Modifier.align(Alignment.CenterStart)) {
-            Text(text = "CineVault", color = TextBright, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(text = "Premium Media Experience", color = AmberCore, fontSize = CineType.Caption, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Your personal cinema archive.", color = TextMuted, fontSize = CineType.Caption)
-        }
-        Box(
-            modifier = Modifier.align(Alignment.CenterEnd).size(78.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // Breathing glow ring behind the logo
-            Box(
-                modifier = Modifier
-                    .size(78.dp)
-                    .scale(glowScale)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(AmberCore.copy(alpha = glowAlpha * 0.55f), Color.Transparent),
-                            radius = 115f
-                        ),
-                        CircleShape
-                    )
-            )
-            Box(
-                modifier = Modifier.size(68.dp).clip(CircleShape).background(GlassSurface),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(painter = painterResource(id = R.drawable.cinevault_circle_logo), contentDescription = "CineVault Logo", modifier = Modifier.size(64.dp))
-            }
-        }
-    }
-}
-
 // ── Glass section card with a glowing accent icon chip in the header ────────
 @Composable
 internal fun GlassSectionCard(title: String, subtitle: String, icon: ImageVector, accent: Color, showHeader: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalPlainSection.current) {
+        Column(Modifier.fillMaxWidth()) { content() }
+        return
+    }
     Column(
         modifier = Modifier.fillMaxWidth()
             .shadow(14.dp, RoundedCornerShape(24.dp), ambientColor = accent.copy(alpha = 0.25f), spotColor = accent.copy(alpha = 0.35f))
@@ -166,22 +111,26 @@ internal fun GlassSectionCard(title: String, subtitle: String, icon: ImageVector
 // ── Glass action row ─────────────────────────────────────────────────────────
 @Composable
 internal fun GlassActionRow(icon: ImageVector, iconTint: Color = AmberCore, title: String, subtitle: String, action: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .glassPanel(cornerRadius = 22.dp, fill = GlassSurfaceFaint)
-            .clickable { onClick() }
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(iconTint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(23.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 440.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .glassPanel(cornerRadius = 22.dp, fill = GlassSurfaceFaint)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = action, onClick = onClick)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(iconTint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(23.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold)
+                Text(text = subtitle, color = TextMuted, fontSize = CineType.Caption, maxLines = if (stacked) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                if (stacked) Text(action, color = iconTint, fontSize = CineType.Caption, fontWeight = FontWeight.Black)
+            }
+            if (!stacked) Text(text = action, color = iconTint, fontSize = CineType.Caption, fontWeight = FontWeight.Black)
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = TextBright, fontSize = CineType.Title, fontWeight = FontWeight.Bold)
-            Text(text = subtitle, color = TextMuted, fontSize = CineType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Text(text = action, color = iconTint, fontSize = CineType.Caption, fontWeight = FontWeight.Black)
     }
 }
 
@@ -260,7 +209,17 @@ internal fun FolderNamePill(name: String, accent: Color, onLongPress: () -> Unit
                     brush = Brush.verticalGradient(listOf(accent.copy(alpha = 0.75f + 0.2f * glowAlpha), accent.copy(alpha = 0.30f))),
                     shape = RoundedCornerShape(18.dp)
                 )
-                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                // A tap opens the same confirmation as a long-press. Halo's pointer drifts while
+                // held (b9 031445 lines 155-159: ~130 px in 620 ms), which always cancels a
+                // long-press, so in the glasses a tap is the only reliable way in. Removal still
+                // needs the confirmation's Remove button, and never touches the files.
+                .combinedClickable(onClick = {
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder remove asked via=tap")
+                    onLongPress()
+                }, onLongClick = {
+                    com.sole.cinevault.glasses.GlassesTrace.event("folder remove asked via=hold")
+                    onLongPress()
+                }, onClickLabel = "Remove folder")
                 .padding(vertical = 14.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

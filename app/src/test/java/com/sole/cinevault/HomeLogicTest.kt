@@ -62,4 +62,18 @@ class HomeLogicTest {
         assertEquals("12 min to spare", spareText(12))
         assertEquals("1h 30m to spare", spareText(90))
     }
+
+    @Test
+    fun theDialReadsBackEveryTimeItShows() {
+        for (minutes in 60..240 step 5) {
+            val a = Math.toRadians(tonightAngle(minutes).toDouble())
+            assertEquals(minutes, tonightMinutesAt(kotlin.math.cos(a).toFloat() * 80f, kotlin.math.sin(a).toFloat() * 80f))
+        }
+    }
+
+    @Test
+    fun theGapAtTheBottomSnapsToTheNearerEnd() {
+        assertEquals(60, tonightMinutesAt(-10f, 80f))
+        assertEquals(240, tonightMinutesAt(10f, 80f))
+    }
 }

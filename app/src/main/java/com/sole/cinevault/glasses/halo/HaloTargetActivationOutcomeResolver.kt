@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-17 — outcome contract for a permitted Halo activation.
+ * Outcome contract for a permitted Halo activation.
  *
  * The activation policy decides whether delivery may be attempted.
  * This resolver records what actually happened after Android's normal input

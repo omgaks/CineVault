@@ -1,7 +1,6 @@
 package com.sole.cinevault.network
 
 import androidx.compose.foundation.layout.*
-import com.sole.cinevault.glasses.display.HostWindowOnly
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +37,7 @@ fun EffortlessSourceSheet(
     var hostKey by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    HostWindowOnly { ModalBottomSheet(
+    androidx.compose.runtime.key(Unit) { com.sole.cinevault.glasses.display.ProjectedModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF121317),
         contentColor = TextBright,

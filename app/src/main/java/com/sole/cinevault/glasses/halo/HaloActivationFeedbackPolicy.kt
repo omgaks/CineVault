@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D4-19 — presentation policy for the result of a Halo activation.
+ * Presentation policy for the result of a Halo activation.
  *
  * Keeps activation outcome separate from rendering. Only a genuinely handled
  * click receives success feedback. Other outcomes stay visually quiet so Halo

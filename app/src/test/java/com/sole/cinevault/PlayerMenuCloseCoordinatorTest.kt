@@ -21,6 +21,8 @@ class PlayerMenuCloseCoordinatorTest {
             closeDualSubsWindow = { closed += "dualSubs" },
             closeSubtitleBehaviourWindow = { closed += "subtitleBehaviour" },
             closeSubtitleSurfaces = { closed += "subtitleSurfaces" },
+            closeConnect = { closed += "connect" },
+            closeCompanions = { closed += "pictureOutputCaptureInfo" },
         )
 
         coordinator.closeAll()
@@ -29,7 +31,7 @@ class PlayerMenuCloseCoordinatorTest {
             listOf(
                 "audioSelector", "audioFx", "settings", "drift", "dialogueSync", "speed",
                 "sleep", "srt", "subtitleDock", "subtitleBloom", "dualSubs",
-                "subtitleBehaviour", "subtitleSurfaces",
+                "subtitleBehaviour", "subtitleSurfaces", "connect", "pictureOutputCaptureInfo",
             ),
             closed,
         )

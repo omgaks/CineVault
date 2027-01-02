@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "planId": "smoke-R09",
+  "reference": "R09",
+  "setup": "local",
+  "positionMs": 30000,
+  "timeoutMs": 8000,
+  "minFrames": 2,
+  "steps": [
+    {
+      "action": "session.preflight"
+    },
+    {
+      "action": "player.ready"
+    },
+    {
+      "action": "player.advance"
+    },
+    {
+      "action": "video.frames"
+    },
+    {
+      "action": "audio.route"
+    },
+    {
+      "action": "subtitle.tracks"
+    },
+    {
+      "action": "checkpoint.manual"
+    }
+  ]
+}

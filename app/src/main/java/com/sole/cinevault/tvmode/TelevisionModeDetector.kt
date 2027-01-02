@@ -26,10 +26,11 @@ object TelevisionModeDetector {
         val uiModeSaysTv = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 
         val pm = context.packageManager
-        val featureSaysTv =
-            pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-                pm.hasSystemFeature("android.hardware.type.television")
-
-        return uiModeSaysTv || featureSaysTv
+        return com.sole.cinevault.televisionMode(
+            uiModeSaysTv,
+            pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+            pm.hasSystemFeature("android.hardware.type.television"),
+            pm.hasSystemFeature("amazon.hardware.fire_tv"),
+        )
     }
 }

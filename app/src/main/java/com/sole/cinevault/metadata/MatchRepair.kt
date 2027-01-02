@@ -66,6 +66,7 @@ suspend fun rematchAutomatically(
         onProgress(i, affected.size)
         runCatching {
             dao.deleteByPath(item.video.path)
+            CachedVideoMetadataDatabase.getInstance(context).animationMetadataDao().deleteByPath(item.video.path)
             val episode = extractEpisodeInfo(item.video.name)
             val bare = item.copy(
                 title = episode?.showName ?: cleanMovieFilename(item.video.name),

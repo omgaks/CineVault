@@ -229,7 +229,7 @@ fun SubtitleStudioSheet(
                 // glass-circle treatment — carried consistently across
                 // every window this round, not just here.
                 Box(
-                    modifier = Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(AmberCore).clickable { onDismiss() }.padding(horizontal = 10.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(AmberCore).clickable { onDismiss() }.padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.Black, modifier = Modifier.size(18.dp))
@@ -248,7 +248,7 @@ fun SubtitleStudioSheet(
                 // right — and restyled as the same amber-filled pill.
                 if (currentScreen is StudioScreen.Tool) {
                     Box(
-                        modifier = Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(AmberCore).clickable {
+                        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(AmberCore).clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             screen = StudioScreen.Grid
                         }.padding(horizontal = 10.dp),
@@ -351,37 +351,32 @@ fun SubtitleStudioSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubtitleToolsGrid(onSelectTool: (SubtitleStudioTab) -> Unit, onOpenSearch: () -> Unit, onOpenManualSearch: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ToolTile(icon = SubtitleStudioTab.TRACK.icon, label = SubtitleStudioTab.TRACK.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.TRACK) }
-            // FIX (D1): "Find" -> "Auto Search" — same underlying action
-            // (the API-based OpenSubtitles + SubDL search), just relabeled
-            // to sit clearly alongside the new Manual Search tile below.
-            ToolTile(icon = Icons.Filled.Search, label = "Auto Search", modifier = Modifier.weight(1f)) { onOpenSearch() }
-            // FIX (D1): NEW — previously the website fallback only ever
-            // appeared as a small link inside the empty-results state of
-            // Auto Search, which is exactly why it went unnoticed. Now a
-            // permanent, always-reachable tool in its own right.
-            ToolTile(icon = Icons.Filled.Language, label = "Manual Search", modifier = Modifier.weight(1f)) { onOpenManualSearch() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val columns = (maxWidth.value / (110f * scale)).toInt().coerceIn(1, 3)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ToolTile(icon = SubtitleStudioTab.TRACK.icon, label = SubtitleStudioTab.TRACK.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.TRACK) }
+                ToolTile(icon = Icons.Filled.Search, label = "Auto Search", modifier = Modifier.weight(1f)) { onOpenSearch() }
+                ToolTile(icon = Icons.Filled.Language, label = "Manual Search", modifier = Modifier.weight(1f)) { onOpenManualSearch() }
+                ToolTile(icon = SubtitleStudioTab.TIMING.icon, label = SubtitleStudioTab.TIMING.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.TIMING) }
+                ToolTile(icon = SubtitleStudioTab.APPEARANCE.icon, label = SubtitleStudioTab.APPEARANCE.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.APPEARANCE) }
+                ToolTile(icon = SubtitleStudioTab.DUAL.icon, label = SubtitleStudioTab.DUAL.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.DUAL) }
+                ToolTile(icon = SubtitleStudioTab.BEHAVIOUR.icon, label = SubtitleStudioTab.BEHAVIOUR.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.BEHAVIOUR) }
+                ToolTile(icon = SubtitleStudioTab.MANAGE.icon, label = SubtitleStudioTab.MANAGE.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.MANAGE) }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Select a tool for more options", color = TextMuted, fontSize = 12.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ToolTile(icon = SubtitleStudioTab.TIMING.icon, label = SubtitleStudioTab.TIMING.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.TIMING) }
-            ToolTile(icon = SubtitleStudioTab.APPEARANCE.icon, label = SubtitleStudioTab.APPEARANCE.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.APPEARANCE) }
-            ToolTile(icon = SubtitleStudioTab.DUAL.icon, label = SubtitleStudioTab.DUAL.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.DUAL) }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ToolTile(icon = SubtitleStudioTab.BEHAVIOUR.icon, label = SubtitleStudioTab.BEHAVIOUR.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.BEHAVIOUR) }
-            // NEW — Subtitle Manager, filling one of the two previously-
-            // empty spacer slots in this row rather than adding a new row.
-            ToolTile(icon = SubtitleStudioTab.MANAGE.icon, label = SubtitleStudioTab.MANAGE.label, modifier = Modifier.weight(1f)) { onSelectTool(SubtitleStudioTab.MANAGE) }
-            Spacer(modifier = Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(text = "Tap a tool for more options", color = TextMuted, fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -389,7 +384,7 @@ private fun SubtitleToolsGrid(onSelectTool: (SubtitleStudioTab) -> Unit, onOpenS
 private fun ToolTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
-            .height(64.dp)
+            .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(SpaceDeep.copy(alpha = 0.7f))
             .border(1.dp, Brush.verticalGradient(listOf(AmberGlow.copy(alpha = 0.5f), AmberDeep.copy(alpha = 0.2f))), RoundedCornerShape(14.dp))
@@ -400,7 +395,7 @@ private fun ToolTile(icon: ImageVector, label: String, modifier: Modifier = Modi
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = AmberCore, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = label, color = TextBright, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text = label, color = TextBright, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

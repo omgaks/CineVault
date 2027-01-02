@@ -48,6 +48,7 @@ internal fun NightCitySkyline(
 ) {
     val context = LocalContext.current
     val levels = remember { FloatArray(32) }
+    val range = remember { AdaptiveSpectrumRange() }
     val prefs = remember(context) {
         context.getSharedPreferences("cinevault_audio_night_city", android.content.Context.MODE_PRIVATE)
     }
@@ -71,55 +72,12 @@ internal fun NightCitySkyline(
     } else {
         0f
     }
+    var choosing by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "CITY ENVIRONMENT",
-            color = Color(0xFFA8A6A0),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 7.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NightCityEnvironment.entries.forEach { option ->
-                val selected = option == environment
-                Text(
-                    text = option.displayName,
-                    color = if (selected) NightCityEnvironment.signatureAmber else Color(0xFFB7B7C4),
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .background(
-                            if (selected) Color(0xFF3B2B15) else Color(0xFF171925),
-                            RoundedCornerShape(12.dp),
-                        )
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            environment = option
-                            prefs.edit().putString("environment", option.name).apply()
-                        }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 14.dp, vertical = 16.dp),
-                )
-            }
-        }
-        Text(
-            text = if (motionEnabled) "MOTION ON · TAP TO PAUSE" else "MOTION OFF · TAP TO RESUME",
-            color = NightCityEnvironment.signatureAmber,
-            fontSize = 11.sp,
-            modifier = Modifier
-                .semantics { stateDescription = if (motionEnabled) "Animation on" else "Animation paused" }
-                .clickable(role = Role.Switch) {
-                    motionEnabled = !motionEnabled
-                    prefs.edit().putBoolean("motion_enabled", motionEnabled).apply()
-                }
-                .heightIn(min = 48.dp)
-                .padding(vertical = 16.dp),
-        )
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(184.dp)
+            // Low enough to leave the window to the controls; a tap shows the city choices.
+            modifier = Modifier.fillMaxWidth().height(96.dp)
+                .clickable(role = Role.Button, onClickLabel = "City choices") { choosing = !choosing }
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF05060A)),
         ) {
@@ -215,12 +173,13 @@ internal fun NightCitySkyline(
             )
             // Spectrum follows actual decoded FFT energy.
             val spectrumBase = h * 0.965f
+            val raw = FloatArray(32) { NightCityFftEnergy.band(fft, it, 32) }
+            val loudest = raw.maxOrNull() ?: 0f
             for (bar in 0 until 32) {
-                val energy = NightCityFftEnergy.at(fft, bar, 32)
-                val target = kotlin.math.sqrt(energy.coerceIn(0f, 1f))
+                val target = kotlin.math.sqrt(range.scale(raw[bar], loudest))
                 val gain = if (target > levels[bar]) .7f else .22f
                 levels[bar] = if (motionEnabled) levels[bar] + gain * (target - levels[bar]) else target
-                val barHeight = levels[bar] * h * .34f
+                val barHeight = levels[bar] * h * .62f
                 val bx = w * (bar + 0.5f) / 32f
                 drawLine(
                     color = environment.neonPrimary.copy(alpha = 0.55f + levels[bar] * 0.44f),
@@ -247,14 +206,17 @@ internal fun NightCitySkyline(
                         strokeWidth = 1.4f,
                     )
                 }
-                for (i in 0 until 44) {
+                // Rain sized to the panel and screen density (was 12 px by 1 px, nearly invisible).
+                val dropLength = h * 0.075f
+                val dropWidth = 1.6.dp.toPx()
+                for (i in 0 until 64) {
                     val x = (i * 47.3f) % w
                     val y = ((i * 31.7f) + phase * h * 1.7f) % h
                     drawLine(
-                        color = Color(0xFF7CCFFF).copy(alpha = 0.25f),
+                        color = Color(0xFF7CCFFF).copy(alpha = 0.32f + (i % 3) * 0.08f),
                         start = Offset(x, y),
-                        end = Offset(x - 3f, y + 12f),
-                        strokeWidth = 1f,
+                        end = Offset(x - dropLength * 0.25f, y + dropLength),
+                        strokeWidth = dropWidth,
                     )
                 }
             }
@@ -341,6 +303,54 @@ internal fun NightCitySkyline(
                 }
             }
 
+        }
+        if (choosing) {
+        Text(
+            text = "City",
+            color = Color(0xFFA8A6A0),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NightCityEnvironment.entries.forEach { option ->
+                val selected = option == environment
+                Text(
+                    text = option.displayName,
+                    color = if (selected) NightCityEnvironment.signatureAmber else Color(0xFFB7B7C4),
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier
+                        .background(
+                            if (selected) Color(0xFF3B2B15) else Color(0xFF171925),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            environment = option
+                            prefs.edit().putString("environment", option.name).apply()
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                )
+            }
+        }
+        Text(
+            text = if (motionEnabled) "Moving · tap to pause" else "Paused · tap to move",
+            color = NightCityEnvironment.signatureAmber,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .semantics { stateDescription = if (motionEnabled) "Animation on" else "Animation paused" }
+                .clickable(role = Role.Switch) {
+                    motionEnabled = !motionEnabled
+                    prefs.edit().putBoolean("motion_enabled", motionEnabled).apply()
+                }
+                .heightIn(min = 48.dp)
+                .padding(vertical = 16.dp),
+        )
         }
         Text(
             "ANIME NIGHT CITY  •  DECODED AUDIO VISUALIZATION",

@@ -52,6 +52,19 @@ internal fun tonightGaugeFraction(budgetMinutes: Int): Float {
     return ((budgetMinutes - TONIGHT_MIN_MINUTES) / span).coerceIn(0f, 1f)
 }
 
+/** Where a length sits on the dial, in degrees clockwise from three o'clock: 135 at one hour, 405 at four. */
+internal fun tonightAngle(minutes: Int): Float = 135f + 270f * tonightGaugeFraction(minutes)
+
+/** The time under a finger at ([dx], [dy]) from the dial's centre, in five-minute steps. */
+internal fun tonightMinutesAt(dx: Float, dy: Float): Int {
+    val degrees = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble()))
+    val along = (degrees - 135.0 + 720.0) % 360.0
+    // The gap at the bottom belongs to whichever end is nearer.
+    val t = if (along <= 270.0) along / 270.0 else if (along < 315.0) 1.0 else 0.0
+    val minutes = TONIGHT_MIN_MINUTES + t * (TONIGHT_MAX_MINUTES - TONIGHT_MIN_MINUTES)
+    return (Math.round(minutes / 5.0) * 5).toInt().coerceIn(TONIGHT_MIN_MINUTES, TONIGHT_MAX_MINUTES)
+}
+
 /**
  * Items whose length fits inside the budget, best fit first (least spare time).
  * Items with an unknown length (<= 0 minutes) never count as fitting.

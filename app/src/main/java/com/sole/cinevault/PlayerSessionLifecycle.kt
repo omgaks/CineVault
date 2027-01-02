@@ -22,6 +22,7 @@ internal fun PlayerSessionLifecycle(
     context: Context,
     activity: Activity?,
     player: ExoPlayer,
+    receiverOwnsPlayback: Boolean,
     videoPath: String,
     isStreamMedia: Boolean,
     audioFxController: AudioFxController,
@@ -29,8 +30,8 @@ internal fun PlayerSessionLifecycle(
     onPreviousRequested: () -> Unit,
     onInitialBrightnessChanged: (Int) -> Unit,
 ) {
-    val currentVideoPath by rememberUpdatedState(videoPath)
-    val currentIsStreamMedia by rememberUpdatedState(isStreamMedia)
+    val appSession by rememberUpdatedState(com.sole.cinevault.glasses.LocalAppGlassesSession.current)
+    val remote by rememberUpdatedState(receiverOwnsPlayback)
     val currentNextRequested by rememberUpdatedState(onNextRequested)
     val currentPreviousRequested by rememberUpdatedState(onPreviousRequested)
 
@@ -77,21 +78,30 @@ internal fun PlayerSessionLifecycle(
 
     DisposableEffect(player) {
         onDispose {
-            resumeCheckpoint(player.currentPosition, player.playbackState == androidx.media3.common.Player.STATE_ENDED, currentIsStreamMedia)?.let {
-                savePlaybackPosition(context, currentVideoPath, it)
+            // The player being disposed owns its original path. A recomposition can already
+            // expose the incoming episode through rememberUpdatedState at this point.
+            val ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED
+            if (canWriteLocalCheckpoint(remote || player.receiverTransport()?.remote == true, ended, isStreamMedia) &&
+                player.currentPosition > 0L && player.currentMediaItem != null) {
+                savePlaybackPosition(context, videoPath, player.currentPosition)
             }
+            // Session-wide hooks belong to whichever player holds the slot. If an incoming player
+            // has already taken it (overlapping screens), leave its next/previous bridge, sync
+            // offset and foreground service alone; only the outgoing player is released.
+            val stillOwner = ownsPlayerSlot(CineVaultPlayerHolder.currentPlayer, player)
             audioFxController.stopAutoSwitching()
             audioFxController.detachFromPlayer(player)
             player.release()
-            AudioSyncHolder.offsetUs = 0L
-            if (CineVaultPlayerHolder.currentPlayer == player) {
+            if (stillOwner) {
+                AudioSyncHolder.offsetUs = 0L
                 CineVaultPlayerHolder.currentPlayer = null
+                CineVaultPlayerHolder.onNextRequested = null
+                CineVaultPlayerHolder.onPreviousRequested = null
+                context.stopService(Intent(context, CineVaultPlaybackService::class.java))
+            } else {
+                com.sole.cinevault.glasses.GlassesTrace.event("player released after a newer player took the session")
             }
-            CineVaultPlayerHolder.onNextRequested = null
-            CineVaultPlayerHolder.onPreviousRequested = null
-            context.stopService(Intent(context, CineVaultPlaybackService::class.java))
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity?.window?.attributes = activity?.window?.attributes?.apply {
+            if (appSession?.pad != true) activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
             try {
@@ -102,3 +112,6 @@ internal fun PlayerSessionLifecycle(
         }
     }
 }
+
+/** True when [disposing] still holds the one player slot (or nobody does). */
+internal fun <P : Any> ownsPlayerSlot(current: P?, disposing: P): Boolean = current == null || current === disposing

@@ -266,13 +266,10 @@ fun DualSubsWindow(
         mutableStateOf(loadDualFavoriteLanguages(context))
     }
 
-    val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     DraggableStudioWindow(
         initialOffset = initialOffset,
         containerSize = containerSize,
         modifier = modifier,
-        anchorCenterEnd = true,
-        anchorMarginPx = marginPx,
     ) { dragHandleModifier ->
         Column(
             modifier = Modifier
@@ -741,7 +738,7 @@ fun SubtitleBehaviourWindow(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    com.sole.cinevault.LumenSwitch(checked = armed, onCheckedChange = { armed = it }, accent = com.sole.cinevault.LumenRose)
+                    com.sole.cinevault.LumenSwitch(checked = armed, onCheckedChange = { armed = it })
                 }
                 if (armed) {
                     Spacer(modifier = Modifier.height(6.dp))

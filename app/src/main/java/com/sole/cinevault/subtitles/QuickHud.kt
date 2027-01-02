@@ -1,6 +1,7 @@
 package com.sole.cinevault.subtitles
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -26,13 +27,16 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,14 +84,16 @@ internal object DeckMemory {
 /** The six tabs of the Sub Deck. */
 enum class DeckTab(val label: String) { TRACKS("Tracks"), FIND("Find"), SYNC("Sync"), STYLE("Style"), AI("AI"), SETTINGS("Settings") }
 
-private val deckTabs = listOf(
-    LumenTab("Tracks", Icons.Rounded.List),
-    LumenTab("Find", Icons.Rounded.Search),
-    LumenTab("Sync", Icons.Rounded.Schedule),
-    LumenTab("Style", Icons.Rounded.Palette),
-    LumenTab("AI", Icons.Rounded.AutoAwesome),
-    LumenTab("Setup", Icons.Rounded.Tune),
+/** The tabs people see. Behaviour and reset moved under Style, so there are five instead of six. */
+private val shownTabs = listOf(
+    DeckTab.TRACKS to LumenTab("Tracks", Icons.Rounded.List),
+    DeckTab.FIND to LumenTab("Find", Icons.Rounded.Search),
+    DeckTab.AI to LumenTab("AI", Icons.Rounded.AutoAwesome),
+    DeckTab.STYLE to LumenTab("Style", Icons.Rounded.Palette),
+    DeckTab.SYNC to LumenTab("Sync", Icons.Rounded.Schedule),
 )
+
+internal fun shownDeckTab(tab: DeckTab): DeckTab = if (tab == DeckTab.SETTINGS) DeckTab.STYLE else tab
 
 private val delayStepChoices = listOf(0.01f, 0.1f, 0.5f, 1f)
 
@@ -142,7 +148,7 @@ fun QuickHud(
     behaviour: DeckBehaviourModel? = null,
 ) {
     val density = LocalDensity.current
-    var tab by remember { mutableStateOf(DeckMemory.lastTab ?: initialTab) }
+    var tab by remember { mutableStateOf(shownDeckTab(DeckMemory.lastTab ?: initialTab)) }
     var delayStep by remember { mutableStateOf(0.1f) }
     val (ghost, ghostAlpha) = rememberLumenGhost()
 
@@ -154,6 +160,7 @@ fun QuickHud(
         initialOffset = initialOffset,
         containerSize = containerSize,
         modifier = modifier,
+        keepTopWhileResizing = true,
     ) { dragHandleModifier ->
         LumenGhostScope(ghost) {
             Box {
@@ -173,11 +180,11 @@ fun QuickHud(
                         Icon(Icons.Rounded.DragHandle, contentDescription = "Drag to move", tint = TextFaint, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "SUB DECK",
+                            "SUB STUDIO",
                             color = LumenGold,
                             fontSize = LumenType.title,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.5.sp,
+                            letterSpacing = 1.6.sp,
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
@@ -191,24 +198,28 @@ fun QuickHud(
                     }
                     Spacer(Modifier.height(if (short) 2.dp else 8.dp))
                     LumenTabStrip(
-                        tabs = deckTabs,
-                        selected = tab.ordinal,
+                        tabs = shownTabs.map { it.second },
+                        selected = shownTabs.indexOfFirst { it.first == tab }.coerceAtLeast(0),
                         accent = LumenGold,
                         iconOnly = windowWidth < 300.dp || short,
                         onSelect = {
-                            tab = DeckTab.values()[it]
+                            tab = shownTabs[it].first
                             DeckMemory.lastTab = tab
                         },
                     )
                     Spacer(Modifier.height(if (short) 4.dp else 10.dp))
 
-                    Crossfade(
-                        targetState = tab,
-                        animationSpec = tween(160),
-                        modifier = Modifier.weight(1f, fill = false),
-                        label = "deckTab",
-                    ) { current ->
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    // B12-11: one tab is measured at a time and the panel height follows it
+                    // smoothly (~200 ms); the top stays where the window anchored it. A crossfade
+                    // measured old and new tabs together, so the height jumped twice.
+                    val motion = com.sole.cinevault.rememberMotionEnabled()
+                    val current = tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(if (motion) Modifier.animateContentSize(tween(deckResizeMillis)) else Modifier)
+                    ) {
+                        key(current) { Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             when (current) {
                                 DeckTab.TRACKS -> if (tracks != null) DeckTracksContent(tracks, dual) else TracksPage(subtitleFileName, onTracks, onManageDownloads, onDualSubs)
                                 DeckTab.FIND -> FindPage(onSmartSearch, onWebSearch, autoDownload, onAutoDownloadChange)
@@ -224,7 +235,7 @@ fun QuickHud(
                                     onDriftSync = onDriftSync,
                                     onBubble = { ghost.bubble = it },
                                 )
-                                DeckTab.STYLE -> StylePage(
+                                DeckTab.STYLE, DeckTab.SETTINGS -> { StylePage(
                                     fontSizeSp = fontSizeSp,
                                     onFontSizeChange = onFontSizeChange,
                                     bottomPadding = bottomPadding,
@@ -233,10 +244,11 @@ fun QuickHud(
                                     looks = looks,
                                     onBubble = { ghost.bubble = it },
                                 )
+                                LumenSectionLabel("Behaviour and cleaning", LumenGold)
+                                SettingsPage(onBehaviour, behaviour, onReset) }
                                 DeckTab.AI -> AiPage(onSpeechToSubs, onTranslate)
-                                DeckTab.SETTINGS -> SettingsPage(onBehaviour, behaviour, onReset)
                             }
-                        }
+                        } }
                     }
                 }
 
@@ -291,20 +303,21 @@ private fun FindPage(
     autoDownload: Boolean,
     onAutoDownloadChange: ((Boolean) -> Unit)?,
 ) {
-    if (onSmartSearch != null) LumenActionButton("Smart search", LumenGold) { onSmartSearch() }
-    Text(
-        "Matches by file fingerprint first, so timing usually fits straight away.",
-        color = TextMuted,
-        fontSize = LumenType.caption,
-        modifier = Modifier.padding(top = 6.dp),
+    if (onSmartSearch != null) StudioCard(
+        title = "Find the best match",
+        detail = "Looks for this exact file first, then the title, so the timing usually fits straight away.",
+        icon = Icons.Rounded.TravelExplore, accent = LumenGold, big = true, onClick = onSmartSearch,
     )
-    Spacer(Modifier.height(10.dp))
-    if (onWeb != null) LumenActionButton("Search the web", LumenSky) { onWeb() }
+    Spacer(Modifier.height(8.dp))
+    if (onWeb != null) StudioCard(
+        title = "Search by hand", detail = "Type any title on the web yourself.",
+        icon = Icons.Rounded.Search, accent = LumenSky, onClick = onWeb,
+    )
     if (onAutoDownloadChange != null) {
         LumenSectionLabel("Automatic", LumenGold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Download when none found", color = TextBright, fontSize = LumenType.body, modifier = Modifier.weight(1f))
-            LumenSwitch(autoDownload, onAutoDownloadChange, LumenGold)
+            LumenSwitch(autoDownload, onAutoDownloadChange)
         }
     }
 }
@@ -513,15 +526,45 @@ private fun StylePage(
 
 @Composable
 private fun AiPage(onSpeech: (() -> Unit)?, onTranslate: (() -> Unit)?) {
-    LumenSectionLabel("Speech to subtitles", LumenGold)
-    Text("Writes subtitles from the film's audio with Whisper on this device.", color = TextMuted, fontSize = LumenType.caption)
+    if (onSpeech != null) StudioCard(
+        title = "Write subtitles", detail = "Listens to the film and writes what is said.",
+        icon = Icons.Rounded.Mic, accent = LumenGold, big = true, onClick = onSpeech,
+    )
     Spacer(Modifier.height(8.dp))
-    if (onSpeech != null) LumenActionButton("Create from audio", LumenGold) { onSpeech() }
-    LumenSectionLabel("Translate", LumenSky)
-    Text("Translates the current track into another language.", color = TextMuted, fontSize = LumenType.caption)
-    Spacer(Modifier.height(8.dp))
-    if (onTranslate != null) LumenActionButton("Translate track", LumenSky) { onTranslate() }
-    Text("Both run on this device. Nothing is uploaded.", color = TextMuted, fontSize = LumenType.caption, modifier = Modifier.padding(top = 8.dp))
+    if (onTranslate != null) StudioCard(
+        title = "Translate", detail = "Turns the subtitles you are using into another language.",
+        icon = Icons.Rounded.Translate, accent = LumenSky, big = true, onClick = onTranslate,
+    )
+    Text("Both run on this device and nothing is uploaded. AI can get some lines wrong.",
+        color = TextMuted, fontSize = LumenType.caption, modifier = Modifier.padding(top = 8.dp))
+}
+
+/** A large, colourful choice: what it does in plain words, with its own colour and a quiet glow. */
+@Composable
+private fun StudioCard(
+    title: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: androidx.compose.ui.graphics.Color, big: Boolean = false, onClick: () -> Unit,
+) {
+    val motion = com.sole.cinevault.rememberMotionEnabled()
+    val float by com.sole.cinevault.rememberLoop(motion && big, -2f, 2f, 1600)
+    val shape = com.sole.cinevault.LumenCardShape
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (big) 92.dp else 64.dp)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(accent.copy(alpha = 0.34f), androidx.compose.ui.graphics.Color(0xFF12141C))), shape)
+            .border(1.4.dp, accent.copy(alpha = 0.85f), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = accent, modifier = Modifier.size(if (big) 34.dp else 24.dp)
+            .graphicsLayer { translationY = float.dp.toPx() })
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextBright, fontSize = if (big) LumenType.value else LumenType.body, fontWeight = FontWeight.Bold)
+            Text(detail, color = TextMuted, fontSize = LumenType.caption, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
 }
 
 @Composable
@@ -540,7 +583,7 @@ private fun SettingsPage(onBehaviour: (() -> Unit)?, behaviour: DeckBehaviourMod
             fontSize = LumenType.body,
             modifier = Modifier.weight(1f),
         )
-        LumenSwitch(armed, { armed = it }, LumenRose)
+        LumenSwitch(armed, { armed = it })
     }
     if (armed) {
         Spacer(Modifier.height(8.dp))
@@ -562,3 +605,6 @@ private fun formatDelay(seconds: Float): String =
 
 private fun formatStep(step: Float): String =
     if (step < 0.1f) "0.01" else if (step == 0.1f) "0.1" else if (step == 0.5f) "0.5" else "1"
+
+/** B12-11: Sub Deck height change between short and long tabs (reduced motion snaps). */
+internal const val deckResizeMillis = 200

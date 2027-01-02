@@ -1,6 +1,10 @@
 package com.sole.cinevault.glasses
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import com.sole.cinevault.CineVaultPlayerHolder
+import com.sole.cinevault.PlaybackDestination
+import com.sole.cinevault.ticket
+import com.sole.cinevault.glasses.display.ExternalPlayerHudState
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -13,6 +17,7 @@ import com.sole.cinevault.glasses.display.LocalCineVaultRenderDestination
 internal object PlayerOutput {
     var panelOpen by mutableStateOf(false)
     var level: ((PadAction, Float) -> Unit)? = null
+    var commitLevel: () -> Unit = {}
     var beginLevel: (PadAction) -> Unit = {}
     var light by mutableFloatStateOf(1f)
 
@@ -48,13 +53,57 @@ internal fun BindFilmPad(audio: android.media.AudioManager, visible: Boolean, ca
         val stream = android.media.AudioManager.STREAM_MUSIC
         var start = 0f
         var lastIndex = -1
+        var sender = CineVaultPlayerHolder.transport
+        var ticket = sender?.ticket()
+        var pending: Int? = null
+        var levelAction: PadAction? = null
         PlayerOutput.beginLevel = { action ->
+            sender = CineVaultPlayerHolder.transport
+            ticket = sender?.ticket()
+            pending = null
+            levelAction = action
             GlassesTrace.event("pad=$action")
             start = if (action == PadAction.BRIGHTNESS) PlayerOutput.light
                 else audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+            if (action == PadAction.VOLUME && sender?.remote == true) {
+                start = when (ticket?.route) {
+                    PlaybackDestination.CAST -> sender?.cast?.receiverState?.value?.volume?.toFloat()
+                    PlaybackDestination.DLNA -> sender?.dlna?.receiverAudio?.value?.volume?.div(100f)
+                    else -> null
+                } ?: Float.NaN
+            }
             lastIndex = -1
         }
-        PlayerOutput.level = { action, dy ->
+        PlayerOutput.commitLevel = commit@{
+            val target = pending ?: return@commit
+            pending = null
+            val active = sender ?: return@commit
+            val requestedLease = ticket
+            if (active !== CineVaultPlayerHolder.transport || ticket?.accepts(active.ticket()) != true) return@commit
+            fun result(ok: Boolean) {
+                if (!ok && active === CineVaultPlayerHolder.transport && requestedLease == active.ticket())
+                    ExternalPlayerHudState.showGesture("TV volume", "Unavailable", null)
+            }
+            when (active.destination) {
+                PlaybackDestination.CAST -> result(active.cast.remoteVolume(target / 100.0))
+                PlaybackDestination.DLNA -> if (!active.dlna.setVolume(target, ::result)) result(false)
+                else -> Unit
+            }
+        }
+        PlayerOutput.level = change@{ action, dy ->
+            if (levelAction != action || sender !== CineVaultPlayerHolder.transport || ticket != sender?.ticket()) {
+                pending = null
+                return@change
+            }
+            if (sender?.remote == true) {
+                if (action != PadAction.VOLUME || !start.isFinite()) {
+                    ExternalPlayerHudState.showGesture("TV control", "Unavailable", null)
+                } else {
+                    pending = ((start + dy * 1.5f).coerceIn(0f, 1f) * 100).toInt()
+                    ExternalPlayerHudState.showGesture("TV volume request", "$pending%", pending)
+                }
+                return@change
+            }
             val brightness = action == PadAction.BRIGHTNESS
             val level = (start + dy * 1.5f).coerceIn(if (brightness) .1f else 0f, 1f)
             if (brightness) PlayerOutput.light = level
@@ -71,6 +120,7 @@ internal fun BindFilmPad(audio: android.media.AudioManager, visible: Boolean, ca
                 if (brightness) "Screen light" else "Volume", "$percent%", percent)
         }
         onDispose {
+            PlayerOutput.commitLevel = {}
             PlayerOutput.level = null
             PlayerOutput.beginLevel = {}
             PlayerOutput.light = 1f

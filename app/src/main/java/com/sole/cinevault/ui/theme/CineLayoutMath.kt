@@ -31,7 +31,3 @@ fun adaptiveColumnCount(
     val fit = ((availableWidthDp + gapDp) / (minCardDp + gapDp)).toInt()
     return fit.coerceIn(minColumns, maxColumns)
 }
-
-/** Landscape windows use a side rail; any portrait window (phone or tablet) keeps the bottom dock. */
-fun usesSideRail(widthDp: Int, heightDp: Int): Boolean =
-    widthDp > heightDp

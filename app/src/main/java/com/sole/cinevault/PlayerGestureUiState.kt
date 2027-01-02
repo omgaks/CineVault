@@ -17,7 +17,14 @@ import com.sole.cinevault.library.VideoThumbnailHelper
  * PlayerPlaybackGestureLayer and PlayerTransportAndSmartControls.
  */
 internal class PlayerGestureUiState {
-    var isZoomMode by mutableStateOf(false)
+    /** How the film fills this screen. Double-tap zoom is the same thing as Fill. */
+    var screenFit by mutableStateOf(com.sole.cinevault.glasses.display.ScreenFit.AUTO)
+    var isZoomMode: Boolean
+        get() = screenFit == com.sole.cinevault.glasses.display.ScreenFit.FILL
+        set(value) {
+            screenFit = if (value) com.sole.cinevault.glasses.display.ScreenFit.FILL
+                else com.sole.cinevault.glasses.display.ScreenFit.AUTO
+        }
     var videoScale by mutableFloatStateOf(1f)
     var videoOffsetX by mutableFloatStateOf(0f)
     var videoOffsetY by mutableFloatStateOf(0f)

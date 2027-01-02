@@ -36,12 +36,22 @@ fun PictureExperienceGallery(
     onSelect: (PictureExperienceFamily) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        cards.forEach { card ->
-            PictureExperienceCardView(card, enabled) { onSelect(card.family) }
+    PictureGrid(cards, modifier) { card, cell ->
+        PictureExperienceCardView(card, enabled, cell) { onSelect(card.family) }
+    }
+}
+
+@Composable
+internal fun <T> PictureGrid(items: List<T>, modifier: Modifier = Modifier, tile: @Composable (T, Modifier) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = if (maxWidth.value >= 264 * androidx.compose.ui.platform.LocalDensity.current.fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { tile(it, Modifier.weight(1f)) }
+                    if (group.size < columns) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -50,6 +60,7 @@ fun PictureExperienceGallery(
 private fun PictureExperienceCardView(
     card: PictureExperienceCard,
     enabled: Boolean,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val alpha by animateFloatAsState(
@@ -61,7 +72,7 @@ private fun PictureExperienceCardView(
     )
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.width(176.dp).height(112.dp)
+        modifier.heightIn(min = 96.dp)
             .graphicsLayer(alpha = if (enabled) alpha else .42f)
             .clip(shape)
             .background(if (card.selected) AmberGlow.copy(alpha=.16f) else Color.White.copy(alpha=.025f))
@@ -74,18 +85,18 @@ private fun PictureExperienceCardView(
                 Box(Modifier.width(16.dp).height(3.dp).clip(CircleShape).background(AmberCore))
                 Spacer(Modifier.width(7.dp))
             }
-            Text(card.eyebrow, color=if(card.selected) AmberCore else TextMuted, fontSize=8.sp,
+            Text(card.eyebrow, color=if(card.selected) AmberCore else TextMuted, fontSize=12.sp,
                 fontWeight=FontWeight.Black, maxLines=1, overflow=TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(6.dp))
         Text(card.title, color=if(card.selected) AmberCore else TextBright, fontSize=15.sp,
             fontWeight=FontWeight.Bold, maxLines=1)
         Spacer(Modifier.height(3.dp))
-        Text(card.subtitle, color=TextMuted, fontSize=9.5.sp, lineHeight=12.sp,
+        Text(card.subtitle, color=TextMuted, fontSize=12.sp, lineHeight=15.sp,
             maxLines=2, overflow=TextOverflow.Ellipsis)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
         Text(card.signature, color=if(card.selected) AmberCore.copy(alpha=.82f) else TextMuted.copy(alpha=.78f),
-            fontSize=7.5.sp, fontWeight=FontWeight.Bold, maxLines=1)
+            fontSize=12.sp, fontWeight=FontWeight.Bold, maxLines=1)
     }
 }
 
@@ -96,21 +107,21 @@ fun PictureQualityRail(
     onSelect: (PictureQualityTier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(6.dp)) {
         choices.forEach { choice ->
             val shape=RoundedCornerShape(14.dp)
             Column(
-                Modifier.weight(1f).graphicsLayer(alpha=if(enabled) 1f else .42f)
+                Modifier.fillMaxWidth().heightIn(min=56.dp).graphicsLayer(alpha=if(enabled) 1f else .42f)
                     .clip(shape)
                     .background(if(choice.selected) AmberGlow.copy(alpha=.14f) else Color.Transparent)
                     .border(1.dp, if(choice.selected) AmberCore.copy(alpha=.78f) else Color.White.copy(alpha=.13f), shape)
                     .clickable(enabled=enabled){onSelect(choice.tier)}
-                    .padding(horizontal=9.dp, vertical=8.dp)
+                    .padding(horizontal=12.dp, vertical=9.dp)
             ) {
-                Text(choice.label, color=if(choice.selected) AmberCore else TextBright, fontSize=10.5.sp,
+                Text(choice.label, color=if(choice.selected) AmberCore else TextBright, fontSize=14.sp,
                     fontWeight=FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
-                Text(choice.description, color=TextMuted, fontSize=7.5.sp, lineHeight=9.5.sp,
+                Text(choice.description, color=TextMuted, fontSize=12.sp, lineHeight=15.sp,
                     maxLines=2, overflow=TextOverflow.Ellipsis)
             }
         }
@@ -129,9 +140,9 @@ fun PictureSourceBadgeView(badge: PictureSourceBadge, modifier: Modifier = Modif
         Box(Modifier.size(5.dp).clip(CircleShape).background(AmberCore.copy(alpha=.88f)))
         Spacer(Modifier.width(7.dp))
         Column {
-            Text(badge.primary, color=TextBright, fontSize=9.5.sp, fontWeight=FontWeight.SemiBold, maxLines=1)
+            Text(badge.primary, color=TextBright, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=1)
             val detail=listOfNotNull(badge.secondary,badge.scalingHint).joinToString(" · ")
-            if(detail.isNotBlank()) Text(detail, color=TextMuted, fontSize=7.5.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
+            if(detail.isNotBlank()) Text(detail, color=TextMuted, fontSize=12.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
         }
     }
 }

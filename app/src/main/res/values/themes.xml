@@ -17,4 +17,12 @@
     <style name="Theme.CineVault" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+    <!-- MediaRouter reads the AppCompat attribute before it builds its own theme. -->
+    <style name="CastRouteTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#FF171B22</item>
+        <item name="colorPrimaryDark">#FF090C11</item>
+        <item name="colorAccent">#FFFFBF54</item>
+        <item name="android:colorPrimary">#FF171B22</item>
+        <item name="android:colorBackground">#FF090C11</item>
+    </style>
 </resources>

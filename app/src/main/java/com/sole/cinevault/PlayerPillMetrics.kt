@@ -13,12 +13,13 @@ import androidx.compose.ui.unit.isSpecified
  * Landscape screens are short, so the pills are a little more compact there.
  */
 internal object PlayerPillMetrics {
-    fun height(landscape: Boolean): Dp = if (landscape) 32.dp else 40.dp
-    fun gap(landscape: Boolean): Dp = if (landscape) 6.dp else 10.dp
-    fun iconBox(landscape: Boolean): Dp = if (landscape) 24.dp else 28.dp
-    fun icon(landscape: Boolean): Dp = if (landscape) 20.dp else 24.dp
+    /** A full touch target on every screen; only the gaps get tighter on short ones. */
+    @Suppress("UNUSED_PARAMETER") fun height(landscape: Boolean): Dp = 48.dp
+    fun gap(landscape: Boolean): Dp = if (landscape) 6.dp else 5.dp
+    fun iconBox(landscape: Boolean): Dp = if (landscape) 26.dp else 28.dp
+    fun icon(landscape: Boolean): Dp = if (landscape) 20.dp else 22.dp
     fun top(landscape: Boolean): Dp = if (landscape) 10.dp else 14.dp
-    fun voiceSize(landscape: Boolean): Dp = if (landscape) 38.dp else 46.dp
+    fun voiceSize(landscape: Boolean): Dp = if (landscape) 44.dp else 48.dp
     val end: Dp = 14.dp
 
     /** Width of the right-hand column, reported by the column so the lock pill can match it. */

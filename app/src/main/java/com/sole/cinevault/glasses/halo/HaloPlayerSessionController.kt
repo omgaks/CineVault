@@ -1,7 +1,7 @@
 package com.sole.cinevault.glasses.halo
 
 /**
- * D2-13 — lifecycle-safe owner for the D2-12 player action bridge.
+ * Lifecycle-safe owner for the player action bridge.
  *
  * The external-display / Halo input layer calls this controller for one
  * pointer drag. It intentionally does not own ExoPlayer, Compose state,
@@ -28,6 +28,7 @@ class HaloPlayerSessionController(
         surfaceHeightPx: Int,
         playbackPositionMs: Long,
         durationMs: Long,
+        seekTrack: ClosedFloatingPointRange<Float>? = null,
     ): HaloPlayerGestureZone? {
         if (surfaceWidthPx <= 0 || surfaceHeightPx <= 0) {
             active = false
@@ -46,6 +47,7 @@ class HaloPlayerSessionController(
             viewportHeightPx = surfaceHeightPx,
             playbackPositionMs = playbackPositionMs,
             durationMs = durationMs,
+            seekTrack = seekTrack,
         )
     }
 
