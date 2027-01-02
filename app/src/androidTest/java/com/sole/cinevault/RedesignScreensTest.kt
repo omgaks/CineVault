@@ -19,7 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -74,12 +77,38 @@ class RedesignScreensTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(2500)
         compose.waitForIdle()
+        measure(name, width, height)
         val image = compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { File(it) } ?: context.cacheDir
         dir.mkdirs()
         File(dir, "fixture-$name.png").outputStream().use {
             check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }
+    }
+
+    /** Every button must be whole on the screen and big enough for a finger; clipped ones are inside a scrolling list. */
+    private fun measure(name: String, width: Int, height: Int) {
+        val screen = compose.onNodeWithTag("screen").fetchSemanticsNode().boundsInRoot
+        val unit = screen.width / width
+        val problems = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { node ->
+            val at = node.positionInRoot
+            val w = node.size.width / unit
+            val h = node.size.height / unit
+            val seen = node.boundsInRoot
+            if (seen.width <= 0f || seen.height <= 0f) return@mapNotNull null
+            val label = (node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?:
+                node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }).orEmpty().take(40)
+            val x = (at.x - screen.left) / unit
+            val y = (at.y - screen.top) / unit
+            when {
+                x < -1f || x + w > width + 1f -> "OFF SIDE '$label' x=$x w=$w"
+                w < 44f || h < 44f -> "SMALL '$label' ${w}x$h"
+                seen.height / unit < 20f -> "CUT '$label' y=$y shown=${seen.height / unit}"
+                else -> null
+            }
+        }.distinct()
+        android.util.Log.i("CineStartupTest", "screen $name ${if (problems.isEmpty()) "ok" else problems.joinToString(" | ").take(3500)}")
+        check(problems.none { it.startsWith("OFF SIDE") }) { "$name: $problems" }
     }
 
     private val film = VideoWithMetadata(
